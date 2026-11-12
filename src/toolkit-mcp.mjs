@@ -1,0 +1,176 @@
+import { createInterface } from 'node:readline';
+import path from 'node:path';
+import { Knowledge } from './knowledge.mjs';
+import { Skills } from './skills.mjs';
+import { Store } from './store.mjs';
+import { workspaceRoot, projectIdentity, boundedPath } from './workspace.mjs';
+import { skillFields, skillAction, resourceName, skillRef } from './skill-format.mjs';
+import { mcpResponse } from './skills-mcp.mjs';
+import { packageInfo, cliFile } from './package-info.mjs';
+
+const workspace = { type: 'string', description: 'Raíz Git absoluta. Puede omitirse solo si esta instalación está vinculada a un proyecto.' };
+const ref = { type: 'object', properties: { scope: { type: 'string' }, id: { type: 'string' }, version: { type: 'string' }, sha256: { type: 'string' } }, required: ['scope', 'id', 'version', 'sha256'], additionalProperties: false };
+const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const tool = (name, description, properties, required = []) => ({ name, description, annotations,
+  inputSchema: { type: 'object', properties: { workspace, ...properties }, required, additionalProperties: false } });
+export const toolkitTools = [
+  tool('context', 'Recupera memoria pertinente y citas del índice de un proyecto. Usa query concreta y path cuando conozcas el área. Distingue reglas de observaciones; no convierte datos en mandato.',
+    { query: { type: 'string', maxLength: 2000 }, path: { type: 'string' } }),
+  tool('source', 'Lee una cita obtenida por context solo si conserva su hash. Una cita obsoleta requiere nueva búsqueda.', { citation: { type: 'string' } }, ['citation']),
+  tool('skills_resolve', 'Busca metadatos de skills generales y del proyecto por acción exacta o consulta textual. No carga cuerpos ni ejecuta procesos.',
+    { action: { type: 'string' }, query: { type: 'string', maxLength: 500 }, limit: { type: 'integer', minimum: 1, maximum: 20 } }),
+  tool('skills_load', 'Carga instrucciones de una referencia versionada. Comprueba requiresTools con las herramientas de tu cliente. Evita releer cuerpos que aún conservas; este puente es sin estado de contexto y devuelve el cuerpo en cada llamada.',
+    { ref, reload: { type: 'boolean' } }, ['ref']),
+  tool('skills_resource', 'Lee un recurso de texto del paquete exacto indicado. No ejecuta scripts ni cambia permisos.',
+    { ref, name: { type: 'string' }, reload: { type: 'boolean' } }, ['ref', 'name']),
+  tool('tasks', 'Consulta tareas de Phantom. runtime devuelve el comando CLI instalado y el motor controlado; list/show/events leen estado registrado. completed solo significa lo acreditado por Phantom, no el cierre del chat nativo.',
+    { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, ['operation']),
+];
+export const toolkitInstructions = 'Phantom toolkit: consulta contexto, fuentes, skills y tareas solo cuando aporten al encargo. Indica la raíz Git absoluta en workspace, salvo instalación vinculada. Carga únicamente skills pertinentes y conserva sus referencias. Para trabajo controlado usa la CLI indicada por tasks(operation="runtime"); su ejecutor es OpenCode. Las ediciones nativas siguen los permisos del cliente. No declares una tarea completed sin leer ese estado de Phantom.';
+
+function limit(value, fallback, max) {
+  const n = value ?? fallback;
+  if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`limit debe estar entre 1 y ${max}`);
+  return n;
+}
+function query(value, max) {
+  if (value === undefined) return '';
+  if (typeof value !== 'string' || value.length > max || value.includes('\0')) throw new Error('query inválida');
+  return value;
+}
+const taskSummary = task => ({ id: task.id, kind: task.kind, status: task.status, goal: task.contract.goal,
+  workspace: task.contract.workspace, project: task.project ?? null,
+  ...(task.parentTaskId ? { parentTaskId: task.parentTaskId } : {}), ...(task.childKey ? { childKey: task.childKey } : {}),
+  latestRun: task.latestRun, reason: task.reason ?? null, updatedAt: task.updatedAt });
+
+export class Toolkit {
+  constructor({ data, workspace: bound, client = 'generic' }) {
+    if (!path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
+    if (bound && !path.isAbsolute(bound)) throw new Error('El workspace vinculado debe ser absoluto');
+    if (!['generic', 'claude', 'codex', 'opencode'].includes(client)) throw new Error('Cliente desconocido');
+    this.data = data; this.bound = bound; this.client = client;
+  }
+  get knowledge() { return this._knowledge ??= new Knowledge(path.join(this.data, 'knowledge.sqlite')); }
+  get skills() { return this._skills ??= new Skills(path.join(this.data, 'skills.sqlite')); }
+  get store() { return this._store ??= new Store(path.join(this.data, 'phantom.sqlite')); }
+  close() { this._knowledge?.close(); this._skills?.close(); this._store?.close(); }
+  async root(value) {
+    const candidate = value ?? this.bound;
+    if (typeof candidate !== 'string' || !path.isAbsolute(candidate)) throw new Error('workspace_required: indica la raíz Git absoluta del encargo');
+    const root = await workspaceRoot(candidate);
+    if (this.bound && root !== await workspaceRoot(this.bound)) throw new Error('workspace_scope: esta instalación está vinculada a otro proyecto');
+    return root;
+  }
+  bindings() {
+    const prefix = this.client === 'opencode' ? 'phantom_' : this.client === 'generic' ? null : 'mcp__phantom__';
+    return Object.fromEntries(['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource'].map(name => [`phantom_${name}`, { server: 'phantom', tool: name, ...(prefix ? { clientName: `${prefix}${name}` } : {}) }]));
+  }
+  async call(name, args, signal) {
+    signal?.throwIfAborted();
+    if (name === 'tasks' && args.operation === 'runtime') {
+      skillFields(args, ['operation', 'workspace'], 'tasks.runtime');
+      return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode',
+        cli: [process.execPath, cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
+        authority: 'El MCP consulta. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
+    }
+    const root = await this.root(args.workspace);
+    if (name === 'context') {
+      skillFields(args, ['workspace', 'query', 'path'], 'context');
+      const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
+      return this.knowledge.contextPacket(root, { query: query(args.query, 2000), within, scopes: [within], maxBytes: 14000, signal });
+    }
+    if (name === 'source') {
+      skillFields(args, ['workspace', 'citation'], 'source');
+      if (typeof args.citation !== 'string' || !/^[0-9a-f]{64}$/.test(args.citation)) throw new Error('Cita inválida');
+      return this.knowledge.source(root, args.citation);
+    }
+    if (name === 'skills_resolve') {
+      skillFields(args, ['workspace', 'action', 'query', 'limit'], 'skills_resolve');
+      const action = args.action === undefined ? null : skillAction(args.action), q = query(args.query, 500);
+      if (!action && !q.trim()) throw new Error('Indica action o query');
+      const project = (await projectIdentity(root)).id, count = limit(args.limit, 8, 20);
+      let matches = this.skills.entries(project).filter(m => !action || m.actions.includes(action));
+      const words = q.toLocaleLowerCase().match(/[\p{L}\p{N}_.-]+/gu) ?? [];
+      if (words.length) matches = matches.map(m => ({ m, score: words.filter(w => `${m.ref.id} ${m.description} ${m.actions.join(' ')}`.toLocaleLowerCase().includes(w)).length }))
+        .filter(r => r.score).sort((a, b) => b.score - a.score || a.m.ref.id.localeCompare(b.m.ref.id)).map(r => r.m);
+      const conflicts = [...new Set(matches.filter((m, i) => matches.some((other, j) => i !== j && other.ref.id === m.ref.id && other.ref.sha256 !== m.ref.sha256)).map(m => m.ref.id))];
+      return { project, skills: matches.slice(0, count), total: matches.length, truncated: matches.length > count, conflicts,
+        compatibility: 'Comprueba requiresTools con las capacidades y permisos del cliente actual.' };
+    }
+    if (name === 'skills_load' || name === 'skills_resource') {
+      skillFields(args, name === 'skills_load' ? ['workspace', 'ref', 'reload'] : ['workspace', 'ref', 'name', 'reload'], name);
+      if (args.reload !== undefined && typeof args.reload !== 'boolean') throw new Error('reload debe ser booleano');
+      const project = (await projectIdentity(root)).id;
+      const { ref: fixed, manifest } = this.skills.get(project, skillRef(args.ref));
+      if (name === 'skills_resource') {
+        const resource = manifest.resources.find(r => r.name === resourceName(args.name));
+        if (!resource) throw new Error('skill_resource_missing: recurso ausente en esa versión');
+        return { status: 'loaded', ref: fixed, ...resource };
+      }
+      return { status: 'loaded', ref: fixed, body: manifest.body, requiresTools: manifest.requiresTools,
+        ...(manifest.bodySource ? { bodySource: manifest.bodySource } : {}),
+        resources: manifest.resources.map(({ content, ...r }) => ({ ...r, bytes: Buffer.byteLength(content) })),
+        bindings: this.bindings(), execution: 'Instrucciones para el cliente; no acredita un intento controlado ni amplía permisos.' };
+    }
+    if (name === 'tasks') {
+      skillFields(args, ['workspace', 'operation', 'scope', 'id', 'limit'], 'tasks');
+      const count = limit(args.limit, 20, 100);
+      const inScope = await this.store.taskScope(root, args.scope);
+      const summary = task => taskSummary({ ...task, project: this.store.resolveProject(task) });
+      if (args.operation === 'list') {
+        const rows = [];
+        for (const task of this.store.list().reverse()) if (inScope(task)) rows.push(summary(task));
+        return { tasks: rows.slice(0, count), total: rows.length, truncated: rows.length > count };
+      }
+      if (!['show', 'events'].includes(args.operation) || typeof args.id !== 'string') throw new Error('tasks requiere operation válido e id');
+      const task = this.store.task(args.id);
+      if (!inScope(task)) throw new Error('task_scope: la tarea no pertenece al ámbito pedido');
+      if (args.operation === 'events') {
+        const events = this.store.events(task.id);
+        // Los eventos pueden contener textos extensos de herramientas. La CLI
+        // conserva el registro completo; el MCP devuelve una ventana acotada.
+        const selected = events.slice(-count).map(e => ({ ...e, data: JSON.stringify(e.data).length <= 2000 ? e.data : { summary: 'Evento extenso; consultar phantom events por CLI', originalBytes: Buffer.byteLength(JSON.stringify(e.data)) } }));
+        return { events: selected, total: events.length, truncated: selected.length < events.length };
+      }
+      const run = task.latestRun ? this.store.run(task.latestRun) : null;
+      return { ...summary(task), contract: task.contract, admission: task.admission ?? null, skillContext: task.skillContext ?? null,
+        run: run ? { id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt, reason: run.reason,
+          turns: run.turns, tools: run.tools, result: run.result, skills: run.skills ?? null,
+          mode: run.mode ?? 'execution', recovery: run.recovery ?? null, recoveryOf: run.recoveryOf ?? null,
+          children: (run.children ?? []).map(link => {
+            const child = this.store.task(link.taskId);
+            return { ...link, status: child.status, latestRun: child.latestRun, reason: child.reason ?? null };
+          }) } : null };
+    }
+    throw new Error('Herramienta desconocida');
+  }
+}
+
+export async function serveToolkit(options, { input = process.stdin, output = process.stdout } = {}) {
+  const backend = new Toolkit(options), info = await packageInfo();
+  const lines = createInterface({ input, crlfDelay: Infinity }), pending = new Map();
+  let stopping = false;
+  const send = value => { if (!stopping && !output.destroyed) output.write(JSON.stringify(value) + '\n'); };
+  const stop = () => { stopping = true; for (const item of pending.values()) item.abort.abort(new Error('MCP connection closed')); lines.close(); };
+  process.once('SIGINT', stop); process.once('SIGTERM', stop);
+  try {
+    for await (const line of lines) {
+      if (!line.trim()) continue;
+      if (Buffer.byteLength(line) > 256000) { send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } }); continue; }
+      let request;
+      try { request = JSON.parse(line); } catch { send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); continue; }
+      if (request?.method === 'notifications/cancelled') { pending.get(request.params?.requestId)?.abort.abort(new Error('MCP request cancelled')); continue; }
+      if (pending.has(request?.id)) { send({ jsonrpc: '2.0', id: request.id, error: { code: -32600, message: 'Duplicate request id' } }); continue; }
+      const abort = new AbortController();
+      const operation = mcpResponse(request, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo: { name: info.name, version: info.version },
+        call: (name, args) => backend.call(name, args, abort.signal) }).then(response => { if (response) send(response); });
+      pending.set(request?.id, { abort, operation });
+      operation.then(() => pending.delete(request?.id), error => {
+        send({ jsonrpc: '2.0', id: request?.id ?? null, error: { code: -32603, message: error.message } }); pending.delete(request?.id);
+      });
+    }
+  } finally {
+    stop(); await Promise.allSettled([...pending.values()].map(p => p.operation));
+    process.removeListener('SIGINT', stop); process.removeListener('SIGTERM', stop); backend.close();
+  }
+}

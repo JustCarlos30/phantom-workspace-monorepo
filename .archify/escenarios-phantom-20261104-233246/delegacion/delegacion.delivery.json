@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "948780d8-15e1-4151-8223-637861f96054",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/candidate.json",
+  "output": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/delegacion.html",
+  "specification": {
+    "sha256": "f92102ed4e74d5400bc6c9f2b96304786a5a2be948c1240c2c2225dabdcef3a1",
+    "bytes": 3779
+  },
+  "artifact": {
+    "sha256": "9c066d7e11ea53011719538151e48d93dab82181885f5bb4d0fb9ad20f263355",
+    "bytes": 851412
+  }
+}

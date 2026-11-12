@@ -1,0 +1,11 @@
+{
+  "id": "commit-procedure",
+  "version": "1.0.0",
+  "description": "Preparar un mensaje de commit conforme al cambio, la evidencia disponible y las convenciones del proyecto.",
+  "actions": ["commit.prepare"],
+  "requiresTools": ["read"],
+  "bodyFile": "commit-procedure.md",
+  "resources": [
+    { "name": "references/context-tools.md", "mediaType": "text/markdown", "file": "references/context-tools.md" }
+  ]
+}

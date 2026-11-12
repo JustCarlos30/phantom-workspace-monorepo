@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "lifecycle",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/sesion/candidate.json",
+    "sha256": "9af7dea211778b12294204b7ff4611b13ea0d5e7d1177541bd5e067e58b8c0d4",
+    "bytes": 2936
+  },
+  "artifact": {
+    "path": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/sesion/sesion.html",
+    "sha256": "29e5ce2ba11c1cc76cdcd72ed2a6ad3950aaad7a276dcabd16acd8d2740d4d61",
+    "bytes": 849026
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/sesion/sesion.finalize.json",
+    "summaryReceipt": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/sesion/sesion.finalize-summary.json",
+    "browserCheckReceipt": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/sesion/sesion.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-05T05:25:28.374Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 1922,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 2
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "from": "reconciliar",
+            "to": "observar",
+            "label": "run vigente y vivo",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "from": "replanificar",
+            "to": "reanudar",
+            "label": "vigente",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            655.5,
+            192
+          ]
+        },
+        {
+          "left": {
+            "from": "observar",
+            "to": "reconciliar",
+            "label": "caduca",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "from": "replanificar",
+            "to": "reanudar",
+            "label": "vigente",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            655.5,
+            174
+          ]
+        }
+      ],
+      "detours": [],
+      "truncated": false
+    },
+    "repair": "Advisory only: this mode places or routes these relationships itself. Report them; do not remove relationships or meaning to reduce crossings."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "d04b2af6-091d-4687-aa91-6342dd2d85e6",
+  "status": "current",
+  "command": "deliver",
+  "type": "workflow",
+  "input": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/intencion/candidate.json",
+  "output": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/intencion/intencion.html",
+  "specification": {
+    "sha256": "6fe1a96cd496062cbc71055601834540b7ddd69ca32a2c273d14362205ea9839",
+    "bytes": 2846
+  },
+  "artifact": {
+    "sha256": "ade51197581bcb5c3aab436e5542d93317b88509184a0e5e48f8e38d0807710e",
+    "bytes": 844113
+  }
+}

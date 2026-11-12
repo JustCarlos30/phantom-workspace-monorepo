@@ -1,0 +1,60 @@
+import { spawn } from 'node:child_process';
+import { boundedPath } from './workspace.mjs';
+import { checkedArgv, isNodeTest, testEvidence } from './test-report.mjs';
+import { stopProcess } from './managed-process.mjs';
+
+export { stopProcess };
+
+// La base usa solo minPassedTests; el crecimiento se exige sobre evidencia final.
+export function evaluateCheckGrowth(result, spec, baseline) {
+  if (spec.minNewPassedTests === undefined) return result;
+  const previous = baseline.find(item => item.name === spec.name && item.cwd === spec.cwd && JSON.stringify(item.argv) === JSON.stringify(spec.argv));
+  const baselinePassedTests = previous?.tests?.counts?.passed ?? null;
+  const enough = Number.isSafeInteger(baselinePassedTests) && Number.isSafeInteger(result.tests?.counts?.passed) &&
+    result.tests.counts.passed - baselinePassedTests >= spec.minNewPassedTests;
+  const error = result.error || (enough ? null : 'insufficient_new_tests');
+  return { ...result, passed: result.passed && enough, error,
+    tests: { ...result.tests, baselinePassedTests, minNewPassedTests: spec.minNewPassedTests,
+      passed: Boolean(result.tests?.passed && enough), error: result.tests?.error || (enough ? null : 'insufficient_new_tests') } };
+}
+
+export async function check(root, spec, signal, tracker) {
+  const { absolute: cwd } = await boundedPath(root, spec.cwd);
+  const startedAt = Date.now();
+  const argv = checkedArgv(spec.argv);
+  const env = { ...process.env, CI: '1' };
+  // Un verificador es un runner independiente, aunque Phantom se pruebe dentro de node:test.
+  delete env.NODE_TEST_CONTEXT;
+  let managed;
+  if (tracker) {
+    try { managed = await tracker.prepare({ kind: 'check', command: argv[0], args: argv.slice(1), cwd, env, signal }); }
+    catch (error) { return { name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: false, error: `process_guard: ${error.message}`, durationMs: Date.now() - startedAt }; }
+  }
+  return new Promise(resolve => {
+    if (signal?.aborted && !managed) return resolve({ name: spec.name, passed: false, error: 'cancelled', durationMs: 0 });
+    const child = managed?.child ?? spawn(argv[0], argv.slice(1), { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
+    let stdout = '', stderr = '', error = null, killTimer;
+    const limit = 1024 * 1024;
+    const cancel = reason => { error = reason; stopProcess(child); killTimer ??= setTimeout(() => stopProcess(child, 'SIGKILL'), 1000); };
+    child.stdout.on('data', chunk => { stdout += chunk; if (Buffer.byteLength(stdout) > limit) cancel('output_limit'); });
+    child.stderr.on('data', chunk => { stderr += chunk; if (Buffer.byteLength(stderr) > limit) cancel('output_limit'); });
+    const timeout = setTimeout(() => cancel('timeout'), spec.timeoutMs);
+    const abort = () => cancel('cancelled');
+    signal?.addEventListener('abort', abort, { once: true });
+    child.once('error', e => { error = e.message; });
+    const done = (exitCode, exitSignal, guarded) => {
+      clearTimeout(timeout); clearTimeout(killTimer); signal?.removeEventListener('abort', abort);
+      if (guarded?.error) error ??= `process_guard: ${guarded.error}`;
+      if (guarded?.receipt?.targetExit) { exitCode = guarded.code === 0 ? guarded.receipt.targetExit.code : guarded.code; exitSignal = guarded.receipt.targetExit.signal ?? guarded.signal; }
+      else if (guarded) { exitCode = null; error ??= 'process_guard: comando sin desenlace confirmado'; }
+      const tests = isNodeTest(spec.argv) ? testEvidence(stdout, spec.minPassedTests ?? 1) : null;
+      if (!error && tests && !tests.passed) error = tests.error;
+      resolve({ name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: exitCode === 0 && !error && !exitSignal, exitCode, signal: exitSignal, error, tests, stdout: stdout.slice(0, limit), stderr: stderr.slice(0, limit), durationMs: Date.now() - startedAt });
+    };
+    if (managed) {
+      managed.closed.then(result => done(result.code, result.signal, result));
+      try { managed.start(); } catch (failure) { error = `process_guard: ${failure.message}`; stopProcess(child); }
+    } else child.once('close', done);
+    if (signal?.aborted) abort();
+  });
+}

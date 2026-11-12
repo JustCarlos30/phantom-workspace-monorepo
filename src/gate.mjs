@@ -1,0 +1,157 @@
+import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
+import { boundedPath } from './workspace.mjs';
+import { skillToolNames, skillToolMethod, canonicalArguments, skillMcpResponse } from './skills-mcp.mjs';
+
+const readers = new Set(['read', 'glob', 'grep', 'list']);
+const writers = new Set(['edit', 'write', 'apply_patch']);
+const knowledgeTools = new Set(['phantom_context', 'phantom_source']);
+
+export async function authorize(root, spec, tool, args) {
+  if (spec.lane === 'conversation') throw new Error('La conversación no ejecuta herramientas');
+  if (knowledgeTools.has(tool)) return [];
+  if (skillToolNames.has(tool)) return [];
+  if (!readers.has(tool) && !writers.has(tool)) throw new Error(`Herramienta fuera del contrato de etapa 1: ${tool}`);
+  if (readers.has(tool)) {
+    await boundedPath(root, args.filePath ?? args.path ?? '.');
+    return [];
+  }
+  if (spec.lane !== 'direct') throw new Error('El mandato solo permite lectura');
+  let paths;
+  if (tool === 'apply_patch') {
+    if (typeof args.patchText !== 'string' || !args.patchText.startsWith('*** Begin Patch')) throw new Error('Parche inválido');
+    paths = [...args.patchText.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm)].map(m => m[1]);
+    if (!paths.length) throw new Error('Parche sin rutas identificables');
+  } else {
+    paths = [args.filePath];
+  }
+  for (const file of paths) {
+    const { absolute, relative } = await boundedPath(root, file, { write: true });
+    if (!spec.scope.includes(relative)) throw new Error(`Edición fuera del alcance: ${relative}`);
+    if (tool === 'write') {
+      try { await lstat(absolute); throw new Error('Usa edit para modificar un archivo existente'); }
+      catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+  }
+  return paths;
+}
+
+export async function startGate({ store, runId, root, spec, knowledge, policyStamp, skills, assertAuthority, inheritedRules = [] }) {
+  const token = randomBytes(32).toString('hex');
+  let sessionId = null, ready = false;
+  const calls = new Set();
+  const writes = new Map();
+  const pendingSkills = new Map();
+  const pending = new Set();
+  let turns = 0;
+  const handle = async (req, res) => {
+    const abort = new AbortController();
+    res.once('close', () => { if (!res.writableEnded) abort.abort(new Error('context_cancelled')); });
+    res.setHeader('Content-Type', 'application/json');
+    try {
+      const auth = Buffer.from(req.headers.authorization ?? '');
+      const expected = Buffer.from(`Bearer ${token}`);
+      if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) { res.writeHead(401); res.end('{}'); return; }
+      if (req.url === '/mcp/skills') {
+        if (!skills) { res.writeHead(404); res.end('{}'); return; }
+        if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); res.writeHead(405); res.end('{}'); return; }
+        let raw = ''; for await (const chunk of req) { raw += chunk; if (Buffer.byteLength(raw) > 2 * 1024 * 1024) throw new Error('Mensaje MCP excesivo'); }
+        let request;
+        try { request = JSON.parse(raw); }
+        catch { res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } })); return; }
+        const response = await skillMcpResponse(request, (name, args) => {
+          if (!sessionId) throw new Error('skill_session_unbound: todavía no hay sesión ejecutora');
+          const active = store?.active(runId);
+          if (active && active.task.status !== 'running') throw new Error('El intento ya no admite herramientas');
+          const signature = canonicalArguments(args);
+          const entry = [...pendingSkills.entries()].find(([, p]) => !p.consumed && p.method === name && p.arguments === signature);
+          if (!entry) throw new Error('skill_request_unauthorized: falta la autorización previa de la herramienta');
+          entry[1].consumed = true;
+          skills.assertReady();
+          const result = name === 'resolve' ? skills.resolve(args) : skills[name](args, 'mcp_pending');
+          entry[1].result = result;
+          return result;
+        });
+        if (response === null) { res.writeHead(202); res.end(); } else res.end(JSON.stringify(response));
+        return;
+      }
+      if (req.method !== 'POST') throw new Error('Método no permitido');
+      let body = '';
+      for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 2 * 1024 * 1024) throw new Error('Evento demasiado grande'); }
+      const data = JSON.parse(body);
+      if (req.url === '/hello') { res.end(JSON.stringify({ ok: true, capabilities: { knowledge: Boolean(knowledge), skills: Boolean(skills) } })); return; }
+      if (req.url === '/ready') { ready = true; res.end('{"ok":true}'); return; }
+      store?.active(runId);
+      if (!sessionId || data.sessionID !== sessionId) throw new Error('Sesión no vinculada al intento vigente');
+      const taskId = store?.run(runId).taskId;
+      if (req.url === '/model') {
+        await assertAuthority?.();
+        skills?.assertReady();
+        if (++turns > spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
+        store?.consume(runId, 'model'); store?.event(taskId, runId, 'model.requested', { model: data.model });
+      } else if (req.url === '/before') {
+        await assertAuthority?.();
+        if (!data.callID || calls.has(data.callID)) throw new Error('Acción duplicada o sin identidad');
+        if (knowledgeTools.has(data.tool) && !knowledge) throw new Error('La sesión no tiene servicio de contexto');
+        if (skillToolNames.has(data.tool) && !skills) throw new Error('La sesión no tiene catálogo de skills');
+        if (writers.has(data.tool) || skillToolNames.has(data.tool)) skills?.assertReady();
+        if (knowledge && writers.has(data.tool)) await knowledge.assertPolicy(root, spec.scope, policyStamp);
+        const paths = await authorize(root, spec, data.tool, data.args ?? {});
+        if (calls.has(data.callID)) throw new Error('Acción duplicada');
+        store?.consume(runId, 'tool');
+        calls.add(data.callID);
+        if (skillToolNames.has(data.tool)) pendingSkills.set(data.callID, { method: skillToolMethod(data.tool), arguments: canonicalArguments(data.args ?? {}), args: structuredClone(data.args ?? {}), consumed: false });
+        if (writers.has(data.tool)) writes.set(data.callID, paths);
+        // Durabilidad antes del efecto; la confirmación llega por separado.
+        store?.event(taskId, runId, 'action.intended', data);
+      } else if (req.url === '/after') {
+        if (!calls.has(data.callID)) throw new Error('Resultado de acción desconocida');
+        store?.event(taskId, runId, 'action.observed', data);
+        const pendingSkill = pendingSkills.get(data.callID);
+        if (pendingSkill?.result && typeof data.output === 'string') {
+          let observed;
+          try { observed = JSON.parse(data.output); } catch { /* Una respuesta fallida o perdida no acredita entrega. */ }
+          if (canonicalArguments(observed) === canonicalArguments(pendingSkill.result)) skills.acknowledge(pendingSkill.method, pendingSkill.args);
+        }
+        pendingSkills.delete(data.callID);
+        if (knowledge && writes.has(data.callID)) await knowledge.invalidate(root, writes.get(data.callID));
+      } else if (req.url === '/context') {
+        if (!knowledge) throw new Error('Servicio de contexto no disponible');
+        await assertAuthority?.();
+        const within = data.path ? (await boundedPath(root, data.path)).relative || '.' : '.';
+        const packet = await knowledge.contextPacket(root, { query: data.query ?? '', within, scopes: data.path ? [within] : spec.scope, maxBytes: 14000, signal: abort.signal, inheritedRules });
+        await assertAuthority?.();
+        abort.signal.throwIfAborted(); store?.active(runId);
+        store?.event(taskId, runId, 'context.retrieved', { bytes: packet.metrics.bytes, sources: packet.sources.map(s => ({ citation: s.citation, path: s.path, hash: s.hash })), memories: [...packet.memory.rules, ...packet.memory.observations].map(m => ({ id: m.id, revision: m.revision })), indexStatus: packet.index.status });
+        res.end(JSON.stringify(packet)); return;
+      } else if (req.url === '/source') {
+        if (!knowledge) throw new Error('Servicio de contexto no disponible');
+        const source = await knowledge.source(root, data.citation);
+        abort.signal.throwIfAborted(); store?.active(runId);
+        store?.event(taskId, runId, 'source.retrieved', { citation: data.citation, status: source.status, bytes: Buffer.byteLength(source.body ?? '') });
+        res.end(JSON.stringify(source)); return;
+      } else throw new Error('Ruta desconocida');
+      res.end('{"ok":true}');
+    } catch (error) {
+      try { store?.event(store.run(runId).taskId, runId, 'control.rejected', { endpoint: req.url, reason: error.message }); } catch { /* El error original se devuelve al ejecutor. */ }
+      if (!res.destroyed) { res.writeHead(403); res.end(JSON.stringify({ error: error.message })); }
+    }
+  };
+  const server = createServer((req, res) => {
+    const operation = handle(req, res); pending.add(operation);
+    operation.then(() => pending.delete(operation), () => pending.delete(operation));
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  return {
+    url: `http://127.0.0.1:${server.address().port}`, token,
+    capabilities: { knowledge: Boolean(knowledge), skills: Boolean(skills) },
+    get ready() { return ready; },
+    bind(id) { if (sessionId) throw new Error('La sesión ya está vinculada'); sessionId = id; },
+    async close() {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await Promise.allSettled([...pending]);
+    },
+  };
+}

@@ -1,0 +1,237 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Phantom · diseño conceptual",
+    "locale": "es",
+    "output": ".archify/architecture-phantom-20261104-232056/phantom.html",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "directo",
+        "label": "Trabajo directo",
+        "focus": ["usuario", "control", "ejecutor", "verificador", "cierre", "resultado"],
+        "note": "Una acción clara usa contexto selectivo, comprobación proporcional y cierre con evidencia."
+      },
+      {
+        "id": "gobernanza",
+        "label": "Tu control",
+        "focus": ["usuario", "perfil", "control", "comunicacion"],
+        "note": "Phantom actúa dentro del mandato y consulta decisiones materiales pendientes; el silencio no autoriza."
+      },
+      {
+        "id": "coordinado",
+        "label": "Cuándo delegar",
+        "focus": ["control", "planner", "ejecutor", "verificador"],
+        "note": "La card y la delegación se activan si ayudan a resolver incertidumbre o dependencias; no son pasos obligatorios."
+      },
+      {
+        "id": "contexto",
+        "label": "Contexto del proyecto",
+        "focus": ["cartographer", "perfil", "control", "planner", "ejecutor"],
+        "note": "El perfil conserva procedencia y vigencia. Cada rol recibe lo pertinente y puede consultar los originales."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "usuario",
+      "type": "external",
+      "icon": "person",
+      "label": "Tú",
+      "sublabel": "objetivo y autoridad",
+      "pos": [40, 40],
+      "size": [170, 90]
+    },
+    {
+      "id": "control",
+      "type": "security",
+      "label": "Control de Phantom",
+      "sublabel": "mandato · contexto · límites",
+      "tag": "intención antes que esfuerzo",
+      "pos": [340, 40],
+      "size": [220, 90]
+    },
+    {
+      "id": "ejecutor",
+      "type": "backend",
+      "label": "Ejecutor",
+      "sublabel": "inspecciona o implementa",
+      "tag": "roles y modelos por evaluar",
+      "pos": [710, 40],
+      "size": [200, 90]
+    },
+    {
+      "id": "verificador",
+      "type": "backend",
+      "label": "Verificar",
+      "sublabel": "checks + judge si hace falta",
+      "tag": "reparación acotada",
+      "pos": [1020, 40],
+      "size": [180, 90]
+    },
+    {
+      "id": "perfil",
+      "type": "database",
+      "label": "Perfil del proyecto",
+      "sublabel": "normas · hechos · inferencias",
+      "tag": "alcance, fuentes y vigencia",
+      "pos": [40, 300],
+      "size": [200, 90]
+    },
+    {
+      "id": "comunicacion",
+      "type": "frontend",
+      "label": "Respuesta / decisión",
+      "sublabel": "motivo · impacto · evidencia",
+      "tag": "preguntar solo si es material",
+      "pos": [340, 300],
+      "size": [220, 90]
+    },
+    {
+      "id": "planner",
+      "type": "backend",
+      "label": "Planner + card",
+      "sublabel": "contratos para delegar",
+      "tag": "solo trabajo coordinado",
+      "pos": [710, 300],
+      "size": [200, 90]
+    },
+    {
+      "id": "cierre",
+      "type": "database",
+      "label": "Cierre del runtime",
+      "sublabel": "estado · consumo · evidencia",
+      "tag": "cada run tiene desenlace",
+      "pos": [1020, 300],
+      "size": [180, 90]
+    },
+    {
+      "id": "cartographer",
+      "type": "backend",
+      "label": "Bootstrap / Cartographer",
+      "sublabel": "inventario y lectura selectiva",
+      "tag": "al iniciar o cambiar fuentes",
+      "pos": [40, 550],
+      "size": [200, 90]
+    },
+    {
+      "id": "resultado",
+      "type": "frontend",
+      "label": "Resumen para ti",
+      "sublabel": "resultado, coste y pendientes",
+      "tag": "respaldo bajo demanda",
+      "pos": [1020, 550],
+      "size": [180, 90]
+    }
+  ],
+  "connections": [
+    {
+      "id": "peticion",
+      "from": "usuario",
+      "to": "control",
+      "label": "objetivo",
+      "variant": "emphasis"
+    },
+    {
+      "id": "conocimiento-vigente",
+      "from": "perfil",
+      "to": "control",
+      "label": "normas + mapa"
+    },
+    {
+      "id": "actualizar-perfil",
+      "from": "cartographer",
+      "to": "perfil",
+      "label": "hechos / propuestas"
+    },
+    {
+      "id": "conversar-o-consultar",
+      "from": "control",
+      "to": "comunicacion",
+      "label": "conversar / consultar"
+    },
+    {
+      "id": "decision-explicita",
+      "from": "comunicacion",
+      "to": "control",
+      "label": "si decides",
+      "variant": "security"
+    },
+    {
+      "id": "trabajo-directo",
+      "from": "control",
+      "to": "ejecutor",
+      "label": "acción autorizada",
+      "variant": "emphasis"
+    },
+    {
+      "id": "activar-planificacion",
+      "from": "control",
+      "to": "planner",
+      "label": "si coordinado"
+    },
+    {
+      "id": "delegacion-acotada",
+      "from": "planner",
+      "to": "ejecutor",
+      "label": "card acotada"
+    },
+    {
+      "id": "comprobar-entregable",
+      "from": "ejecutor",
+      "to": "verificador",
+      "label": "resultado",
+      "variant": "emphasis"
+    },
+    {
+      "id": "reparacion-acotada",
+      "from": "verificador",
+      "to": "ejecutor",
+      "label": "si reparable"
+    },
+    {
+      "id": "desenlace-verificado",
+      "from": "verificador",
+      "to": "cierre",
+      "label": "registrar desenlace",
+      "variant": "emphasis"
+    },
+    {
+      "id": "entrega-breve",
+      "from": "cierre",
+      "to": "resultado",
+      "label": "resumir evidencia",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Gobernanza con poca fricción",
+      "items": [
+        "Las normas confirmadas gobiernan; los patrones inferidos siguen siendo propuestas.",
+        "Se consulta si falta una decisión material de resultado, autoridad, alcance o presupuesto.",
+        "El resumen conserva incertidumbre y contraevidencia que puedan cambiar tu decisión."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Esfuerzo proporcional",
+      "items": [
+        "Conversar no activa cambios. Inspeccionar y editar usan acciones distintas según el mandato.",
+        "Planner, delegación y judge son capacidades condicionales; un rol no exige un modelo separado.",
+        "La reparación necesita un fallo corregible y presupuesto. Un bloqueo o límite también produce un desenlace."
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Diseño, no implementación",
+      "items": [
+        "Base: PHANTOM_MEMORY.md. El motor, los modelos y los presupuestos concretos siguen pendientes.",
+        "El runtime registra las fases y reconcilia interrupciones. Un run terminado no implica una tarea resuelta.",
+        "La fuente completa sigue accesible; se evalúan decisiones, calidad, tiempo humano y gasto agregado."
+      ]
+    }
+  ]
+}

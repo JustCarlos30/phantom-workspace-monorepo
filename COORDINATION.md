@@ -1,0 +1,171 @@
+# Fase 3 — coordinación con contratos explícitos
+
+Phantom ejecuta una card mediante **un nivel de hijos directos**, integra sus
+entregas y comprueba el resultado completo. El coordinador es código local; no
+añade una llamada de planificación o resumen al modelo. Cada hijo utiliza una
+sesión y un servidor OpenCode propios con los controles del carril directo.
+
+## Usar un plan
+
+[`examples/coordinated.json`](examples/coordinated.json) contiene un contrato
+completo. Ajusta workspace, objetivos, archivos y checks al proyecto:
+
+```sh
+phantom create /ruta/al/contrato-coordinado.json
+phantom run task_ID --model openai/gpt-6-astra --variant medium
+phantom show task_ID
+phantom events task_ID
+```
+
+También se puede registrar con `card`, usando `--plan` para el objeto
+`coordination` y las opciones habituales de alcance y aceptación:
+
+```sh
+phantom card "Integrar API y cliente" --workspace /ruta/al/repo \
+  --scope api.mjs --scope client.mjs \
+  --check '["node","--test","integration.test.mjs"]' \
+  --protect integration.test.mjs --plan /ruta/al/plan.json
+```
+
+Un contrato completo permite elegir los límites del padre. Una card sin plan
+puede conservarse como borrador; ejecutarla requiere `coordination` y checks del
+conjunto. El MCP `tasks(operation: "show")` muestra los hijos y sus estados a
+través de la card. La CLI permite inspeccionar también cada tarea hija por ID.
+
+### Forma de `coordination`
+
+- `maxConcurrency`: de 1 a 4 hijos activos; predeterminado 2.
+- `children`: de 1 a 8 contratos, con `key`, `goal`, `scope`, `checks`, `budget`,
+  `dependencies` y `skills` opcionales. `goal`, `scope` y checks son necesarios.
+- `key`: identificador único con letras minúsculas, números, `_` o `-`, empezando
+  por una letra. Las dependencias internas nombran estas claves.
+- `dependencies: ["api"]` retrasa ese hijo hasta aceptar la entrega de `api`.
+  Recibe los cambios exactos de sus antecesores; las ramas independientes parten
+  de la base común. Se rechazan referencias inexistentes y ciclos.
+- Cada archivo del alcance del padre pertenece a un solo hijo. Se rechazan
+  solapamientos, rutas archivo/directorio incompatibles y edición de checks
+  protegidos del padre o de otros hijos.
+
+La interfaz entre unidades debe estar definida en objetivos, fuentes o checks.
+El plan es explícito; no hay descomposición automática ni delegación recursiva.
+Los hijos usan el modelo/variante elegidos para el run.
+
+## Recorrido y autoridad
+
+1. **Base identificada.** Se obtiene un lease del workspace principal y un
+   snapshot de HEAD, índice, bytes y modos, incluidos cambios staged, unstaged y
+   archivos nuevos no ignorados. Hace falta un commit inicial y un índice sin
+   conflictos.
+2. **Preflight aislado.** Se crea un worktree de integración sin ejecutar hooks
+   de checkout. Su índice privado y archivos reproducen la base observada. Los
+   checks iniciales se ejecutan allí: una regresión previa, efectos sobre el
+   snapshot o pruebas filtradas a cero bloquean antes de delegar.
+3. **Hijos.** Se registran contratos y relaciones padre/intento/hijo antes de
+   ejecutarlos. Cada worktree es detached, comparte identidad de proyecto y
+   conserva una base verificable. El original queda reservado al coordinador.
+4. **Contexto pertinente.** Cada hijo recibe sus propias fuentes y normas del
+   proyecto, las normas aplicables del workspace de origen y las referencias de
+   sus dependencias. No recibe el historial completo del padre ni observaciones
+   privadas de otros workspaces. `phantom_context` también permite recuperar las
+   normas heredadas, dentro del presupuesto existente.
+5. **Entrega identificada.** El hijo completa su verificación y detiene el motor
+   antes de entregar. El padre conserva base, intento, snapshot, cambios, bytes,
+   modos y respuesta. Revalida estado, contenido, políticas y versiones de skills
+   antes de usar una entrega; una entrega alterada o sustituida bloquea.
+6. **Integración.** Los archivos atribuibles se combinan en el worktree privado.
+   Pasar checks individuales no completa la card: los checks del padre deben
+   pasar sobre el conjunto.
+7. **Publicación y cierre.** Se exige que la base original siga intacta; se
+   registra la intención antes de publicar cada archivo. Se comprueba de nuevo
+   el conjunto en el workspace principal y se vincula el cierre a su snapshot
+   final y a las entregas de todos los hijos.
+
+Los worktrees reproducen archivos Git y nuevos no ignorados. Los archivos
+ignorados, como dependencias locales o secretos de entorno, no se copian. Los
+checks deben poder ejecutarse en esos worktrees con sus prerrequisitos resueltos.
+Siguen aplicando las restricciones actuales sobre symlinks, submódulos y escritura
+de hardlinks. Los comandos declarados son de confianza y comparten el entorno
+local: un worktree no es un sandbox de procesos.
+
+## Presupuesto, skills y cancelación
+
+- `budget.timeoutMs` del padre cubre el intento coordinado; cada hijo conserva
+  también su plazo propio. Turnos y herramientas se cargan **atómicamente al hijo
+  y al padre antes del efecto**. Dos sesiones no pueden gastar por separado el
+  mismo margen agregado.
+- Las reparaciones se declaran por hijo. El padre utiliza `maxRepairs: 0`; una
+  integración fallida se conserva para revisar el contrato o preparar otro
+  intento. Los turnos de reparación de hijos también consumen el presupuesto total.
+- Las skills obligatorias del padre se fijan por versión/hash y se incorporan a
+  los contratos hijos junto a sus requisitos particulares. El contexto recuperado
+  bajo demanda sigue registrado por intento. Retirar una versión o corregir una
+  norma aplicable impide continuar con la autoridad anterior.
+- Ante fallo de un hijo o **Ctrl+C**, el padre aborta y espera los trabajos activos,
+  cancela los hijos todavía pendientes y conserva entregas y diagnósticos. No
+  cierra mientras quede un hijo activo o listo por ejecutar.
+- El padre agrega contadores y uso reportado, incluyendo hijos fallidos. No hay
+  una llamada adicional para redactar el cierre ni routing automático de modelos.
+  Los contadores de tokens/caché no equivalen a una factura.
+
+## Evidencia y límites operativos
+
+Además de las evidencias habituales de cada hijo, el intento padre guarda:
+
+```text
+contract.json, base.json, context.json, originals.json
+baseline-checks.json
+input-CLAVE.json                 snapshot de entrada y dependencias
+delivery-CLAVE.json              intento, snapshot y archivos entregados
+integration-checks.json          aceptación del conjunto aislado
+publication.json                intención o publicación verificada
+verification-0.json             checks en el workspace principal
+revision-0/task.patch            cambio atribuible a la card
+usage.json, timings.json
+children/run_ID/                 evidencia completa de cada intento hijo
+workspaces/integration/          conjunto ensamblado
+workspaces/child-CLAVE/          worktrees de los hijos
+engines/CLAVE.sqlite             base de OpenCode por hijo
+```
+
+Los worktrees y evidencias se conservan para revisión; no se hacen commits,
+merges, resets ni limpieza automática del trabajo del usuario. La publicación
+es por archivo, no una transacción global del filesystem. Si falla después de
+publicar parte del cambio, la card queda bloqueada y registra los efectos
+observados; no hace un rollback que pueda sobrescribir cambios ajenos. Examina
+la evidencia y prepara un contrato actualizado antes de repetir efectos.
+
+Desde 0.5, los guardianes detienen sus grupos si se pierde el controlador y
+`recover` reconcilia la card y sus hijos. `verify` puede cerrar un conjunto ya
+publicado si todas las entregas completas siguen vigentes. La publicación de
+hijos incompletos y la reanudación del modelo no se automatizan; el supervisor
+continuo sigue pendiente. Véase [RECOVERY.md](RECOVERY.md).
+
+## Verificar y probar
+
+```sh
+npm run test:coordination
+npm run demo:coordination                         # Proveedor local determinista
+npm run demo:coordination -- --dependent          # Cliente espera la entrega API
+npm run demo:coordination -- openai/gpt-6-astra    # Dos hijos con modelo real
+```
+
+La demo prepara un repositorio de ensayo y conserva un `summary.json` con ambos
+intentos, checks y consumo. Es un piloto del mecanismo, no un benchmark de ahorro
+frente a un ejecutor único ni prueba de recuperación tras un crash.
+
+### Evidencia del 2026-11-10
+
+- Suite completa: **94 pruebas del núcleo y 29 de integración** pasadas, sin
+  omisiones. La cobertura propia de coordinación incluye 22 pruebas de control
+  y 6 con OpenCode real/proveedor local.
+- Piloto con Astra `medium`: dos hijos en paralelo, 19,70 s hasta el desenlace,
+  6 turnos y 4 herramientas; 19 672 tokens reportados, incluida caché. Cada hijo
+  pasó sus dos tests, y el conjunto pasó sus dos tests tanto aislado como publicado.
+  HEAD, índice y trabajo previo se conservaron; cero reparaciones.
+- Recibos: `.phantom/coordination-XDtuN5/summary.json` y `audit.json`. El piloto
+  precede a las comprobaciones finales de base asignada/publicación; la auditoría
+  posterior confirmó esas relaciones y volvió a comprobar el resultado actual.
+  Las guardas nuevas pasaron además las suites completas.
+
+La comparación con un único ejecutor y la adopción en un proyecto real más
+amplio siguen pendientes; estos datos no establecen ahorro de tokens o latencia.

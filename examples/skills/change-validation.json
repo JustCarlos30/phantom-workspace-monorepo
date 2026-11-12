@@ -1,0 +1,9 @@
+{
+  "id": "change-validation",
+  "version": "1.0.0",
+  "description": "Revisar que un cambio satisface el encargo y las convenciones aplicables, con evidencia concreta.",
+  "actions": ["change.validate"],
+  "requiresTools": ["read"],
+  "body": "Parte del objetivo, el alcance y los checks declarados. Inspecciona el cambio y sus consumidores pertinentes con lecturas dirigidas. Distingue requisitos explícitos de convenciones inferidas. Describe incumplimientos con archivo y escenario concreto; si falta una decisión material, informa el bloqueo. Phantom ejecuta los checks y controla el cierre sobre el artefacto vigente. No declares comprobaciones que no se hayan ejecutado ni conviertas esta revisión en trabajo adicional fuera del mandato. Si ya tienes las fuentes necesarias, evita redescubrirlas.",
+  "resources": []
+}

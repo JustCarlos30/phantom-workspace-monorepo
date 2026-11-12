@@ -1,0 +1,6 @@
+node_modules/
+.phantom/
+*.sqlite*
+.env
+.env.*
+!.env.example

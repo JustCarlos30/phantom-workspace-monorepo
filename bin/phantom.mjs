@@ -1,0 +1,269 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { homedir } from 'node:os';
+import { Store } from '../src/store.mjs';
+import { contract, lintContract } from '../src/contract.mjs';
+import { execute, converse } from '../src/runtime.mjs';
+import { Knowledge } from '../src/knowledge.mjs';
+import { Skills, SkillSession } from '../src/skills.mjs';
+import { readSkillPackage } from '../src/skill-format.mjs';
+import { projectIdentity } from '../src/workspace.mjs';
+import { renderOutcome } from '../src/communication.mjs';
+import { packageInfo } from '../src/package-info.mjs';
+
+const metadata = await packageInfo();
+const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode
+
+  install --target CLIENTE             Instalar MCP + bootstrap nativo
+       [--user | --project]             Usuario o proyecto actual (default)
+       [--workspace RUTA] [--dry-run]   Previsualizar o elegir raíz del proyecto
+  uninstall --target CLIENTE           Retirar solamente componentes propios
+  install-status --target CLIENTE      Comprobar registro y archivos instalados
+  mcp [--workspace RUTA]               Servidor stdio del toolkit portable
+  version                             Versión del paquete
+
+  create CONTRATO.json                 Registrar tarea o card según su carril
+  do "objetivo" --workspace RUTA        Crear un encargo acotado y ejecutarlo
+       --scope archivo --check '["node","test.mjs"]' --model proveedor/modelo
+  inspect "consulta" --workspace RUTA   Inspeccionar con herramientas de lectura
+  card "objetivo" --workspace RUTA      Registrar card (--scope requerido)
+       --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
+  run ID --model proveedor/modelo       Ejecutar y verificar una tarea
+  ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
+  list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
+       [--scope project|worktree]       Proyecto por defecto al indicar workspace
+  migrate-projects [--dry-run]          Asignar proyecto a tareas antiguas
+  show ID                              Contrato, estado y último intento
+  events ID                            Registro durable de eventos
+  cancel ID                            Cancelar una tarea/card pendiente o bloqueada
+  recovery-status [ID]                 Inspeccionar controladores y procesos registrados
+  recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
+  verify ID                            Verificar artefacto recuperado, sin llamar al modelo
+  index --workspace RUTA               Reconciliar índice textual local
+  index-status --workspace RUTA        Ver cobertura y última comprobación
+  search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
+  source CITA --workspace RUTA         Leer una cita si sigue vigente
+  memory-add NOTA.json --workspace RUTA Registrar una memoria explícita
+  memory-edit ID --from NOTA.json      Corregir con --workspace y --revision
+  memory-retire ID --revision N        Retirar de recuperación (con --workspace)
+  memory-list --workspace RUTA         Ver recuerdos y su vigencia
+  memory-history ID --workspace RUTA   Consultar revisiones completas
+  recall "consulta" --workspace RUTA   Recuperar memoria selectiva
+  skill-publish PAQUETE.json           Publicar versión inmutable y activarla
+       --global | --workspace RUTA      Ámbito general o del proyecto Git
+  skill-list [--all-versions]          Listar metadatos (--global o --workspace)
+  skill-resolve ACCION --workspace R   Resolver skills del proyecto + generales
+       [--query TEXTO] [--limit N]      Buscar también por metadatos
+  skill-show ID [--version V]          Leer paquete (--global o --workspace)
+  skill-activate ID --version V        Seleccionar una versión publicada
+  skill-retire ID --version V          Retirar una versión; bloquea su uso
+
+Opciones:
+  --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
+  --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
+  --model ID            Modelo explícito; usa las credenciales de OpenCode
+  --variant NOMBRE      Esfuerzo/variante admitido por el modelo (p. ej. medium)
+  --provider-config F   JSON con provider/providers para endpoints personalizados
+   --workspace RUTA     Repositorio para tareas, consultas y list
+   --scope VALOR        Archivo editable (do/card) o project|worktree (list)
+  --check JSON         Comando de aceptación como array argv (repetible)
+  --protect ARCHIVO    Archivo de comprobación protegido (repetible)
+  --from ARCHIVO       Contenido completo de la nueva revisión de memoria
+  --revision N         Revisión esperada para corregir/retirar, sin pisar cambios
+  --reason TEXTO       Motivo de corrección o retirada
+  --limit N            Máximo de resultados de búsqueda (1–20)
+  --within RUTA        Limitar búsqueda a archivo/directorio relativo
+  --rebuild            Reconstruir índices derivados conservando memorias
+  --action ACCION      Capacidad requerida en do/inspect/card (repetible)
+  --require-skill JSON Referencia exacta {scope,id,version,sha256} (repetible)
+  --plan ARCHIVO       coordination con children y maxConcurrency para card
+  --skill-bytes N      Presupuesto de cuerpos/recursos por intento (1024–48000)
+  --global             Operar sobre skills generales
+  --version V          Versión exacta de una skill
+  --all-versions       Incluir versiones históricas y retiradas en skill-list
+  --query TEXTO        Consulta de metadatos en skill-resolve
+  --detail             Pedir explicación ampliada y mostrar datos del intento
+  --context-format F   compact (predeterminado) o pretty, para diagnóstico
+  --startup MODO       overlap (predeterminado) o serial, para diagnóstico
+  --target CLIENTE     claude, codex, opencode o all (default all)
+  --user               Instalación para el usuario
+  --project            Instalación para un proyecto (default)
+  --dry-run            Previsualizar instalación o migrate-projects sin escribir
+  --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
+  --json               Salida estructurada
+
+La aceptación de un cambio requiere checks declarados. Ctrl+C cancela el intento.
+Las cards con plan explícito ejecutan hijos aislados y verifican el conjunto.
+`;
+
+let store, knowledge, skills;
+try {
+  const args = process.argv.slice(2);
+  if (args.some(a => a === '--version' || a === '-V') && args.every(a => ['--version', '-V', '--json'].includes(a))) args.splice(0, args.length, 'version', ...(args.includes('--json') ? ['--json'] : []));
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
+    scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
+    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
+    action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
+    global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
+    target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
+    abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+  } });
+  const [command, argument] = positionals;
+  if (!command || values.help) { console.log(help); }
+  else {
+    if (positionals.length > 2) throw new Error('Demasiados argumentos; usa comillas para el texto');
+    if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
+    const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
+    const output = value => console.log(JSON.stringify(value, null, 2));
+    const provider = values['provider-config'] ? JSON.parse(await readFile(values['provider-config'], 'utf8')) : undefined;
+    const communication = { responseMode: values.detail ? 'detail' : 'brief', contextFormat: values['context-format'] ?? 'compact', startupMode: values.startup ?? 'overlap' };
+    const abort = new AbortController();
+    const cancel = () => abort.abort(new Error('Cancelado por el usuario'));
+    process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
+    try {
+      if (command === 'version') {
+        if (argument) throw new Error('version no recibe argumentos');
+        if (values.json) output(metadata); else console.log(metadata.version);
+      } else if (['install', 'uninstall', 'install-status'].includes(command)) {
+        if (argument) throw new Error('Usa --target claude|codex|opencode|all');
+        if (values.user && values.project) throw new Error('Elige --user o --project, no ambos');
+        const installation = await import('../src/installation.mjs');
+        const method = { install: 'installToolkit', uninstall: 'uninstallToolkit', 'install-status': 'installationStatus' }[command];
+        const result = await installation[method]({ data, target: values.target ?? 'all', scope: values.user ? 'user' : 'project',
+          workspace: path.resolve(values.workspace ?? process.cwd()), dryRun: values['dry-run'] ?? false });
+        output(result);
+      } else if (command === 'mcp') {
+        if (argument) throw new Error('mcp no recibe argumentos posicionales');
+        const { serveToolkit } = await import('../src/toolkit-mcp.mjs');
+        await serveToolkit({ data, ...(values.workspace ? { workspace: path.resolve(values.workspace) } : {}), client: values.client ?? 'generic' });
+      } else if (['skill-publish', 'skill-list', 'skill-resolve', 'skill-show', 'skill-activate', 'skill-retire'].includes(command)) {
+        if (values.global && values.workspace) throw new Error('Elige --global o --workspace, no ambos');
+        if (!values.global && !values.workspace) throw new Error('Se requiere --global o --workspace');
+        skills = new Skills(path.join(data, 'skills.sqlite'));
+        const workspace = values.global ? null : path.resolve(values.workspace);
+        if (command === 'skill-publish') {
+          if (!argument) throw new Error('Falta el paquete JSON');
+          output(await skills.publish(workspace, await readSkillPackage(argument)));
+        } else if (command === 'skill-list') output(await skills.list(workspace, values['all-versions'] ?? false));
+        else if (command === 'skill-resolve') {
+          if (!workspace) throw new Error('skill-resolve requiere el contexto de --workspace');
+          const identity = await projectIdentity(workspace);
+          const session = new SkillSession(skills, identity.id, { tools: ['read', 'glob', 'grep', 'list', 'edit', 'write', 'apply_patch', 'phantom_context', 'phantom_source', 'phantom_skills_resolve', 'phantom_skills_load', 'phantom_skills_resource'] });
+          output(session.resolve({ ...(argument ? { action: argument } : {}), ...(values.query ? { query: values.query } : {}), limit: Number(values.limit ?? 8) }));
+        } else {
+          if (!argument) throw new Error('Falta el ID de la skill');
+          if (command === 'skill-show') output(await skills.select(workspace, argument, values.version));
+          else {
+            if (!values.version) throw new Error('Se requiere --version');
+            output(await skills[command === 'skill-activate' ? 'activate' : 'retire'](workspace, argument, values.version));
+          }
+        }
+      } else if (['index', 'index-status', 'search', 'source', 'memory-add', 'memory-edit', 'memory-retire', 'memory-list', 'memory-history', 'recall'].includes(command)) {
+        if (!values.workspace) throw new Error('Se requiere --workspace');
+        knowledge = new Knowledge(path.join(data, 'knowledge.sqlite'));
+        const root = path.resolve(values.workspace);
+        if (command === 'index') output(await knowledge.index(root, undefined, { force: values.rebuild ?? false, signal: abort.signal }));
+        else if (command === 'index-status') output(await knowledge.indexStatus(root));
+        else if (command === 'search') output(await knowledge.search(root, argument ?? '', { limit: Number(values.limit ?? 6), within: values.within ?? '.', signal: abort.signal }));
+        else if (command === 'source') output(await knowledge.source(root, argument));
+        else if (command === 'memory-list') output(await knowledge.list(root, { signal: abort.signal }));
+        else if (command === 'memory-history') output(await knowledge.history(root, argument));
+        else if (command === 'recall') output(await knowledge.recall(root, { query: argument ?? '', scopes: values.scope ?? [], signal: abort.signal }));
+        else if (command === 'memory-add') {
+          if (!argument) throw new Error('Falta la nota JSON');
+          output(await knowledge.add(root, JSON.parse(await readFile(argument, 'utf8'))));
+        } else {
+          const revision = Number(values.revision);
+          if (!Number.isSafeInteger(revision) || revision < 1) throw new Error('Se requiere --revision con la versión leída');
+          if (command === 'memory-retire') output(await knowledge.retire(root, argument, revision, values.reason));
+          else {
+            if (!values.from) throw new Error('Se requiere --from NOTA.json');
+            output(await knowledge.edit(root, argument, revision, JSON.parse(await readFile(values.from, 'utf8')), values.reason));
+          }
+        }
+      } else if (command === 'ask') {
+        if (!argument || !values.workspace) throw new Error('ask requiere texto y --workspace');
+        const result = await converse({ workspace: values.workspace, text: argument, model: values.model, variant: values.variant, provider, signal: abort.signal, knowledgeFile: path.join(data, 'knowledge.sqlite'), ...communication });
+        if (values.json) output(result); else console.log(result.text);
+      } else {
+        store = new Store(path.join(data, 'phantom.sqlite'), { readOnly: command === 'migrate-projects' && values['dry-run'] === true });
+        const admit = async input => {
+          const normalized = contract(input);
+          const { errors, warnings } = await lintContract(input, normalized);
+          for (const warning of warnings) console.error(`Phantom: aviso: ${warning}`);
+          if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
+          const task = store.create(normalized);
+          if (warnings.length) {
+            task.admissionWarnings = warnings;
+            store.saveTask(task);
+          }
+          return task;
+        };
+        if (['do', 'inspect', 'card'].includes(command)) {
+          if (!values.workspace || !argument) throw new Error('Se requiere objetivo y --workspace');
+          if (command !== 'card' && !values.model) throw new Error('Se requiere --model para ejecutar');
+          const task = await (command === 'inspect' ? input => store.create(input) : admit)({
+            goal: argument, workspace: path.resolve(values.workspace), lane: { do: 'direct', inspect: 'inspect', card: 'coordinated' }[command],
+            scope: values.scope ?? [], checks: (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] })),
+            ...(values.plan ? { coordination: JSON.parse(await readFile(values.plan, 'utf8')) } : {}),
+            ...(values.action || values['require-skill'] || values['skill-bytes'] ? { skills: { actions: values.action ?? [], required: (values['require-skill'] ?? []).map(value => JSON.parse(value)), ...(values['skill-bytes'] ? { maxBytes: Number(values['skill-bytes']) } : {}) } } : {}),
+          });
+          if (command === 'card') output(task);
+          else {
+            const result = await execute(store, task.id, { model: values.model, variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+            const run = result.latestRun && !result.admission ? store.run(result.latestRun) : null;
+            if (values.json) output({ task: result, run });
+            else console.log(renderOutcome(result, run, { detail: values.detail }));
+            if (result.status !== 'completed') process.exitCode = 1;
+          }
+        } else if (command === 'create') {
+          if (!argument) throw new Error('Falta el archivo del contrato');
+          output(await admit(JSON.parse(await readFile(argument, 'utf8'))));
+        } else if (command === 'list') {
+          if (values.scope && (values.scope.length !== 1 || !['project', 'worktree'].includes(values.scope[0]))) throw new Error('list --scope debe ser project o worktree');
+          const inScope = values.workspace ? await store.taskScope(path.resolve(values.workspace), values.scope?.[0]) : () => true;
+          const tasks = store.list().filter(t => (!values.cards || t.kind === 'card') && inScope(t));
+          if (values.json) output(tasks);
+          else if (!tasks.length) console.log('Sin tareas registradas.');
+          else for (const task of tasks) console.log(`${task.id}  ${task.kind}  ${task.status}  ${task.contract.goal}`);
+        } else if (command === 'migrate-projects') {
+          if (argument) throw new Error('migrate-projects no recibe argumentos posicionales');
+          output(store.migrateProjects({ dryRun: values['dry-run'] ?? false }));
+        } else if (command === 'show') {
+          const task = store.task(argument); output({ ...task, run: task.latestRun ? store.run(task.latestRun) : null });
+        } else if (command === 'events') output(store.events(argument));
+        else if (command === 'recovery-status') {
+          const { recoveryStatus } = await import('../src/recovery.mjs');
+          const tasks = argument ? [store.task(argument)] : store.list().filter(t => !t.parentRunId && ['running', 'verifying', 'recovering'].includes(t.status));
+          const statuses = []; for (const task of tasks) statuses.push(await recoveryStatus(store, task.id));
+          output(argument ? statuses[0] : statuses);
+        } else if (command === 'recover') {
+          if (!argument) throw new Error('recover requiere el ID de tarea');
+          const { recover } = await import('../src/recovery.mjs');
+          const result = await recover(store, argument, { signal: abort.signal, abandon: values.abandon });
+          if (values.json) output(result);
+          else console.log(`${result.status === 'recovered' ? 'Recuperado' : result.status}: ${result.task.id}. Estado: ${result.task.status}.${result.evidence ? `\nEvidencia: ${result.evidence}\n${result.next}` : ''}`);
+        } else if (command === 'verify') {
+          if (!argument) throw new Error('verify requiere el ID de tarea recuperada');
+          const { verifyRecovered } = await import('../src/recovery.mjs');
+          const task = await verifyRecovered(store, argument, { artifacts: path.join(data, 'artifacts'), signal: abort.signal });
+          const run = store.run(task.latestRun);
+          if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
+          if (task.status !== 'completed') process.exitCode = 1;
+        }
+        else if (command === 'cancel') output(store.cancel(argument));
+        else if (command === 'run') {
+          const task = await execute(store, argument, { model: values.model, variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
+          if (values.json) output({ task, run });
+          else console.log(renderOutcome(task, run, { detail: values.detail }));
+          if (task.status !== 'completed') process.exitCode = 1;
+        } else throw new Error(`Comando desconocido: ${command}`);
+      }
+    } finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
+  }
+} catch (error) { console.error(`Phantom: ${error.message}`); process.exitCode = 1; }
+finally { skills?.close(); knowledge?.close(); store?.close(); }

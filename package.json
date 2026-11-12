@@ -1,0 +1,36 @@
+{
+  "name": "phantom-harness",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Toolkit Phantom para Claude Code, Codex y OpenCode; ejecución directa y coordinación aislada sobre OpenCode",
+  "bin": { "phantom": "bin/phantom.mjs" },
+  "files": ["bin/phantom.mjs", "src/**/*.mjs", "integrations/**/*.mjs", "toolkit/", "examples/", "scripts/demo.mjs", "scripts/demo-skills.mjs", "scripts/demo-coordination.mjs", "README.md", "SKILLS.md", "INSTALL.md", "COORDINATION.md", "RECOVERY.md"],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "jsonc-parser": "3.3.1",
+    "smol-toml": "1.9.1",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "phantom": "node bin/phantom.mjs",
+    "demo": "node scripts/demo.mjs",
+    "demo:skills": "node scripts/demo-skills.mjs",
+    "demo:coordination": "node scripts/demo-coordination.mjs",
+    "package": "node scripts/package-local.mjs",
+    "ablate": "node scripts/ablate-catalog.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:baseline": "node --test test/integration/ablation.test.mjs",
+    "test:skills": "node --test test/skills.test.mjs test/integration/skills-runtime.test.mjs",
+    "test:toolkit-clients": "node --test --test-concurrency=1 test/integration/toolkit-clients.test.mjs",
+    "test:package": "node --test test/integration/package.test.mjs",
+    "test:knowledge": "node --test --test-concurrency=1 test/knowledge.test.mjs test/integration/knowledge.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 test/integration/*.test.mjs",
+    "test:coordination": "node --test --test-concurrency=1 test/coordination.test.mjs test/integration/coordination.test.mjs",
+    "test:recovery": "node --test --test-concurrency=1 test/recovery.test.mjs test/integration/recovery.test.mjs",
+    "pilot:memory": "node scripts/memory-pilot.mjs",
+    "test:opencode": "node --test test/integration/opencode.test.mjs"
+  }
+}

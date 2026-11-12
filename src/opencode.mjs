@@ -1,0 +1,109 @@
+import { spawn } from 'node:child_process';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { stopProcess } from './checks.mjs';
+
+const guardFile = fileURLToPath(new URL('../integrations/opencode/guard.mjs', import.meta.url));
+
+export async function startOpenCode({ root, gate, budget, provider = {}, binary = 'opencode', env = {}, diagnostics = false, signal, tracker }) {
+  signal?.throwIfAborted();
+  for (const key of Object.keys(provider)) if (!['provider', 'providers'].includes(key)) throw new Error('La configuración adicional solo admite provider/providers');
+  const temp = await mkdtemp(path.join(tmpdir(), 'phantom-opencode-'));
+  try { await mkdir(path.join(temp, 'config')); signal?.throwIfAborted(); }
+  catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }
+  const password = randomBytes(32).toString('hex');
+  const config = {
+    $schema: 'https://opencode.ai/config.json', ...provider,
+    share: 'disabled', autoupdate: false, snapshot: false, formatter: false, lsp: false,
+    plugin: [guardFile],
+    agent: {
+      phantom: { mode: 'primary', description: 'Ejecutor del contrato de Phantom', steps: budget.maxTurns, permission: { '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', edit: 'allow',
+        ...(gate.capabilities?.knowledge ? { phantom_context: 'allow', phantom_source: 'allow' } : {}),
+        ...(gate.capabilities?.skills ? { phantom_skills_resolve: 'allow', phantom_skills_load: 'allow', phantom_skills_resource: 'allow' } : {}),
+      } },
+      title: { disable: true },
+    },
+    ...(gate.capabilities?.skills ? { mcp: { phantom_skills: { type: 'remote', url: `${gate.url}/mcp/skills`, enabled: true, headers: { Authorization: `Bearer ${gate.token}` } } } } : {}),
+  };
+  const childEnv = { ...process.env, ...env };
+  // Evita que la configuración de otra sesión o del proyecto cambie el contrato.
+  for (const key of ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG_DIR', 'OPENCODE_PURE', 'OPENCODE_PERMISSION']) delete childEnv[key];
+  Object.assign(childEnv, {
+    XDG_CONFIG_HOME: path.join(temp, 'config'), OPENCODE_CONFIG_DIR: path.join(temp, 'config'),
+    OPENCODE_CONFIG_CONTENT: JSON.stringify(config), OPENCODE_DISABLE_PROJECT_CONFIG: '1',
+    OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
+    OPENCODE_SERVER_USERNAME: 'phantom', OPENCODE_SERVER_PASSWORD: password,
+    PHANTOM_CONTROL_URL: gate.url, PHANTOM_CONTROL_TOKEN: gate.token,
+  });
+  const args = ['serve', ...(diagnostics ? ['--print-logs', '--log-level', 'ERROR'] : []), '--hostname', '127.0.0.1', '--port', '0'];
+  let managed;
+  try { if (tracker) managed = await tracker.prepare({ kind: 'engine', command: binary, args, cwd: root, env: childEnv, signal }); }
+  catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }
+  const child = managed?.child ?? spawn(binary, args, { cwd: root, env: childEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '', stderr = '', closed = false;
+  const exited = managed ? managed.closed.then(result => { closed = true; return result; }) : new Promise(resolve => child.once('close', () => { closed = true; resolve(); }));
+  child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-20000); });
+  const stop = async () => {
+    stopProcess(child);
+    const timer = setTimeout(() => stopProcess(child, 'SIGKILL'), 2000);
+    const outcome = await exited; clearTimeout(timer);
+    await rm(temp, { recursive: true, force: true });
+    if (outcome?.error) throw new Error(`process_guard: ${outcome.error}`);
+  };
+  let base;
+  try {
+    base = await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => finish(reject, new Error(`OpenCode no inició: ${stderr}`)), 30000);
+      const abort = () => finish(reject, signal.reason ?? new Error('Arranque cancelado'));
+      const finish = (fn, value) => {
+        if (settled) return; settled = true;
+        clearTimeout(timer); signal?.removeEventListener('abort', abort); fn(value);
+      };
+      child.stdout.on('data', chunk => {
+        output = (output + chunk).slice(-20000);
+        const match = output.match(/http:\/\/127\.0\.0\.1:\d+/);
+        if (match) finish(resolve, match[0]);
+      });
+      child.once('error', error => finish(reject, error));
+      child.once('exit', code => finish(reject, new Error(`OpenCode terminó (${code}): ${stderr}`)));
+      signal?.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) abort();
+      if (managed) { try { managed.start(); } catch (error) { finish(reject, error); } }
+    });
+  } catch (error) { await stop(); throw error; }
+  const auth = `Basic ${Buffer.from(`phantom:${password}`).toString('base64')}`;
+  async function request(method, route, body, signal = AbortSignal.timeout(30000)) {
+    if (closed) throw new Error(`OpenCode terminó: ${stderr}`);
+    if (managed) signal = AbortSignal.any([signal, managed.failureSignal]);
+    const url = new URL(route, base); url.searchParams.set('directory', root);
+    let response;
+    try {
+      response = await fetch(url, { method, headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal });
+    } catch (error) { throw new Error(`OpenCode ${method} ${route}: ${error.message}`, { cause: error }); }
+    if (!response.ok) throw new Error(`OpenCode ${method} ${route}: ${response.status} ${await response.text()}`);
+    if (response.status === 204) return null;
+    return response.json();
+  }
+  return { request, stop, base, pid: child.pid, get diagnostics() { return stderr; } };
+}
+
+export function modelRef(value) {
+  if (typeof value !== 'string' || !/^[^/]+\/.+$/.test(value)) throw new Error('Modelo requerido con formato proveedor/modelo');
+  const slash = value.indexOf('/');
+  return { providerID: value.slice(0, slash), modelID: value.slice(slash + 1) };
+}
+
+export function usage(messages) {
+  const seen = new Set();
+  const reports = [];
+  for (const { info } of messages) {
+    if (info.role !== 'assistant' || seen.has(info.id)) continue;
+    seen.add(info.id);
+    reports.push({ messageId: info.id, model: info.modelID, provider: info.providerID, tokens: info.tokens ?? null, cost: info.cost ?? null });
+  }
+  return { source: 'opencode_message_usage', reports, estimatedCost: reports.length && reports.every(r => Number.isFinite(r.cost)) ? reports.reduce((sum, r) => sum + r.cost, 0) : null, note: 'Coste reportado por OpenCode; no acredita cargo de factura. Los contadores originales se conservan sin renormalizar.' };
+}

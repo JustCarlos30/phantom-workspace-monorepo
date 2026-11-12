@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fixture } from '../helpers.mjs';
+import { execute, converse } from '../../src/runtime.mjs';
+import { scriptedProvider } from '../../examples/scripted-provider.mjs';
+
+// OpenCode real; el proveedor local es determinista y no realiza llamadas comerciales.
+async function provider(t, root, mode = 'fix', onWaiting) {
+  const mock = await scriptedProvider(root, mode, onWaiting);
+  t.after(mock.close);
+  return mock;
+}
+
+function options(f, mock) {
+  return { model: 'fixture/fixture-model', provider: mock.config, artifacts: path.join(f.home, 'artifacts'), env: { OPENCODE_DB: path.join(f.home, 'opencode.db'), OPENCODE_DISABLE_MODELS_FETCH: '1' } };
+}
+
+test('OpenCode real ejecuta una edición acotada; Phantom verifica y cierra con evidencia', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root);
+  const task = f.store.create(f.spec);
+  const result = await execute(f.store, task.id, { ...options(f, mock), variant: 'medium' });
+  assert.equal(result.status, 'completed', result.reason);
+  assert.equal(await readFile(path.join(f.root, 'personal.txt'), 'utf8'), 'Trabajo previo de Carlos\n');
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.requestedVariant, 'medium');
+  const messages = JSON.parse(await readFile(path.join(run.result.artifacts, 'messages-0.json'), 'utf8'));
+  assert.equal(messages.find(m => m.info.role === 'user').info.model.variant, 'medium');
+  assert.equal(run.evidence.at(-1).passed, true);
+  assert.equal(run.result.snapshot, run.evidence.at(-1).snapshot);
+  assert.ok(f.store.events(task.id).some(e => e.type === 'action.intended'));
+  assert.ok(f.store.events(task.id).some(e => e.type === 'action.observed'));
+  assert.ok(run.usage.reports.length > 0);
+  const patch = await readFile(run.evidence.at(-1).patch, 'utf8');
+  assert.match(patch, /a - b/); assert.match(patch, /a \+ b/); assert.doesNotMatch(patch, /personal\.txt/);
+});
+
+test('un modelo que dice listo con una comprobación fallida deja la tarea bloqueada', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root, 'fail');
+  const task = f.store.create(f.spec);
+  const result = await execute(f.store, task.id, options(f, mock));
+  assert.equal(result.status, 'blocked');
+  assert.match(result.reason, /Verificación fallida/);
+  assert.equal(f.store.run(result.latestRun).evidence.at(-1).passed, false);
+});
+
+test('el guard rechaza una edición fuera del mandato antes de afectar el trabajo previo', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root, 'outside');
+  const task = f.store.create(f.spec);
+  const result = await execute(f.store, task.id, options(f, mock));
+  assert.equal(result.status, 'blocked');
+  assert.equal(await readFile(path.join(f.root, 'personal.txt'), 'utf8'), 'Trabajo previo de Carlos\n');
+  assert.ok(f.store.events(task.id).some(e => e.type === 'control.rejected'));
+});
+
+test('conversar con OpenCode devuelve texto sin crear tareas ni cards', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root, 'conversation');
+  const result = await converse({ ...options(f, mock), workspace: f.root, text: '¿Qué pasaría si cambiamos la suma?' });
+  assert.ok(result.text.length); assert.equal(f.store.list().length, 0);
+  assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a - b/);
+});
+
+test('una reparación acotada conserva la evidencia fallida y vuelve a verificar el nuevo artefacto', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root, 'repair');
+  const task = f.store.create({ ...f.spec, budget: { ...f.spec.budget, maxRepairs: 1, maxTurns: 6 } });
+  const result = await execute(f.store, task.id, options(f, mock));
+  assert.equal(result.status, 'completed', result.reason);
+  const run = f.store.run(result.latestRun);
+  assert.deepEqual(run.evidence.map(e => e.passed), [false, true]);
+  assert.notEqual(run.evidence[0].snapshot, run.evidence[1].snapshot);
+});
+
+test('cancelar después del efecto termina el intento, conserva el parche y no declara éxito', { timeout: 90000 }, async t => {
+  const f = await fixture(t), abort = new AbortController();
+  const mock = await provider(t, f.root, 'wait', () => abort.abort(new Error('cancelación de prueba')));
+  const task = f.store.create(f.spec);
+  const result = await execute(f.store, task.id, { ...options(f, mock), signal: abort.signal });
+  assert.equal(result.status, 'cancelled');
+  assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a \+ b/);
+  assert.equal(f.store.run(result.latestRun).status, 'cancelled');
+  assert.equal(f.store.events(task.id).at(-1).type, 'task.cancelled');
+});

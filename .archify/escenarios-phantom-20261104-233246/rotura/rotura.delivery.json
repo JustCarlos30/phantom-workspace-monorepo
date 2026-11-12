@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cf37de12-d88b-4d04-8df0-1fe5def448f0",
+  "status": "current",
+  "command": "deliver",
+  "type": "lifecycle",
+  "input": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/rotura/candidate.json",
+  "output": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/rotura/rotura.html",
+  "specification": {
+    "sha256": "4e0f459a187c829e7ad5723c4d349daa88643afa73b8d027a7f47210d7f14566",
+    "bytes": 2561
+  },
+  "artifact": {
+    "sha256": "2f90e5cb09f9170dde96adb2dc67a7c88aaedbb78ca9f092d52838b5db8dd003",
+    "bytes": 844154
+  }
+}

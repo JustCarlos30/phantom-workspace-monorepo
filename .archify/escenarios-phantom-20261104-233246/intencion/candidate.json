@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {"title": "Phantom · conversar o ejecutar", "locale": "es", "output": ".archify/escenarios-phantom-20261104-233246/intencion/intencion.html", "quality_profile": "showcase"},
+  "lanes": [
+    {"id": "persona", "label": "Conversación"},
+    {"id": "analisis", "label": "Intención y lectura"},
+    {"id": "decision", "label": "Decisión pendiente", "variant": "exception"},
+    {"id": "trabajo", "label": "Trabajo autorizado"}
+  ],
+  "mainPath": ["pregunta", "clasificar", "inspeccionar", "respuesta"],
+  "nodes": [
+    {"id": "pregunta", "lane": "persona", "col": 0, "type": "external", "label": "¿Y si quitamos logs?", "sublabel": "consulta hipotética"},
+    {"id": "clasificar", "lane": "analisis", "col": 1, "type": "backend", "label": "Entender intención", "sublabel": "usar la conversación"},
+    {"id": "inspeccionar", "lane": "analisis", "col": 2, "type": "backend", "label": "Inspección de lectura", "sublabel": "sin cambios implícitos"},
+    {"id": "respuesta", "lane": "persona", "col": 3, "type": "frontend", "label": "Opciones y efecto", "sublabel": "respuesta breve"},
+    {"id": "aclarar", "lane": "decision", "col": 2, "type": "security", "label": "¿Analizar o aplicar?", "sublabel": "solo si es ambiguo"},
+    {"id": "esperar", "lane": "decision", "col": 3, "type": "database", "label": "Decisión pendiente", "sublabel": "silencio no autoriza"},
+    {"id": "confirmar", "lane": "trabajo", "col": 3, "type": "security", "label": "Encargo definido", "sublabel": "alcance suficiente"},
+    {"id": "ejecutar", "lane": "trabajo", "col": 4, "type": "backend", "label": "Ejecutar con límites", "sublabel": "carril proporcional"}
+  ],
+  "edges": [
+    {"from": "pregunta", "to": "clasificar"},
+    {"from": "clasificar", "to": "inspeccionar", "label": "consulta"},
+    {"from": "inspeccionar", "to": "respuesta"},
+    {"from": "clasificar", "to": "aclarar", "label": "ambiguo", "role": "branch"},
+    {"from": "aclarar", "to": "esperar", "label": "sin respuesta"},
+    {"from": "aclarar", "to": "confirmar", "label": "aplicar"},
+    {"from": "aclarar", "to": "inspeccionar", "label": "analizar", "role": "return"},
+    {"from": "clasificar", "to": "confirmar", "label": "encargo explícito", "role": "branch"},
+    {"from": "confirmar", "to": "ejecutar"}
+  ],
+  "cards": [
+    {"dot": "rose", "title": "La intención gobierna", "items": ["Una consulta puede exigir razonamiento profundo sin activar una card ejecutiva.", "Una petición clara de trabajo ya autoriza el alcance solicitado; no se pide aprobación redundante."]},
+    {"dot": "slate", "title": "Límite verificable", "items": ["La pregunta aclaratoria solo aparece si distingue resultados o permisos realmente diferentes.", "Mientras falta esa decisión, no se modifica el código afectado."]}
+  ]
+}

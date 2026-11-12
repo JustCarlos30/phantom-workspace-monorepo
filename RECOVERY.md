@@ -1,0 +1,124 @@
+# Recuperación de ejecuciones — Phantom 0.5
+
+La ejecución gestionada requiere Linux con `/proc`. Cada intento registra la
+identidad de su controlador y sus procesos antes de habilitarlos. Un guardián
+mantiene el grupo de cada motor, check o comando de creación de worktrees; si
+se pierde el controlador, termina ese grupo. La recuperación del registro es
+explícita y conserva los archivos y la evidencia.
+
+## Recorrido
+
+```sh
+phantom recovery-status            # Intentos activos o pendientes de reconciliar
+phantom recovery-status task_ID
+phantom recover task_ID
+phantom show task_ID
+phantom verify task_ID             # Si el artefacto ya puede satisfacer el contrato
+```
+
+Desde el checkout puede usarse `node bin/phantom.mjs` con los mismos argumentos.
+Conserva el `--data` del intento original.
+
+- **`recover`:** comprueba que el controlador original terminó, espera al cierre
+  de los grupos registrados y captura snapshots, diferencias, parches posibles
+  y acciones cuya intención no tuvo confirmación. No vuelve a ejecutar acciones
+  del agente ni checks. El intento queda `interrupted`, la tarea `blocked`, y
+  se libera su lease solo con procesos reconciliados y observación estable.
+- **`verify`:** crea un intento nuevo, sin modelo, y vuelve a ejecutar los checks
+  declarados sobre el artefacto recuperado. Comprueba alcance, índice/HEAD,
+  políticas, skills y estabilidad. Puede cerrar como `completed` sin gastar otro
+  turno de inferencia. El intento interrumpido conserva su historia.
+  Si un check falla, se puede corregir el artefacto dentro del mismo mandato y
+  ejecutar `verify` otra vez; cada comprobación conserva su intento y la base
+  recuperada. Los cambios de normas o de alcance requieren revisar el contrato.
+- **`run`:** inicia una ejecución nueva explícita cuando aún falta trabajo.
+  Recibe el workspace actual; no reenvía ciegamente las acciones antiguas.
+
+Los checks son comandos de confianza: `verify` los ejecuta de nuevo y pueden
+tener efectos propios. `recover` solo observa el trabajo y su estado. Si la
+interrupción ocurrió antes de tener bytes originales fiables, el informe indica
+que no puede construir un parche; no fabrica una base.
+
+## Workspace o worktree desaparecido
+
+Si el directorio del intento fue borrado, `recover` normal no puede observarlo:
+conserva el lease y deja la recuperación `unresolved`. Para cerrar explícitamente
+ese registro sin atribuirle evidencia recuperada:
+
+```sh
+phantom recover task_ID --abandon
+phantom cancel task_ID               # Cancelación posterior opcional
+```
+
+`--abandon` admite tanto un intento `running` como uno `recovering` tras una
+observación fallida. Exige que **todos los miembros activos** del árbol tengan
+owner `gone` o `reused`, registro de procesos observable y todos sus procesos
+`quiet`, y que sus workspaces estén ausentes con `ENOENT`. Si algún workspace
+existe, rechaza el abandono e indica usar `recover` normal; otros errores de
+acceso no cuentan como ausencia. No toma control de owners vivos o desconocidos.
+
+El informe `artifacts/<run>/recoveries/<claim>/report.json` registra
+`state: "abandoned"`, la ausencia del workspace, los procesos observados y las
+acciones `action.intended` sin `action.observed`. No fabrica snapshots, parches
+ni evidencia de cambios: mantiene `effectsReplayed: false` y `modelsCalled: 0`.
+
+El cierre transaccional marca los intentos activos como `interrupted`, con
+`recovery.state: "abandoned"`, bloquea sus tareas con el motivo
+`Workspace desaparecido; sin evidencia observable`, libera sus leases y emite
+`recovery.abandoned`. Cancela hijos `ready` que no arrancaron y conserva las
+entregas terminales. Una tarea abandonada admite `cancel`; `verify` la rechaza
+porque el abandono no es una reconciliación del artefacto.
+
+## Cards con hijos
+
+La recuperación se coordina desde el padre. Espera a que los grupos activos estén
+resueltos, conserva las entregas completadas y cancela hijos que no arrancaron.
+Los worktrees privados permanecen disponibles para revisión.
+
+Una card ya publicada puede verificarse con las entregas anteriores si todos sus
+hijos habían completado y sus snapshots siguen vigentes. Se registra
+`recoveryOf` y `reusedChildrenOf`. Una card con hijos incompletos permanece
+bloqueada: `verify` no inventa sus entregas ni publica automáticamente un candidato
+parcial. Revisa los parches y prepara el siguiente intento según lo que falte.
+
+## Identidad y exclusión
+
+La identidad incluye máquina, arranque, namespace, PID y tiempo de creación.
+Un PID reutilizado no identifica al proceso antiguo. `recover` no mata PIDs
+por conjetura ni toma control de un controlador vivo. Una reclamación atómica
+impide dos recuperaciones simultáneas; una recuperación interrumpida puede ser
+tomada por otra cuando su propietario ya no está activo.
+
+La creación de procesos usa una barrera IPC: registro de intención → guardián
+preparado → identidad persistida → autorización → ejecución. El guardián señala
+su propio grupo mientras mantiene su identidad viva. Los comandos que dejan
+descendientes activos en ese grupo al terminar se rechazan y se drenan.
+
+## Evidencia y límites
+
+- `run.owner` y `run.processes`: identidad, intención, autorización y desenlace.
+- `processes/process_ID.json`: recibo del guardián, disponible aunque muera el
+  controlador. `enginePid` identifica al líder del grupo gestionado.
+- `recoveries/recovery_ID/report.json`: observaciones, efectos sin confirmación,
+  procesos, parches y diagnóstico de la recuperación.
+- `prompt-context.json` y los demás artefactos del intento original se conservan.
+- Los contadores admitidos de turnos/herramientas sobreviven. El uso remoto que no
+  llegó a consolidarse puede quedar `unavailable_after_crash`; no equivale a cero.
+
+Una identidad antigua incompleta, otro host/namespace, procesos no resueltos o
+un workspace imposible de observar conservan el bloqueo en `recover` normal.
+Solo la ausencia `ENOENT` admite el abandono explícito descrito arriba.
+Los intentos de 0.4 sin
+identidad/registro de procesos requieren revisión manual. Si se pierde también
+el guardián y quedan procesos vivos, se mantiene el lease; no hay liberación
+forzada basada solo en un número de PID.
+
+Los comandos deben trabajar en primer plano y permanecer en el grupo gestionado.
+Este mecanismo no es un sandbox para comandos que se separen deliberadamente,
+cambien de privilegios o produzcan efectos externos. No demuestra ejecución
+exactamente una vez ni recupera automáticamente el estado de servicios remotos.
+Tampoco reanuda una sesión de modelo ni implementa el supervisor continuo de fase 4.
+
+Pruebas: `npm run test:recovery`. Incluyen SIGKILL durante checks y después de
+editar/publicar, procesos que ignoran TERM, cambios ajenos, normas corregidas,
+competencia entre recuperadores y verificación sin inferencia.

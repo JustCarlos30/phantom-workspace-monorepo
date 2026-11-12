@@ -1,0 +1,153 @@
+import path from 'node:path';
+import { stat } from 'node:fs/promises';
+import { isNodeTest } from './test-report.mjs';
+import { skillRequirements } from './skill-format.mjs';
+
+export function relativeFile(value) {
+  if (typeof value !== 'string' || !value || value.includes('\0') || value.includes('\\') || path.isAbsolute(value)) {
+    throw new Error(`Ruta relativa inválida: ${value}`);
+  }
+  const parts = value.split('/');
+  if (parts.some(p => !p || ['.', '..', '.git', '.phantom'].includes(p)) || /[*?\[\]]/.test(value)) {
+    throw new Error(`Se requiere una ruta exacta dentro del workspace: ${value}`);
+  }
+  return value;
+}
+
+function positive(value, name, max) {
+  if (!Number.isSafeInteger(value) || value < 1 || value > max) throw new Error(`${name} debe estar entre 1 y ${max}`);
+  return value;
+}
+
+export function contract(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git'];
+  for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
+  if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
+  if (!['inspect', 'direct', 'coordinated'].includes(input.lane)) throw new Error('Carril: inspect, direct o coordinated');
+  if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
+  const scope = [...new Set((input.scope ?? []).map(relativeFile))];
+  if (input.lane === 'inspect' && scope.length) throw new Error('La inspección no tiene alcance de escritura');
+  if (input.lane !== 'inspect' && !scope.length) throw new Error('Falta el alcance de escritura');
+  const checks = (input.checks ?? []).map((check, i) => {
+    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
+    if (!check.name || !Array.isArray(check.argv) || !check.argv.length || check.argv.some(a => typeof a !== 'string' || a.includes('\0'))) {
+      throw new Error(`Check ${i}: se requieren name y argv`);
+    }
+    const kind = check.kind ?? 'acceptance';
+    if (!['acceptance', 'regression'].includes(kind)) throw new Error('Check kind: acceptance o regression');
+    const cwd = check.cwd ?? '.';
+    if (cwd !== '.') relativeFile(cwd);
+    if (check.minPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minPassedTests requiere ejecutar node --test directamente');
+    if (check.minNewPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minNewPassedTests requiere ejecutar node --test directamente');
+    return { name: check.name, kind, argv: check.argv, cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
+      ...(isNodeTest(check.argv) ? { minPassedTests: positive(check.minPassedTests ?? 1, 'check.minPassedTests', 1000000) } : {}),
+      ...(check.minNewPassedTests !== undefined ? { minNewPassedTests: positive(check.minNewPassedTests, 'check.minNewPassedTests', Number.MAX_SAFE_INTEGER) } : {}),
+    };
+  });
+  if (new Set(checks.map(c => c.name)).size !== checks.length) throw new Error('Los nombres de checks deben ser únicos');
+  if (input.lane === 'direct' && !checks.length) throw new Error('Un cambio directo requiere comprobaciones de aceptación');
+  if (input.lane === 'inspect' && checks.length) throw new Error('La inspección usa herramientas de lectura; no ejecuta comandos');
+  const protectedFiles = new Set(checks.flatMap(c => c.protect));
+  for (const file of scope) {
+    if (protectedFiles.has(file) || /(^|\/)AGENTS\.md$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
+  }
+  const b = input.budget ?? {};
+  for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
+  const maxRepairs = b.maxRepairs ?? 0;
+  if (!Number.isSafeInteger(maxRepairs) || maxRepairs < 0 || maxRepairs > 3) throw new Error('maxRepairs debe estar entre 0 y 3');
+  const dependencies = input.dependencies ?? [];
+  if (!Array.isArray(dependencies) || dependencies.some(d => typeof d !== 'string' || !d)) throw new Error('Dependencias inválidas');
+  const result = {
+    goal: input.goal.trim(), lane: input.lane, workspace: path.resolve(input.workspace), scope, checks,
+    dependencies: [...new Set(dependencies)],
+    ...(input.skills !== undefined ? { skills: skillRequirements(input.skills) } : {}),
+    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', 100), maxTools: positive(b.maxTools ?? 40, 'maxTools', 500), maxRepairs },
+  };
+  if (input.coordination !== undefined) {
+    if (input.lane !== 'coordinated') throw new Error('coordination requiere el carril coordinated');
+    if (!checks.length) throw new Error('La coordinación requiere comprobaciones del conjunto');
+    if (maxRepairs) throw new Error('Las reparaciones se declaran por hijo; el padre requiere maxRepairs: 0');
+    const plan = input.coordination;
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Plan de coordinación inválido');
+    for (const key of Object.keys(plan)) if (!['children', 'maxConcurrency'].includes(key)) throw new Error(`Campo de coordinación desconocido: ${key}`);
+    if (!Array.isArray(plan.children) || !plan.children.length || plan.children.length > 8) throw new Error('La coordinación admite de 1 a 8 hijos directos');
+    const keys = new Set(), owners = new Map();
+    const children = plan.children.map(child => {
+      if (!child || typeof child !== 'object' || Array.isArray(child)) throw new Error('Contrato de hijo inválido');
+      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
+      if (typeof child.key !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(child.key) || keys.has(child.key)) throw new Error('Cada hijo requiere una key única (letras minúsculas, números, guion)');
+      keys.add(child.key);
+      const { key, ...fields } = child;
+      const normalized = contract({ ...fields, lane: 'direct', workspace: result.workspace });
+      for (const file of normalized.scope) {
+        if (!scope.includes(file)) throw new Error(`Alcance del hijo fuera del padre: ${file}`);
+        if (owners.has(file)) throw new Error(`Alcances de hijos solapados: ${file}`);
+        owners.set(file, key);
+      }
+      const { lane, workspace, ...spec } = normalized;
+      return { key, ...spec };
+    });
+    if (scope.some(file => !owners.has(file))) throw new Error('Cada archivo del padre debe tener un hijo propietario');
+    for (const file of scope) for (const other of scope) if (other.startsWith(`${file}/`)) throw new Error(`Alcances incompatibles de archivo/directorio: ${file}`);
+    const allProtected = new Set([...protectedFiles, ...children.flatMap(c => c.checks.flatMap(check => check.protect))]);
+    if (scope.some(file => allProtected.has(file))) throw new Error('Un hijo no puede editar comprobaciones protegidas del conjunto o de otro hijo');
+    const visiting = new Set(), visited = new Set(), byKey = new Map(children.map(c => [c.key, c]));
+    const visit = key => {
+      if (!keys.has(key)) throw new Error(`Dependencia de hijo desconocida: ${key}`);
+      if (visiting.has(key)) throw new Error('Ciclo en las dependencias de hijos');
+      if (visited.has(key)) return;
+      visiting.add(key); byKey.get(key).dependencies.forEach(visit); visiting.delete(key); visited.add(key);
+    };
+    children.forEach(c => visit(c.key));
+    result.coordination = { maxConcurrency: positive(plan.maxConcurrency ?? 2, 'maxConcurrency', 4), children };
+  }
+  if (input.git !== undefined) {
+    const g = input.git;
+    if (input.lane !== 'direct' || !g || typeof g !== 'object' || Array.isArray(g)) throw new Error('git requiere un contrato direct');
+    for (const key of Object.keys(g)) if (!['message', 'merge'].includes(key)) throw new Error(`Campo Git desconocido: ${key}`);
+    if (typeof g.message !== 'string' || !g.message.trim() || g.message.includes('\0')) throw new Error('git.message requiere el mensaje autorizado del commit');
+    if (g.merge !== undefined && (typeof g.merge !== 'string' || !/^[a-f0-9]{40}$|^[a-f0-9]{64}$/.test(g.merge))) throw new Error('git.merge requiere un SHA completo e inmutable');
+    result.git = { message: g.message, ...(g.merge ? { merge: g.merge } : {}) };
+  }
+  return result;
+}
+
+export async function lintContract(input, normalized = contract(input)) {
+  const errors = [], warnings = [];
+  const inspect = async (raw, spec, prefix = '') => {
+    const error = message => errors.push(`${prefix}${message}`);
+    const warn = message => warnings.push(`${prefix}${message}`);
+    for (const file of spec.scope) {
+      const parent = path.dirname(path.resolve(normalized.workspace, file));
+      try {
+        if (!(await stat(parent)).isDirectory()) error(`scope ${file}: el directorio padre no existe en el workspace`);
+      } catch (failure) {
+        if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
+        error(`scope ${file}: el directorio padre no existe en el workspace`);
+      }
+    }
+    for (const [i, check] of spec.checks.entries()) {
+      for (const arg of check.argv.slice(1)) {
+        if (!path.isAbsolute(arg)) continue;
+        const relative = path.relative(normalized.workspace, arg);
+        if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+          error(`check ${check.name}: ruta absoluta fuera del workspace: ${arg}; los checks deben vivir en el repo y poder protegerse`);
+        }
+      }
+      const [command, ...args] = check.argv;
+      const tests = isNodeTest(check.argv) || /^(npm)(\.cmd|\.exe)?$/i.test(path.basename(command)) &&
+        (args[0] === 'test' || args[0] === 'run' && args[1]?.startsWith('test'));
+      if (tests && raw.checks?.[i]?.timeoutMs === undefined) warn(`check ${check.name}: tests sin timeoutMs explícito (default 30 s)`);
+    }
+    if (spec.lane === 'coordinated' && !spec.coordination?.children?.length) warn('card sin plan de hijos: un solo agente ejecutará todo el alcance');
+    if (spec.scope.length > 10 && raw.budget === undefined) warn('scope de más de 10 archivos sin budget explícito');
+    if (spec.scope.length > 5 && spec.budget.maxRepairs === 0) warn('maxRepairs 0 con más de 5 archivos en scope');
+  };
+  await inspect(input, normalized);
+  for (const child of normalized.coordination?.children ?? []) {
+    const raw = input.coordination.children.find(item => item.key === child.key);
+    await inspect(raw, child, `${child.key}: `);
+  }
+  return { errors, warnings };
+}

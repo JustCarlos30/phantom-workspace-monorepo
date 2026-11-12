@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "ok": false,
+  "command": "finalize",
+  "status": "skipped",
+  "type": "architecture",
+  "quality": "showcase",
+  "startedAt": "2026-11-05T05:25:28.312Z",
+  "specification": {
+    "path": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/candidate.json",
+    "sha256": "9bb1e2460f3a2e2e73ef42f8bfa1fc6d165b140c722f9202e3f426648f5dfaf6",
+    "bytes": 6804
+  },
+  "artifact": {
+    "path": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+    "sha256": "08c630bd43b807e4fb01f8d652375f6f8d51d841fb31039fccb81439d84b25a0",
+    "bytes": 855814
+  },
+  "stages": {
+    "validate": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": null,
+      "execution": "embedded-in-deliver",
+      "command": [
+        "/usr/bin/node",
+        "/tmp/opencode/archify-phantom-20261104/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/candidate.json",
+        "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": true,
+        "command": "validate",
+        "specification": {
+          "sha256": "9bb1e2460f3a2e2e73ef42f8bfa1fc6d165b140c722f9202e3f426648f5dfaf6",
+          "bytes": 6804
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        }
+      }
+    },
+    "deliver": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 323,
+      "command": [
+        "/usr/bin/node",
+        "/tmp/opencode/archify-phantom-20261104/archify/bin/archify.mjs",
+        "deliver",
+        "architecture",
+        "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/candidate.json",
+        "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+        "--quality",
+        "showcase",
+        "--json"
+      ],
+      "receipt": {
+        "schemaVersion": 1,
+        "receiptId": "1f5d4583-9b78-42b2-930e-fb1e56462fc7",
+        "ok": true,
+        "command": "deliver",
+        "type": "architecture",
+        "input": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/candidate.json",
+        "output": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+        "specification": {
+          "sha256": "9bb1e2460f3a2e2e73ef42f8bfa1fc6d165b140c722f9202e3f426648f5dfaf6",
+          "bytes": 6804
+        },
+        "artifact": {
+          "sha256": "08c630bd43b807e4fb01f8d652375f6f8d51d841fb31039fccb81439d84b25a0",
+          "bytes": 855814
+        },
+        "validation": {
+          "checksPassed": 9,
+          "checkCount": 9,
+          "compositionProfile": "showcase",
+          "compositionStatus": "pass",
+          "errors": 0,
+          "warnings": 0
+        },
+        "update": {
+          "status": "unavailable",
+          "installedVersion": null,
+          "availableVersion": null,
+          "releaseNotes": null,
+          "checkedAt": null,
+          "source": null,
+          "noticeRequired": false,
+          "noticeText": null,
+          "reason": "disabled"
+        }
+      }
+    },
+    "check": {
+      "status": "pass",
+      "exitCode": 0,
+      "durationMs": 152,
+      "command": [
+        "/usr/bin/node",
+        "/tmp/opencode/archify-phantom-20261104/archify/bin/archify.mjs",
+        "check",
+        "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+        "--require-provenance"
+      ],
+      "receipt": {
+        "ok": true,
+        "file": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+        "artifact": {
+          "sha256": "08c630bd43b807e4fb01f8d652375f6f8d51d841fb31039fccb81439d84b25a0",
+          "bytes": 855814
+        },
+        "checks": [
+          {
+            "name": "single_svg",
+            "ok": true,
+            "details": [
+              "found 1 <svg> block(s)"
+            ]
+          },
+          {
+            "name": "finite_svg",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "orthogonal_arrows",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "label_route_clearance",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_crossings",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "relationship_corridors",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "container_border_runs",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "route_rhythm",
+            "ok": true,
+            "details": []
+          },
+          {
+            "name": "legend_clearance",
+            "ok": true,
+            "details": []
+          }
+        ],
+        "composition": {
+          "schemaVersion": 1,
+          "profile": "showcase",
+          "status": "pass",
+          "summary": {
+            "errors": 0,
+            "warnings": 0
+          },
+          "metrics": {
+            "properCrossings": 0,
+            "resolvedCrossovers": 0,
+            "ambiguousCorridors": 0,
+            "arrowheadCollisions": 0,
+            "containerBorderRuns": 0,
+            "labelRouteClearanceIssues": 0,
+            "labelCanvasOverflowIssues": 0,
+            "minLabelRouteClearance": 17,
+            "desktopReadabilityIssues": 0,
+            "viewportHeightIssues": 0,
+            "minProjectedNodeTextPx": 7.5,
+            "maxBends": 2,
+            "routesOverSuggestedBends": 0,
+            "maxStretch": 1,
+            "routesOverSuggestedStretch": 0,
+            "minSegmentPx": 75,
+            "minInteriorSegmentPx": 253,
+            "shortSegmentCount": 0,
+            "shortEndpointSegmentCount": 0,
+            "shortInteriorSegmentCount": 0,
+            "microSegmentCount": 0
+          },
+          "suggestedLimits": {
+            "bendsPerRelationship": 2,
+            "stretch": 1.35,
+            "segmentPx": 16,
+            "microSegmentPx": 8
+          },
+          "routeReview": {
+            "crossings": [],
+            "detours": []
+          },
+          "leadingSpace": {
+            "measured": true,
+            "emptyTopPx": 40,
+            "emptyTopRatio": 0.056,
+            "occupiedTop": 40,
+            "viewBoxTop": 0,
+            "canvasHeight": 708,
+            "typicalNodeHeight": 90,
+            "reviewSuggested": false
+          },
+          "desktopReadability": {
+            "budgetBasis": "recognized-declared-wide",
+            "readerContract": "declared-wide-v1",
+            "availableDiagramWidth": 1162.5,
+            "actualBudgetPx": 1162.5,
+            "actualReaderWidth": 1192.5,
+            "desiredReaderWidth": 1192.5,
+            "viewportCap": 1376,
+            "limit": "source-size",
+            "requestedTargetPx": 7.5,
+            "requestedTargetMet": true,
+            "hardFloorPx": 6,
+            "hardFloorMet": true,
+            "minimumOwner": {
+              "kind": "edge",
+              "id": "peticion",
+              "from": "usuario",
+              "to": "control"
+            },
+            "minimumSourceTextPx": 8,
+            "minimumProjectedTextPx": 7.5,
+            "semanticTextCount": 32
+          },
+          "issues": []
+        },
+        "provenance": "current",
+        "deliveryReceiptId": "1f5d4583-9b78-42b2-930e-fb1e56462fc7"
+      }
+    },
+    "browser-check": {
+      "status": "skipped",
+      "exitCode": 2,
+      "durationMs": 21,
+      "command": [
+        "/usr/bin/node",
+        "/tmp/opencode/archify-phantom-20261104/archify/bin/archify.mjs",
+        "browser-check",
+        "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+        "--json",
+        "--require-provenance"
+      ],
+      "execution": "in-process",
+      "receipt": {
+        "schemaVersion": 1,
+        "ok": false,
+        "command": "browser-check",
+        "evidenceKind": "automated-browser",
+        "status": "skipped",
+        "visualReview": "not-requested",
+        "provenance": "current",
+        "deliveryReceiptId": "1f5d4583-9b78-42b2-930e-fb1e56462fc7",
+        "artifact": {
+          "path": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html",
+          "sha256": "08c630bd43b807e4fb01f8d652375f6f8d51d841fb31039fccb81439d84b25a0",
+          "bytes": 855814
+        },
+        "state": {
+          "detail": "read",
+          "motion": "still"
+        },
+        "chrome": {
+          "status": "unavailable",
+          "executable": null
+        },
+        "diagnostics": [
+          {
+            "code": "viewer/chrome-unavailable",
+            "severity": "warning",
+            "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+            "subject": {
+              "artifact": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html"
+            },
+            "evidence": {
+              "executable": null
+            },
+            "supportedFixes": [
+              "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+            ]
+          }
+        ],
+        "containment": {
+          "status": "skipped",
+          "policy": "fit-or-reader-declared-readable-vertical-scroll",
+          "viewports": []
+        },
+        "themeStates": {
+          "status": "skipped",
+          "viewports": []
+        },
+        "readability": {
+          "status": "skipped",
+          "minimumProjectedNodeTextPx": 6,
+          "viewports": []
+        },
+        "viewerChrome": {
+          "status": "skipped",
+          "viewports": []
+        },
+        "captures": {
+          "status": "not-requested",
+          "screenshots": [],
+          "contactSheet": null
+        },
+        "sidecars": {
+          "receipt": "phantom.browser-check.json",
+          "files": []
+        },
+        "error": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path."
+      }
+    }
+  },
+  "browserCheck": {
+    "requested": true,
+    "ran": false
+  },
+  "diagnostics": [
+    {
+      "code": "viewer/chrome-unavailable",
+      "severity": "warning",
+      "message": "No supported browser found. Install Chrome/Chromium (or Microsoft Edge), or set ARCHIFY_CHROME to its executable path.",
+      "subject": {
+        "artifact": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.html"
+      },
+      "evidence": {
+        "executable": null
+      },
+      "supportedFixes": [
+        "set ARCHIFY_CHROME to a Chrome/Chromium executable (or Microsoft Edge) and rerun browser-check"
+      ]
+    }
+  ],
+  "evidence": {
+    "receipt": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.finalize.json",
+    "summaryReceipt": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.finalize-summary.json",
+    "browserCheckReceipt": "/home/carlosj/harness-engineer/.archify/architecture-phantom-20261104-232056/phantom.browser-check.json"
+  },
+  "visualReview": "not-requested",
+  "failedStage": "browser-check",
+  "finishedAt": "2026-11-05T05:25:28.866Z",
+  "durationMs": 554,
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-05T05:25:28.374Z",
+    "source": "network",
+    "noticeRequired": false,
+    "noticeText": null
+  }
+}

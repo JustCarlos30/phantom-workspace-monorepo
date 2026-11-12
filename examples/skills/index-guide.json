@@ -1,0 +1,9 @@
+{
+  "id": "context-index-guide",
+  "version": "1.0.0",
+  "description": "Localizar código y decisiones mediante las herramientas de contexto e índice disponibles en Phantom.",
+  "actions": ["code.locate"],
+  "requiresTools": ["phantom_context", "phantom_source"],
+  "bodyFile": "references/context-tools.md",
+  "resources": []
+}

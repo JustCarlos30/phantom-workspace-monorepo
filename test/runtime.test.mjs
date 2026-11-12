@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fixture } from './helpers.mjs';
+import { execute } from '../src/runtime.mjs';
+import { Knowledge } from '../src/knowledge.mjs';
+
+test('una regresión preexistente bloquea el encargo antes de llamar al modelo', async t => {
+  const f = await fixture(t);
+  const task = f.store.create({ ...f.spec, checks: f.spec.checks.map(c => ({ ...c, kind: 'regression' })) });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /regresión previa/);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.sessionId, null); assert.equal(run.turns, 0);
+  assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a - b/);
+});
+
+test('checks con efectos sobre el workspace invalidan el baseline y preservan el diagnóstico', async t => {
+  const f = await fixture(t);
+  const task = f.store.create({ ...f.spec, checks: [{ name: 'mutating', argv: [process.execPath, '-e', "require('node:fs').writeFileSync('generated.txt','unexpected')"] }] });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /iniciales modificaron/);
+  assert.equal(f.store.run(result.latestRun).sessionId, null);
+  assert.ok(f.store.events(task.id).some(e => e.type === 'workspace.observed_after_stop'));
+});
+
+test('aceptación sin pruebas ejecutadas bloquea antes de consumir un turno del modelo', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.root, 'proof.test.mjs'), "import test from 'node:test';\ntest('must-run', () => {});\n");
+  const task = f.store.create({ ...f.spec, checks: [{
+    name: 'False green', kind: 'acceptance', argv: [process.execPath, '--test', '--test-name-pattern=absent', 'proof.test.mjs'], protect: ['proof.test.mjs'],
+  }] });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /pruebas suficientes/);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.turns, 0); assert.equal(run.sessionId, null);
+});
+
+test('un conflicto de memoria bloquea y registra la admisión, sin dejar la tarea lista en silencio', async t => {
+  const f = await fixture(t), knowledge = new Knowledge(path.join(f.home, 'state/knowledge.sqlite'));
+  try {
+    const note = { key: 'policy', kind: 'rule', title: 'Norma', scope: '.', body: 'Norma de proyecto', space: 'project' };
+    await knowledge.add(f.root, note); await knowledge.add(f.root, { ...note, space: 'workspace', body: 'Norma contradictoria' });
+    const task = f.store.create(f.spec);
+    const result = await execute(f.store, task.id, { model: 'fixture/model', artifacts: path.join(f.home, 'artifacts') });
+    assert.equal(result.status, 'blocked'); assert.match(result.reason, /memory_conflict/);
+    assert.equal(result.latestRun, null); assert.equal(result.admission.status, 'blocked');
+    assert.equal(f.store.events(task.id).at(-1).type, 'task.admission_blocked');
+  } finally { knowledge.close(); }
+});
+
+test('un check de aceptación sin cierre de procesos bloquea antes de consumir modelo', async t => {
+  const f = await fixture(t);
+  const script = "const {spawn}=require('node:child_process');spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});setTimeout(()=>process.exit(0),100);";
+  const task = f.store.create({ ...f.spec, checks: [{ name: 'Uncontrolled', argv: [process.execPath, '-e', script] }] });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', binary: '/bin/false', knowledge: false, skills: false, artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /forma controlada/); assert.equal(f.store.run(result.latestRun).turns, 0);
+});
+
+test('ejecución real confirma Git solo después de verificar el contenido', { timeout: 90000 }, async t => {
+  const { execFileSync } = await import('node:child_process');
+  const { scriptedProvider } = await import('../examples/scripted-provider.mjs');
+  const { snapshot } = await import('../src/workspace.mjs');
+  const f = await fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: f.root, encoding: 'utf8' }).trim();
+  git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
+  git('add', '.'); git('commit', '-qm', 'base');
+  const mock = await scriptedProvider(f.root, 'fix'); t.after(mock.close);
+  const task = f.store.create({ ...f.spec, git: { message: 'Verified fix' } });
+  const result = await execute(f.store, task.id, {
+    model: 'fixture/fixture-model', provider: mock.config, artifacts: path.join(f.home, 'artifacts'),
+    env: { OPENCODE_DB: path.join(f.home, 'opencode.db'), OPENCODE_DISABLE_MODELS_FETCH: '1' },
+  });
+  assert.equal(result.status, 'completed', result.reason);
+  assert.equal(git('log', '-1', '--format=%s'), 'Verified fix');
+  assert.equal((await snapshot(f.root)).status, '');
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.result.snapshot, (await snapshot(f.root)).hash);
+  assert.ok(f.store.events(task.id).some(e => e.type === 'git.committed'));
+});
