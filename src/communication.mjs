@@ -22,6 +22,11 @@ export function renderOutcome(task, run, { detail = false } = {}) {
     const checks = run.evidence.at(-1).checks;
     if (checks?.length) lines.push(`Comprobaciones: ${checks.filter(c => c.passed).length}/${checks.length}.`);
   }
+  if (run?.judge) {
+    const verdicts = run.judge.verdicts ?? [];
+    lines.push(`Judge: ${verdicts.filter(verdict => verdict.status === 'met').length}/${verdicts.length} requisitos acreditados.`);
+    if (!run.judge.passed) for (const verdict of verdicts.filter(verdict => verdict.status !== 'met')) lines.push(`${verdict.id} [${verdict.status}]: ${verdict.evidence}`);
+  }
   if (run?.result?.artifacts) lines.push(`Evidencia: ${run.result.artifacts}`);
   else lines.push(`Tarea: ${task.id}`);
   if (detail) {

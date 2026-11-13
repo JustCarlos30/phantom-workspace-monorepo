@@ -21,10 +21,11 @@ function positive(value, name, max) {
 
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated'].includes(input.lane)) throw new Error('Carril: inspect, direct o coordinated');
+  if (input.judge !== undefined && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination');
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
   if (input.lane === 'inspect' && scope.length) throw new Error('La inspección no tiene alcance de escritura');
@@ -101,6 +102,24 @@ export function contract(input) {
     };
     children.forEach(c => visit(c.key));
     result.coordination = { maxConcurrency: positive(plan.maxConcurrency ?? 2, 'maxConcurrency', 4), children };
+  }
+  if (input.judge !== undefined) {
+    const judge = input.judge;
+    if (!judge || typeof judge !== 'object' || Array.isArray(judge)) throw new Error('judge inválido');
+    for (const key of Object.keys(judge)) if (!['requirements', 'model', 'variant', 'budget'].includes(key)) throw new Error(`Campo de judge desconocido: ${key}`);
+    const requirements = judge.requirements === undefined ? [] : judge.requirements;
+    if (!Array.isArray(requirements) || requirements.length > 20 || requirements.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 2000)) throw new Error('judge.requirements requiere hasta 20 strings no vacíos de hasta 2000 caracteres');
+    const trimmed = requirements.map(item => item.trim());
+    if (new Set(trimmed).size !== trimmed.length) throw new Error('judge.requirements no admite duplicados');
+    if (judge.model !== undefined && (typeof judge.model !== 'string' || !/^[^/]+\/.+$/.test(judge.model))) throw new Error('judge.model requiere proveedor/modelo');
+    if (judge.variant !== undefined && (typeof judge.variant !== 'string' || !judge.variant.trim())) throw new Error('judge.variant requiere un string no vacío');
+    const budget = judge.budget === undefined ? {} : judge.budget;
+    if (!budget || typeof budget !== 'object' || Array.isArray(budget)) throw new Error('judge.budget inválido');
+    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
+    result.judge = { requirements: trimmed, budget: {
+      timeoutMs: positive(budget.timeoutMs === undefined ? 180000 : budget.timeoutMs, 'judge.timeoutMs', 900000),
+      maxTurns: positive(budget.maxTurns === undefined ? 12 : budget.maxTurns, 'judge.maxTurns', 50),
+    }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}) };
   }
   if (input.git !== undefined) {
     const g = input.git;
