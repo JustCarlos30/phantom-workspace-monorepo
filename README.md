@@ -64,6 +64,39 @@ node /home/carlosj/Carlos_World/harness_engineer/bin/phantom.mjs \
 
 La integración de esta versión es **por terminal**. Paradev proporciona el workspace, terminal y revisión de cambios; las cards se consultan en la CLI de Phantom. La sincronización con el tablero/estado visual de Paradev sigue pendiente.
 
+### Bash opcional en tareas direct
+
+Bash está denegado por defecto. Solo un contrato `direct` puede autorizar comandos exactos mediante `shell.commands`; `inspect` y `coordinated` (incluidos sus planes de hijos) no admiten esta opción. Por ejemplo, este contrato completo permite consultar el estado Git durante un cambio:
+
+```json
+{
+  "goal": "Corregir la suma y consultar el estado del trabajo",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/repo",
+  "scope": ["src/sum.mjs"],
+  "checks": [{
+    "name": "Suma correcta",
+    "argv": ["node", "--test", "test/sum.test.mjs"],
+    "protect": ["test/sum.test.mjs"],
+    "timeoutMs": 30000
+  }],
+  "shell": { "commands": ["git status --short"] }
+}
+```
+
+Guárdalo como `contrato.json`, ajustando rutas y archivos a tu proyecto, y usa `phantom create contrato.json` y `phantom run task_ID --model proveedor/modelo`. `create` y `run` conservan la autorización del JSON. En `do` también puedes declararla con el flag repetible:
+
+```sh
+phantom do "Corrige la suma y consulta el estado" --workspace "$PWD" \
+  --scope src/sum.mjs --check '["node","--test","test/sum.test.mjs"]' \
+  --protect test/sum.test.mjs --shell-command 'git status --short' \
+  --model proveedor/modelo
+```
+
+La llamada Bash debe usar `command: "git status --short"` exactamente: añadir espacios, argumentos, `&&` u otra cadena se rechaza salvo que esa cadena completa también esté declarada. `workdir` debe resolver a la raíz real del run, sin traversal ni symlinks; puede omitirse y su default es esa raíz. Se admiten 1–32 strings no vacíos, sin NUL, hasta 8192 bytes cada uno y 65536 bytes en total; no hay campos adicionales en `shell`.
+
+Estas son **autorizaciones explícitas a contenido arbitrario**, sin análisis de shell ni inferencia de seguridad. Permitir un comando exacto **no aísla procesos ni impide efectos externos o scripts que escriben**: usa solo comandos confiables. El gate trata Bash como posible escritura, comprueba autoridad, política y skills, consume el presupuesto y registra intención/resultado; después invalida el conocimiento de todo el scope. Se mantienen los checks finales y las restricciones de alcance, índice y HEAD. Los contratos antiguos sin `shell` conservan su comportamiento y las demás herramientas conservan sus permisos.
+
 ## Conversación, tareas y cards
 
 ```sh
@@ -611,7 +644,7 @@ Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md), [escenarios](PHANTOM_SCENARIOS
 
 Un contrato `direct` puede declarar `"git": { "message": "Integrar cambio verificado", "merge": "<SHA completo del commit>" }`.
 `merge` es opcional; sin él, el controlador crea un commit del cambio verificado.
-El modelo conserva sus herramientas de archivos y no recibe acceso a shell ni Git.
+El modelo conserva sus herramientas de archivos; `git` no concede acceso a shell ni Git al modelo. Solo la opción independiente `shell.commands` habilita los comandos Bash exactos autorizados, con los límites descritos arriba.
 El controlador exige un HEAD existente y un workspace limpio, rechaza operaciones pendientes y comprueba que todas las rutas entrantes pertenecen al alcance exacto del contrato.
 Preserva primero los borradores de los worktrees; esta opción no los guarda automáticamente.
 El merge se prepara sin commit y sin avance rápido; si hay conflicto, el intento queda bloqueado y conserva el estado para revisión, sin reset ni limpieza automática.
