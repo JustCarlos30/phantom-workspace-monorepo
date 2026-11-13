@@ -5,7 +5,7 @@ import path from 'node:path';
 import { startOpenCode, modelRef, usage } from './opencode.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
-import { check, evaluateCheckGrowth } from './checks.mjs';
+import { check, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills, SkillSession } from './skills.mjs';
@@ -177,16 +177,18 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     gate = await startGate({ store, runId: run.id, root, spec, knowledge, policyStamp, skills: skillSession, assertAuthority, inheritedRules: delegation?.rules });
     if (startupMode === 'overlap') start();
     await timed('preflight', async () => {
-      for (const item of spec.checks) { stopSignal.throwIfAborted(); baseline.push(await check(root, item, stopSignal, tracker)); }
+      for (const item of spec.checks) { stopSignal.throwIfAborted(); baseline.push(evaluateCheckBaseline(await check(root, item, stopSignal, tracker), item)); }
       await save('baseline-checks.json', baseline);
       stopSignal.throwIfAborted();
       if ((await snapshot(root)).hash !== base.hash) throw new Error('Las comprobaciones iniciales modificaron el workspace; revisa sus efectos');
       const uncontrolled = baseline.find(r => r.error?.startsWith('process_guard:'));
       if (uncontrolled) throw new Error(`El verificador no terminó de forma controlada: ${uncontrolled.error}`);
-      if (baseline.some(r => ['missing_test_report', 'invalid_test_report', 'insufficient_passing_tests'].includes(r.error))) {
+      if (baseline.some(r => r.baselinePassedTests !== 0 && ['missing_test_report', 'invalid_test_report', 'insufficient_passing_tests'].includes(r.error))) {
         throw new Error('Las comprobaciones no acreditan pruebas suficientes; revisa filtros, reporter y mínimo requerido antes de ejecutar');
       }
       if (baseline.some((r, i) => spec.checks[i].kind === 'regression' && !r.passed)) throw new Error('Hay una regresión previa al cambio; consulta baseline-checks.json');
+      const tddChecks = baseline.filter(r => r.baselinePassedTests === 0).map(r => r.name);
+      if (tddChecks.length) store.event(taskId, run.id, 'preflight.tdd_baseline', { checks: tddChecks });
     });
     gitPrepared = await prepareGit(root, spec, base);
     await save('git-prepared.json', gitPrepared);

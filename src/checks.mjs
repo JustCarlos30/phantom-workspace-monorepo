@@ -5,11 +5,20 @@ import { stopProcess } from './managed-process.mjs';
 
 export { stopProcess };
 
+export function evaluateCheckBaseline(result, spec) {
+  if (spec.kind === 'acceptance' && spec.minNewPassedTests >= 1 &&
+      ['missing_test_report', 'insufficient_passing_tests'].includes(result.error)) {
+    // Base TDD explícita sin alterar el diagnóstico ni los conteos observados.
+    return { ...result, baselinePassedTests: 0 };
+  }
+  return result;
+}
+
 // La base usa solo minPassedTests; el crecimiento se exige sobre evidencia final.
 export function evaluateCheckGrowth(result, spec, baseline) {
   if (spec.minNewPassedTests === undefined) return result;
   const previous = baseline.find(item => item.name === spec.name && item.cwd === spec.cwd && JSON.stringify(item.argv) === JSON.stringify(spec.argv));
-  const baselinePassedTests = previous?.tests?.counts?.passed ?? null;
+  const baselinePassedTests = previous?.baselinePassedTests ?? previous?.tests?.counts?.passed ?? null;
   const enough = Number.isSafeInteger(baselinePassedTests) && Number.isSafeInteger(result.tests?.counts?.passed) &&
     result.tests.counts.passed - baselinePassedTests >= spec.minNewPassedTests;
   const error = result.error || (enough ? null : 'insufficient_new_tests');
