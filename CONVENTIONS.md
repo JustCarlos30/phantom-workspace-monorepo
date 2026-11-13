@@ -6,6 +6,30 @@ convencions; las APIs usan `conventions_*`. El operador declara qué adoptar y
 por qué. La lectura de un archivo, una observación o una propuesta no equivale
 a adoptar una norma.
 
+## Base inicial acordada y despliegue local
+
+[examples/convencions.json](examples/convencions.json) es el documento mantenido
+de la base `convencions@0.1.0`. Contiene solo los tres acuerdos explícitos del
+usuario: observaciones/propuestas requieren adopción; adaptación por proyecto
+con motivos, fuentes, alcance y excepciones; nuevas versiones requieren
+readopción explícita sin propagación silenciosa. Todas las definiciones usan
+`scope: { actions: [], paths: ["."] }`, `checks: []`, `conflictsWith: []` y fuentes
+`conversation` que identifican esa decisión. No añade reglas de estilo,
+tecnología ni testing. Los ejemplos didácticos posteriores no forman parte de
+esta base inicial.
+
+El [despliegue local](INSTALL.md#desplegar-convencions-sobre-la-instalación-local-existente)
+registra la base global por el MCP instalado después del smoke en catálogo/repo
+temporales. No integra automáticamente repositorios reales. Conserva el hash
+canónico y referencia exacta en un recibo durable y los consulta desde un segundo
+proceso para comprobar persistencia. Un contenido distinto con el mismo id y
+versión falla; el contenido idéntico es idempotente. Para cambiar la base, publicar
+otra versión y acordar explícitamente su readopción en cada proyecto.
+
+La verificación por subprocess instalado no actualiza el catálogo de herramientas
+de una sesión abierta: el cliente debe reconectar/reiniciar su MCP. El despliegue
+no mata esta sesión ni acredita una recarga en vivo.
+
 ## Arquitectura y autoridad
 
 - `src/conventions.mjs` contiene los esquemas Zod, validación de dominio y
