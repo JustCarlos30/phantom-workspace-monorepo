@@ -9,7 +9,9 @@ export function evaluateCheckBaseline(result, spec) {
   if (spec.kind === 'acceptance' && spec.minNewPassedTests >= 1 &&
       ['missing_test_report', 'insufficient_passing_tests'].includes(result.error)) {
     // Base TDD explícita sin alterar el diagnóstico ni los conteos observados.
-    return { ...result, baselinePassedTests: 0 };
+    const passed = result.tests?.counts?.passed;
+    return { ...result, tddBaseline: true,
+      baselinePassedTests: Number.isSafeInteger(passed) && passed >= 0 ? passed : 0 };
   }
   return result;
 }

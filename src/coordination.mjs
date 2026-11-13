@@ -149,9 +149,9 @@ export async function executeCoordinated(store, taskId, options) {
       await assertSnapshot(integrationRoot, base); await assertSnapshot(root, base);
       const uncontrolled = baseline.find(r => r.error?.startsWith('process_guard:'));
       if (uncontrolled) throw new Error(`El verificador no terminó de forma controlada: ${uncontrolled.error}`);
-      if (baseline.some(r => r.baselinePassedTests !== 0 && ['missing_test_report', 'invalid_test_report', 'insufficient_passing_tests'].includes(r.error))) throw new Error('Las comprobaciones no acreditan pruebas suficientes antes de delegar');
+      if (baseline.some(r => !r.tddBaseline && ['missing_test_report', 'invalid_test_report', 'insufficient_passing_tests'].includes(r.error))) throw new Error('Las comprobaciones no acreditan pruebas suficientes antes de delegar');
       if (baseline.some((r, i) => spec.checks[i].kind === 'regression' && !r.passed)) throw new Error('Hay una regresión previa al cambio; consulta baseline-checks.json');
-      const tddChecks = baseline.filter(r => r.baselinePassedTests === 0).map(r => r.name);
+      const tddChecks = baseline.filter(r => r.tddBaseline).map(r => r.name);
       if (tddChecks.length) store.event(taskId, run.id, 'preflight.tdd_baseline', { checks: tddChecks });
     });
     store.event(taskId, run.id, 'preflight.admitted');
