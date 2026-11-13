@@ -57,14 +57,14 @@ function fixture(t) {
   store.db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
   const runs = [
     { id: 'run-completed', status: 'completed', timings: { totalMs: 120.5 }, usage: { reports: [
-      { messageId: 'm1', model: 'model-a', tokens: { input: 100, cache: { read: 80, write: 30 }, output: 20, reasoning: 10 }, cost: 0 },
-      { messageId: 'm2', model: 'model-a', tokens: { input: 40, cache: { read: 10 }, output: 5 }, cost: 0 },
+      { messageId: 'm1', provider: 'openai', model: 'model-a', tokens: { input: 100, cache: { read: 80, write: 30 }, output: 20, reasoning: 10 }, cost: 0 },
+      { messageId: 'm2', provider: 'openai', model: 'model-a', tokens: { input: 40, cache: { read: 10 }, output: 5 }, cost: 0 },
     ] } },
-    { id: 'run-failed', status: 'failed', usage: { reports: [{ model: 'model-b', tokens: { input: 30, output: 10 }, cost: 0.25 }] } },
+    { id: 'run-failed', status: 'failed', usage: { reports: [{ provider: 'anthropic', model: 'model-b', tokens: { input: 30, output: 10 }, cost: 0.25 }] } },
     { id: 'run-empty', status: 'interrupted', usage: null },
     { id: 'run-multi', status: 'completed', parentRunId: 'run-completed', usage: { reports: [
-      { model: 'model-b', tokens: { input: 20, output: 2 }, cost: 0.1 },
-      { model: 'model-a', tokens: { input: 50, cache: { write: 10 }, output: 5 }, cost: 0.2 },
+      { provider: 'anthropic', model: 'model-b', tokens: { input: 20, output: 2 }, cost: 0.1 },
+      { provider: 'openai', model: 'model-a', tokens: { input: 50, cache: { write: 10 }, output: 5 }, cost: 0.2 },
     ] } },
   ];
   for (const [index, run] of runs.entries()) {
@@ -85,7 +85,7 @@ test('phantomRecords recupera todos los intentos sin eventos, suma por mensaje y
   assert.equal(completed.kind, 'run');
   assert.equal(completed.project, workspace);
   assert.equal(completed.outcome, 'completed');
-  assert.equal(completed.model, 'model-a');
+  assert.equal(completed.model, 'openai/model-a');
   assert.equal(completed.calls, 2);
   assert.deepEqual(completed.tokens, { input: 140, cacheRead: 90, cacheWrite: 30, output: 25, reasoning: 10 });
   assert.equal(completed.maxContext, 210);
@@ -106,7 +106,7 @@ test('phantomRecords recupera todos los intentos sin eventos, suma por mensaje y
   assert.equal(empty.maxContext, 0);
   assert.deepEqual(empty.tokens, zeroTokens);
   const multi = records.find(row => row.sessionId === 'run-multi');
-  assert.equal(multi.model, 'model-a, model-b');
+  assert.equal(multi.model, 'anthropic/model-b, openai/model-a');
   assert.equal(multi.parentId, 'run-completed');
   assert.equal(multi.calls, 2);
   assert.deepEqual(multi.tokens, { input: 70, cacheRead: 0, cacheWrite: 10, output: 7, reasoning: 0 });
@@ -126,6 +126,21 @@ test('phantomRecords conserva project explícito, desenlaces abiertos y costo de
   assert.equal(records.find(row => row.sessionId === run.id).cost, null);
   run.usage.estimatedCost = 0; store.saveRun(run);
   assert.equal(phantomRecords(store).find(row => row.sessionId === run.id).cost, 0);
+});
+
+test('phantomRecords usa el proveedor de cada report y deduplica modelos ya prefijados', t => {
+  const { store } = fixture(t);
+  const run = store.run('run-multi');
+  run.usage.reports = [
+    { provider: 'openai', model: 'gpt-6.1-sol' },
+    { provider: 'openai', model: 'openai/gpt-6.1-sol' },
+    { provider: 'azure', model: 'gpt-6.1-sol' },
+    { provider: 'anthropic', model: 'anthropic/claude-sonnet' },
+  ];
+  store.saveRun(run);
+  const item = phantomRecords(store).find(row => row.sessionId === run.id);
+  assert.equal(item.model, 'anthropic/claude-sonnet, azure/gpt-6.1-sol, openai/gpt-6.1-sol');
+  assert.equal(item.calls, 4);
 });
 
 test('aggregate calcula tasas por desenlace, desperdicio explícito y mediana sin renormalizar', () => {

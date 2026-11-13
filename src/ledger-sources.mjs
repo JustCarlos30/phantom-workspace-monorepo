@@ -4,6 +4,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const integer = value => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : 0;
+const modelName = (provider, model) => model ? (model.includes('/') || !provider ? model : `${provider}/${model}`) : null;
 const parse = value => {
   if (typeof value !== 'string') return value ?? null;
   try { return JSON.parse(value); } catch { return null; }
@@ -88,7 +89,7 @@ export async function openCodeRecords(dbPath, { since, excludeSessionIds = new S
       item.kind = item.parentId ? 'subagent' : 'main';
       item.project = row.directory ?? null;
       const model = parse(row.model);
-      item.model = model?.id ? (model.providerID ? `${model.providerID}/${model.id}` : model.id) : null;
+      item.model = modelName(model?.providerID, model?.id);
       item.effort = row.effort ?? null;
       item.tokens = {
         input: integer(row.tokens_input), cacheRead: integer(row.tokens_cache_read),
@@ -125,12 +126,14 @@ export async function codexRecords(directory, { since } = {}) {
   const records = [];
   for await (const filename of jsonFiles(directory)) {
     let item = null;
+    let provider = 'openai';
     const calls = new Map();
     const outputs = [];
     for await (const line of jsonLines(filename)) {
       const payload = line.payload ?? {};
       if (line.type === 'session_meta') {
         item = record('codex', payload.id ?? path.basename(filename, '.jsonl'), payload.timestamp ?? line.timestamp);
+        provider = payload.model_provider ?? 'openai';
         item.project = payload.cwd ?? null;
         const source = payload.thread_source ?? payload.source;
         if (source && typeof source === 'object') {
@@ -142,7 +145,7 @@ export async function codexRecords(directory, { since } = {}) {
       }
       if (!item) continue;
       if (line.type === 'turn_context') {
-        item.model = payload.model ?? item.model;
+        item.model = modelName(provider, payload.model) ?? item.model;
         item.effort = payload.effort ?? payload.reasoning_effort ?? item.effort;
       }
       if (line.type === 'token_usage_record' || payload.type === 'token_usage_record') {
@@ -229,7 +232,7 @@ export async function claudeRecords(directory, { since } = {}) {
         const key = JSON.stringify([message.id ?? line.uuid, line.requestId ?? null]);
         if (seen.has(key)) continue;
         seen.add(key);
-        item.model = message.model ?? item.model;
+        item.model = modelName('anthropic', message.model) ?? item.model;
         const usage = message.usage;
         if (usage) {
           item.calls++;
@@ -240,7 +243,7 @@ export async function claudeRecords(directory, { since } = {}) {
           item.tokens.cacheWrite += cacheWrite;
           item.tokens.cacheRead += cacheRead;
           item.tokens.output += integer(usage.output_tokens);
-          item.tokens.reasoning += integer(usage.reasoning_output_tokens);
+          item.tokens.reasoning += integer(usage.output_tokens_details?.thinking_tokens);
           item.maxContext = Math.max(item.maxContext, input + cacheWrite + cacheRead);
         }
         if (Array.isArray(message.content)) for (const block of message.content) {

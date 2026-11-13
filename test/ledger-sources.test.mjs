@@ -110,7 +110,7 @@ test('Codex sums per-call usage without renormalizing reasoning, tracks tools an
   assert.equal(item.project, '/codex-project');
   assert.equal(item.kind, 'main');
   assert.equal(item.startedAt, timestamp);
-  assert.equal(item.model, 'model-two');
+  assert.equal(item.model, 'openai/model-two');
   assert.equal(item.effort, 'high');
   assert.equal(item.calls, 2);
   assert.deepEqual(item.tokens, { input: 110, cacheRead: 70, cacheWrite: 0, output: 29, reasoning: 14 });
@@ -129,6 +129,34 @@ test('Codex recognizes object thread sources as subagents and applies since to l
   assert.equal(item.kind, 'subagent');
   assert.equal(item.parentId, 'parent');
   assert.deepEqual(await codexRecords(directory, { since: '2099-01-01' }), []);
+});
+
+test('Codex uses the session provider or OpenAI default without duplicating model prefixes', async t => {
+  const directory = await fixture(t);
+  for (const [id, provider, model, expected] of [
+    ['default', undefined, 'gpt-6.1-sol', 'openai/gpt-6.1-sol'],
+    ['custom', 'azure', 'gpt-6.1-sol', 'azure/gpt-6.1-sol'],
+    ['prefixed', 'azure', 'openai/gpt-6.1-sol', 'openai/gpt-6.1-sol'],
+  ]) {
+    await jsonl(directory, `${id}.jsonl`, [
+      { type: 'session_meta', timestamp, payload: { id, model_provider: provider } },
+      { type: 'turn_context', payload: { model } },
+      { type: 'turn_context', payload: { effort: 'high' } },
+    ]);
+    const records = await codexRecords(directory);
+    assert.equal(records.find(item => item.sessionId === id).model, expected);
+  }
+});
+
+test('OpenCode preserves already provider-prefixed model IDs', async t => {
+  const { filename } = await openCodeFixture(t);
+  const db = new DatabaseSync(filename);
+  try {
+    db.prepare('UPDATE session SET model=? WHERE id=?')
+      .run(JSON.stringify({ providerID: 'openai', id: 'openai/gpt-6.1-sol' }), 'main');
+  } finally { db.close(); }
+  const records = await openCodeRecords(filename);
+  assert.equal(records.find(item => item.sessionId === 'main').model, 'openai/gpt-6.1-sol');
 });
 
 test('Codex quota selects newest event across files by timestamp and converts reset seconds to ISO', async t => {
@@ -179,7 +207,7 @@ test('Claude deduplicates by message and request IDs, ignores synthetic usage an
   assert.equal(item.project, '/claude-project');
   assert.equal(item.kind, 'main');
   assert.equal(item.calls, 2);
-  assert.equal(item.model, 'claude-two');
+  assert.equal(item.model, 'anthropic/claude-two');
   assert.deepEqual(item.tokens, { input: 12, cacheWrite: 20, cacheRead: 30, output: 8, reasoning: 0 });
   assert.equal(item.maxContext, 60);
   assert.equal(item.imageReads, 1);
@@ -188,6 +216,26 @@ test('Claude deduplicates by message and request IDs, ignores synthetic usage an
     Bash: { calls: 1, outputBytes: 5 },
   });
   assert.deepEqual(await readFile(filename), original);
+});
+
+test('Claude sums thinking details once per call, defaults missing details to zero and preserves output', async t => {
+  const directory = await fixture(t);
+  const assistant = (id, usage) => ({
+    type: 'assistant', timestamp, sessionId: 'thinking', requestId: id,
+    message: { id, model: 'anthropic/claude-sonnet', usage },
+  });
+  const first = assistant('first', { output_tokens: 20, output_tokens_details: { thinking_tokens: 12 } });
+  await jsonl(directory, 'thinking.jsonl', [
+    first, first,
+    assistant('second', { output_tokens: 10, output_tokens_details: { thinking_tokens: 4 } }),
+    assistant('third', { output_tokens: 3 }),
+    assistant('fourth', { output_tokens: 2, output_tokens_details: {} }),
+  ]);
+  const [item] = await claudeRecords(directory);
+  assert.equal(item.model, 'anthropic/claude-sonnet');
+  assert.equal(item.calls, 4);
+  assert.equal(item.tokens.reasoning, 16);
+  assert.equal(item.tokens.output, 35);
 });
 
 test('Claude recognizes subagent paths and sidechains and filters records by local day', async t => {

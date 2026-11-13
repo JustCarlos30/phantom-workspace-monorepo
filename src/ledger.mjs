@@ -88,7 +88,8 @@ export function phantomRecords(store) {
       const tokens = emptyTokens(), models = new Set();
       let maxContext = 0;
       for (const report of reports) {
-        if (report.model) models.add(report.model);
+        if (report.model) models.add(report.model.includes('/') || !report.provider
+          ? report.model : `${report.provider}/${report.model}`);
         const raw = report.tokens ?? {};
         const message = {
           input: count(raw.input, 'input'), cacheRead: count(raw.cache?.read, 'cache.read'),

@@ -25,7 +25,7 @@ function fixture(t) {
     for (const run of [
       { id: 'run-old', sessionId: 'owned-old', startedAt: '2020-01-01T12:00:00.000Z', status: 'completed' },
       { id: 'run-new', sessionId: 'owned-new', startedAt: timestamp, status: 'failed', usage: { reports: [
-        { model: 'phantom-model', tokens: { input: 100, cache: { read: 20, write: 10 }, output: 30, reasoning: 5 }, cost: 0.1 },
+        { provider: 'openai', model: 'gpt-6.1-sol', tokens: { input: 100, cache: { read: 20, write: 10 }, output: 30, reasoning: 5 }, cost: 0.1 },
       ] } },
     ]) store.db.prepare('INSERT INTO runs VALUES (?,?,?)').run(run.id, task.id, JSON.stringify(run));
   } finally { store.close(); }
@@ -39,20 +39,20 @@ function fixture(t) {
       CREATE TABLE message (session_id TEXT, data TEXT);
       CREATE TABLE part (session_id TEXT, data TEXT);`);
     for (const [id, parent] of [['standalone', null], ['owned-new', null], ['owned-old', null], ['owned-child', 'owned-new']]) {
-      db.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, parent, path.join(workspace, 'child'), Date.parse(timestamp), JSON.stringify({ providerID: 'openai', id: 'fixture' }), 200, 50, 10, 40, 5);
+      db.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, parent, path.join(workspace, 'child'), Date.parse(timestamp), JSON.stringify({ providerID: 'openai', id: 'gpt-6.1-sol' }), 200, 50, 10, 40, 5);
       db.prepare('INSERT INTO message VALUES (?,?)').run(id, JSON.stringify({ role: 'assistant', tokens: { input: 200, cache: { read: 50, write: 10 } } }));
     }
   } finally { db.close(); }
 
   jsonl(path.join(codex, 'session.jsonl'), [
     { type: 'session_meta', payload: { id: 'codex-session', timestamp, cwd: workspace } },
-    { type: 'turn_context', payload: { model: 'codex-model', effort: 'high' } },
+    { type: 'turn_context', payload: { model: 'gpt-6.1-sol', effort: 'high' } },
     { type: 'token_usage_record', payload: { usage: { input_tokens: 1000, cached_input_tokens: 400, output_tokens: 100, reasoning_output_tokens: 25 } } },
     { type: 'event_msg', timestamp, payload: { type: 'token_count', rate_limits: { primary: { used_percent: 42, window_minutes: 10080, resets_at: 1795000000 }, plan_type: 'plus' } } },
   ]);
   jsonl(path.join(claude, 'session.jsonl'), [
     { type: 'assistant', timestamp, sessionId: 'claude-session', cwd: `${workspace}-neighbor`, message: {
-      id: 'claude-message', model: 'claude-model', usage: { input_tokens: 300, cache_read_input_tokens: 100, cache_creation_input_tokens: 20, output_tokens: 50 },
+      id: 'claude-message', model: 'claude-model', usage: { input_tokens: 300, cache_read_input_tokens: 100, cache_creation_input_tokens: 20, output_tokens: 50, output_tokens_details: { thinking_tokens: 15 } },
     } },
   ]);
 
@@ -81,6 +81,20 @@ test('ledger --json agrupa las cuatro fuentes y conserva contadores y cuota repo
   assert.equal(result.quota.usedPercent, 42);
   assert.equal(result.quota.windowMinutes, 10080);
   assert.equal(Object.hasOwn(result, 'alerts'), false);
+});
+
+test('ledger --by model reúne modelos canónicos de distintas fuentes y conserva thinking de Claude', t => {
+  const { json } = fixture(t);
+  const result = json('--by', 'model');
+  assert.deepEqual(result.rows.map(row => row.key), ['anthropic/claude-model', 'openai/gpt-6.1-sol']);
+  const openai = result.rows.find(row => row.key === 'openai/gpt-6.1-sol');
+  assert.equal(openai.records, 3);
+  assert.equal(openai.calls, 3);
+  assert.deepEqual(openai.tokens, { input: 900, cacheRead: 470, cacheWrite: 20, output: 170, reasoning: 35 });
+  const claude = result.rows.find(row => row.key === 'anthropic/claude-model');
+  assert.equal(claude.records, 1);
+  assert.equal(claude.tokens.reasoning, 15);
+  assert.equal(claude.tokens.output, 50);
 });
 
 test('ledger --alerts devuelve alertas en vez de agregados y respeta los filtros', t => {
