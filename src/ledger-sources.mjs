@@ -1,0 +1,268 @@
+import { createReadStream, promises as fs } from 'node:fs';
+import { createInterface } from 'node:readline';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const integer = value => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : 0;
+const parse = value => {
+  if (typeof value !== 'string') return value ?? null;
+  try { return JSON.parse(value); } catch { return null; }
+};
+const bytes = value => value == null ? 0 : Buffer.byteLength(typeof value === 'string' ? value : JSON.stringify(value));
+const iso = value => {
+  if (value == null) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+};
+const localDay = timestamp => {
+  const date = new Date(timestamp);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+function record(source, sessionId, timestamp) {
+  const startedAt = iso(timestamp) ?? new Date(0).toISOString();
+  return {
+    source, sessionId, parentId: null, kind: 'main', project: null, model: null,
+    effort: null, startedAt, day: localDay(startedAt), calls: 0,
+    tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 },
+    maxContext: 0, compacted: null, outcome: null, durationMs: null,
+    tools: {}, imageReads: 0, cost: null,
+  };
+}
+
+function tool(record, name) {
+  // Tool names come from logs and may include Object.prototype property names.
+  if (!Object.hasOwn(record.tools, name)) {
+    Object.defineProperty(record.tools, name, { value: { calls: 0, outputBytes: 0 }, enumerable: true });
+  }
+  return record.tools[name];
+}
+
+function finish(records, since) {
+  return records.filter(item => !since || item.day >= since);
+}
+
+async function* jsonFiles(directory) {
+  let entries;
+  try { entries = await fs.readdir(directory, { withFileTypes: true }); }
+  catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    const filename = path.join(directory, entry.name);
+    if (entry.isDirectory()) yield* jsonFiles(filename);
+    else if (entry.isFile() && entry.name.endsWith('.jsonl')) yield filename;
+  }
+}
+
+async function* jsonLines(filename) {
+  const stream = createReadStream(filename, { encoding: 'utf8' });
+  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+  try {
+    for await (const line of lines) {
+      const value = parse(line);
+      if (value && typeof value === 'object') yield value;
+    }
+  } finally {
+    lines.close();
+    stream.destroy();
+  }
+}
+
+/** Read OpenCode's aggregate session counters without changing its database. */
+export async function openCodeRecords(dbPath, { since, excludeSessionIds = new Set() } = {}) {
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const sessions = db.prepare('SELECT * FROM session').all();
+    const byId = new Map(sessions.map(row => [row.id, row]));
+    const records = new Map();
+    for (const row of sessions) {
+      let root = row;
+      const visited = new Set([row.id]);
+      while (root.parent_id && byId.has(root.parent_id) && !visited.has(root.parent_id)) {
+        visited.add(root.parent_id);
+        root = byId.get(root.parent_id);
+      }
+      if (excludeSessionIds.has(root.id) || (root.parent_id && excludeSessionIds.has(root.parent_id))) continue;
+      const item = record('opencode', row.id, row.time_created ?? row.started_at);
+      item.parentId = row.parent_id ?? null;
+      item.kind = item.parentId ? 'subagent' : 'main';
+      item.project = row.directory ?? null;
+      const model = parse(row.model);
+      item.model = model?.id ? (model.providerID ? `${model.providerID}/${model.id}` : model.id) : null;
+      item.effort = row.effort ?? null;
+      item.tokens = {
+        input: integer(row.tokens_input), cacheRead: integer(row.tokens_cache_read),
+        cacheWrite: integer(row.tokens_cache_write), output: integer(row.tokens_output),
+        reasoning: integer(row.tokens_reasoning),
+      };
+      item.cost = row.cost == null ? null : Number(row.cost);
+      item.compacted = row.time_compacting != null;
+      records.set(row.id, item);
+    }
+    for (const row of db.prepare('SELECT * FROM message').all()) {
+      const data = parse(row.data) ?? {};
+      const item = records.get(row.session_id);
+      if (!item || (data.role ?? row.role) !== 'assistant') continue;
+      item.calls++;
+      const tokens = data.tokens;
+      if (tokens) item.maxContext = Math.max(item.maxContext,
+        integer(tokens.input) + integer(tokens.cache?.read) + integer(tokens.cache?.write));
+    }
+    for (const row of db.prepare('SELECT * FROM part').all()) {
+      const data = parse(row.data);
+      const item = records.get(row.session_id);
+      if (!item || data?.type !== 'tool' || typeof data.tool !== 'string') continue;
+      const entry = tool(item, data.tool);
+      entry.calls++;
+      entry.outputBytes += bytes(data.state?.output);
+    }
+    return finish([...records.values()], since);
+  } finally { db.close(); }
+}
+
+/** Read Codex rollout JSONL files, retaining the counters reported per call. */
+export async function codexRecords(directory, { since } = {}) {
+  const records = [];
+  for await (const filename of jsonFiles(directory)) {
+    let item = null;
+    const calls = new Map();
+    const outputs = [];
+    for await (const line of jsonLines(filename)) {
+      const payload = line.payload ?? {};
+      if (line.type === 'session_meta') {
+        item = record('codex', payload.id ?? path.basename(filename, '.jsonl'), payload.timestamp ?? line.timestamp);
+        item.project = payload.cwd ?? null;
+        const source = payload.thread_source ?? payload.source;
+        if (source && typeof source === 'object') {
+          item.kind = 'subagent';
+          item.parentId = source.subagent?.thread_spawn?.parent_thread_id
+            ?? source.parent_thread_id ?? source.parent_id ?? null;
+        }
+        continue;
+      }
+      if (!item) continue;
+      if (line.type === 'turn_context') {
+        item.model = payload.model ?? item.model;
+        item.effort = payload.effort ?? payload.reasoning_effort ?? item.effort;
+      }
+      if (line.type === 'token_usage_record' || payload.type === 'token_usage_record') {
+        const usage = payload.usage;
+        if (usage) {
+          item.calls++;
+          item.tokens.input += integer(usage.input_tokens) - integer(usage.cached_input_tokens);
+          item.tokens.cacheRead += integer(usage.cached_input_tokens);
+          item.tokens.output += integer(usage.output_tokens);
+          item.tokens.reasoning += integer(usage.reasoning_output_tokens);
+          item.maxContext = Math.max(item.maxContext, integer(usage.input_tokens));
+        }
+      }
+      if (line.type === 'response_item') {
+        if (['function_call', 'custom_tool_call'].includes(payload.type) && typeof payload.name === 'string') {
+          tool(item, payload.name).calls++;
+          calls.set(payload.call_id, payload.name);
+        } else if (['function_call_output', 'custom_tool_call_output'].includes(payload.type)) {
+          outputs.push(payload);
+        }
+      }
+      if (line.type === 'compacted' || payload.type === 'context_compacted') item.compacted = true;
+    }
+    if (item) {
+      for (const output of outputs) {
+        const name = calls.get(output.call_id);
+        if (name) tool(item, name).outputBytes += bytes(output.output);
+      }
+      records.push(item);
+    }
+  }
+  return finish(records, since);
+}
+
+/** Return the newest timestamped primary quota snapshot across all rollouts. */
+export async function codexQuota(directory) {
+  let latest = null;
+  for await (const filename of jsonFiles(directory)) {
+    for await (const line of jsonLines(filename)) {
+      const payload = line.payload;
+      if (line.type !== 'event_msg' || payload?.type !== 'token_count' || !payload.rate_limits?.primary) continue;
+      const at = iso(line.timestamp);
+      if (!at || (latest && at < latest.at)) continue;
+      const primary = payload.rate_limits.primary;
+      latest = {
+        usedPercent: primary.used_percent,
+        windowMinutes: primary.window_minutes,
+        resetsAt: iso(typeof primary.resets_at === 'number' ? primary.resets_at * 1000 : primary.resets_at),
+        planType: payload.rate_limits.plan_type ?? null,
+        at,
+      };
+    }
+  }
+  return latest;
+}
+
+/** Claude transcripts are one session per file, including sidechain files. */
+export async function claudeRecords(directory, { since } = {}) {
+  const records = [];
+  for await (const filename of jsonFiles(directory)) {
+    let item = null;
+    let hasSessionId = false;
+    let hasTimestamp = false;
+    const seen = new Set();
+    const calls = new Map();
+    const outputs = [];
+    for await (const line of jsonLines(filename)) {
+      if (!item) item = record('claude', line.sessionId ?? path.basename(filename, '.jsonl'), line.timestamp);
+      if (!hasSessionId && typeof line.sessionId === 'string') {
+        item.sessionId = line.sessionId;
+        hasSessionId = true;
+      }
+      const timestamp = iso(line.timestamp);
+      if (!hasTimestamp && timestamp) {
+        item.startedAt = timestamp;
+        item.day = localDay(timestamp);
+        hasTimestamp = true;
+      }
+      item.project = line.cwd ?? item.project;
+      if (filename.split(path.sep).includes('subagents') || line.isSidechain) item.kind = 'subagent';
+      item.parentId = line.parentSessionId ?? item.parentId;
+      const message = line.message;
+      if (line.type === 'assistant' && message && message.model !== '<synthetic>') {
+        const key = JSON.stringify([message.id ?? line.uuid, line.requestId ?? null]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        item.model = message.model ?? item.model;
+        const usage = message.usage;
+        if (usage) {
+          item.calls++;
+          const input = integer(usage.input_tokens);
+          const cacheWrite = integer(usage.cache_creation_input_tokens);
+          const cacheRead = integer(usage.cache_read_input_tokens);
+          item.tokens.input += input;
+          item.tokens.cacheWrite += cacheWrite;
+          item.tokens.cacheRead += cacheRead;
+          item.tokens.output += integer(usage.output_tokens);
+          item.tokens.reasoning += integer(usage.reasoning_output_tokens);
+          item.maxContext = Math.max(item.maxContext, input + cacheWrite + cacheRead);
+        }
+        if (Array.isArray(message.content)) for (const block of message.content) {
+          if (block.type !== 'tool_use' || typeof block.name !== 'string') continue;
+          tool(item, block.name).calls++;
+          calls.set(block.id, block.name);
+        }
+      }
+      if (line.type === 'user' && Array.isArray(message?.content)) {
+        outputs.push(...message.content.filter(block => block.type === 'tool_result'));
+      }
+      if (line.type === 'system' && line.subtype === 'compact_boundary') item.compacted = true;
+    }
+    if (item) {
+      for (const output of outputs) {
+        const name = calls.get(output.tool_use_id);
+        if (!name) continue;
+        tool(item, name).outputBytes += bytes(output.content);
+        if (name === 'Read' && Array.isArray(output.content) && output.content.some(block => block.type === 'image')) item.imageReads++;
+      }
+      records.push(item);
+    }
+  }
+  return finish(records, since);
+}

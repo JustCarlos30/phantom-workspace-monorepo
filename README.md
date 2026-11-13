@@ -88,6 +88,41 @@ npm run phantom -- cancel task_ID
 
 En este prototipo el comando expresa la intención. La selección automática de carril a partir de conversación libre queda pendiente de evaluación.
 
+## Ledger de consumo
+
+```sh
+phantom ledger
+phantom ledger --source phantom,opencode,codex,claude --by source --json
+phantom ledger --since 2026-11-01 --workspace /ruta/al/repo --alerts
+```
+
+`ledger` consulta en solo lectura los intentos de Phantom, la base local de OpenCode
+(`~/.local/share/opencode/opencode.db`), las sesiones de Codex (`~/.codex/sessions`)
+y los transcripts de Claude Code (`~/.claude/projects`). Las rutas externas se
+sobreescriben con `--opencode-db`, `--codex-dir` y `--claude-dir`; `--data` elige el
+estado de Phantom. Las fuentes ausentes se omiten con aviso. Las sesiones de
+OpenCode asociadas a runs de Phantom se excluyen de OpenCode para evitar duplicados.
+
+Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
+`--source` admite una lista separada por comas o `all`; `--by` admite
+`day|source|model|project|session|status|kind`. `--since YYYY-MM-DD` es inclusivo y
+`--workspace` filtra por la ruta resuelta del proyecto y sus descendientes.
+La tabla muestra registros, llamadas, completados y fallidos, tokens de entrada,
+caché leída/escrita, salida y razonamiento, `wasted` (entrada + caché leída + salida
+de desenlaces fallidos, cancelados o interrumpidos) y el máximo contexto observado.
+Los contadores conservan la semántica reportada por cada cliente; los desenlaces
+desconocidos no cuentan como éxito o fallo. `--alerts` lista sesiones largas,
+polling, esfuerzo alto, fallos y muchas lecturas de imágenes. `--json` devuelve
+`{ rows, alerts?, quota, sources }`, con `rows` vacío al pedir alertas y `sources`
+como lista de fuentes disponibles seleccionadas.
+
+Si existe una captura local de cuota Codex/OpenAI, se muestra después de la tabla:
+la cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.
+Se conserva la ventana reportada por el cliente. El costo disponible en los datos
+es el **reportado, no una factura**. El ledger solo observa datos locales: no
+consulta proveedores ni reconstruye sesiones eliminadas o consumo de otros equipos;
+los campos ausentes y las diferencias de formato limitan las métricas.
+
 ## Admisión de contratos
 
 Antes de registrar con `create`, `do` o `card`, Phantom valida el contrato y ejecuta

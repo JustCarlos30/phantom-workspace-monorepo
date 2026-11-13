@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { Store } from '../src/store.mjs';
+
+const cli = fileURLToPath(new URL('../bin/phantom.mjs', import.meta.url));
+const timestamp = '2026-11-13T12:00:00.000Z';
+const jsonl = (filename, lines) => writeFileSync(filename, lines.map(line => JSON.stringify(line)).join('\n') + '\n');
+
+function fixture(t) {
+  const root = mkdtempSync(path.join(tmpdir(), 'phantom-ledger-cli-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const data = path.join(root, 'data'), codex = path.join(root, 'codex'), claude = path.join(root, 'claude');
+  const workspace = path.join(root, 'workspace');
+  for (const directory of [codex, claude, workspace]) mkdirSync(directory);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    const task = { id: 'task-fixture', latestRun: 'run-new', project: { id: 'project-fixture' }, contract: { workspace } };
+    store.db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
+    for (const run of [
+      { id: 'run-old', sessionId: 'owned-old', startedAt: '2020-01-01T12:00:00.000Z', status: 'completed' },
+      { id: 'run-new', sessionId: 'owned-new', startedAt: timestamp, status: 'failed', usage: { reports: [
+        { model: 'phantom-model', tokens: { input: 100, cache: { read: 20, write: 10 }, output: 30, reasoning: 5 }, cost: 0.1 },
+      ] } },
+    ]) store.db.prepare('INSERT INTO runs VALUES (?,?,?)').run(run.id, task.id, JSON.stringify(run));
+  } finally { store.close(); }
+
+  const opencode = path.join(root, 'opencode.db');
+  const db = new DatabaseSync(opencode);
+  try {
+    db.exec(`CREATE TABLE session (id TEXT, parent_id TEXT, directory TEXT, time_created INTEGER,
+      model TEXT, tokens_input INTEGER, tokens_cache_read INTEGER, tokens_cache_write INTEGER,
+      tokens_output INTEGER, tokens_reasoning INTEGER);
+      CREATE TABLE message (session_id TEXT, data TEXT);
+      CREATE TABLE part (session_id TEXT, data TEXT);`);
+    for (const [id, parent] of [['standalone', null], ['owned-new', null], ['owned-old', null], ['owned-child', 'owned-new']]) {
+      db.prepare('INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?)').run(id, parent, path.join(workspace, 'child'), Date.parse(timestamp), JSON.stringify({ providerID: 'openai', id: 'fixture' }), 200, 50, 10, 40, 5);
+      db.prepare('INSERT INTO message VALUES (?,?)').run(id, JSON.stringify({ role: 'assistant', tokens: { input: 200, cache: { read: 50, write: 10 } } }));
+    }
+  } finally { db.close(); }
+
+  jsonl(path.join(codex, 'session.jsonl'), [
+    { type: 'session_meta', payload: { id: 'codex-session', timestamp, cwd: workspace } },
+    { type: 'turn_context', payload: { model: 'codex-model', effort: 'high' } },
+    { type: 'token_usage_record', payload: { usage: { input_tokens: 1000, cached_input_tokens: 400, output_tokens: 100, reasoning_output_tokens: 25 } } },
+    { type: 'event_msg', timestamp, payload: { type: 'token_count', rate_limits: { primary: { used_percent: 42, window_minutes: 10080, resets_at: 1795000000 }, plan_type: 'plus' } } },
+  ]);
+  jsonl(path.join(claude, 'session.jsonl'), [
+    { type: 'assistant', timestamp, sessionId: 'claude-session', cwd: `${workspace}-neighbor`, message: {
+      id: 'claude-message', model: 'claude-model', usage: { input_tokens: 300, cache_read_input_tokens: 100, cache_creation_input_tokens: 20, output_tokens: 50 },
+    } },
+  ]);
+
+  const run = (...args) => spawnSync(process.execPath, [cli, 'ledger', '--data', data,
+    '--opencode-db', opencode, '--codex-dir', codex, '--claude-dir', claude, '--since', '2026-11-01', ...args],
+  { encoding: 'utf8', timeout: 30000 });
+  const json = (...args) => {
+    const result = run('--json', ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  return { root, data, opencode, codex, claude, workspace, run, json };
+}
+
+test('ledger --json agrupa las cuatro fuentes y conserva contadores y cuota reportados', t => {
+  const { json } = fixture(t);
+  const result = json('--by', 'source');
+  assert.deepEqual(result.sources, ['phantom', 'opencode', 'codex', 'claude']);
+  assert.deepEqual(result.rows.map(row => row.key), ['claude', 'codex', 'opencode', 'phantom']);
+  assert.ok(result.rows.every(row => row.records === 1 && row.calls === 1));
+  assert.deepEqual(result.rows.find(row => row.key === 'codex').tokens, { input: 600, cacheRead: 400, cacheWrite: 0, output: 100, reasoning: 25 });
+  const phantom = result.rows.find(row => row.key === 'phantom');
+  assert.equal(phantom.failed, 1);
+  assert.equal(phantom.completed, 0);
+  assert.equal(phantom.wastedTokens, 150);
+  assert.equal(result.quota.usedPercent, 42);
+  assert.equal(result.quota.windowMinutes, 10080);
+  assert.equal(Object.hasOwn(result, 'alerts'), false);
+});
+
+test('ledger --alerts devuelve alertas en vez de agregados y respeta los filtros', t => {
+  const { json, workspace } = fixture(t);
+  const result = json('--alerts');
+  assert.deepEqual(result.rows, []);
+  assert.deepEqual(result.alerts.map(item => item.type), ['high_effort', 'failed_run']);
+  assert.deepEqual(json('--alerts', '--source', 'claude').alerts, []);
+  assert.deepEqual(json('--alerts', '--since', '2026-11-14').alerts, []);
+  assert.equal(json('--alerts', '--workspace', workspace).alerts.length, 2);
+});
+
+test('ledger excluye sesiones OpenCode de todos los runs Phantom aunque no seleccione Phantom', t => {
+  const { json } = fixture(t);
+  const result = json('--source', 'opencode', '--by', 'session');
+  assert.deepEqual(result.sources, ['opencode']);
+  assert.deepEqual(result.rows.map(row => row.key), ['standalone']);
+  assert.equal(result.rows[0].tokens.input, 200);
+  assert.equal(result.quota, null);
+});
+
+test('ledger omite fuentes ausentes con aviso y no crea estado nuevo', t => {
+  const { run, json, root, data } = fixture(t);
+  const missing = path.join(root, 'missing');
+  const result = run('--json', '--data', missing, '--opencode-db', path.join(missing, 'opencode.db'),
+    '--codex-dir', path.join(missing, 'codex'), '--claude-dir', path.join(missing, 'claude'));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), { rows: [], quota: null, sources: [] });
+  for (const source of ['phantom', 'opencode', 'codex', 'claude']) assert.match(result.stderr, new RegExp(`fuente ${source} ausente`));
+  assert.ok(!readdirSync(root).includes('missing'));
+  assert.equal(json('--by', 'source', '--claude-dir', missing).rows.length, 3);
+  assert.ok(readdirSync(data).includes('phantom.sqlite'));
+});
+
+test('ledger filtra prefijos de ruta por directorio y aplica fecha inclusiva a todas las fuentes', t => {
+  const { json, workspace } = fixture(t);
+  assert.deepEqual(json('--by', 'source', '--workspace', path.join(workspace, '.', 'child', '..')).rows.map(row => row.key), ['codex', 'opencode', 'phantom']);
+  assert.equal(json('--by', 'source', '--since', '2026-11-13').rows.length, 4);
+  assert.deepEqual(json('--by', 'source', '--since', '2026-11-14').rows, []);
+  assert.deepEqual(json('--source', 'codex,claude,codex', '--by', 'source').sources, ['codex', 'claude']);
+});
+
+test('ledger presenta tabla alineada, abreviaturas y cuota compartida; texto de alertas', t => {
+  const { run } = fixture(t);
+  const result = run('--by', 'source');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /^key\s+records\s+calls\s+completed\s+failed\s+input\s+cacheRead\s+cacheWrite\s+output\s+reasoning\s+wasted\s+maxContext/m);
+  assert.match(result.stdout, /1k/);
+  assert.match(result.stdout, /Cuota semanal Codex\/OpenAI: 42%/);
+  assert.match(result.stdout, /comparten Codex, OpenCode y Phantom.*misma cuenta OpenAI/);
+  const resultAlerts = run('--alerts');
+  assert.equal(resultAlerts.status, 0, resultAlerts.stderr);
+  assert.match(resultAlerts.stdout, /failed_run/);
+  assert.doesNotMatch(resultAlerts.stdout, /completed\s+failed/);
+});
+
+test('ledger no altera las bases ni los transcripts consultados', t => {
+  const { json, data, opencode, codex, claude } = fixture(t);
+  const files = [path.join(data, 'phantom.sqlite'), opencode, path.join(codex, 'session.jsonl'), path.join(claude, 'session.jsonl')];
+  const before = files.map(file => readFileSync(file));
+  json('--by', 'source');
+  json('--alerts');
+  for (const [index, file] of files.entries()) assert.deepEqual(readFileSync(file), before[index]);
+});
+
+test('ledger rechaza opciones inválidas aun sin fuentes presentes', t => {
+  const { run, root } = fixture(t);
+  for (const args of [['--source', 'invalid'], ['--source', ''], ['--by', 'invalid'], ['--since', '2026-02-30'], ['--since', 'ayer']]) {
+    const result = run('--data', path.join(root, 'missing'), ...args);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /source|by|YYYY-MM-DD/);
+  }
+});
