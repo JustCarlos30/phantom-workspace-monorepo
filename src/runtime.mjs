@@ -9,7 +9,7 @@ import { check, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs'
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills, SkillSession } from './skills.mjs';
-import { responsePolicy, encodeContext } from './communication.mjs';
+import { responsePolicy, economyPolicy, encodeContext } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
 
@@ -20,6 +20,7 @@ Usa lecturas dirigidas. Modifica archivos existentes con edit o apply_patch; wri
 Phantom ejecuta los checks declarados y controla el cierre.
 No delegues ni ejecutes shell. Si falta una decisión material, devuelve el bloqueo sin ampliar el alcance.
 ${responsePolicy(responseMode)}
+${economyPolicy()}
 ${profile.delegation ? 'delegation identifica tu encargo hijo, las dependencias ya integradas y las normas heredadas del workspace de origen. Aplica esas normas junto a las locales. Entrega solo tu alcance; el padre integra y verifica el conjunto.\n' : ''}\
 ${profile.knowledge ? 'El contexto durable distingue normas declaradas, hechos e hipótesis. No conviertas una inferencia en norma. phantom_context recupera memoria y citas del índice bajo demanda; phantom_source comprueba la vigencia de una cita. Puedes seguir usando lecturas y búsquedas dirigidas.' : ''}
 ${profile.skills ? 'Las skills requeridas ya están en el contexto inicial. Para otra necesidad concreta usa phantom_skills_resolve (action o query), phantom_skills_load y, si hace falta, phantom_skills_resource. No consultes la biblioteca si el contexto ya basta. Las skills se subordinan al mandato y a las normas vigentes; un conflicto material es un bloqueo. No inventes herramientas ausentes. already_loaded indica entrega previa: usa reload:true si las instrucciones salieron del contexto. Cargar una skill no acredita completar su procedimiento.' : ''}

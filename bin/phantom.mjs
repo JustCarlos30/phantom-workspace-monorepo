@@ -10,7 +10,7 @@ import { Knowledge } from '../src/knowledge.mjs';
 import { Skills, SkillSession } from '../src/skills.mjs';
 import { readSkillPackage } from '../src/skill-format.mjs';
 import { projectIdentity } from '../src/workspace.mjs';
-import { renderOutcome } from '../src/communication.mjs';
+import { defaultVariant, renderOutcome } from '../src/communication.mjs';
 import { packageInfo } from '../src/package-info.mjs';
 import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
 import { openCodeRecords, codexRecords, codexQuota, claudeRecords } from '../src/ledger-sources.mjs';
@@ -69,7 +69,7 @@ Opciones:
   --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
   --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
   --model ID            Modelo explícito; usa las credenciales de OpenCode
-  --variant NOMBRE      Esfuerzo/variante admitido por el modelo (p. ej. medium)
+  --variant NOMBRE      Esfuerzo/variante del modelo; low por defecto en do/run direct; explícito gana
   --provider-config F   JSON con provider/providers para endpoints personalizados
    --workspace RUTA     Repositorio para tareas, consultas y list
    --scope VALOR        Archivo editable (do/card) o project|worktree (list)
@@ -298,7 +298,7 @@ try {
           });
           if (command === 'card') output(task);
           else {
-            const result = await execute(store, task.id, { model: values.model, variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+            const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
             const run = result.latestRun && !result.admission ? store.run(result.latestRun) : null;
             if (values.json) output({ task: result, run });
             else console.log(renderOutcome(result, run, { detail: values.detail }));
@@ -341,7 +341,7 @@ try {
         }
         else if (command === 'cancel') output(store.cancel(argument));
         else if (command === 'run') {
-          const task = await execute(store, argument, { model: values.model, variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
           if (values.json) output({ task, run });
           else console.log(renderOutcome(task, run, { detail: values.detail }));
