@@ -2,11 +2,26 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { stopProcess } from './checks.mjs';
 
 const guardFile = fileURLToPath(new URL('../integrations/opencode/guard.mjs', import.meta.url));
+
+export function loopbackRequest(url, { method, headers, body, signal }) {
+  return new Promise((resolve, reject) => {
+    const request = http.request(url, { method, headers, signal }, response => {
+      let text = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => { text += chunk; });
+      response.once('error', reject);
+      response.once('end', () => resolve({ status: response.statusCode, text }));
+    });
+    request.once('error', reject);
+    request.end(body);
+  });
+}
 
 export async function startOpenCode({ root, gate, budget, provider = {}, binary = 'opencode', env = {}, diagnostics = false, signal, tracker }) {
   signal?.throwIfAborted();
@@ -82,11 +97,11 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
     const url = new URL(route, base); url.searchParams.set('directory', root);
     let response;
     try {
-      response = await fetch(url, { method, headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal });
+      response = await loopbackRequest(url, { method, headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal });
     } catch (error) { throw new Error(`OpenCode ${method} ${route}: ${error.message}`, { cause: error }); }
-    if (!response.ok) throw new Error(`OpenCode ${method} ${route}: ${response.status} ${await response.text()}`);
+    if (response.status < 200 || response.status >= 300) throw new Error(`OpenCode ${method} ${route}: ${response.status} ${response.text}`);
     if (response.status === 204) return null;
-    return response.json();
+    return JSON.parse(response.text);
   }
   return { request, stop, base, pid: child.pid, get diagnostics() { return stderr; } };
 }

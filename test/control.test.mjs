@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFile, symlink, link, mkdir, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import http from 'node:http';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
 import { snapshot, changes } from '../src/workspace.mjs';
@@ -9,7 +10,7 @@ import { authorize, startGate } from '../src/gate.mjs';
 import { contract } from '../src/contract.mjs';
 import { Store } from '../src/store.mjs';
 import { check } from '../src/checks.mjs';
-import { usage } from '../src/opencode.mjs';
+import { loopbackRequest, usage } from '../src/opencode.mjs';
 import { cliFile } from '../src/package-info.mjs';
 
 test('migrate-projects es idempotente y su dry-run no escribe documentos, eventos ni archivos', async t => {
@@ -203,4 +204,58 @@ test('el contrato rechaza checks modificables y el consumo conserva contadores s
   const result = usage([message, message]);
   assert.equal(result.estimatedCost, 0.1); assert.equal(result.reports.length, 1);
   assert.equal(usage([]).estimatedCost, null);
+});
+
+async function loopbackServer(t, handler) {
+  const server = http.createServer(handler);
+  t.after(() => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+    server.closeAllConnections();
+  }));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+test('loopbackRequest recibe JSON con cabeceras retrasadas', async t => {
+  const url = await loopbackServer(t, (_request, response) => {
+    const timer = setTimeout(() => {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ message: 'respuesta tardía' }));
+    }, 1500);
+    response.once('close', () => clearTimeout(timer));
+  });
+  const response = await loopbackRequest(url, { method: 'GET' });
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(response.text), { message: 'respuesta tardía' });
+});
+
+test('loopbackRequest funciona sin fetch global', async t => {
+  const url = await loopbackServer(t, (_request, response) => response.end('sin fetch'));
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = () => { throw new Error('fetch no debe utilizarse'); };
+    assert.deepEqual(await loopbackRequest(url, { method: 'GET' }), { status: 200, text: 'sin fetch' });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('loopbackRequest rechaza al abortar la señal', async t => {
+  let announce;
+  const received = new Promise(resolve => { announce = resolve; });
+  const url = await loopbackServer(t, () => announce());
+  const controller = new AbortController();
+  const rejected = assert.rejects(loopbackRequest(url, { method: 'GET', signal: controller.signal }), { name: 'AbortError', code: 'ABORT_ERR' });
+  await received;
+  controller.abort();
+  await rejected;
+});
+
+test('loopbackRequest devuelve status y texto para un error HTTP 500', async t => {
+  const url = await loopbackServer(t, (_request, response) => {
+    response.writeHead(500, { 'Content-Type': 'text/plain' });
+    response.end('error del servidor');
+  });
+  assert.deepEqual(await loopbackRequest(url, { method: 'GET' }), { status: 500, text: 'error del servidor' });
 });
