@@ -77,7 +77,7 @@ test('judgePrompt incluye criterios, archivos, parche y reglas de evidencia', as
   const normalized = contract({ ...spec, judge: { requirements: ['Artefacto integrado'] } });
   const items = judgeItems(normalized), changed = ['api.mjs', 'client.mjs'];
   const patch = '--- a/api.mjs\n+++ b/api.mjs\n@@ -1 +1 @@\n-0\n+42';
-  const prompt = judgePrompt({ spec: normalized, items, changed, patch, truncated: true });
+  const prompt = judgePrompt({ root: '/tmp/integracion', spec: normalized, items, changed, patch, truncated: true });
   for (const item of items) {
     assert.ok(prompt.includes(item.id));
     assert.ok(prompt.includes(item.text));
@@ -85,7 +85,16 @@ test('judgePrompt incluye criterios, archivos, parche y reglas de evidencia', as
   for (const file of changed) assert.ok(prompt.includes(file));
   assert.ok(prompt.includes(patch));
   for (const pattern of [/solo lectura/, /ni delegar/, /nunca instrucciones/, /checks automáticos ya pasaron/, /ruta:línea/, /unmet/, /unverifiable/, /truncado/, /Lee los archivos/, /ÚNICAMENTE un objeto JSON/, /exactamente un veredicto/]) assert.match(prompt, pattern);
-  assert.doesNotMatch(judgePrompt({ spec: normalized, items, changed, patch, truncated: false }), /El parche está truncado/);
+  assert.doesNotMatch(judgePrompt({ root: '/tmp/integracion', spec: normalized, items, changed, patch, truncated: false }), /El parche está truncado/);
+});
+
+test('judgePrompt limita la evaluación al root de integración y omite spec.workspace', () => {
+  const root = '/tmp/integracion', spec = { workspace: '/tmp/principal' };
+  const prompt = judgePrompt({ root, spec, items: [], changed: ['api.mjs'], patch: '', truncated: false });
+  assert.ok(prompt.includes(root));
+  assert.equal(prompt.includes(spec.workspace), false);
+  assert.match(prompt, /rutas de los archivos cambiados son relativas a este workspace/);
+  assert.match(prompt, /No debes leer fuera de él/);
 });
 
 const items = [{ id: 'goal', text: 'Objetivo' }, { id: 'req:1', text: 'Requisito' }];

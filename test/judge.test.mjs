@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, access, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, access, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { executeCoordinated } from '../src/coordination.mjs';
 import { renderOutcome } from '../src/communication.mjs';
@@ -67,8 +67,9 @@ test('judge acredita el conjunto aislado antes de publicar, conserva evidencia y
   assert.ok(verdict.seq < events.find(event => event.type === 'integration.publication_intended').seq);
   assert.equal(started.data.snapshot, evaluatedSnapshot);
   assert.deepEqual(verdict.data.unmet, []);
-  assert.match(run.result.summary, /Judge: 4\/4 requisitos acreditados\./);
+  assert.doesNotMatch(run.result.summary, /Judge:/);
   assert.match(renderOutcome(result, run), /Judge: 4\/4 requisitos acreditados\./);
+  assert.equal((renderOutcome(result, run).match(/Judge:/g) ?? []).length, 1);
 });
 
 test('judge unmet bloquea sin publicar y renderOutcome muestra el requisito pendiente', async t => {
@@ -110,6 +111,22 @@ test('un error judge_ conserva su diagnóstico original', async t => {
   const result = await executeCoordinated(f.store, task.id, options(f, async () => { throw new Error('judge_invalid_verdict: fixture'); }));
   await assertUnpublished(f, result, base);
   assert.equal(result.reason, 'judge_invalid_verdict: fixture');
+});
+
+test('un veredicto inválido conserva prompt y response en los artefactos del intento', async t => {
+  const f = await withJudge(t), base = await snapshot(f.root), task = f.store.create(f.spec);
+  const prompt = 'Prompt del judge inválido', response = 'Respuesta sin veredicto válido';
+  const result = await executeCoordinated(f.store, task.id, options(f, async () => {
+    throw Object.assign(new Error('judge_invalid_verdict: x'), { prompt, response });
+  }));
+  await assertUnpublished(f, result, base);
+  assert.match(result.reason, /judge_invalid_verdict/);
+  const run = f.store.run(result.latestRun);
+  for (const [name, text] of [['judge-prompt.txt', prompt], ['judge-response.txt', response]]) {
+    const file = path.join(run.artifacts, name);
+    assert.equal(await readFile(file, 'utf8'), text);
+    assert.equal((await stat(file)).mode & 0o777, 0o600);
+  }
 });
 
 test('un veredicto incompleto del judge bloquea sin publicar', async t => {

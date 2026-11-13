@@ -212,6 +212,8 @@ export async function executeCoordinated(store, taskId, options) {
         result = await timed('judge', () => judge({ root: integrationRoot, spec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated,
           model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
       } catch (error) {
+        if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
+        if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
       }
@@ -246,7 +248,7 @@ export async function executeCoordinated(store, taskId, options) {
     return store.finish(run.id, 'completed', 'Conjunto integrado y comprobado sobre el workspace final', {
       snapshot: final.hash, changed: proof.changed, artifacts: directory, children: receipts,
       ...(spec.judge ? { judge: { passed: true, snapshot: expected.hash } } : {}),
-      summary: `${deliveries.size} entregas integradas y verificadas.\n${ordered.map(c => `${c.key}: ${deliveries.get(c.key).summary ?? 'Entrega aceptada.'}`).join('\n')}${spec.judge ? `\nJudge: ${store.run(run.id).judge.verdicts.length}/${store.run(run.id).judge.verdicts.length} requisitos acreditados.` : ''}`,
+      summary: `${deliveries.size} entregas integradas y verificadas.\n${ordered.map(c => `${c.key}: ${deliveries.get(c.key).summary ?? 'Entrega aceptada.'}`).join('\n')}`,
     });
   } catch (error) {
     cancelled.abort(error);
