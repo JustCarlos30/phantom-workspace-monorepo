@@ -30,6 +30,53 @@ npm run demo:skills -- --on-demand --model openai/gpt-6-astra --variant medium
 
 ## 1. Publicar procedimientos y convenciones
 
+### Preparación y consolidación del toolkit
+
+Los paquetes incluidos `toolkit/phantom-card.json` y
+`toolkit/phantom-memory.json` son manifiestos planos del catálogo MCP, con sus
+cuerpos hermanos `.md`; no son carpetas de skills de Codex. Publicarlos requiere
+una acción explícita del operador, en el mismo almacén que consulta el MCP:
+
+```sh
+node bin/phantom.mjs skill-publish toolkit/phantom-card.json --global
+node bin/phantom.mjs skill-publish toolkit/phantom-memory.json --global
+node bin/phantom.mjs skill-resolve card.prepare --workspace /ruta/repo
+node bin/phantom.mjs skill-resolve memory.consolidate --workspace /ruta/repo
+```
+
+Instalar la entrada `toolkit/phantom/SKILL.md` no publica estos paquetes. La
+entrada instruye al agente para resolver `card.prepare` al preparar y
+`memory.consolidate` al consolidar, y cargar con `skills_load` las referencias
+exactas devueltas por `skills_resolve`. En ejecución controlada los nombres son
+`phantom_skills_resolve` / `phantom_skills_load`; los prefijos portables dependen
+del cliente. Conserva ámbito, versión y hash; reutiliza el cuerpo si sigue en
+contexto. No se incorpora un cargador automático ni un scheduler nuevo.
+
+Si el catálogo está vacío o falta la acción, la entrada exige declarar la ausencia
+y continuar solo dentro del mandato: antes/después esperado, alcance, checks y
+aprobación explícita cuando proceda, más propuestas de memoria con fuentes.
+No se finge carga ni persistencia. Una acción requerida en el contrato sin
+resultados bloquea la admisión y no admite ese fallback.
+
+`phantom-card` fija la plantilla del cambio, propuesta/aprobación para cambios
+fuertes y revisión del resultado antes de integrar. `phantom-memory` consulta
+antes de investigar y consolida notas con procedencia. Los manifiestos requieren
+solo lectura de archivos y contexto/fuentes; las escrituras de notas y memoria
+dependen del permiso y herramientas reales del cliente, no de cargar una skill.
+En MCP portable, cuando estén disponibles, `memory_query`, `memory_add`,
+`memory_edit` y `memory_retire` permiten consulta/escritura explícita con revisión
+esperada al corregir/retirar y razones. Un conflicto exige releer y reconciliar.
+Los ejecutores controlados mantienen memoria de solo lectura y devuelven
+propuestas al padre. Si falta una herramienta, queda un pendiente explícito.
+
+El ciclo es consultar → preparar/aprobar → implementar → revisar evidencia →
+integrar → revalidar en destino → consolidar. El padre revisa hijos y es el
+escritor de notas compartidas. Los hechos locales no se trasladan entre worktrees;
+las notas Git son el puente durable, con revalidación en destino. Las skills son
+instrucciones: no añaden enforcement de aprobación o revisión semántica. El
+controlador aplica alcance, presupuestos, checks y estado; la carga no acredita
+el comportamiento del agente ni el cierre del encargo.
+
 Registrar el procedimiento general incluido:
 
 ```sh
@@ -251,6 +298,9 @@ fijadas, retirada durante ejecución, recursos lazy, cargas duplicadas, respuest
 MCP perdida, incompatibilidad de herramientas, presupuesto y fallos de evidencia.
 La integración usa OpenCode real con proveedor determinista y comprueba tanto
 `do --action` como consultas MCP y convivencia con memoria/indexación.
+`test/workflow-skills.test.mjs` importa los dos manifiestos reales en un catálogo
+temporal y prueba resolución/carga MCP, compatibilidad y retirada; no verifica
+que un modelo siga las instrucciones ni publica en el almacén del operador.
 
 ### Recorrido integrado comprobado
 

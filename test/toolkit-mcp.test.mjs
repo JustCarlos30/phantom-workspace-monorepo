@@ -118,6 +118,8 @@ test('toolkit comparte memoria, citas y skills con el controlador sin ejecutar u
   const loaded = await toolkit.call('skills_load', { workspace: f.root, ref: published.ref });
   assert.equal(loaded.body, 'SKILL_BODY_LAZY'); assert.equal(JSON.stringify(loaded).includes('RESOURCE_BODY_LAZY'), false);
   assert.equal(loaded.bindings.phantom_context.clientName, 'mcp__phantom__context');
+  assert.equal(loaded.bindings.phantom_memory_add.clientName, 'mcp__phantom__memory_add');
+  assert.equal(loaded.bindings.phantom_memory_query.tool, 'memory_query');
   assert.equal((await toolkit.call('skills_load', { workspace: f.root, ref: published.ref })).body, loaded.body, 'No se deduplica entre contextos nativos desconocidos');
   assert.equal((await toolkit.call('skills_resource', { workspace: f.root, ref: published.ref, name: 'guide.txt' })).content, 'RESOURCE_BODY_LAZY');
   await writeFile(path.join(f.root, 'sum.mjs'), 'export const sum = (a, b) => a + b;\n');
@@ -126,7 +128,7 @@ test('toolkit comparte memoria, citas y skills con el controlador sin ejecutar u
   await assert.rejects(toolkit.call('skills_load', { workspace: f.root, ref: published.ref }), /skill_retired/);
 });
 
-test('proyectos y tareas están acotados; el toolkit no expone mutación ni cierre', async t => {
+test('proyectos y tareas están acotados; solo memoria expone mutaciones y las tareas no admiten cierre', async t => {
   const f = await fixture(t), other = path.join(f.home, 'other'); await mkdir(other); execFileSync('git', ['init', '--quiet', other]);
   const ownTask = f.store.create(f.spec), foreign = f.store.create({ ...f.spec, workspace: other });
   const bound = new Toolkit({ data: path.join(f.home, 'state'), workspace: f.root }); t.after(() => bound.close());
@@ -136,7 +138,8 @@ test('proyectos y tareas están acotados; el toolkit no expone mutación ni cier
   await assert.rejects(bound.call('context', { workspace: other, query: 'sum' }), /workspace_scope/);
   await assert.rejects(bound.call('context', { path: '../outside' }), /fuera del ámbito/);
   await assert.rejects(bound.call('tasks', { operation: 'complete', id: ownTask.id }), /operation/);
-  assert.ok(toolkitTools.every(t => t.annotations.readOnlyHint));
+  assert.deepEqual(toolkitTools.filter(t => !t.annotations.readOnlyHint).map(t => t.name), ['memory_add', 'memory_edit', 'memory_retire']);
+  assert.deepEqual(toolkitTools.filter(t => t.annotations.destructiveHint).map(t => t.name), ['memory_retire']);
   assert.equal(f.store.task(ownTask.id).status, 'ready');
 });
 
@@ -157,7 +160,7 @@ test('MCP stdio sirve herramientas desde la CLI sin OpenCode en PATH y cierra li
   const initialized = await request('initialize', { protocolVersion: '2025-03-26', clientInfo: { name: 'probe', version: '1' }, capabilities: {} });
   assert.equal(initialized.serverInfo.name, 'phantom-harness'); assert.match(initialized.instructions, /ejecutor es OpenCode/);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-  assert.equal((await request('tools/list')).tools.length, 6);
+  assert.equal((await request('tools/list')).tools.length, 10);
   const runtime = await request('tools/call', { name: 'tasks', arguments: { operation: 'runtime' } });
   assert.equal(JSON.parse(runtime.content[0].text).client, 'codex');
   const context = await request('tools/call', { name: 'context', arguments: { query: 'sum', path: 'sum.mjs' } });

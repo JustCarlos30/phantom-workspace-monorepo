@@ -15,6 +15,27 @@ phantom install --target all --user
 
 Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
 
+### Activar memoria y workflows en la instalación local existente
+
+```sh
+node scripts/deploy-memory-workflows.mjs --apply
+```
+
+Actualiza exclusivamente los módulos y archivos toolkit autorizados del paquete
+`/home/carlosj/.local/lib/node_modules/phantom-harness`, con un parche aditivo que
+conserva conventions. Ejecuta primero sus pruebas y un preflight MCP aislado;
+rechaza integraciones parciales, rutas con symlinks y conflictos de versión en
+el catálogo global `/home/carlosj/.local/state/phantom/skills.sqlite` antes de
+sustituir el runtime. Publica explícitamente `phantom-card` y `phantom-memory`
+con la CLI instalada y actualiza el bootstrap con `install --target all --user`.
+Conserva bytes previos, copia consistente del catálogo y receipt con rutas,
+hashes y checks en `.phantom/deploy-memory-workflows/`; un fallo posterior al
+preflight queda registrado allí para recuperación, sin resetear bases.
+
+Los procesos MCP ya abiertos requieren **reconexión para las herramientas nuevas**;
+el script no los termina. El catálogo actualizado de skills sí se puede consultar
+desde esos MCP abiertos mediante `skills_resolve` y `skills_load`.
+
 ## Probarlo ahora
 
 Requisitos de ejecución gestionada: Linux con `/proc` e identidad de máquina accesibles, Node >=24, Git y `opencode` en PATH. Integración comprobada con OpenCode **1.19.0** y Node **26.11.1**.
@@ -254,7 +275,7 @@ npm run phantom -- memory-retire mem_ID --revision 2 --workspace /ruta/al/repo
 
 `memory-edit` recibe el contenido editable, con la misma `key`. Omitir `space`, `scope` o `expiresAt` conserva esos valores anteriores; quitar la caducidad requiere `expiresAt: null` explícito. `memory-retire` retira la memoria de la recuperación y conserva su historial; no es borrado físico. Normas contradictorias con la misma clave y ámbitos solapados bloquean el contexto en lugar de sobrescribirse silenciosamente.
 
-La escritura de recuerdos es explícita por CLI/API local. El modelo recibe herramientas de **consulta**, y los resultados de un run no se convierten automáticamente en normas. `PHANTOM_MEMORY.md` conserva la bitácora del diseño; no se convierte por su nombre en un conjunto de reglas del runtime.
+La escritura de recuerdos es explícita por CLI/API local o por las herramientas `memory_add/edit/retire` cuando estén disponibles y autorizadas en el MCP portable; `memory_query` permite consultar antes de corregir. Los ejecutores controlados reciben memoria de **solo lectura** y devuelven propuestas al padre. Los resultados de un run no se convierten automáticamente en normas. `PHANTOM_MEMORY.md` conserva la bitácora del diseño; no se convierte por su nombre en un conjunto de reglas del runtime.
 
 ### Buscar fuentes y comprobar citas
 
@@ -342,6 +363,29 @@ node bin/phantom.mjs skill-resolve commit.prepare --workspace /ruta/repo
 ```
 
 `do`, `inspect` y `card` aceptan `--action ACCION` y `--require-skill JSON`. Las convenciones propias se publican con `--workspace`; los procedimientos generales, con `--global`. Guía y ejemplos: [SKILLS.md](SKILLS.md). Pruebas específicas: `npm run test:skills`.
+
+### Preparar cambios y consolidar memoria
+
+El toolkit incluye dos paquetes planos MCP, en español, que el operador puede
+publicar explícitamente en su catálogo global (instalar la entrada no los publica):
+
+```sh
+node bin/phantom.mjs skill-publish toolkit/phantom-card.json --global
+node bin/phantom.mjs skill-publish toolkit/phantom-memory.json --global
+```
+
+La entrada `phantom` instruye resolver `card.prepare` antes de preparar el cambio
+y `memory.consolidate` antes de consolidar, y cargar las referencias exactas
+mediante `skills_resolve` / `skills_load` del MCP. La primera fija antes, después
+esperado, alcance, checks y aprobación; la segunda preserva fuentes, revisiones
+y separación entre hechos, hipótesis y normas. Tras revisar e integrar, se
+revalidan los hechos en destino y el padre consolida las notas útiles.
+
+Con catálogo vacío se declara la ausencia y se trabaja con el mandato y propuestas
+de memoria pendientes; una acción obligatoria ausente sigue bloqueando el contrato.
+Son instrucciones para el agente, no un nuevo cargador automático ni enforcement
+de aprobación/revisión: el controlador aplica los checks y el cierre. No conceden
+escritura o delegación. Ciclo, límites y comandos de resolución: [SKILLS.md](SKILLS.md#preparación-y-consolidación-del-toolkit).
 
 ## Coordinación — fase 3
 
