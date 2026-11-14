@@ -25,23 +25,48 @@ externas en la nota con URL y fecha de consulta; no las hagas pasar por evidenci
 del repo. Si hace falta un `fact` persistente, su evidencia debe apuntar a fuentes
 reales del repositorio (por ejemplo esa nota), con la procedencia externa visible.
 
-# Consolidar lo útil
+# Cierre: consolidar lo útil
 
-Elige `noop/add/edit/retire`: `noop` si no hay nada durable nuevo; prefiere editar
-el registro existente del mismo tema/key a duplicarlo. Consulta su id, contenido y
-revisión antes de proponer o escribir. Distingue la nota versionada en Git de
+Al cerrar una investigación o cambio, pregunta: **¿qué descubrimiento sustentado
+cambiaría una decisión o evitaría investigar de nuevo en una tarea futura concreta?**
+Es un criterio de selección, no una pregunta ritual al usuario ni una escritura
+automática. Una conversación trivial no dispara consolidación. Sin hallazgo nuevo
+y durable, basta registrar brevemente `noop` y el motivo. Falta de permiso o tools
+significa `pendiente`, nunca ausencia de novedad.
+
+Consulta lo existente, incluso si figura `stale`: comprueba contenido, id/key,
+revisión y fuentes actuales antes de elegir `noop/add/edit/retire`.
+- `add`: solo conocimiento novedoso, durable y no duplicado.
+- `edit`: corrección del mismo tema/key o renovación de evidencia stale tras releer
+  la fuente vigente, conservando continuidad y usando CAS. Si solo cambió el
+  formato y el valor sigue correcto, conserva cuerpo/valor y refresca la evidencia
+  con la revisión esperada: no afirmes un cambio semántico.
+- `retire`: evidencia actual de obsolescencia real; un hash cambiado o estado
+  `stale` por sí solos no prueban que el contenido sea falso ni obsoleto.
+- `noop`: contenido ya correcto con evidencia vigente o sin novedad durable, incluidos logs efímeros
+  y resultados triviales de checks; no guardes transcripciones.
+  Un noop sobre evidencia stale la dejaría stale: relee y propone edit para renovarla.
+
+Para proponer `add/edit`, incluye tipo, ámbito estrecho, clave, cuerpo, motivo,
+fecha, evidencia primaria mínima válida y un ejemplo de recuperación futura
+(tarea concreta y consulta que recuperaría el hallazgo). Las fuentes históricas
+pueden acompañar, pero no sustituir la fuente actual que sustenta la afirmación.
+Prepara la propuesta aunque la persistencia quede pendiente. Distingue la nota versionada en Git de
 Knowledge: actualiza primero la nota funcional autorizada antes de referenciarla
 como evidencia del nuevo hecho. Conserva motivo, fecha y evidencia de la corrección;
 crea otra solo cuando aporte continuidad útil. Los hechos nuevos no son reglas;
 las convenciones ya declaradas no necesitan duplicarse en Knowledge.
-No dupliques transcripciones ni captures todo automáticamente. El padre revisa
-los resultados de hijos y consolida después; usa un escritor por nota. Los hijos
+No captures todo automáticamente. El padre autorizado revisa
+los resultados de hijos y escribe mediante MCP después; usa un escritor por nota. Los hijos
 devuelven hallazgos/propuestas, no promociones normativas autónomas.
 
 En el MCP portable, si están expuestas y autorizadas, `memory_add`, `memory_edit`,
 `memory_retire` y `memory_query` permiten persistir y recuperar. Consulta el
 schema real; usa razones explícitas y CAS (comparación de revisión esperada)
-al editar o retirar. Ante rechazo por conflicto, relee el registro y su revisión,
+al editar o retirar. La evidencia portable es un array de rutas string: el
+controlador lee sus bytes y guarda/comprueba los hashes; no calcules ni inventes
+hashes. Para retirar bastan id, revisión esperada y razón sustentada por la fuente
+actual; no se exige cuerpo ni facts enabled:false. Ante rechazo por conflicto, relee el registro y su revisión,
 reconcilia y decide de nuevo: no repitas ciegamente la escritura. No declares
 persistencia hasta observar confirmación de la herramienta.
 

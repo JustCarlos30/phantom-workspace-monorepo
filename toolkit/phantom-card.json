@@ -1,6 +1,6 @@
 {
   "id": "phantom-card",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Preparar y revisar un cambio Phantom con antes observado, alcance, aprobación y evidencia del resultado.",
   "actions": ["card.prepare"],
   "requiresTools": ["phantom_context", "phantom_source", "read"],

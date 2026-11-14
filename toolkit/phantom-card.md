@@ -67,10 +67,19 @@ Cierra brevemente con resultado antes → después **observado**, verificación 
 o pendiente y estado del commit (hash observado o pendiente). No inventes checks
 ni commits. Decide si añadir tests de forma proporcional al riesgo y al alcance
 del cambio y explica la verificación usada. Si la decisión se basa en una convención
-o excepción explícita, cítala y respeta su alcance. Para conocimiento, concreta
-operación (`noop/add/edit/retire`), destino, antes → después, evidencia y estado
-propuesto/aplicado/pendiente observado; distingue nota Git de Knowledge y no
-fuerces una escritura cuando no haya nada durable nuevo.
+o excepción explícita, cítala y respeta su alcance.
+
+Al cerrar investigación/cambio, identifica qué descubrimiento sustentado cambiaría
+una decisión o evitaría investigación en una tarea futura concreta. Si hay hallazgo
+o contradicción relevante, resuelve `memory.consolidate` con
+`phantom_skills_resolve` y carga la referencia pertinente con `phantom_skills_load`
+(o los nombres reales del cliente). Reutiliza la skill si ya está cargada y vigente.
+Sigue ese procedimiento para proponer `noop/add/edit/retire`, con destino,
+evidencia y estado observado; distingue nota Git de Knowledge. El ejecutor no
+autopersiste: el padre autorizado revisa, escribe MCP y confirma el resultado.
+Sin hallazgo durable basta un registro explícito y breve `noop`; una conversación
+trivial no dispara la skill. Si faltan permiso/tools para un hallazgo, registra
+el pendiente, no `noop`.
 
 En un experimento declara hipótesis, límite de tiempo/alcance/recursos y criterio
 para conservar o descartar el resultado; registra lo observado sin convertirlo
