@@ -30,7 +30,7 @@ CONTRATO\n${encodeContext(spec, contextFormat)}
 CONTEXTO INICIAL (fuentes y hashes)\n${encodeContext(profile, contextFormat)}`;
 }
 
-function resultText(response) {
+export function resultText(response) {
   if (response.info?.error) throw new Error(`El motor reportó un error: ${JSON.stringify(response.info.error)}`);
   const text = (response.parts ?? []).filter(p => p.type === 'text' && !p.ignored).map(p => p.text).join('\n').trim();
   if (!text) throw new Error('La sesión terminó sin una respuesta final utilizable');
@@ -62,7 +62,7 @@ async function attachSession(prepared, options) {
   return { ...prepared, session };
 }
 
-async function connect(options) {
+export async function connect(options) {
   const prepared = await prepareEngine(options);
   try { return await attachSession(prepared, options); }
   catch (error) { await prepared.engine.stop(); throw error; }
