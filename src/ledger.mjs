@@ -108,7 +108,8 @@ export function phantomRecords(store) {
         project: typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null,
         model, effort: run.effort ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
         tokens, maxContext, compacted: run.compacted ?? null, outcome: outcomes.includes(run.status) ? run.status : null,
-        durationMs: run.timings?.totalMs ?? null, tools: typeof run.tools === 'object' ? run.tools : {},
+        durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools
+          : Object.fromEntries(Object.entries(run.toolOutput ?? {}).map(([name, value]) => [name, { calls: value.calls, outputBytes: value.outputBytes }])),
         imageReads: run.imageReads ?? 0, cost,
       }));
     }

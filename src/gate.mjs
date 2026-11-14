@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { boundedPath } from './workspace.mjs';
 import { skillToolNames, skillToolMethod, canonicalArguments, skillMcpResponse } from './skills-mcp.mjs';
+import { compactionContext } from '../integrations/opencode/compaction.mjs';
 
 const readers = new Set(['read', 'glob', 'grep', 'list']);
 const writers = new Set(['edit', 'write', 'apply_patch']);
@@ -42,6 +44,8 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
   let sessionId = null, ready = false;
   const calls = new Set();
   const writes = new Map();
+  const edited = new Set();
+  const toolOutput = Object.create(null);
   const pendingSkills = new Map();
   const pending = new Set();
   let turns = 0;
@@ -102,12 +106,19 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         store?.consume(runId, 'tool');
         calls.add(data.callID);
         if (skillToolNames.has(data.tool)) pendingSkills.set(data.callID, { method: skillToolMethod(data.tool), arguments: canonicalArguments(data.args ?? {}), args: structuredClone(data.args ?? {}), consumed: false });
-        if (writers.has(data.tool)) writes.set(data.callID, paths);
+        if (writers.has(data.tool)) writes.set(data.callID, paths.map(file => path.relative(root, path.resolve(root, file))));
         // Durabilidad antes del efecto; la confirmación llega por separado.
         store?.event(taskId, runId, 'action.intended', data);
       } else if (req.url === '/after') {
         if (!calls.has(data.callID)) throw new Error('Resultado de acción desconocida');
         store?.event(taskId, runId, 'action.observed', data);
+        const bytes = Buffer.byteLength(typeof data.output === 'string' ? data.output : '', 'utf8');
+        const output = toolOutput[data.tool] ??= { calls: 0, outputBytes: 0, deliveredBytes: 0 };
+        output.calls++;
+        output.outputBytes += data.delivery?.originalBytes ?? bytes;
+        output.deliveredBytes += data.delivery?.deliveredBytes ?? bytes;
+        store?.patchRun(runId, { toolOutput });
+        for (const file of writes.get(data.callID) ?? []) edited.add(file);
         const pendingSkill = pendingSkills.get(data.callID);
         if (pendingSkill?.result && typeof data.output === 'string') {
           let observed;
@@ -116,6 +127,10 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         }
         pendingSkills.delete(data.callID);
         if (knowledge && writes.has(data.callID)) await knowledge.invalidate(root, writes.get(data.callID));
+      } else if (req.url === '/compacting') {
+        store?.patchRun(runId, { compacted: true });
+        store?.event(taskId, runId, 'session.compacting', { edited: edited.size });
+        res.end(JSON.stringify({ context: compactionContext({ goal: spec.goal, scope: spec.scope, checks: spec.checks, edited }) })); return;
       } else if (req.url === '/context') {
         if (!knowledge) throw new Error('Servicio de contexto no disponible');
         await assertAuthority?.();

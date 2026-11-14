@@ -1,3 +1,5 @@
+import { capToolOutput } from './compaction.mjs';
+
 // Se carga exclusivamente en el servidor gestionado por Phantom.
 export default async function phantomGuard() {
   const url = process.env.PHANTOM_CONTROL_URL;
@@ -19,7 +21,14 @@ export default async function phantomGuard() {
     'tool.execute.after': async (input, output) => {
       const text = typeof output.output === 'string' ? output.output
         : Array.isArray(output.content) ? output.content.filter(p => p.type === 'text' && typeof p.text === 'string').map(p => p.text).join('\n') : undefined;
-      await post('/after', { ...input, output: text?.slice(0, 100000), metadata: output.metadata });
+      const { originalBytes, deliveredBytes, truncated, text: delivered } = capToolOutput(typeof output.output === 'string' ? input.tool : '', text);
+      if (truncated) output.output = delivered;
+      await post('/after', { ...input, output: text?.slice(0, 100000), metadata: output.metadata,
+        delivery: { originalBytes, deliveredBytes, truncated } });
+    },
+    'experimental.session.compacting': async (input, output) => {
+      const response = await post('/compacting', { sessionID: input.sessionID });
+      for (const context of response.context) output.context.push(context);
     },
   };
   if (hello.capabilities?.knowledge) {
