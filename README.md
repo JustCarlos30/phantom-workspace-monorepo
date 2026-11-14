@@ -622,3 +622,12 @@ Un contrato sin `git` sigue rechazando cualquier modificación del índice o HEA
 ### Caché de checks
 
 La clave combina el contenido exacto de los archivos versionados/no ignorados con argv/cwd/timeout/minPassedTests, la versión de Node y la huella de `node_modules/.package-lock.json` del directorio del check y de la raíz (siguiendo symlinks; sin ese archivo, usa mtime y realpath de `node_modules`). Se guarda en `<artifacts>/check-cache`, con un máximo de 256 entradas y los últimos 16 KB (16384 caracteres) de stdout y stderr por separado; los conteos de tests se conservan íntegros. `PHANTOM_CHECK_CACHE=0` la desactiva. Otros archivos ignorados y las variables de entorno no forman parte de la clave.
+
+### Benchmark de reutilización de checks
+
+```sh
+node scripts/benchmark-check-reuse.mjs
+node scripts/benchmark-check-reuse.mjs --model openai/gpt-6.1-sol --variant medium
+```
+
+Compara OpenCode limpio, el harness de `main` (configurable con `--baseline-ref`), el runtime actual sin caché y con caché, mediante tres tareas secuenciales con commits sobre el mismo repo por brazo. Sin argumentos usa un proveedor local determinista y una suite lenta simulada; con `--model` usa el modelo real. Registra tiempos, ejecuciones reales de checks, eventos de caché y usage reportado en `.phantom/check-reuse-<aleatorio>/summary.json` y `report.md`, junto con la evidencia por tarea. Admite `--repetitions`, `--suite-ms`, `--arms` y `--out`; el informe documenta el método y sus límites, sin equiparar tokens reportados con ahorro monetario.
