@@ -202,12 +202,16 @@ export class Knowledge {
       rows.forEach((r, i) => ranked.set(r.id, i));
     }
     const selectionMetrics = {};
+    // Con términos explícitos, el ámbito limita una coincidencia lexical; no
+    // la sustituye. Sin expresión (vacío/puntuación) permite explorar el ámbito.
+    const observationMatch = (record, scopeMatch) => expression ? ranked.has(record.id)
+      : scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes));
     const all = await this.list(workspace.root, { metrics: selectionMetrics, signal, select: record => {
       if (record.state !== 'active' || record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return true;
       const scopeMatch = inScope(record.scope, scopes);
       if (normative(record.kind)) return scopeMatch;
       if (scopes.length && record.scope !== '.' && !scopeMatch) return false;
-      return ranked.has(record.id) || scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes));
+      return observationMatch(record, scopeMatch);
     } });
     // Solo el coordinador entrega estas normas capturadas; no es un argumento
     // expuesto a los modelos. Su autoridad de origen se revalida en el gate.
@@ -221,7 +225,7 @@ export class Knowledge {
       const scopeMatch = inScope(record.scope, scopes);
       if (normative(record.kind)) { if (scopeMatch) rules.push(record); continue; }
       if (scopes.length && record.scope !== '.' && !scopeMatch) continue;
-      if (ranked.has(record.id) || scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes))) optional.push(record);
+      if (observationMatch(record, scopeMatch)) optional.push(record);
     }
     optional.sort((a, b) => (ranked.get(a.id) ?? 1000) - (ranked.get(b.id) ?? 1000));
     for (let i = 0; i < rules.length; i++) for (const other of rules.slice(i + 1)) {
