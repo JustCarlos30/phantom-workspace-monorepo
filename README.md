@@ -15,6 +15,15 @@ phantom install --target all --user
 
 Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
 
+### convencions: base madre y decisiones por proyecto
+
+El MCP portable ofrece `conventions_register`, `conventions_integrate` y
+`conventions_query`: bases versionadas inmutables, adaptación explícita por
+identidad Git y consulta de reglas adoptadas con historial y control de revisión.
+Las nuevas versiones de una base no actualizan proyectos automáticamente.
+Registrar una comprobación es declarativo: no ejecuta comandos ni acredita su
+resultado. Contrato, límites y ejemplos completos: [CONVENTIONS.md](CONVENTIONS.md).
+
 ## Probarlo ahora
 
 Requisitos de ejecución gestionada: Linux con `/proc` e identidad de máquina accesibles, Node >=24, Git y `opencode` en PATH. Integración comprobada con OpenCode **1.19.0** y Node **26.11.1**.
