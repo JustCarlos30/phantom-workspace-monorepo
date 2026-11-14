@@ -41,7 +41,7 @@ for (const { id, actions } of packages) {
     const raw = JSON.parse(await readFile(manifestFile, 'utf8'));
     assert.equal(raw.bodyFile, `${id}.md`);
     const manifest = await readSkillPackage(manifestFile);
-    assert.equal(manifest.id, id); assert.equal(manifest.version, '1.1.0');
+    assert.equal(manifest.id, id); assert.equal(manifest.version, '1.2.0');
     assert.deepEqual(manifest.actions, [...actions].sort()); assert.deepEqual(manifest.resources, []);
     const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(manifest.body);
     assert.ok(frontmatter, 'El cuerpo publica frontmatter');
@@ -77,7 +77,7 @@ for (const { id, actions } of packages) {
       workspace: f.root, ref: { ...published.ref, sha256: '0'.repeat(64) },
     } });
     assert.equal(invalid.result.isError, true, 'No carga una referencia con hash ajeno');
-    await registry.retire(null, id, '1.1.0');
+    await registry.retire(null, id, '1.2.0');
     for (const action of actions) assert.deepEqual((await call('skills_resolve', { action })).skills, []);
     const retired = await rpc('tools/call', { name: 'skills_load', arguments: { workspace: f.root, ref: published.ref } });
     assert.equal(retired.result.isError, true);
