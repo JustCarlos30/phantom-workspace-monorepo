@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from '../helpers.mjs';
 import { execute, converse } from '../../src/runtime.mjs';
@@ -80,4 +80,22 @@ test('cancelar después del efecto termina el intento, conserva el parche y no d
   assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a \+ b/);
   assert.equal(f.store.run(result.latestRun).status, 'cancelled');
   assert.equal(f.store.events(task.id).at(-1).type, 'task.cancelled');
+});
+
+test('OpenCode real ejecuta Bash exacto autorizado y el gate deniega una cadena añadida antes del efecto', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root, 'shell');
+  const task = f.store.create({ ...f.spec, shell: { commands: ['git status --short'] }, budget: { ...f.spec.budget, maxTurns: 6 } });
+  const result = await execute(f.store, task.id, options(f, mock));
+  assert.equal(result.status, 'completed', result.reason);
+  const events = f.store.events(task.id);
+  const intended = events.filter(e => e.type === 'action.intended' && e.data.tool === 'bash');
+  assert.equal(intended.length, 1);
+  assert.equal(intended[0].data.args.command, 'git status --short');
+  const observed = events.find(e => e.type === 'action.observed' && e.data.callID === intended[0].data.callID);
+  assert.ok(observed, 'Bash autorizado debe llegar al hook posterior');
+  assert.match(observed.data.output, /sum\.mjs/);
+  assert.ok(events.some(e => e.type === 'control.rejected' && /coincidencia exacta/.test(e.data.reason)));
+  await assert.rejects(access(path.join(f.root, 'denied.txt')), { code: 'ENOENT' });
+  assert.equal(f.store.run(result.latestRun).tools, 2, 'solo Bash autorizado y edit consumen herramientas');
+  assert.equal(f.store.run(result.latestRun).evidence.at(-1).passed, true);
 });

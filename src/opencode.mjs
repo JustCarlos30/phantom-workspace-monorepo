@@ -38,6 +38,7 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
       phantom: { mode: 'primary', description: 'Ejecutor del contrato de Phantom', steps: budget.maxTurns, permission: { '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', edit: 'allow',
         ...(gate.capabilities?.knowledge ? { phantom_context: 'allow', phantom_source: 'allow' } : {}),
         ...(gate.capabilities?.skills ? { phantom_skills_resolve: 'allow', phantom_skills_load: 'allow', phantom_skills_resource: 'allow' } : {}),
+        ...(gate.capabilities?.bash ? { bash: 'allow' } : {}),
       } },
       title: { disable: true },
     },
