@@ -5,7 +5,9 @@ description: Consultar y consolidar memoria con fuentes, revisiones y notas dura
 
 # Consultar antes de investigar
 
-Usa `phantom_context` para el área concreta, `phantom_source` para comprobar citas
+Al explorar un área nueva, o ante incertidumbre o contradicción relevante, recupera
+selectivamente con `phantom_context` usando `query` y `path` concretos;
+no consultes de nuevo lo que sigue vigente en contexto. Usa `phantom_source` para comprobar citas
 y `memory_query` para recuerdos existentes si está disponible. En MCP portable
 los dos primeros se llaman `context` y `source`; respeta los nombres reales del
 cliente. Reutiliza el contexto vigente. Lee las notas relevantes existentes
@@ -25,8 +27,13 @@ reales del repositorio (por ejemplo esa nota), con la procedencia externa visibl
 
 # Consolidar lo útil
 
-Edita la nota relevante solo si está autorizada, conservando motivo, fecha y
-evidencia de la corrección; crea otra solo cuando aporte continuidad útil.
+Elige `noop/add/edit/retire`: `noop` si no hay nada durable nuevo; prefiere editar
+el registro existente del mismo tema/key a duplicarlo. Consulta su id, contenido y
+revisión antes de proponer o escribir. Distingue la nota versionada en Git de
+Knowledge: actualiza primero la nota funcional autorizada antes de referenciarla
+como evidencia del nuevo hecho. Conserva motivo, fecha y evidencia de la corrección;
+crea otra solo cuando aporte continuidad útil. Los hechos nuevos no son reglas;
+las convenciones ya declaradas no necesitan duplicarse en Knowledge.
 No dupliques transcripciones ni captures todo automáticamente. El padre revisa
 los resultados de hijos y consolida después; usa un escritor por nota. Los hijos
 devuelven hallazgos/propuestas, no promociones normativas autónomas.
@@ -38,11 +45,20 @@ al editar o retirar. Ante rechazo por conflicto, relee el registro y su revisió
 reconcilia y decide de nuevo: no repitas ciegamente la escritura. No declares
 persistencia hasta observar confirmación de la herramienta.
 
+Nota y memoria no son una transacción atómica: registra por separado qué edición
+de nota y qué operación de Knowledge quedaron aplicadas, propuestas o pendientes.
+Un fallo de memoria no deshace ni acredita la nota, ni permite reintentar a ciegas.
+
 Los ejecutores controlados de Phantom siguen con memoria de solo lectura:
 devuelve al padre una propuesta con tipo, ámbito, clave, texto, motivo, fecha,
 evidencia y revisión esperada cuando corresponda. La escritura portable no les
 concede ese permiso. Si faltan tools o autorización, entrega la misma propuesta
 con el pendiente explícito.
+
+Cierra con el mínimo concreto por destino: operación, nota/ruta o Knowledge
+(key/id), antes → después, motivo/evidencia, revisión esperada y observada si
+corresponde, y estado propuesto/aplicado/pendiente realmente observado. Para `noop`,
+indica qué ya era correcto y por qué no hay novedad durable; no fuerces escritura.
 
 # Integración y vigencia
 

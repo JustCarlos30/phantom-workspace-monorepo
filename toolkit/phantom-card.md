@@ -24,7 +24,10 @@ Completa esta plantilla fija con evidencia o pendientes explícitos:
 
 Captura el **antes antes de editar**: comportamiento, ejemplo, fuentes y estado
 relevante. Delimita archivos, exclusiones, presupuesto y checks que comprueben
-el resultado. Usa `direct` para cambios pequeños; delegar en Phantom requiere
+el resultado. Consulta las convenciones aplicables si están disponibles y conserva
+su alcance: una excepción para cambios solo de texto no cubre lógica. No añadir
+tests por una excepción explícita no significa omitir verificación; no dupliques
+esas reglas en Knowledge. Usa `direct` para cambios pequeños; delegar en Phantom requiere
 `coordinated` con plan explícito autorizado. Un hijo continúa su contrato: no
 crea tareas/runs ni delega por cargar estas instrucciones.
 
@@ -59,6 +62,15 @@ una feature, un ejemplo reproducible con pasos, entrada y salida observada.
 Incluye evidencia de checks realmente observados y los pendientes: no presentes
 una sesión terminada como aceptación. Phantom ejecuta los checks declarados y
 controla el cierre de sus runs; las instrucciones no lo sustituyen.
+
+Cierra brevemente con resultado antes → después **observado**, verificación real
+o pendiente y estado del commit (hash observado o pendiente). No inventes checks
+ni commits. Decide si añadir tests de forma proporcional al riesgo y al alcance
+del cambio y explica la verificación usada. Si la decisión se basa en una convención
+o excepción explícita, cítala y respeta su alcance. Para conocimiento, concreta
+operación (`noop/add/edit/retire`), destino, antes → después, evidencia y estado
+propuesto/aplicado/pendiente observado; distingue nota Git de Knowledge y no
+fuerces una escritura cuando no haya nada durable nuevo.
 
 En un experimento declara hipótesis, límite de tiempo/alcance/recursos y criterio
 para conservar o descartar el resultado; registra lo observado sin convertirlo

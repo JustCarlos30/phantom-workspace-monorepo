@@ -26,8 +26,11 @@ Use the MCP server named `phantom`. Client prefixes vary; its tools are
 ## Work controlled by Phantom
 
 Before preparing a change, resolve `action: "card.prepare"` with `skills_resolve`
-and load the relevant exact refs with `skills_load`. Before consolidating findings,
-do the same for `action: "memory.consolidate"`. Reuse instructions still in context.
+and load the relevant exact refs with `skills_load`. When exploring a new area or
+resolving relevant uncertainty/contradiction, selectively resolve
+`action: "memory.recall"`. At closure, use `action: "memory.consolidate"` for durable
+findings. Load only what the current need requires, not both skills every time;
+reuse instructions still in context.
 If the catalog is empty or the action has no matches, explicitly report the missing
 procedure: use the current mandate to record observed before/expected after,
 scope, checks and approval, and return sourced memory proposals to the parent.
