@@ -1,9 +1,48 @@
 import { spawn } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { boundedPath } from './workspace.mjs';
 import { checkedArgv, isNodeTest, testEvidence } from './test-report.mjs';
 import { stopProcess } from './managed-process.mjs';
 
 export { stopProcess };
+
+export function checkCacheKey(snapshot, spec) {
+  const entries = Object.fromEntries(Object.entries(snapshot.entries).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+  return createHash('sha256').update(JSON.stringify({ entries, name: spec.name, argv: spec.argv,
+    cwd: spec.cwd, timeoutMs: spec.timeoutMs, minPassedTests: spec.minPassedTests, nodeVersion: process.version })).digest('hex');
+}
+
+const cacheable = result => !result.error || (!result.error.startsWith('process_guard') &&
+  !['cancelled', 'timeout', 'output_limit'].includes(result.error));
+
+export function createCheckCache(directory) {
+  const fileFor = key => {
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid check cache key');
+    return path.join(directory, `${key}.json`);
+  };
+  return {
+    async get(key) {
+      try {
+        const entry = JSON.parse(await readFile(fileFor(key), 'utf8'));
+        return entry?.rawResult && entry.provenance && cacheable(entry.rawResult) ? entry : null;
+      } catch (error) {
+        if (error.code === 'ENOENT' || error instanceof SyntaxError) return null;
+        throw error;
+      }
+    },
+    async put(key, rawResult, provenance) {
+      if (!cacheable(rawResult)) return;
+      const file = fileFor(key), temporary = `${file}.${randomUUID()}.tmp`;
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      try {
+        await writeFile(temporary, JSON.stringify({ rawResult, provenance }) + '\n', { mode: 0o600, flag: 'wx' });
+        await rename(temporary, file);
+      } finally { await rm(temporary, { force: true }); }
+    },
+  };
+}
 
 export function evaluateCheckBaseline(result, spec) {
   if (spec.kind === 'acceptance' && spec.minNewPassedTests >= 1 &&

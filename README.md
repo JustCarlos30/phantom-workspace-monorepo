@@ -616,5 +616,5 @@ El controlador exige un HEAD existente y un workspace limpio, rechaza operacione
 Preserva primero los borradores de los worktrees; esta opción no los guarda automáticamente.
 El merge se prepara sin commit y sin avance rápido; si hay conflicto, el intento queda bloqueado y conserva el estado para revisión, sin reset ni limpieza automática.
 Los checks se ejecutan sobre el contenido combinado antes del commit. Solo tras comprobar el artefacto final se agregan las rutas autorizadas y se crea el commit con hooks y firma desactivados; `git-final.json` y el evento `git.committed` registran HEAD y la evidencia previa al commit.
-Después del commit se repiten los checks y se registra `git-verification.json` sobre el HEAD final. Si fallan, el intento queda bloqueado conservando el commit y el diagnóstico.
+Después del commit se registra `git-verification.json` sobre el HEAD final reutilizando la verificación previa: el contenido del commit es idéntico byte a byte al artefacto verificado, por lo que los checks no se repiten. Se conserva la comprobación de estabilidad del snapshot y las comprobaciones posteriores de policy, autoridad y hash; si fallan, el intento queda bloqueado conservando el commit y el diagnóstico.
 Un contrato sin `git` sigue rechazando cualquier modificación del índice o HEAD. No se admite `git` en inspecciones ni planes coordinados.
