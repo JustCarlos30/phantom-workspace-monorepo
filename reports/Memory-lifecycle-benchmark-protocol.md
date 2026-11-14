@@ -1,5 +1,7 @@
 # Prerregistro: recuperación y continuidad de memoria v4
 
+> Registro histórico anterior a la medición v4. Las previsiones y pendientes de este prerregistro se conservan como tales; el cierre post-medición al final documenta el resultado y el gate posterior.
+
 ## Pregunta e hipótesis
 
 ¿Exigir coincidencia lexical a las observaciones cuando existe una consulta explícita reduce ruido, bytes y consumo sin empeorar la corrección del artefacto? La comparación determinista aísla selección; las doce sesiones comparan continuidad y coste observado frente a OpenCode limpio. No se presupone una mejora ni se exige que el recuperador anterior mejore.
@@ -100,3 +102,24 @@ node scripts/benchmark-memory-lifecycle.mjs prepare
 ## Límites preregistrados
 
 Selección lexical puede perder sinónimos; consultas amplias aún pueden saturar el top 100. Fixtures fáciles, dos repeticiones, sin significancia ni extrapolación a producción completa. Los harness añaden contrato/contexto/herramientas frente a native; la comparación causal más acotada es before/after. Fuentes equivalentes no implican coste de acceso idéntico. Actualizar y retirar por el controlador demuestra continuidad y CRUD bajo control, **no decisiones autónomas de qué guardar, autocrecimiento ni autoridad normativa emergente**. Ningún resultado autoriza borrar memoria o modificar normas automáticamente.
+
+## Cierre post-medición: gate experimental y preparación v5
+
+V4 se ejecutó **antes** de introducir el gate `lexicalObservations`. Es el único dataset con sesiones del modelo: 12/12 completadas y aceptadas, cero timeouts y contaminación, según la verificación del padre enlazada en el [informe de resultados](Memory-lifecycle-benchmark-results.md). Su fingerprint es `3cb9a0f9c488b53f78bd7754ed51984d130e4a5eb87f8130347816253a304691`. El preregistro registró HEAD `a3302be77899717700322baa039e1e0dcded41da` y hashes del working tree sucio; las fuentes exactas quedaron capturadas posteriormente en `0449eb5`. Ese commit posterior no fue el HEAD ejecutado en el benchmark.
+
+El resultado no justifica activar el filtro por defecto: la consulta exacta reduce ruido y bytes, pero el objetivo natural mantiene ruido y el sinónimo pierde el relevante; before/after no muestra una mejora end-to-end general. `Knowledge(file, {lexicalObservations = false} = {})` conserva por defecto el comportamiento legacy. Solo el opt-in con expresión exige `ranked.has(record.id)`; sin expresión mantiene exploración por ámbito/evidencia. Normas y validez mantienen su autoridad y gates. Es una opción interna experimental, sin nueva interfaz MCP/CLI, despliegue ni instalación modificada.
+
+El runner importa `BaseKnowledge` y utiliza una subclase local que pasa `{lexicalObservations: true}`. El candidato es idéntico al medido en v4 al activar esa opción; suite, semillas, brazo after y reaperturas usan la subclase. `legacyClass` permanece intacta. No se cambian gold, fixtures, consultas, objetivos ni oráculos.
+
+La salida actual apunta exclusivamente a `.phantom/memory-lifecycle-benchmark-v5`, sin sobrescribir v4 congelado. V5 queda dispuesto para una repetición futura: el cierre solo autoriza **preparación determinista de 180 consultas y su validación idempotente**, sin nuevas inferencias. No hay resultados del modelo v5. Las rutas de validación de semillas siguen siendo de solo lectura: hashes de bytes sellados, sin construir Knowledge ni llamar a `list`.
+
+Checks de cierre encargados al controlador (pendientes hasta su ejecución y comunicación):
+
+```text
+node --test test/knowledge.test.mjs test/memory-mcp.test.mjs test/memory-relevance.test.mjs
+node --check scripts/benchmark-memory-lifecycle.mjs
+node scripts/benchmark-memory-lifecycle.mjs prepare
+node scripts/benchmark-memory-lifecycle.mjs prepare
+```
+
+Los comandos de lotes en la sección histórica describen v4; no autorizan sesiones v5 durante este cierre. V1 falló por normalización, v2 tuvo fixture favorable y v3 validador mutante: todos tuvieron cero inferencias. La evidencia histórica se conserva sin editar. Próximo experimento propuesto, no realizado: extraer consultas cortas/entidades en momentos de la tarea, fallback exploratorio explícito y evaluar al agente proponiendo noop/add/edit/retire contra gold y evidencia, sin precargar skills.

@@ -22,7 +22,8 @@ const visible = "((space='workspace' AND workspace_id=?) OR (space='project' AND
 const recordFrom = row => ({ space: row.space ?? 'workspace', ...JSON.parse(row.document) });
 
 export class Knowledge {
-  constructor(file) {
+  constructor(file, { lexicalObservations = false } = {}) {
+    this.lexicalObservations = lexicalObservations;
     this.indexJobs = new Map();
     if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(file);
@@ -202,10 +203,10 @@ export class Knowledge {
       rows.forEach((r, i) => ranked.set(r.id, i));
     }
     const selectionMetrics = {};
-    // Con términos explícitos, el ámbito limita una coincidencia lexical; no
-    // la sustituye. Sin expresión (vacío/puntuación) permite explorar el ámbito.
-    const observationMatch = (record, scopeMatch) => expression ? ranked.has(record.id)
-      : scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes));
+    // Opción interna experimental: exige match lexical solo con expresión.
+    // Por defecto conserva exactamente el fallback legacy por ámbito/evidencia.
+    const observationMatch = (record, scopeMatch) => this.lexicalObservations && expression ? ranked.has(record.id)
+      : ranked.has(record.id) || scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes));
     const all = await this.list(workspace.root, { metrics: selectionMetrics, signal, select: record => {
       if (record.state !== 'active' || record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return true;
       const scopeMatch = inScope(record.scope, scopes);

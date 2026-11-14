@@ -10,7 +10,7 @@ async function setup(t) {
   let k;
   t.after(() => k?.close());
   const f = await fixture(t), file = path.join(f.home, 'relevance.sqlite');
-  k = new Knowledge(file);
+  k = new Knowledge(file, { lexicalObservations: true });
   const rule = await k.add(f.root, { key: 'preserve', kind: 'rule', title: 'Preservar trabajo', body: 'Conservar el trabajo previo.', scope: 'sum.mjs' });
   return { ...f, file, k, rule };
 }
@@ -48,7 +48,7 @@ test('evidencia editada exige CAS explícito; reapertura conserva revisión, ret
   let k;
   t.after(() => k?.close());
   const { root, home } = await fixture(t), file = path.join(home, 'lifecycle.sqlite');
-  k = new Knowledge(file);
+  k = new Knowledge(file, { lexicalObservations: true });
   const one = await k.add(root, fact('target', 'Atlas revisión inicial.'));
   await writeFile(path.join(root, 'sum.mjs'), 'export const sum = (a, b) => a + b;\n');
   const stale = await k.recall(root, { query: 'Atlas', scopes: ['sum.mjs'] });
@@ -58,8 +58,8 @@ test('evidencia editada exige CAS explícito; reapertura conserva revisión, ret
   const two = await k.edit(root, one.id, 1, fact('target', 'Atlas corregido.'), 'evidencia actualizada por operador');
   assert.equal(two.revision, 2);
   k.close();
-  k = new Knowledge(file);
-  const reopened = new Knowledge(file);
+  k = new Knowledge(file, { lexicalObservations: true });
+  const reopened = new Knowledge(file, { lexicalObservations: true });
   try {
     assert.equal((await reopened.get(root, one.id)).revision, 2);
     assert.deepEqual((await reopened.recall(root, { query: 'Atlas', scopes: ['sum.mjs'] })).observations.map(r => r.id), [one.id]);
@@ -73,4 +73,25 @@ test('evidencia editada exige CAS explícito; reapertura conserva revisión, ret
     assert.equal(history[2].record.state, 'retired');
     assert.equal(history[1].record.scope, 'sum.mjs');
   } finally { reopened.close(); }
+});
+
+test('default legacy conserva el recuerdo por ámbito ante sinónimo; opt-in lo omite sin perder normas', async t => {
+  const { root, home } = await fixture(t), file = path.join(home, 'default-recall.sqlite');
+  let k = new Knowledge(file);
+  t.after(() => k.close());
+  const rule = await k.add(root, { key: 'preserve', kind: 'rule', title: 'Preservar trabajo', body: 'Conservar el trabajo previo.', scope: 'sum.mjs' });
+  const relevant = await k.add(root, fact('atlas', 'Atlas usa la cabecera X-Project.'));
+  const options = { query: 'identidad remitente', scopes: ['sum.mjs'] };
+  const legacy = await k.recall(root, options);
+  assert.deepEqual(legacy.observations.map(r => r.id), [relevant.id]);
+  assert.deepEqual(legacy.rules.map(({ validity, ...r }) => r), [rule]);
+  k.close();
+  k = new Knowledge(file, { lexicalObservations: true });
+  const candidate = await k.recall(root, options);
+  assert.deepEqual(candidate.observations, []);
+  assert.deepEqual(candidate.rules, legacy.rules);
+  assert.equal(candidate.metrics.sourcesChecked, 0);
+  k.close();
+  k = new Knowledge(file);
+  assert.deepEqual(await k.recall(root, options), legacy);
 });
