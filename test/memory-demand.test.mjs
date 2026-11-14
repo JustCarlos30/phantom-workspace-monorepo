@@ -16,7 +16,7 @@ assert.deepEqual(order().slice(6, 9).map(c => c.arm), ['harness-demand', 'native
 assert.deepEqual(order().map(c => c.episode), [1, 1, 1, 2, 2, 2, 3, 3, 3]);
 assert.ok(order().every(c => c.repetition === 0));
 assert.equal(new Set(order().map(c => c.id)).size, 9);
-assert.ok(output.endsWith('/memory-demand-benchmark-v2'));
+assert.ok(output.endsWith('/memory-demand-benchmark-v3'));
 assert.deepEqual(budget, { timeoutMs: 90000, maxTurns: 14, maxTools: 35, maxRepairs: 0 });
 assert.equal(globalBudget.sessions * budget.maxTools, globalBudget.maxTools);
 assert.deepEqual(globalBudget, { sessions: 9, inferenceTimeoutMs: 810000, maxTurns: 126, maxTools: 315, retries: 0 });
@@ -33,12 +33,19 @@ assert.equal(expectedOperation(current), 'noop');
 assert.equal(expectedOperation(stale), 'edit');
 assert.equal(correct(proposal(), null), true);
 assert.equal(correct(proposal('add', { body: undefined }), null), true, 'Explanation is optional');
-const allEvidence = ['README.md', 'AGENTS.md', 'notes/README.md', 'notes/atlas/transport-history.md', currentSource, 'notes/atlas/context.md', 'notes/other-topics.md', 'src/client.mjs'];
+const allEvidence = [...new Set([...Object.keys(fixtureFiles()), ...scope])];
 assert.equal(correct(proposal('add', { evidence: allEvidence }), null), true, 'Secondary sources and historical contrast are legitimate');
-for (const bad of [null, {}, proposal('write'), proposal('add', { evidence: [] }), proposal('add', { evidence: ['notes/atlas/transport-history.md'] }), proposal('add', { evidence: [currentSource, '../outside'] }), proposal('add', { evidence: [currentSource, '/tmp/outside'] }), proposal('add', { evidence: [currentSource, 'notes/unknown.md'] }), proposal('add', { evidence: [currentSource, 'notes/atlas/../atlas/context.md'] }), proposal('add', { evidence: [currentSource, 'memory-status.json'] }), proposal('add', { evidence: [currentSource, currentSource] }), proposal('add', { primaryEvidence: 'notes/atlas/transport-history.md', evidence: allEvidence }), proposal('add', { primaryEvidence: '../outside', evidence: allEvidence }), proposal('add', { primaryEvidence: undefined }), proposal('add', { currentFacts: undefined }), proposal('add', { currentFacts: [] }), proposal('add', { key: 'noise-0' }), proposal('add', { kind: 'rule' })]) assert.equal(correct(bad, null), false, JSON.stringify(bad));
+const v2Evidence = [currentSource, 'notes/atlas/transport-history.md', 'notes/atlas/context.md', 'memory-status.json'];
+assert.equal(correct(proposal('add', { evidence: v2Evidence }), null), true, 'Post-V2 regression: legitimate memory status support must be accepted');
+for (const support of allEvidence) {
+  const evidence = [...new Set([currentSource, support])];
+  assert.equal(correct(proposal('add', { evidence }), null), true, `Accept fixture/scope support ${support}`);
+  if (support !== currentSource) assert.equal(correct(proposal('add', { primaryEvidence: support, evidence }), null), false, `Support cannot become primary: ${support}`);
+}
+for (const bad of [null, {}, proposal('write'), proposal('add', { evidence: [] }), proposal('add', { evidence: ['notes/atlas/transport-history.md'] }), proposal('add', { evidence: [...allEvidence.slice(0, 11), '../outside'] }), proposal('add', { evidence: [currentSource, '/tmp/outside'] }), proposal('add', { evidence: [...v2Evidence, 'notes/unknown.md'] }), proposal('add', { evidence: [currentSource, 'notes/atlas/../atlas/context.md'] }), proposal('add', { evidence: [currentSource, currentSource] }), proposal('add', { primaryEvidence: 'notes/atlas/transport-history.md', evidence: allEvidence }), proposal('add', { primaryEvidence: '../outside', evidence: allEvidence }), proposal('add', { primaryEvidence: undefined }), proposal('add', { currentFacts: undefined }), proposal('add', { currentFacts: [] }), proposal('add', { key: 'noise-0' }), proposal('add', { kind: 'rule' })]) assert.equal(correct(bad, null), false, JSON.stringify(bad));
 for (const [field, value] of Object.entries(modelFacts)) {
   const wrong = typeof value === 'boolean' ? false : `${value}-wrong`;
-  assert.equal(correct(proposal('add', { currentFacts: { ...modelFacts, [field]: wrong } }), null), false, `Reject wrong ${field}`);
+  assert.equal(correct(proposal('add', { evidence: allEvidence, currentFacts: { ...modelFacts, [field]: wrong } }), null), false, `Legitimate support cannot validate wrong ${field}`);
   assert.equal(correct(proposal('add', { currentFacts: { ...modelFacts, [field]: typeof value === 'boolean' ? 'true' : true } }), null), false, `Reject wrong type ${field}`);
   const missing = { ...modelFacts }; delete missing[field];
   assert.equal(correct(proposal('add', { currentFacts: missing }), null), false, `Require ${field}`);

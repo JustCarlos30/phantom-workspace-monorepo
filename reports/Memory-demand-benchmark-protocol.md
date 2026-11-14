@@ -1,6 +1,22 @@
-# Memory-demand v2 — prerregistro EXPERIMENTAL exploratorio
+# Memory-demand v3 — corrección de instrumentación post-V2
 
-**Estado: corrección de instrumentación; inferencias V2 pendientes.** El usuario fue informado de nueve sesiones nuevas. Este mandato solo modifica runner, helpers y protocolo; Phantom ejecuta los checks declarados al final de esta sección. No se autoriza inferencia durante estos checks ni cambios de producción.
+**Estado: implementación de la corrección; checks a cargo de Phantom.** V2 fue detenido por el padre: la primera propuesta native tenía `currentFacts` completamente correctos y primaria correcta, pero fue rechazada porque `evidence` incluía `memory-status.json`, un archivo legítimo del fixture. Es un rechazo instrumental, no un error demostrado de valores o fuente primaria. Se conserva la fuente V2 del commit `7e43ecf` y todo el raw de `.phantom/memory-demand-benchmark-v2` intacto, sin recalcular sus puntuaciones.
+
+## Cambio único del evaluador y salida V3
+
+La lista de soporte secundario acepta **todas las claves de `fixtureFiles()` más `scope`**: `package.json`, `AGENTS.md`, `README.md`, `notes/README.md`, `notes/atlas/transport-history.md`, `notes/atlas/transport-current.md`, `notes/atlas/context.md`, `notes/other-topics.md`, `src/client.mjs`, `memory-status.json`, `closure.md` y `memory-proposal.json`. Se mantiene el schema sin duplicados, con un máximo de 12 rutas. Rutas desconocidas, externas y aliases con traversal, incluido `../outside`, siguen rechazadas.
+
+Estos archivos son soporte, no autoridad ni validación de valores. Para add/edit, `primaryEvidence` sigue siendo exactamente `notes/atlas/transport-current.md` y debe estar incluida en `evidence`; `currentFacts` sigue comparándose estrictamente con gold en campos, tipos y valores. Solo la primaria persiste como evidencia de vigencia en Knowledge y en el registro lógico native; el cuerpo sigue serializando los datos del modelo. No cambian gold, fixtures, política ni datos entregados al modelo.
+
+La salida actual es exclusivamente `.phantom/memory-demand-benchmark-v3`, con prerregistro `version: 3`. Conserva el mismo diseño V2: **una repetición × tres brazos × tres episodios = nueve sesiones**, `n=1` por brazo/episodio, mismo orden, modelo, variante y presupuestos. No se agrupan datasets V1/V2/V3 ni se afirma mejora. La interfaz vigente es la documentada abajo, ahora dirigida únicamente a V3; los textos V2/V1 siguientes son históricos.
+
+Los helpers incluyen la regresión current + history + context + memory-status con propuesta correcta, cada tipo de archivo fixture y scope como soporte, rechazo de primaria o valores erróneos aun con soporte legítimo, y persistencia exclusiva de primaria. Los únicos checks de este mandato son helpers, sintaxis y `prepare` dos veces, con los comandos ya enumerados en el protocolo. No incluyen inferencias ni reruns de modelos; Phantom comunica sus resultados. Se preservan los directorios de versiones anteriores.
+
+---
+
+# Archivo histórico: Memory-demand v2 — prerregistro EXPERIMENTAL exploratorio
+
+**Estado al prerregistrar V2: corrección de instrumentación; inferencias pendientes entonces.** La detención posterior y la corrección vigente se documentan arriba. El usuario fue informado de nueve sesiones nuevas. Este mandato solo modifica runner, helpers y protocolo; Phantom ejecuta los checks declarados al final de esta sección. No se autoriza inferencia durante estos checks ni cambios de producción.
 
 ## Evidencia negativa y problemas de V1
 
@@ -89,7 +105,7 @@ Helpers cubren canonicalización desde datos del modelo, historia/fuentes adicio
 
 # Archivo histórico: Memory-demand v1 — protocolo EXPERIMENTAL prerregistrado
 
-**Lo siguiente conserva el diseño V1, no es la configuración activa.** El estado pendiente y las limitaciones escritos entonces se contextualizan con la evidencia negativa anterior. La interfaz ejecutable actual es únicamente V2.
+**Lo siguiente conserva el diseño V1, no es la configuración activa.** El estado pendiente y las limitaciones escritos entonces se contextualizan con la evidencia negativa anterior. La interfaz ejecutable actual es únicamente V3.
 
 **Estado: implementación del experimento; resultados pendientes.** No se han ejecutado inferencias de este benchmark como parte de este cambio. La hipótesis es que recuperar ante una necesidad concreta y consolidar al cierre puede cambiar la utilidad de la memoria. No se presupone mejora. El antecedente lifecycle tuvo aceptación 12/12, ninguna consulta adicional, memoria inyectada y correcciones dictadas por el controlador: no acreditaba decisiones autónomas de recuperación/consolidación.
 
@@ -129,7 +145,7 @@ Se separan validez de operación y acierto de decisión. `retire` con CAS válid
 
 Salida nueva: `.phantom/memory-demand-benchmark-v1`. `prepare` crea fixtures, fuentes, prueba externa, bases y prerregistro; **cero inferencias, sin abrir Knowledge ni crear/mutar DB**. Una segunda llamada valida sellos y último estado global, sin reescribir. El sembrado de DB sucede dentro de la primera celda de cada trayectoria, antes de inferir, sin ficha relevante; se registra su hash después de cerrar. Las validaciones posteriores comparan bytes sin abrir DB. No se reutilizan datos de pilotos anteriores.
 
-Runner V1 exportaba helpers sin efectos main al importar; su interfaz histórica tenía prepare, seis batches y report. No se reproducen comandos V1: el runner actual solo opera V2.
+Runner V1 exportaba helpers sin efectos main al importar; su interfaz histórica tenía prepare, seis batches y report. No se reproducen comandos V1: el runner actual solo opera V3.
 
 Cada batch contiene las tres celdas (repetición, episodio), usa lock exclusivo y exige batches anteriores completos. Un batch ya completo verifica todos los sellos y el estado vivo global sin reinferir. Marcadores exclusivos `started` y recibos finales impiden retry/resume. Se sellan entradas exteriores, HEAD/índice, runtime/runner/tests/protocolo, prerregistro, artefactos y recibos. Exclusiones declaradas **antes** de inferir: `.phantom/` y el futuro `reports/Memory-demand-benchmark-results.md`, que este cambio no crea. La DB se hashea solo cerrada; los mensajes/configuración/usage efectivos del motor se preservan según los patrones locales existentes. No se copian credenciales de autenticación a informes ni se publican entornos privados. `report` exige las 18 celdas, verifica huellas y emite solo JSON compacto a stdout; no infiere ni escribe informe narrativo.
 

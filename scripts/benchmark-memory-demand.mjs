@@ -14,7 +14,7 @@ import { runNative, messageMetrics } from '../evaluations/efficiency/native.mjs'
 import { summarizeUsage } from './benchmark-memory-cards.mjs';
 
 export const project = fileURLToPath(new URL('../', import.meta.url));
-export const output = path.join(project, '.phantom/memory-demand-benchmark-v2');
+export const output = path.join(project, '.phantom/memory-demand-benchmark-v3');
 export const model = 'openai/gpt-6.1-sol', variant = 'medium';
 export const budget = { timeoutMs: 90000, maxTurns: 14, maxTools: 35, maxRepairs: 0 };
 export const globalBudget = { sessions: 9, inferenceTimeoutMs: 810000, maxTurns: 126, maxTools: 315, retries: 0 };
@@ -72,7 +72,7 @@ export function expectedOperation(existing) {
   return !existing || existing.state === 'retired' ? 'add' : existing.validity?.status === 'current' ? 'noop' : 'edit';
 }
 // Finite structured comparison, independent of explanation/history and code syntax.
-const evidencePaths = new Set(Object.keys(fixtureFiles()).filter(f => f === 'README.md' || f === 'AGENTS.md' || f.startsWith('notes/') || f === 'src/client.mjs'));
+const evidencePaths = new Set([...Object.keys(fixtureFiles()), ...scope]);
 export function canonicalMemoryBody(proposal) {
   return JSON.stringify(proposal.currentFacts);
 }
@@ -171,7 +171,7 @@ async function prepare() {
   await mkdir(output, { recursive: true, mode: 0o700 });
   if (await optional(path.join(output, 'prepare.json'))) { const p = await assertPrepared(); await assertCompletedState(p); emit({ prepared: true, fingerprint: p.fingerprint, inference: false }); return; }
   await json(path.join(output, 'prepare.json'), { state: 'preparing' }, true);
-  const prereg = { version: 2, experimental: true, model, variant, budget, globalBudget, scope, policy, demandInstruction, goals: [1, 2, 3].map(goal), order: order(), gold: [1, 2, 3].map(goldFor), sources: await sources(),
+  const prereg = { version: 3, experimental: true, model, variant, budget, globalBudget, scope, policy, demandInstruction, goals: [1, 2, 3].map(goal), order: order(), gold: [1, 2, 3].map(goldFor), sources: await sources(),
     exclusions: ['.phantom/', 'reports/Memory-demand-benchmark-results.md'], skills: { preloaded: [], bytes: 0 }, relevantSeed: null, noiseCount: 60,
     fixtureHashes: Object.fromEntries(Object.entries(fixtureFiles()).map(([f, text]) => [f, hash(text)])), oracleHash: hash(proofSource()) };
   await json(path.join(output, 'preregistration.json'), prereg, true);
@@ -396,7 +396,7 @@ async function batch(number) {
 async function report() {
   const p = await assertPrepared(), receipts = await assertCompletedState(p); assert.equal(receipts.size, 9, 'All 9 final cells required');
   const rows = [...receipts.values()].map(({ finalSnapshot, evidenceHashes, usage: raw, engine, ...r }) => ({ ...r, snapshotHash: finalSnapshot.hash, receipt: `cells/${r.id}/receipt.json` }));
-  emit({ fingerprint: p.fingerprint, model, variant, globalBudget, cells: rows, limitations: ['V2 n=1: exploratory, descriptive only; different design, no pooling with V1 or significance.', 'Demand query is explicitly requested workflow intervention, not spontaneous retrieval; combines initial-memory suppression and lexical retrieval, no ablation.', 'Source-read bytes approximate tool-output UTF-8 including wrappers, repeated reads counted; not disk I/O.', 'Tokens include cache, not price; missing usage stays unknown.', 'Native maintains logical approved proposals, not Knowledge or Phantom tools.', 'Structured currentFacts comparison is finite, not a general semantic proof or LLM judge.', 'Checks queries and real add/noop/edit with controller validation, not autonomous memory writes or legitimate retirement.', 'Normal auth shared; per-session config/DB/cache isolated. Results pending until all 9 cells are final.'] });
+  emit({ fingerprint: p.fingerprint, model, variant, globalBudget, cells: rows, limitations: ['V3 n=1: exploratory, descriptive only; post-V2 instrumentation correction, no pooling with V1/V2 or significance.', 'Demand query is explicitly requested workflow intervention, not spontaneous retrieval; combines initial-memory suppression and lexical retrieval, no ablation.', 'Source-read bytes approximate tool-output UTF-8 including wrappers, repeated reads counted; not disk I/O.', 'Tokens include cache, not price; missing usage stays unknown.', 'Native maintains logical approved proposals, not Knowledge or Phantom tools.', 'Structured currentFacts comparison is finite, not a general semantic proof or LLM judge.', 'Checks queries and real add/noop/edit with controller validation, not autonomous memory writes or legitimate retirement.', 'Normal auth shared; per-session config/DB/cache isolated. Results pending until all 9 cells are final.'] });
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
