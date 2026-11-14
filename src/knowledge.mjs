@@ -22,7 +22,8 @@ const visible = "((space='workspace' AND workspace_id=?) OR (space='project' AND
 const recordFrom = row => ({ space: row.space ?? 'workspace', ...JSON.parse(row.document) });
 
 export class Knowledge {
-  constructor(file) {
+  constructor(file, { lexicalObservations = false } = {}) {
+    this.lexicalObservations = lexicalObservations;
     this.indexJobs = new Map();
     if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(file);
@@ -202,12 +203,16 @@ export class Knowledge {
       rows.forEach((r, i) => ranked.set(r.id, i));
     }
     const selectionMetrics = {};
+    // Opción interna experimental: exige match lexical solo con expresión.
+    // Por defecto conserva exactamente el fallback legacy por ámbito/evidencia.
+    const observationMatch = (record, scopeMatch) => this.lexicalObservations && expression ? ranked.has(record.id)
+      : ranked.has(record.id) || scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes));
     const all = await this.list(workspace.root, { metrics: selectionMetrics, signal, select: record => {
       if (record.state !== 'active' || record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return true;
       const scopeMatch = inScope(record.scope, scopes);
       if (normative(record.kind)) return scopeMatch;
       if (scopes.length && record.scope !== '.' && !scopeMatch) return false;
-      return ranked.has(record.id) || scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes));
+      return observationMatch(record, scopeMatch);
     } });
     // Solo el coordinador entrega estas normas capturadas; no es un argumento
     // expuesto a los modelos. Su autoridad de origen se revalida en el gate.
@@ -221,7 +226,7 @@ export class Knowledge {
       const scopeMatch = inScope(record.scope, scopes);
       if (normative(record.kind)) { if (scopeMatch) rules.push(record); continue; }
       if (scopes.length && record.scope !== '.' && !scopeMatch) continue;
-      if (ranked.has(record.id) || scopeMatch && record.scope !== '.' || record.evidence.some(s => inScope(s.path, scopes))) optional.push(record);
+      if (observationMatch(record, scopeMatch)) optional.push(record);
     }
     optional.sort((a, b) => (ranked.get(a.id) ?? 1000) - (ranked.get(b.id) ?? 1000));
     for (let i = 0; i < rules.length; i++) for (const other of rules.slice(i + 1)) {

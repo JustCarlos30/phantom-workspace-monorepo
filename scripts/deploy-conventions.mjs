@@ -117,9 +117,15 @@ export class McpClient {
 export async function probe(client, cli, data) {
   const initialized = await client.initialize();
   const { tools } = await client.rpc('tools/list');
-  const names = ['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks', 'conventions_register', 'conventions_integrate', 'conventions_query'];
-  ensure(same(tools.map(t => t.name).sort(), names.sort()), 'El MCP instalado debe anunciar exactamente nueve herramientas');
+  const memory = ['memory_add', 'memory_edit', 'memory_retire', 'memory_query'];
+  const names = ['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks', ...memory, 'conventions_register', 'conventions_integrate', 'conventions_query'];
+  ensure(same(tools.map(t => t.name).sort(), names.sort()), 'El MCP instalado debe anunciar exactamente trece herramientas');
   for (const tool of tools) {
+    if (memory.includes(tool.name)) {
+      ensure(tool.annotations?.readOnlyHint === (tool.name === 'memory_query') && tool.annotations?.destructiveHint === (tool.name === 'memory_retire') &&
+        tool.annotations?.openWorldHint === false, `Anotaciones incorrectas: ${tool.name}`);
+      continue;
+    }
     const writing = ['conventions_register', 'conventions_integrate'].includes(tool.name);
     ensure(tool.annotations?.readOnlyHint === !writing && tool.annotations?.destructiveHint === false &&
       tool.annotations?.openWorldHint === false && (!writing || tool.annotations.idempotentHint === false), `Anotaciones incorrectas: ${tool.name}`);

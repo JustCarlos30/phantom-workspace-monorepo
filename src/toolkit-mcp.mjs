@@ -8,6 +8,7 @@ import { workspaceRoot, projectIdentity, boundedPath } from './workspace.mjs';
 import { skillFields, skillAction, resourceName, skillRef } from './skill-format.mjs';
 import { mcpResponse } from './skills-mcp.mjs';
 import { packageInfo, cliFile } from './package-info.mjs';
+import { memoryMcpTools, memoryToolNames, dispatchMemory } from './memory-mcp.mjs';
 
 const workspace = { type: 'string', description: 'Raíz Git absoluta. Puede omitirse solo si esta instalación está vinculada a un proyecto.' };
 const ref = { type: 'object', properties: { scope: { type: 'string' }, id: { type: 'string' }, version: { type: 'string' }, sha256: { type: 'string' } }, required: ['scope', 'id', 'version', 'sha256'], additionalProperties: false };
@@ -26,9 +27,10 @@ export const toolkitTools = [
     { ref, name: { type: 'string' }, reload: { type: 'boolean' } }, ['ref', 'name']),
   tool('tasks', 'Consulta tareas de Phantom. runtime devuelve el comando CLI instalado y el motor controlado; list/show/events leen estado registrado. completed solo significa lo acreditado por Phantom, no el cierre del chat nativo.',
     { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, ['operation']),
+  ...memoryMcpTools,
   ...conventionTools,
 ];
-export const toolkitInstructions = 'Phantom toolkit: consulta contexto, fuentes, skills y tareas solo cuando aporten al encargo. Indica la raíz Git absoluta en workspace, salvo instalación vinculada. Carga únicamente skills pertinentes y conserva sus referencias. convencions permite registro e integración declarativos explícitos; solo adopted es efectivo y ninguna comprobación declarada acredita ejecución. Para trabajo controlado usa la CLI indicada por tasks(operation="runtime"); su ejecutor es OpenCode. Las ediciones nativas siguen los permisos del cliente. No declares una tarea completed sin leer ese estado de Phantom.';
+export const toolkitInstructions = 'Phantom toolkit: consulta contexto, fuentes, skills y tareas solo cuando aporten al encargo. Indica la raíz Git absoluta en workspace, salvo instalación vinculada. Carga únicamente skills pertinentes y conserva sus referencias. Antes de preparar una card, resuelve y carga card.prepare; al consolidar hallazgos, resuelve y carga memory.consolidate. Conversar no exige crear cards. memory_add/edit/retire son escrituras del operador en Knowledge; no acreditan autenticación humana ni amplían el mandato. convencions permite registro e integración declarativos explícitos; solo adopted es efectivo y ninguna comprobación declarada acredita ejecución. Para trabajo controlado usa la CLI indicada por tasks(operation="runtime"); su ejecutor es OpenCode. Las ediciones nativas siguen los permisos del cliente. No declares una tarea completed sin leer ese estado de Phantom.';
 
 function limit(value, fallback, max) {
   const n = value ?? fallback;
@@ -66,10 +68,11 @@ export class Toolkit {
   }
   bindings() {
     const prefix = this.client === 'opencode' ? 'phantom_' : this.client === 'generic' ? null : 'mcp__phantom__';
-    return Object.fromEntries(['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource'].map(name => [`phantom_${name}`, { server: 'phantom', tool: name, ...(prefix ? { clientName: `${prefix}${name}` } : {}) }]));
+    return Object.fromEntries(['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', ...memoryToolNames].map(name => [`phantom_${name}`, { server: 'phantom', tool: name, ...(prefix ? { clientName: `${prefix}${name}` } : {}) }]));
   }
   async call(name, args, signal) {
     signal?.throwIfAborted();
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Argumentos inválidos: se requiere un objeto');
     if (conventionTools.some(t => t.name === name)) {
       const input = conventionInput(name, args);
       // El catálogo global se puede usar sin repositorio. Un workspace explícito
@@ -85,9 +88,10 @@ export class Toolkit {
       skillFields(args, ['operation', 'workspace'], 'tasks.runtime');
       return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode',
         cli: [process.execPath, cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
-        authority: 'El MCP consulta. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
+        authority: 'El MCP consulta contexto, skills y tareas y permite memoria del operador mediante memory_add/edit/retire; no acredita autenticación humana. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
     }
     const root = await this.root(args.workspace);
+    if (memoryToolNames.has(name)) return dispatchMemory(this.knowledge, root, name, args, signal);
     if (name === 'context') {
       skillFields(args, ['workspace', 'query', 'path'], 'context');
       const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
