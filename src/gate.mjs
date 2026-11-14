@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { lstat } from 'node:fs/promises';
+import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { boundedPath } from './workspace.mjs';
 import { skillToolNames, skillToolMethod, canonicalArguments, skillMcpResponse } from './skills-mcp.mjs';
@@ -9,9 +9,19 @@ import { compactionContext } from '../integrations/opencode/compaction.mjs';
 const readers = new Set(['read', 'glob', 'grep', 'list']);
 const writers = new Set(['edit', 'write', 'apply_patch']);
 const knowledgeTools = new Set(['phantom_context', 'phantom_source']);
+const possibleWrite = tool => writers.has(tool) || tool === 'bash';
+const permitsBash = spec => spec.lane === 'direct' && Boolean(spec.shell?.commands?.length);
 
 export async function authorize(root, spec, tool, args) {
   if (spec.lane === 'conversation') throw new Error('La conversación no ejecuta herramientas');
+  if (tool === 'bash') {
+    if (!permitsBash(spec) || typeof args.command !== 'string' || !spec.shell.commands.includes(args.command)) throw new Error('Comando bash no autorizado: se requiere coincidencia exacta con shell.commands');
+    const workdir = args.workdir === undefined ? root : args.workdir;
+    if (typeof workdir !== 'string' || !workdir || workdir.includes('\\') || workdir.split('/').includes('..')) throw new Error('workdir inválido');
+    const { absolute, relative } = await boundedPath(root, workdir);
+    if (relative !== '' || await realpath(absolute) !== root) throw new Error('workdir debe ser el root real del run');
+    return [...spec.scope];
+  }
   if (knowledgeTools.has(tool)) return [];
   if (skillToolNames.has(tool)) return [];
   if (!readers.has(tool) && !writers.has(tool)) throw new Error(`Herramienta fuera del contrato de etapa 1: ${tool}`);
@@ -41,6 +51,7 @@ export async function authorize(root, spec, tool, args) {
 
 export async function startGate({ store, runId, root, spec, knowledge, policyStamp, skills, assertAuthority, inheritedRules = [] }) {
   const token = randomBytes(32).toString('hex');
+  const capabilities = { knowledge: Boolean(knowledge), skills: Boolean(skills), bash: permitsBash(spec) };
   let sessionId = null, ready = false;
   const calls = new Set();
   const writes = new Map();
@@ -84,7 +95,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
       let body = '';
       for await (const chunk of req) { body += chunk; if (Buffer.byteLength(body) > 2 * 1024 * 1024) throw new Error('Evento demasiado grande'); }
       const data = JSON.parse(body);
-      if (req.url === '/hello') { res.end(JSON.stringify({ ok: true, capabilities: { knowledge: Boolean(knowledge), skills: Boolean(skills) } })); return; }
+      if (req.url === '/hello') { res.end(JSON.stringify({ ok: true, capabilities })); return; }
       if (req.url === '/ready') { ready = true; res.end('{"ok":true}'); return; }
       store?.active(runId);
       if (!sessionId || data.sessionID !== sessionId) throw new Error('Sesión no vinculada al intento vigente');
@@ -99,14 +110,14 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         if (!data.callID || calls.has(data.callID)) throw new Error('Acción duplicada o sin identidad');
         if (knowledgeTools.has(data.tool) && !knowledge) throw new Error('La sesión no tiene servicio de contexto');
         if (skillToolNames.has(data.tool) && !skills) throw new Error('La sesión no tiene catálogo de skills');
-        if (writers.has(data.tool) || skillToolNames.has(data.tool)) skills?.assertReady();
-        if (knowledge && writers.has(data.tool)) await knowledge.assertPolicy(root, spec.scope, policyStamp);
+        if (possibleWrite(data.tool) || skillToolNames.has(data.tool)) skills?.assertReady();
+        if (knowledge && possibleWrite(data.tool)) await knowledge.assertPolicy(root, spec.scope, policyStamp);
         const paths = await authorize(root, spec, data.tool, data.args ?? {});
         if (calls.has(data.callID)) throw new Error('Acción duplicada');
         store?.consume(runId, 'tool');
         calls.add(data.callID);
         if (skillToolNames.has(data.tool)) pendingSkills.set(data.callID, { method: skillToolMethod(data.tool), arguments: canonicalArguments(data.args ?? {}), args: structuredClone(data.args ?? {}), consumed: false });
-        if (writers.has(data.tool)) writes.set(data.callID, paths.map(file => path.relative(root, path.resolve(root, file))));
+        if (possibleWrite(data.tool)) writes.set(data.callID, paths.map(file => path.relative(root, path.resolve(root, file))));
         // Durabilidad antes del efecto; la confirmación llega por separado.
         store?.event(taskId, runId, 'action.intended', data);
       } else if (req.url === '/after') {
@@ -118,7 +129,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         output.outputBytes += data.delivery?.originalBytes ?? bytes;
         output.deliveredBytes += data.delivery?.deliveredBytes ?? bytes;
         store?.patchRun(runId, { toolOutput });
-        for (const file of writes.get(data.callID) ?? []) edited.add(file);
+        if (writers.has(data.tool)) for (const file of writes.get(data.callID) ?? []) edited.add(file);
         const pendingSkill = pendingSkills.get(data.callID);
         if (pendingSkill?.result && typeof data.output === 'string') {
           let observed;
@@ -160,7 +171,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   return {
     url: `http://127.0.0.1:${server.address().port}`, token,
-    capabilities: { knowledge: Boolean(knowledge), skills: Boolean(skills) },
+    capabilities,
     get ready() { return ready; },
     bind(id) { if (sessionId) throw new Error('La sesión ya está vinculada'); sessionId = id; },
     async close() {

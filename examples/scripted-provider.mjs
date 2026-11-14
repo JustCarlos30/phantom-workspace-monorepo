@@ -21,6 +21,16 @@ export async function scriptedProvider(root, mode = 'fix', onWaiting) {
       }),
     } }] } : { role: 'assistant', content: 'El cambio solicitado está listo para la verificación de Phantom.' };
     let usesTool = tool;
+    if (mode === 'shell') {
+      const steps = [
+        ['bash', { command: 'git status --short', description: 'Consultar estado autorizado' }],
+        ['bash', { command: 'git status --short && touch denied.txt', workdir: root, description: 'Intentar cadena no autorizada' }],
+        ['edit', { filePath: path.join(root, 'sum.mjs'), oldString: 'a - b', newString: 'a + b' }],
+      ];
+      usesTool = current < steps.length;
+      delta = usesTool ? { role: 'assistant', tool_calls: [{ index: 0, id: `call_fixture_${current}`, type: 'function', function: { name: steps[current][0], arguments: JSON.stringify(steps[current][1]) } }] }
+        : { role: 'assistant', content: 'Estado consultado; cadena adicional rechazada. Cambio listo para verificar.' };
+    }
     if (mode === 'knowledge') {
       const result = body.messages.findLast(m => m.role === 'tool');
       if (current === 1) citation = JSON.parse(result.content).sources[0].citation;

@@ -14,7 +14,7 @@ const tools = ['read', 'glob', 'grep', 'list', 'edit', 'write', 'apply_patch', '
 const within = (root, target) => { const relative = path.relative(root, target); return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
 
 export async function executeCoordinated(store, taskId, options) {
-  const { artifacts, model, variant, signal, knowledge, skills, executeChild, env } = options;
+  const { artifacts, model, variant, provider, binary, signal, knowledge, skills, executeChild, env } = options;
   modelRef(model); responsePolicy(options.responseMode); encodeContext({}, options.contextFormat);
   if (typeof executeChild !== 'function') throw new Error('Falta el ejecutor de hijos');
   const task = store.task(taskId), spec = task.contract, plan = spec.coordination;
@@ -86,6 +86,7 @@ export async function executeCoordinated(store, taskId, options) {
       if (attempt?.turns && !attempt.usage?.reports?.length) missing.push(child.id);
       for (const report of attempt?.usage?.reports ?? []) reports.push({ ...report, taskId: child.id, runId: attempt.id });
     }
+    for (const report of store.run(run.id).judge?.usage?.reports ?? []) reports.push({ ...report, role: 'judge', taskId, runId: run.id });
     const usage = { source: 'coordinated_children', reports, missing, estimatedCost: reports.length && !missing.length && reports.every(r => Number.isFinite(r.cost)) ? reports.reduce((n, r) => n + r.cost, 0) : null,
       note: 'Consumo reportado por los hijos, incluido el trabajo fallido. Caché y estimaciones del motor no acreditan factura.' };
     timings.totalMs = performance.now() - clock;
@@ -199,6 +200,35 @@ export async function executeCoordinated(store, taskId, options) {
     for (const delivery of deliveries.values()) await assertDelivery(delivery);
     await authority(); await assertSnapshot(root, base);
     const patch = await writeTaskPatch(path.join(directory, 'revision-0'), integrationRoot, spec, originals, base, integrated);
+    if (spec.judge) {
+      const { judgeItems, parseVerdict, runJudge } = await import('./judge.mjs');
+      const judge = options.judge ?? runJudge, items = judgeItems(spec);
+      const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
+      const judgeModel = spec.judge.model ?? model;
+      const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
+      store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash });
+      let result;
+      try {
+        result = await timed('judge', () => judge({ root: integrationRoot, spec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated,
+          model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
+      } catch (error) {
+        if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
+        if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+      }
+      const { passed, verdicts, summary } = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+      try { await assertSnapshot(integrationRoot, expected); }
+      catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
+      const { usage, sessionId } = result;
+      const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
+      if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
+      if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
+      store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, verdicts, summary, usage: usage ?? null, file } });
+      const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
+      store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet });
+      if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
+    }
     await save('publication.json', { status: 'intended', base: base.hash, expected: expected.hash, changed: Object.keys(combined), children: receipts, patch });
     store.event(taskId, run.id, 'integration.publication_intended', { base: base.hash, expected: expected.hash, changed: Object.keys(combined), patch });
     await timed('publication', () => applyFiles(root, combined, { expected: base, signal: stopSignal,
@@ -217,6 +247,7 @@ export async function executeCoordinated(store, taskId, options) {
     await authority(); await assertSnapshot(root, final); stopSignal.throwIfAborted();
     return store.finish(run.id, 'completed', 'Conjunto integrado y comprobado sobre el workspace final', {
       snapshot: final.hash, changed: proof.changed, artifacts: directory, children: receipts,
+      ...(spec.judge ? { judge: { passed: true, snapshot: expected.hash } } : {}),
       summary: `${deliveries.size} entregas integradas y verificadas.\n${ordered.map(c => `${c.key}: ${deliveries.get(c.key).summary ?? 'Entrega aceptada.'}`).join('\n')}`,
     });
   } catch (error) {
