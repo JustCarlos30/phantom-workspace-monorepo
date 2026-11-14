@@ -45,6 +45,15 @@ with no match remains blocked; this fallback cannot bypass admission.
 3. The CLI's `do`/`run` owns effects, budgets and verification. Read task state
    through `tasks` or the CLI. Report `completed` only when Phantom records it.
 
+## Efficient orchestration
+
+- Group related changes and conflict resolutions into one task rather than several.
+- Use focused checks per task; reserve the full suite for final regression/review.
+- Bundle repairs into a single task instead of successive repair rounds.
+- Do not create tasks for read-only checks.
+- Phantom reuses check results for identical content and does not repeat checks
+  after a commit whose content is identical to the verified artifact.
+
 For native Claude Code/Codex/OpenCode edits, use the host's normal tools and
 permissions. Consulting this MCP supplies knowledge; it does not turn those
 edits into a Phantom-managed run or certify their result.

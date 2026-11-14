@@ -1,5 +1,11 @@
 # Skills bajo demanda en Phantom
 
+Para mantener una base madre reutilizable y decisiones de adopción/adaptación
+por repositorio, véase [convencions](CONVENTIONS.md). Su MCP portable permite
+registro e integración explícitos con historial; las skills conservan su
+contrato de paquetes e instrucciones bajo demanda. convencions v1 no incorpora
+reglas automáticamente a tareas ni ejecuta las comprobaciones declaradas.
+
 Phantom tiene un catálogo central local en `skills.sqlite`, junto a su almacén
 de tareas. El contenido se publica como paquetes versionados; el ejecutor lo
 recibe por MCP o como contexto requerido del contrato. La biblioteca completa

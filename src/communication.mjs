@@ -6,6 +6,14 @@ export function responsePolicy(mode = 'brief') {
   return `COMUNICACIÓN: ${style} Incluye pendientes o incertidumbre que cambien una decisión. Pregunta solo por decisiones materiales. Amplía si se pide detalle o la respuesta es el entregable. Conserva completos código, comandos y datos. El controlador informa los checks; no anticipes verificaciones que no observaste.`;
 }
 
+export function economyPolicy() {
+  return 'ECONOMÍA: Antes de escribir código, comprueba si hace falta y si ya existe en el repositorio o la librería estándar. Entrega el cambio mínimo que cumple el contrato y sus checks; sin abstracciones, opciones, comentarios ni refactors no pedidos. No relajes validaciones, manejo de errores ni seguridad existentes.';
+}
+
+export function defaultVariant(lane, variant) {
+  return variant !== undefined ? variant : lane === 'direct' ? 'low' : undefined;
+}
+
 export function encodeContext(value, format = 'compact') {
   if (!['compact', 'pretty'].includes(format)) throw new Error('contextFormat debe ser compact o pretty');
   return JSON.stringify(value, null, format === 'pretty' ? 2 : undefined);
@@ -21,6 +29,11 @@ export function renderOutcome(task, run, { detail = false } = {}) {
   if (task.status === 'completed' && run?.evidence?.length) {
     const checks = run.evidence.at(-1).checks;
     if (checks?.length) lines.push(`Comprobaciones: ${checks.filter(c => c.passed).length}/${checks.length}.`);
+  }
+  if (run?.judge) {
+    const verdicts = run.judge.verdicts ?? [];
+    lines.push(`Judge: ${verdicts.filter(verdict => verdict.status === 'met').length}/${verdicts.length} requisitos acreditados.`);
+    if (!run.judge.passed) for (const verdict of verdicts.filter(verdict => verdict.status !== 'met')) lines.push(`${verdict.id} [${verdict.status}]: ${verdict.evidence}`);
   }
   if (run?.result?.artifacts) lines.push(`Evidencia: ${run.result.artifacts}`);
   else lines.push(`Tarea: ${task.id}`);

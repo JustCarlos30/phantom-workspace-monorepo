@@ -128,7 +128,7 @@ test('toolkit comparte memoria, citas y skills con el controlador sin ejecutar u
   await assert.rejects(toolkit.call('skills_load', { workspace: f.root, ref: published.ref }), /skill_retired/);
 });
 
-test('proyectos y tareas están acotados; solo memoria expone mutaciones y las tareas no admiten cierre', async t => {
+test('proyectos y tareas están acotados; solo memoria y convencions exponen mutaciones y las tareas no admiten cierre', async t => {
   const f = await fixture(t), other = path.join(f.home, 'other'); await mkdir(other); execFileSync('git', ['init', '--quiet', other]);
   const ownTask = f.store.create(f.spec), foreign = f.store.create({ ...f.spec, workspace: other });
   const bound = new Toolkit({ data: path.join(f.home, 'state'), workspace: f.root }); t.after(() => bound.close());
@@ -138,7 +138,7 @@ test('proyectos y tareas están acotados; solo memoria expone mutaciones y las t
   await assert.rejects(bound.call('context', { workspace: other, query: 'sum' }), /workspace_scope/);
   await assert.rejects(bound.call('context', { path: '../outside' }), /fuera del ámbito/);
   await assert.rejects(bound.call('tasks', { operation: 'complete', id: ownTask.id }), /operation/);
-  assert.deepEqual(toolkitTools.filter(t => !t.annotations.readOnlyHint).map(t => t.name), ['memory_add', 'memory_edit', 'memory_retire']);
+  assert.deepEqual(toolkitTools.filter(t => !t.annotations.readOnlyHint).map(t => t.name), ['memory_add', 'memory_edit', 'memory_retire', 'conventions_register', 'conventions_integrate']);
   assert.deepEqual(toolkitTools.filter(t => t.annotations.destructiveHint).map(t => t.name), ['memory_retire']);
   assert.equal(f.store.task(ownTask.id).status, 'ready');
 });
@@ -160,10 +160,47 @@ test('MCP stdio sirve herramientas desde la CLI sin OpenCode en PATH y cierra li
   const initialized = await request('initialize', { protocolVersion: '2025-03-26', clientInfo: { name: 'probe', version: '1' }, capabilities: {} });
   assert.equal(initialized.serverInfo.name, 'phantom-harness'); assert.match(initialized.instructions, /ejecutor es OpenCode/);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-  assert.equal((await request('tools/list')).tools.length, 10);
+  const advertised = (await request('tools/list')).tools;
+  assert.equal(advertised.length, 13);
+  for (const name of ['conventions_register', 'conventions_integrate', 'conventions_query']) {
+    const definition = advertised.find(tool => tool.name === name);
+    assert.equal(definition.annotations.readOnlyHint, name === 'conventions_query');
+    assert.equal(definition.annotations.destructiveHint, false);
+    assert.equal(definition.annotations.openWorldHint, false);
+    assert.equal(definition.inputSchema.additionalProperties, false);
+    if (name !== 'conventions_query') assert.equal(definition.annotations.idempotentHint, false);
+  }
   const runtime = await request('tools/call', { name: 'tasks', arguments: { operation: 'runtime' } });
   assert.equal(JSON.parse(runtime.content[0].text).client, 'codex');
   const context = await request('tools/call', { name: 'context', arguments: { query: 'sum', path: 'sum.mjs' } });
   assert.equal(context.isError, undefined, JSON.stringify(context)); assert.ok(JSON.parse(context.content[0].text).sources.length);
+  const sources = [{ kind: 'conversation', value: 'Acuerdo de prueba MCP' }];
+  const scope = { actions: ['change.validate'], paths: ['.'] };
+  const base = { id: 'portable', version: '1.0.0', description: 'Base por MCP', conventions: [
+    { id: 'tests', text: 'Probar cambios', scope, sources, checks: [], conflictsWith: [] },
+  ] };
+  const call = (name, args) => request('tools/call', { name, arguments: args });
+  const decode = result => { assert.equal(result.isError, undefined, JSON.stringify(result)); return JSON.parse(result.content[0].text); };
+  const registered = decode(await call('conventions_register', { target: 'global', base }));
+  assert.equal(registered.ref.scope, 'global');
+  assert.equal(decode(await call('conventions_query', { operation: 'base', ref: registered.ref })).base.id, 'portable');
+  const integration = { base: registered.ref, expectedRevision: 0, reason: 'Adopción explícita', sources, localConventions: [], decisions: [
+    { conventionId: 'tests', state: 'adopted', reason: 'Acordado', sources, scope, checks: [] },
+  ] };
+  assert.equal(decode(await call('conventions_integrate', integration)).revision, 1);
+  const effective = decode(await call('conventions_query', { operation: 'effective', action: 'change.validate', path: 'sum.mjs' }));
+  assert.equal(effective.effective[0].id, 'tests'); assert.match(effective.execution, /declarative_only/);
+  assert.equal((await call('conventions_integrate', integration)).isError, true);
+  assert.equal((await call('conventions_register', { target: 'global', base: { ...base, description: 'Mutación' } })).isError, true);
+  assert.equal((await call('conventions_register', { target: 'global', base, unexpected: true })).isError, true);
+  assert.equal((await call('conventions_query', { operation: 'effective', path: '../outside' })).isError, true);
+  assert.equal((await call('conventions_query', { operation: 'base', ref: { ...registered.ref, sha256: '0'.repeat(64) } })).isError, true);
+  const revised = { ...integration, expectedRevision: 1, decisions: [{ ...integration.decisions[0], state: 'excepted', reason: 'Excepción explícita' }] };
+  assert.equal(decode(await call('conventions_integrate', revised)).revision, 2);
+  assert.equal(decode(await call('conventions_query', { operation: 'effective' })).effective.length, 0);
+  const history = decode(await call('conventions_query', { operation: 'history' }));
+  assert.deepEqual(history.history.map(r => r.revision), [2, 1]);
+  assert.equal(decode(await call('conventions_query', { operation: 'effective', revision: 1 })).effective.length, 1);
+  assert.equal(f.store.list().length, 0);
   child.stdin.end(); assert.equal(await exited, 0, stderr); lines.close();
 });
