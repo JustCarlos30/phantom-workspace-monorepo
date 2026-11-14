@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
-import { checkCacheKey, createCheckCache } from '../src/checks.mjs';
+import { checkCacheKey, createCheckCache, dependencyFingerprint } from '../src/checks.mjs';
 import { execute } from '../src/runtime.mjs';
 import { snapshot } from '../src/workspace.mjs';
 
@@ -177,4 +179,119 @@ test('preflight does not cache checks that modify the workspace', async t => {
   const cache = createCheckCache(path.join(opts.artifacts, 'check-cache'));
   assert.equal(await cache.get(checkCacheKey(base, spec)), null);
   assert.equal(await cache.get(checkCacheKey(await snapshot(f.root), spec)), null);
+});
+
+async function cacheFixture(t) {
+  const root = await mkdtemp(path.join(tmpdir(), 'phantom-check-cache-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+test('cache key tracks installed lockfiles in both check cwd and root', async t => {
+  const root = await cacheFixture(t), cwd = 'package';
+  await mkdir(path.join(root, cwd));
+  const base = { entries: {} }, spec = { name: 'deps', cwd };
+  const absent = checkCacheKey(base, spec, root);
+  for (const directory of [root, path.join(root, cwd)]) {
+    const modules = path.join(directory, 'node_modules');
+    await mkdir(modules);
+    const lock = path.join(modules, '.package-lock.json');
+    await writeFile(lock, '{"version":1}');
+    const before = checkCacheKey(base, spec, root);
+    assert.notEqual(before, absent);
+    const fingerprint = dependencyFingerprint(root, cwd);
+    assert.equal(fingerprint[directory === root ? 'root' : 'cwd'],
+      createHash('sha256').update('{"version":1}').digest('hex'));
+    assert.equal(checkCacheKey(base, spec, fingerprint), before);
+    await writeFile(lock, '{"version":2}');
+    assert.notEqual(checkCacheKey(base, spec, root), before);
+  }
+});
+
+test('cache key follows node_modules symlinks to the installed lockfile', async t => {
+  const home = await cacheFixture(t), root = path.join(home, 'worktree'), installed = path.join(home, 'installed');
+  await mkdir(root); await mkdir(installed);
+  await symlink(installed, path.join(root, 'node_modules'), 'dir');
+  const lock = path.join(installed, '.package-lock.json');
+  await writeFile(lock, 'first');
+  const base = { entries: {} }, spec = { cwd: '.' }, key = checkCacheKey(base, spec, root);
+  assert.equal(dependencyFingerprint(root, '.').root, createHash('sha256').update('first').digest('hex'));
+  await writeFile(lock, 'other');
+  assert.notEqual(checkCacheKey(base, spec, root), key);
+});
+
+test('cache key stays compatible and stable without node_modules', async t => {
+  const root = await cacheFixture(t), base = { entries: {} }, spec = { cwd: '.' };
+  assert.equal(dependencyFingerprint(root, '.'), null);
+  const key = checkCacheKey(base, spec);
+  assert.equal(checkCacheKey(base, spec, root), key);
+  await writeFile(path.join(root, 'ignored-file'), 'unrelated');
+  assert.equal(checkCacheKey(base, spec, root), key);
+});
+
+test('dependency fallback records node_modules mtime and realpath without a lockfile', async t => {
+  const home = await cacheFixture(t), root = path.join(home, 'worktree'), installed = path.join(home, 'installed');
+  await mkdir(root); await mkdir(installed);
+  const modules = path.join(root, 'node_modules');
+  await symlink(installed, modules, 'dir');
+  const base = { entries: {} }, spec = { cwd: '.' };
+  const first = checkCacheKey(base, spec, root);
+  assert.deepEqual(dependencyFingerprint(root, '.').root, {
+    mtimeMs: (await stat(installed)).mtimeMs, realpath: await realpath(installed),
+  });
+  await utimes(installed, new Date('2020-01-01'), new Date('2020-01-01'));
+  const second = checkCacheKey(base, spec, root);
+  assert.notEqual(second, first);
+  const other = path.join(home, 'other');
+  await mkdir(other);
+  await utimes(other, new Date('2020-01-01'), new Date('2020-01-01'));
+  await rm(modules); await symlink(other, modules, 'dir');
+  assert.notEqual(checkCacheKey(base, spec, root), second);
+});
+
+test('cache keeps output tails and full test counts without mutating the raw result', async t => {
+  const root = await cacheFixture(t), cache = createCheckCache(root);
+  const key = checkCacheKey({ entries: {} }, { name: 'long output' });
+  const rawResult = { passed: true, error: null, stdout: 'a'.repeat(20000) + 'stdout tail',
+    stderr: 'b'.repeat(20000) + 'stderr tail', tests: { counts: { passed: 12345, failed: 0, skipped: 6 } } };
+  const original = structuredClone(rawResult), provenance = { runId: 'run', at: 'now' };
+  await cache.put(key, rawResult, provenance);
+  const entry = await cache.get(key);
+  assert.deepEqual(entry.rawResult, { ...original, stdout: original.stdout.slice(-16384),
+    stderr: original.stderr.slice(-16384), truncated: true });
+  assert.deepEqual(entry.provenance, provenance);
+  assert.deepEqual(rawResult, original);
+});
+
+test('cache honors custom output limits and marks truncation only when needed', async t => {
+  const root = await cacheFixture(t), key = checkCacheKey({ entries: {} }, {});
+  const cache = createCheckCache(root, { maxOutput: 4 });
+  await cache.put(key, { passed: true, stdout: '1234', stderr: '123' }, { runId: 'run' });
+  assert.equal((await cache.get(key)).rawResult.truncated, undefined);
+  await cache.put(key, { passed: true, stdout: '12345', stderr: '123' }, { runId: 'run' });
+  assert.deepEqual((await cache.get(key)).rawResult, { passed: true, stdout: '2345', stderr: '123', truncated: true });
+  const empty = createCheckCache(root, { maxOutput: 0 });
+  await empty.put(key, { passed: true, stdout: 'text', stderr: '' }, { runId: 'run' });
+  assert.deepEqual((await empty.get(key)).rawResult, { passed: true, stdout: '', stderr: '', truncated: true });
+});
+
+test('cache prunes oldest mtimes and retains the most recent maxEntries files', async t => {
+  const root = await cacheFixture(t), cache = createCheckCache(root, { maxEntries: 3 });
+  const keys = Array.from({ length: 5 }, (_, i) => checkCacheKey({ entries: {} }, { name: `entry-${i}` }));
+  await writeFile(path.join(root, 'unrelated.tmp'), 'keep');
+  // Deliberately use a different mtime order from insertion and filename order.
+  for (const [i, year] of [[0, 2022], [1, 2020], [2, 2021]]) {
+    await cache.put(keys[i], { passed: true }, { runId: `run-${i}` });
+    await utimes(path.join(root, `${keys[i]}.json`), new Date(`${year}-01-01`), new Date(`${year}-01-01`));
+  }
+  await cache.put(keys[3], { passed: true }, { runId: 'run-3' });
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.json')).sort(),
+    [keys[0], keys[2], keys[3]].map(key => `${key}.json`).sort());
+  await cache.put(keys[4], { passed: true }, { runId: 'run-4' });
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.json')).sort(),
+    [keys[0], keys[3], keys[4]].map(key => `${key}.json`).sort());
+  assert.equal(await cache.get(keys[1]), null);
+  assert.equal(await readFile(path.join(root, 'unrelated.tmp'), 'utf8'), 'keep');
+  await createCheckCache(root, { maxEntries: 0 }).put(keys[4], { passed: true }, { runId: 'run-4' });
+  assert.deepEqual((await readdir(root)).filter(name => name.endsWith('.json')), []);
 });

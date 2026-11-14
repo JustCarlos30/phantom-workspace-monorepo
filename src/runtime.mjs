@@ -5,7 +5,7 @@ import path from 'node:path';
 import { startOpenCode, modelRef, usage } from './opencode.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
-import { check, checkCacheKey, createCheckCache, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
+import { check, checkCacheKey, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills, SkillSession } from './skills.mjs';
@@ -129,7 +129,10 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   const cacheResults = async (snapshot, results) => {
     if (!checkCache) return;
     const provenance = { runId: run.id, at: new Date().toISOString() };
-    for (let i = 0; i < results.length; i++) await checkCache.put(checkCacheKey(snapshot, spec.checks[i]), results[i], provenance);
+    for (let i = 0; i < results.length; i++) {
+      const dependencies = dependencyFingerprint(root, spec.checks[i].cwd);
+      await checkCache.put(checkCacheKey(snapshot, spec.checks[i], dependencies), results[i], provenance);
+    }
   };
   store.patchRun(run.id, { artifacts: directory });
   const tracker = processTracker(store, run.id, directory);
@@ -184,10 +187,12 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     gate = await startGate({ store, runId: run.id, root, spec, knowledge, policyStamp, skills: skillSession, assertAuthority, inheritedRules: delegation?.rules });
     if (startupMode === 'overlap') start();
     await timed('preflight', async () => {
-      const rawResults = [], hits = [];
+      const rawResults = [], hits = [], keys = [];
       for (const item of spec.checks) {
         stopSignal.throwIfAborted();
-        const key = checkCache && checkCacheKey(base, item), cached = checkCache && await checkCache.get(key);
+        const dependencies = checkCache && dependencyFingerprint(root, item.cwd);
+        const key = checkCache && checkCacheKey(base, item, dependencies), cached = checkCache && await checkCache.get(key);
+        keys.push(key);
         const raw = cached ? cached.rawResult : await check(root, item, stopSignal, tracker);
         rawResults.push(raw);
         if (cached) hits.push(item.name);
@@ -199,7 +204,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       if ((await snapshot(root)).hash !== base.hash) throw new Error('Las comprobaciones iniciales modificaron el workspace; revisa sus efectos');
       if (checkCache) {
         for (let i = 0; i < rawResults.length; i++) {
-          if (!baseline[i].cached) await checkCache.put(checkCacheKey(base, spec.checks[i]), rawResults[i], { runId: run.id, at: new Date().toISOString() });
+          if (!baseline[i].cached) await checkCache.put(keys[i], rawResults[i], { runId: run.id, at: new Date().toISOString() });
         }
       }
       const uncontrolled = baseline.find(r => r.error?.startsWith('process_guard:'));
