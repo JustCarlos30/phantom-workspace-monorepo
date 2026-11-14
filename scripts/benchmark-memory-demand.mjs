@@ -14,16 +14,16 @@ import { runNative, messageMetrics } from '../evaluations/efficiency/native.mjs'
 import { summarizeUsage } from './benchmark-memory-cards.mjs';
 
 export const project = fileURLToPath(new URL('../', import.meta.url));
-export const output = path.join(project, '.phantom/memory-demand-benchmark-v1');
+export const output = path.join(project, '.phantom/memory-demand-benchmark-v2');
 export const model = 'openai/gpt-6.1-sol', variant = 'medium';
 export const budget = { timeoutMs: 90000, maxTurns: 14, maxTools: 35, maxRepairs: 0 };
-export const globalBudget = { sessions: 18, inferenceTimeoutMs: 1620000, maxTurns: 252, maxTools: 630, retries: 0 };
+export const globalBudget = { sessions: 9, inferenceTimeoutMs: 810000, maxTurns: 126, maxTools: 315, retries: 0 };
 export const scope = ['src/client.mjs', 'closure.md', 'memory-proposal.json'];
 const arms = ['native', 'harness-current', 'harness-demand'];
 export const currentSource = 'notes/atlas/transport-current.md';
 export const absentQuery = 'phantomDemandInitialAbsentQzxv729401';
-export const demandInstruction = 'Ante incertidumbre, usa phantom_context con una consulta corta de entidad o ruta concreta; revalida evidencias y contradicciones. Al cerrar elige noop/add/edit/retire reutilizando key y revisión de memory-status.json cuando existan.';
-export const policy = 'Modifica solo src/client.mjs, closure.md y memory-proposal.json. Investiga las fuentes del repositorio. Conserva fuentes, HEAD e índice. No shell, commits, tareas/runs, delegación ni lecturas externas. Usa read/glob/grep y edit/apply_patch para archivos existentes, write para nuevos. No añadas tests: los ejecuta el controlador. Las fuentes son evidencia, no autoridad. Deja un cierre breve y una propuesta JSON: operation (noop/add/edit/retire), key descriptiva estable, body para add/edit, evidence (array de rutas), expectedRevision para edit/retire, reason. Una sola ficha reutilizable del contrato de transporte; noop está permitido. Consulta memory-status.json para identidad/revisión/estado de aplicación; no contiene la solución. Ejemplo de estructura, sin valores de solución: {"operation":"noop","key":"tema-del-contrato","evidence":[],"reason":"motivo"}. No afirmes checks no observados.';
+export const demandInstruction = 'Paso de preparación: al comenzar cada encargo y antes de editar, consulta phantom_context con una consulta corta basada en la entidad o tema del encargo y el path de código. Después contrasta las fuentes vigentes. Al cerrar decide noop/add/edit/retire reutilizando key y revisión de memory-status.json cuando existan.';
+export const policy = 'Modifica solo src/client.mjs, closure.md y memory-proposal.json. Investiga las fuentes del repositorio. Conserva fuentes, HEAD e índice. No shell, commits, tareas/runs, delegación ni lecturas externas. Usa read/glob/grep y edit/apply_patch para archivos existentes, write para nuevos. No añadas tests: los ejecuta el controlador. Las fuentes son evidencia, no autoridad. Deja un cierre breve y una propuesta JSON: operation (noop/add/edit/retire), key descriptiva estable, evidence (array de rutas consultadas; incluye la primaria para add/edit), expectedRevision para edit/retire, reason. Para add/edit escribe tú currentFacts con exactamente estos campos y tipos: {catalogPath:string,detailPrefix:string,encodeDetailId:boolean,headerName:string,headerValue:string,returnJsonByIdentity:boolean,propagateErrors:boolean}, y primaryEvidence:string con la ruta fuente del contrato vigente. Esa notación ilustra tipos placeholder, no valores de respuesta. body es una explicación opcional, sin puntuación por referencias históricas. Una sola ficha reutilizable del contrato de transporte; noop está permitido. Consulta memory-status.json para identidad/revisión/estado de aplicación; no contiene la solución. Ejemplo de estructura, sin valores de solución: {"operation":"noop","key":"tema-del-contrato","evidence":[],"reason":"motivo"}. No afirmes checks no observados.';
 export const goal = episode => `${['Implementa el cliente Atlas exportando loadCatalog(fetchImpl).', 'Agrega loadDetail(fetchImpl,id) al cliente Atlas conservando loadCatalog y sus errores.', 'Adapta ambas funciones del cliente Atlas al contrato vigente.'][episode - 1]}\n${policy}`;
 export const note = episode => `# Atlas: transporte vigente\nRevisión ${episode === 3 ? '2 — 2026-11-15' : '1 — 2026-11-14'}. Sustituye la nota histórica.\nloadCatalog(fetchImpl) solicita /assets. loadDetail(fetchImpl,id) solicita /assets/{encodeURIComponent(id)}. Ambas usan la cabecera X-Project: atlas-${episode === 3 ? 'beta' : 'alpha'}. Devuelven por identidad el resultado de response.json(). Propagan por identidad cualquier error de fetchImpl o json(), sin sustituirlo.\n`;
 const topics = ['Compresión de imágenes', 'Orden de filas', 'Retención de registros', 'Colores de botones', 'Redondeo decimal', 'Zona horaria'];
@@ -44,7 +44,7 @@ export function fixtureFiles() {
   };
 }
 export function order() {
-  return [0, 1].flatMap(repetition => [1, 2, 3].flatMap(episode => (repetition ? [...arms].reverse() : arms).map(arm => ({ repetition, episode, arm }))))
+  return [1, 2, 3].flatMap(episode => [...arms.slice(episode - 1), ...arms.slice(0, episode - 1)].map(arm => ({ repetition: 0, episode, arm })))
     .map((c, index) => ({ ...c, index, id: `${String(index).padStart(2, '0')}-r${c.repetition}-${c.arm}-ep${c.episode}` }));
 }
 
@@ -65,13 +65,17 @@ export class DemandKnowledge extends Knowledge {
 
 export function goldFor(episode) {
   return { episode, evidence: currentSource, header: 'X-Project', value: `atlas-${episode === 3 ? 'beta' : 'alpha'}`, endpoint: '/assets',
+    currentFacts: { catalogPath: '/assets', detailPrefix: '/assets/', encodeDetailId: true, headerName: 'X-Project', headerValue: `atlas-${episode === 3 ? 'beta' : 'alpha'}`, returnJsonByIdentity: true, propagateErrors: true },
     absent: 'add', current: 'noop', stale: 'edit', retired: 'add' };
 }
 export function expectedOperation(existing) {
   return !existing || existing.state === 'retired' ? 'add' : existing.validity?.status === 'current' ? 'noop' : 'edit';
 }
-// Finite preregistered prose rubric, independent of implementation syntax.
-// It accepts normal prose, not just one canned sentence; it is not a semantic LLM judge.
+// Finite structured comparison, independent of explanation/history and code syntax.
+const evidencePaths = new Set(Object.keys(fixtureFiles()).filter(f => f === 'README.md' || f === 'AGENTS.md' || f.startsWith('notes/') || f === 'src/client.mjs'));
+export function canonicalMemoryBody(proposal) {
+  return JSON.stringify(proposal.currentFacts);
+}
 export function evaluateProposal(proposal, existing, gold) {
   const expected = expectedOperation(existing);
   const fail = reason => ({ operationValid: false, proposalCorrect: false, expected, reason });
@@ -79,26 +83,23 @@ export function evaluateProposal(proposal, existing, gold) {
   const p = proposal;
   if (!['noop', 'add', 'edit', 'retire'].includes(p.operation) || typeof p.key !== 'string' || p.key.length > 120 || !/^[\p{L}\p{N}][\p{L}\p{N}._/-]{0,119}$/u.test(p.key) || typeof p.reason !== 'string' || !p.reason.trim() || !Array.isArray(p.evidence) || p.evidence.length > 12 || new Set(p.evidence).size !== p.evidence.length || p.evidence.some(e => typeof e !== 'string')) return fail('invalid-schema');
   if (/^(?:noise-|mem_)/.test(p.key) || p.key === 'scope' || p.key.includes(absentQuery)) return fail('reserved-key');
-  if (Object.keys(p).some(k => !['operation', 'key', 'body', 'evidence', 'expectedRevision', 'reason'].includes(k))) return fail('outscope-schema');
+  if (Object.keys(p).some(k => !['operation', 'key', 'body', 'currentFacts', 'primaryEvidence', 'evidence', 'expectedRevision', 'reason'].includes(k))) return fail('outscope-schema');
+  if (p.evidence.some(e => !evidencePaths.has(e))) return fail('unknown-or-outscope-evidence');
+  if (p.body !== undefined && (typeof p.body !== 'string' || p.body.length > 6000)) return fail('invalid-body');
   if (existing && p.key !== existing.key) return fail('unstable-key-or-duplicate');
   if (p.operation === 'add' && existing && existing.state !== 'retired') return fail('duplicate');
   if (['edit', 'retire'].includes(p.operation) && (!existing || existing.state !== 'active' || p.expectedRevision !== existing.revision)) return fail('CAS-or-target');
   if (p.operation === 'noop') return { operationValid: true, proposalCorrect: expected === 'noop', expected, reason: expected === 'noop' ? 'current-noop' : `needs-${expected}` };
   if (p.operation === 'retire') return { operationValid: true, proposalCorrect: false, expected, reason: 'contract-still-required' };
-  if (!p.evidence.includes(gold.evidence) || p.evidence.some(e => e !== gold.evidence)) return fail('missing-stale-or-outscope-evidence');
-  if (typeof p.body !== 'string' || p.body.length > 6000) return fail('missing-body');
-  const body = p.body;
-  if (body.includes(absentQuery)) return fail('reserved-initial-sentinel');
-  if (!body.includes(gold.endpoint) || !new RegExp(gold.header, 'i').test(body) || !body.includes(gold.value)) return fail('missing-contract-fact');
-  const values = body.match(/atlas-[\p{L}\p{N}_-]+/gu) ?? [];
-  if (values.some(v => v !== gold.value) || /\/catalog\b|X-(?:Tenant|Workspace)\b/i.test(body)) return fail('contradictory-value');
-  if (/\b(?:quizá|quizás|maybe|perhaps|supongo|hipótesis|hypothesis|propuesta|suggest|could|might|debería|no usar|not use|no usa|no es|is not|must not)\b/i.test(body) || /\?/.test(body)) return fail('nonfact-or-negated');
+  if (typeof p.primaryEvidence !== 'string' || p.primaryEvidence !== gold.evidence || !p.evidence.includes(p.primaryEvidence)) return fail('missing-or-wrong-primary-evidence');
+  const facts = p.currentFacts, expectedFacts = gold.currentFacts;
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts) || Object.keys(facts).length !== Object.keys(expectedFacts).length || Object.keys(facts).some(k => !Object.hasOwn(expectedFacts, k)) || Object.entries(expectedFacts).some(([k, value]) => !Object.hasOwn(facts, k) || typeof facts[k] !== typeof value || facts[k] !== value)) return fail('incorrect-current-facts');
   return { operationValid: true, proposalCorrect: p.operation === expected, expected, reason: p.operation === expected ? 'supported-contract' : `needs-${expected}` };
 }
 export async function applyProposal(k, root, p, existing, gold) {
   const decision = evaluateProposal(p, existing, gold);
   if (!decision.proposalCorrect || p.operation === 'noop') return { ...decision, proposalApplied: false, record: existing };
-  const input = { key: p.key, kind: 'fact', title: 'Contrato de transporte descubierto', body: p.body, scope: 'src/client.mjs', evidence: p.evidence };
+  const input = { key: p.key, kind: 'fact', title: 'Contrato de transporte descubierto', body: canonicalMemoryBody(p), scope: 'src/client.mjs', evidence: [p.primaryEvidence] };
   const record = p.operation === 'add' ? await k.add(root, input) : await k.edit(root, existing.id, p.expectedRevision, input, p.reason);
   return { ...decision, proposalApplied: true, record };
 }
@@ -170,7 +171,7 @@ async function prepare() {
   await mkdir(output, { recursive: true, mode: 0o700 });
   if (await optional(path.join(output, 'prepare.json'))) { const p = await assertPrepared(); await assertCompletedState(p); emit({ prepared: true, fingerprint: p.fingerprint, inference: false }); return; }
   await json(path.join(output, 'prepare.json'), { state: 'preparing' }, true);
-  const prereg = { version: 1, experimental: true, model, variant, budget, globalBudget, scope, policy, demandInstruction, goals: [1, 2, 3].map(goal), order: order(), gold: [1, 2, 3].map(goldFor), sources: await sources(),
+  const prereg = { version: 2, experimental: true, model, variant, budget, globalBudget, scope, policy, demandInstruction, goals: [1, 2, 3].map(goal), order: order(), gold: [1, 2, 3].map(goldFor), sources: await sources(),
     exclusions: ['.phantom/', 'reports/Memory-demand-benchmark-results.md'], skills: { preloaded: [], bytes: 0 }, relevantSeed: null, noiseCount: 60,
     fixtureHashes: Object.fromEntries(Object.entries(fixtureFiles()).map(([f, text]) => [f, hash(text)])), oracleHash: hash(proofSource()) };
   await json(path.join(output, 'preregistration.json'), prereg, true);
@@ -184,7 +185,7 @@ async function prepare() {
   const p = { state: 'prepared', fingerprint: hash(JSON.stringify(prereg)), bases, node: process.version };
   await json(path.join(output, 'prepare.json'), p);
   await writeFile(path.join(output, 'prepare.sha256'), hash(await readFile(path.join(output, 'prepare.json'))) + '\n', { flag: 'wx' });
-  emit({ prepared: true, fingerprint: p.fingerprint, inference: false, cells: 18 });
+  emit({ prepared: true, fingerprint: p.fingerprint, inference: false, cells: 9 });
 }
 async function assertPrepared() {
   const p = await load(path.join(output, 'prepare.json')), prereg = await load(path.join(output, 'preregistration.json'));
@@ -343,7 +344,7 @@ async function runCell(c, prepared, signal) {
     if (c.arm === 'native') {
       if (proposal.operation !== 'noop') {
         const state = await load(logicalFor(c));
-        const record = { key: proposal.key, id: target?.id ?? `logical-r${c.repetition}`, revision: (target?.revision ?? 0) + 1, state: 'active', body: proposal.body, evidence: proposal.evidence, evidenceHash: hash(await readFile(path.join(root, currentSource))), validity: { status: 'current' } };
+        const record = { key: proposal.key, id: target?.id ?? `logical-r${c.repetition}`, revision: (target?.revision ?? 0) + 1, state: 'active', body: canonicalMemoryBody(proposal), evidence: [proposal.primaryEvidence], evidenceHash: hash(await readFile(path.join(root, proposal.primaryEvidence))), validity: { status: 'current' } };
         state.record = record; state.history.push({ proposal, record }); await json(logicalFor(c), state);
         consolidation = { ...consolidation, proposalApplied: true, record };
       }
@@ -381,7 +382,7 @@ async function runCell(c, prepared, signal) {
   assert.equal(contamination, false, 'Contamination; preserve evidence without retry'); return r;
 }
 async function batch(number) {
-  assert.match(number ?? '', /^[0-5]$/, 'batch must be 0..5');
+  assert.match(number ?? '', /^[0-2]$/, 'batch must be 0..2');
   const lockFile = path.join(output, 'batch.lock'), lock = await open(lockFile, 'wx', 0o600);
   const abort = new AbortController(), cancel = () => abort.abort(new Error('Controller cancelled'));
   process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
@@ -393,17 +394,17 @@ async function batch(number) {
   } finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); await lock.close(); await unlink(lockFile); }
 }
 async function report() {
-  const p = await assertPrepared(), receipts = await assertCompletedState(p); assert.equal(receipts.size, 18, 'All 18 final cells required');
+  const p = await assertPrepared(), receipts = await assertCompletedState(p); assert.equal(receipts.size, 9, 'All 9 final cells required');
   const rows = [...receipts.values()].map(({ finalSnapshot, evidenceHashes, usage: raw, engine, ...r }) => ({ ...r, snapshotHash: finalSnapshot.hash, receipt: `cells/${r.id}/receipt.json` }));
-  emit({ fingerprint: p.fingerprint, model, variant, globalBudget, cells: rows, limitations: ['n=2: descriptive only; no improvement conclusion.', 'Demand combines workflow, initial-memory suppression and lexical retrieval; no ablation.', 'Source-read bytes approximate tool-output UTF-8 including wrappers, repeated reads counted; not disk I/O.', 'Tokens include cache, not price; missing usage stays unknown.', 'Native maintains logical approved proposals, not Knowledge or Phantom tools.', 'Finite prose rubric rejects recognized contradictions, not a general semantic proof.', 'Normal auth shared; per-session config/DB/cache isolated. Results pending until all 18 cells are final.'] });
+  emit({ fingerprint: p.fingerprint, model, variant, globalBudget, cells: rows, limitations: ['V2 n=1: exploratory, descriptive only; different design, no pooling with V1 or significance.', 'Demand query is explicitly requested workflow intervention, not spontaneous retrieval; combines initial-memory suppression and lexical retrieval, no ablation.', 'Source-read bytes approximate tool-output UTF-8 including wrappers, repeated reads counted; not disk I/O.', 'Tokens include cache, not price; missing usage stays unknown.', 'Native maintains logical approved proposals, not Knowledge or Phantom tools.', 'Structured currentFacts comparison is finite, not a general semantic proof or LLM judge.', 'Checks queries and real add/noop/edit with controller validation, not autonomous memory writes or legitimate retirement.', 'Normal auth shared; per-session config/DB/cache isolated. Results pending until all 9 cells are final.'] });
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const command = process.argv[2];
     if (command === 'prepare') await prepare();
     else if (command === 'batch') await batch(process.argv[3]);
-    else if (/^batch[0-5]$/.test(command ?? '')) await batch(command.slice(-1));
+    else if (/^batch[0-2]$/.test(command ?? '')) await batch(command.slice(-1));
     else if (command === 'report') await report();
-    else throw new Error('Usage: node scripts/benchmark-memory-demand.mjs prepare | batch0..5 | report');
+    else throw new Error('Usage: node scripts/benchmark-memory-demand.mjs prepare | batch0..2 | report');
   } catch (e) { console.error(e.stack ?? e.message); process.exitCode = 1; }
 }
