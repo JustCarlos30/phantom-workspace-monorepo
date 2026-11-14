@@ -75,6 +75,7 @@ Opciones:
    --workspace RUTA     Repositorio para tareas, consultas y list
    --scope VALOR        Archivo editable (do/card) o project|worktree (list)
   --check JSON         Comando de aceptación como array argv (repetible)
+  --shell-command CMD  Autorizar comando Bash exacto en do (repetible; solo confiables)
   --protect ARCHIVO    Archivo de comprobación protegido (repetible)
   --from ARCHIVO       Contenido completo de la nueva revisión de memoria
   --revision N         Revisión esperada para corregir/retirar, sin pisar cambios
@@ -121,6 +122,7 @@ try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
     scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
+    'shell-command': { type: 'string', multiple: true },
     from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
     action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
@@ -137,6 +139,7 @@ try {
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
     const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
     if (hasJudge && command !== 'card') throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
     const output = value => console.log(JSON.stringify(value, null, 2));
     const provider = values['provider-config'] ? JSON.parse(await readFile(values['provider-config'], 'utf8')) : undefined;
@@ -302,6 +305,7 @@ try {
             scope: values.scope ?? [], checks: (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] })),
             ...(values.plan ? { coordination: JSON.parse(await readFile(values.plan, 'utf8')) } : {}),
             ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}) } } : {}),
+            ...(values['shell-command'] ? { shell: { commands: values['shell-command'] } } : {}),
             ...(values.action || values['require-skill'] || values['skill-bytes'] ? { skills: { actions: values.action ?? [], required: (values['require-skill'] ?? []).map(value => JSON.parse(value)), ...(values['skill-bytes'] ? { maxBytes: Number(values['skill-bytes']) } : {}) } } : {}),
           });
           if (command === 'card') output(task);

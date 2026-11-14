@@ -21,7 +21,7 @@ function positive(value, name, max) {
 
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated'].includes(input.lane)) throw new Error('Carril: inspect, direct o coordinated');
@@ -120,6 +120,18 @@ export function contract(input) {
       timeoutMs: positive(budget.timeoutMs === undefined ? 180000 : budget.timeoutMs, 'judge.timeoutMs', 900000),
       maxTurns: positive(budget.maxTurns === undefined ? 12 : budget.maxTurns, 'judge.maxTurns', 50),
     }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}) };
+  }
+  if (input.shell !== undefined) {
+    const shell = input.shell;
+    if (input.lane !== 'direct') throw new Error('shell requiere un contrato direct');
+    if (!shell || typeof shell !== 'object' || Array.isArray(shell)) throw new Error('shell inválido');
+    for (const key of Object.keys(shell)) if (key !== 'commands') throw new Error(`Campo shell desconocido: ${key}`);
+    if (!Array.isArray(shell.commands) || shell.commands.length < 1 || shell.commands.length > 32 ||
+      Array.from(shell.commands).some(command => typeof command !== 'string' || !command.trim() || command.includes('\0') || Buffer.byteLength(command) > 8192) ||
+      shell.commands.reduce((bytes, command) => bytes + Buffer.byteLength(command), 0) > 65536) {
+      throw new Error('shell.commands requiere 1–32 strings no vacíos, sin NUL, de hasta 8192 bytes cada uno y 65536 bytes en total');
+    }
+    result.shell = { commands: [...shell.commands] };
   }
   if (input.git !== undefined) {
     const g = input.git;

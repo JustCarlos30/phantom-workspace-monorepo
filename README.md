@@ -15,6 +15,15 @@ phantom install --target all --user
 
 Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
 
+### convencions: base madre y decisiones por proyecto
+
+El MCP portable ofrece `conventions_register`, `conventions_integrate` y
+`conventions_query`: bases versionadas inmutables, adaptación explícita por
+identidad Git y consulta de reglas adoptadas con historial y control de revisión.
+Las nuevas versiones de una base no actualizan proyectos automáticamente.
+Registrar una comprobación es declarativo: no ejecuta comandos ni acredita su
+resultado. Contrato, límites y ejemplos completos: [CONVENTIONS.md](CONVENTIONS.md).
+
 ## Probarlo ahora
 
 Requisitos de ejecución gestionada: Linux con `/proc` e identidad de máquina accesibles, Node >=24, Git y `opencode` en PATH. Integración comprobada con OpenCode **1.19.0** y Node **26.11.1**.
@@ -63,6 +72,39 @@ node /home/carlosj/Carlos_World/harness_engineer/bin/phantom.mjs \
 `--scope`, `--check` y `--protect` se pueden repetir. Los comandos de comprobación son arrays de argumentos, sin interpretación de shell. Sus archivos deben existir y sus prerrequisitos estar preparados en el workspace. Usa la raíz exacta de un repositorio o worktree Git.
 
 La integración de esta versión es **por terminal**. Paradev proporciona el workspace, terminal y revisión de cambios; las cards se consultan en la CLI de Phantom. La sincronización con el tablero/estado visual de Paradev sigue pendiente.
+
+### Bash opcional en tareas direct
+
+Bash está denegado por defecto. Solo un contrato `direct` puede autorizar comandos exactos mediante `shell.commands`; `inspect` y `coordinated` (incluidos sus planes de hijos) no admiten esta opción. Por ejemplo, este contrato completo permite consultar el estado Git durante un cambio:
+
+```json
+{
+  "goal": "Corregir la suma y consultar el estado del trabajo",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/repo",
+  "scope": ["src/sum.mjs"],
+  "checks": [{
+    "name": "Suma correcta",
+    "argv": ["node", "--test", "test/sum.test.mjs"],
+    "protect": ["test/sum.test.mjs"],
+    "timeoutMs": 30000
+  }],
+  "shell": { "commands": ["git status --short"] }
+}
+```
+
+Guárdalo como `contrato.json`, ajustando rutas y archivos a tu proyecto, y usa `phantom create contrato.json` y `phantom run task_ID --model proveedor/modelo`. `create` y `run` conservan la autorización del JSON. En `do` también puedes declararla con el flag repetible:
+
+```sh
+phantom do "Corrige la suma y consulta el estado" --workspace "$PWD" \
+  --scope src/sum.mjs --check '["node","--test","test/sum.test.mjs"]' \
+  --protect test/sum.test.mjs --shell-command 'git status --short' \
+  --model proveedor/modelo
+```
+
+La llamada Bash debe usar `command: "git status --short"` exactamente: añadir espacios, argumentos, `&&` u otra cadena se rechaza salvo que esa cadena completa también esté declarada. `workdir` debe resolver a la raíz real del run, sin traversal ni symlinks; puede omitirse y su default es esa raíz. Se admiten 1–32 strings no vacíos, sin NUL, hasta 8192 bytes cada uno y 65536 bytes en total; no hay campos adicionales en `shell`.
+
+Estas son **autorizaciones explícitas a contenido arbitrario**, sin análisis de shell ni inferencia de seguridad. Permitir un comando exacto **no aísla procesos ni impide efectos externos o scripts que escriben**: usa solo comandos confiables. El gate trata Bash como posible escritura, comprueba autoridad, política y skills, consume el presupuesto y registra intención/resultado; después invalida el conocimiento de todo el scope. Se mantienen los checks finales y las restricciones de alcance, índice y HEAD. Los contratos antiguos sin `shell` conservan su comportamiento y las demás herramientas conservan sus permisos.
 
 ## Conversación, tareas y cards
 
@@ -611,10 +653,23 @@ Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md), [escenarios](PHANTOM_SCENARIOS
 
 Un contrato `direct` puede declarar `"git": { "message": "Integrar cambio verificado", "merge": "<SHA completo del commit>" }`.
 `merge` es opcional; sin él, el controlador crea un commit del cambio verificado.
-El modelo conserva sus herramientas de archivos y no recibe acceso a shell ni Git.
+El modelo conserva sus herramientas de archivos; `git` no concede acceso a shell ni Git al modelo. Solo la opción independiente `shell.commands` habilita los comandos Bash exactos autorizados, con los límites descritos arriba.
 El controlador exige un HEAD existente y un workspace limpio, rechaza operaciones pendientes y comprueba que todas las rutas entrantes pertenecen al alcance exacto del contrato.
 Preserva primero los borradores de los worktrees; esta opción no los guarda automáticamente.
 El merge se prepara sin commit y sin avance rápido; si hay conflicto, el intento queda bloqueado y conserva el estado para revisión, sin reset ni limpieza automática.
 Los checks se ejecutan sobre el contenido combinado antes del commit. Solo tras comprobar el artefacto final se agregan las rutas autorizadas y se crea el commit con hooks y firma desactivados; `git-final.json` y el evento `git.committed` registran HEAD y la evidencia previa al commit.
-Después del commit se repiten los checks y se registra `git-verification.json` sobre el HEAD final. Si fallan, el intento queda bloqueado conservando el commit y el diagnóstico.
+Después del commit se registra `git-verification.json` sobre el HEAD final reutilizando la verificación previa: el contenido del commit es idéntico byte a byte al artefacto verificado, por lo que los checks no se repiten. Se conserva la comprobación de estabilidad del snapshot y las comprobaciones posteriores de policy, autoridad y hash; si fallan, el intento queda bloqueado conservando el commit y el diagnóstico.
 Un contrato sin `git` sigue rechazando cualquier modificación del índice o HEAD. No se admite `git` en inspecciones ni planes coordinados.
+
+### Caché de checks
+
+La clave combina el contenido exacto de los archivos versionados/no ignorados con argv/cwd/timeout/minPassedTests, la versión de Node y la huella de `node_modules/.package-lock.json` del directorio del check y de la raíz (siguiendo symlinks; sin ese archivo, usa mtime y realpath de `node_modules`). Se guarda en `<artifacts>/check-cache`, con un máximo de 256 entradas y los últimos 16 KB (16384 caracteres) de stdout y stderr por separado; los conteos de tests se conservan íntegros. `PHANTOM_CHECK_CACHE=0` la desactiva. Otros archivos ignorados y las variables de entorno no forman parte de la clave.
+
+### Benchmark de reutilización de checks
+
+```sh
+node scripts/benchmark-check-reuse.mjs
+node scripts/benchmark-check-reuse.mjs --model openai/gpt-6.1-sol --variant medium
+```
+
+Compara OpenCode limpio, el harness de `main` (configurable con `--baseline-ref`), el runtime actual sin caché y con caché, mediante tres tareas secuenciales con commits sobre el mismo repo por brazo. Sin argumentos usa un proveedor local determinista y una suite lenta simulada; con `--model` usa el modelo real. Registra tiempos, ejecuciones reales de checks, eventos de caché y usage reportado en `.phantom/check-reuse-<aleatorio>/summary.json` y `report.md`, junto con la evidencia por tarea. Admite `--repetitions`, `--suite-ms`, `--arms` y `--out`; el informe documenta el método y sus límites, sin equiparar tokens reportados con ahorro monetario.
