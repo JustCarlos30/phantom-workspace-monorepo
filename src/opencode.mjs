@@ -2,11 +2,35 @@ import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { stopProcess } from './checks.mjs';
 
 const guardFile = fileURLToPath(new URL('../integrations/opencode/guard.mjs', import.meta.url));
+
+export async function httpJson({ base, directory, auth, method, route, body, signal = AbortSignal.timeout(30000) }) {
+  const url = new URL(route, base); url.searchParams.set('directory', directory);
+  let response;
+  try {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    response = await new Promise((resolve, reject) => {
+      // Los turnos pueden tardar más de cinco minutos en enviar las cabeceras.
+      // Solo el AbortSignal limita la espera, tanto de cabeceras como de cuerpo.
+      const request = httpRequest(url, { method, headers: { Authorization: auth, 'Content-Type': 'application/json' }, signal, timeout: 0 }, incoming => {
+        const chunks = [];
+        incoming.on('data', chunk => chunks.push(chunk));
+        incoming.once('error', reject);
+        incoming.once('end', () => resolve({ status: incoming.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      });
+      request.once('error', reject);
+      request.end(payload);
+    });
+  } catch (error) { throw new Error(`OpenCode ${method} ${route}: ${error.message}`, { cause: error }); }
+  if (response.status < 200 || response.status >= 300) throw new Error(`OpenCode ${method} ${route}: ${response.status} ${response.text}`);
+  if (response.status === 204) return null;
+  return JSON.parse(response.text);
+}
 
 export async function startOpenCode({ root, gate, budget, provider = {}, binary = 'opencode', env = {}, diagnostics = false, signal, tracker }) {
   signal?.throwIfAborted();
@@ -79,14 +103,7 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
   async function request(method, route, body, signal = AbortSignal.timeout(30000)) {
     if (closed) throw new Error(`OpenCode terminó: ${stderr}`);
     if (managed) signal = AbortSignal.any([signal, managed.failureSignal]);
-    const url = new URL(route, base); url.searchParams.set('directory', root);
-    let response;
-    try {
-      response = await fetch(url, { method, headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal });
-    } catch (error) { throw new Error(`OpenCode ${method} ${route}: ${error.message}`, { cause: error }); }
-    if (!response.ok) throw new Error(`OpenCode ${method} ${route}: ${response.status} ${await response.text()}`);
-    if (response.status === 204) return null;
-    return response.json();
+    return httpJson({ base, directory: root, auth, method, route, body, signal });
   }
   return { request, stop, base, pid: child.pid, get diagnostics() { return stderr; } };
 }
