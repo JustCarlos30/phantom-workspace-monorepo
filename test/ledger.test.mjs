@@ -166,6 +166,18 @@ test('aggregate calcula tasas por desenlace, desperdicio explícito y mediana si
   assert.equal(aggregate([rows[1]], { by: 'source' })[0].acceptanceRate, 0);
 });
 
+test('phantomRecords mapea toolOutput cuando tools es contador y prioriza el objeto histórico', t => {
+  const { store } = fixture(t), run = store.run('run-multi');
+  run.toolOutput = { read: { calls: 3, outputBytes: 90000, deliveredBytes: 30000 }, edit: { calls: 1, outputBytes: 20, deliveredBytes: 20 } };
+  run.compacted = true; store.saveRun(run);
+  const mapped = phantomRecords(store).find(row => row.sessionId === run.id);
+  assert.deepEqual(mapped.tools, { read: { calls: 3, outputBytes: 90000 }, edit: { calls: 1, outputBytes: 20 } });
+  assert.equal(mapped.compacted, true);
+  assert.equal(store.run(run.id).tools, 7);
+  run.tools = { glob: { calls: 2, outputBytes: 50 } }; store.saveRun(run);
+  assert.deepEqual(phantomRecords(store).find(row => row.sessionId === run.id).tools, run.tools);
+});
+
 test('aggregate agrupa por todas las dimensiones y filtra por fecha inclusiva y proyecto exacto', () => {
   const rows = [
     record({ sessionId: 'z', day: '2026-11-12', project: '/a', model: 'z', outcome: 'failed', kind: 'subagent' }),

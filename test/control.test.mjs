@@ -219,6 +219,59 @@ async function loopbackServer(t, handler) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
+test('/compacting rechaza sesiones no vinculadas al intento', async t => {
+  const { root, spec, store } = await fixture(t);
+  const task = store.create(spec), run = store.begin(task.id, await snapshot(root), root);
+  const gate = await startGate({ store, runId: run.id, root, spec: task.contract }); t.after(() => gate.close());
+  const send = sessionID => fetch(`${gate.url}/compacting`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID }) });
+  assert.equal((await send('session')).status, 403);
+  gate.bind('session');
+  assert.equal((await send('other')).status, 403);
+  assert.equal(store.run(run.id).compacted, undefined);
+  assert.equal(store.events(task.id).some(event => event.type === 'session.compacting'), false);
+});
+
+test('/compacting ancla objetivo y ediciones observadas y marca el intento', async t => {
+  const { root, spec, store } = await fixture(t);
+  const task = store.create(spec), run = store.begin(task.id, await snapshot(root), root);
+  const gate = await startGate({ store, runId: run.id, root, spec: task.contract }); t.after(() => gate.close());
+  gate.bind('session');
+  const send = (endpoint, data = {}) => fetch(`${gate.url}${endpoint}`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID: 'session', ...data }) });
+  const edit = { tool: 'edit', callID: 'edit-1', args: { filePath: path.join(root, 'sum.mjs'), oldString: '-', newString: '+' } };
+  assert.equal((await send('/before', edit)).status, 200);
+  const before = await (await send('/compacting')).json();
+  assert.ok(before.context.join('\n').includes('Archivos ya editados en este intento:\nninguno'));
+  assert.equal((await send('/after', { tool: edit.tool, callID: edit.callID, output: 'Edición aplicada' })).status, 200);
+  const response = await send('/compacting'); assert.equal(response.status, 200);
+  const { context } = await response.json();
+  assert.ok(context.join('\n').includes(spec.goal));
+  assert.ok(context.join('\n').includes('Archivos ya editados en este intento:\n- sum.mjs'));
+  assert.equal(store.run(run.id).compacted, true);
+  assert.deepEqual(store.events(task.id).filter(event => event.type === 'session.compacting').map(event => event.data.edited), [0, 1]);
+});
+
+test('/after acumula bytes originales y entregados por herramienta sin pisar run.tools', async t => {
+  const { root, spec, store } = await fixture(t);
+  const task = store.create(spec), run = store.begin(task.id, await snapshot(root), root);
+  const gate = await startGate({ store, runId: run.id, root, spec: task.contract }); t.after(() => gate.close());
+  gate.bind('session');
+  const send = (endpoint, data) => fetch(`${gate.url}${endpoint}`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID: 'session', ...data }) });
+  for (const [callID, tool, output, delivery] of [
+    ['a', 'read', 'original', { originalBytes: 120000, deliveredBytes: 28000, truncated: true }],
+    ['b', 'read', 'á🙂', undefined],
+    ['c', 'grep', 'coincidencia', { originalBytes: 12, deliveredBytes: 12, truncated: false }],
+  ]) {
+    assert.equal((await send('/before', { callID, tool, args: { path: '.', filePath: 'sum.mjs' } })).status, 200);
+    assert.equal((await send('/after', { callID, tool, output, delivery })).status, 200);
+  }
+  const observed = store.run(run.id);
+  assert.equal(observed.tools, 3);
+  assert.deepEqual(observed.toolOutput, {
+    read: { calls: 2, outputBytes: 120006, deliveredBytes: 28006 },
+    grep: { calls: 1, outputBytes: 12, deliveredBytes: 12 },
+  });
+});
+
 test('loopbackRequest recibe JSON con cabeceras retrasadas', async t => {
   const url = await loopbackServer(t, (_request, response) => {
     const timer = setTimeout(() => {
