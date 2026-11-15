@@ -110,6 +110,7 @@ export async function verifyRecovered(store, taskId, { artifacts, signal } = {})
   if (inside(root, artifactRoot) || (previous.children ?? []).some(c => inside(c.workspace, artifactRoot))) throw new Error('La evidencia debe estar fuera de los workspaces');
   const run = store.begin(task.id, previous.base, root, { recoveryOf: previous.id }), directory = path.join(artifactRoot, run.id);
   store.patchRun(run.id, { artifacts: directory, policyStamp: previous.policyStamp ?? null, skills: previous.skills ?? null, originalsFrom: previous.originalsFrom ?? previous.artifacts });
+  if (spec.judge) store.patchRun(run.id, { judge: previous.judge ?? null });
   const tracker = processTracker(store, run.id, directory), timeout = AbortSignal.timeout(spec.budget.timeoutMs), stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let memory, skills;
   const validateAuthority = async () => {
@@ -139,6 +140,7 @@ export async function verifyRecovered(store, taskId, { artifacts, signal } = {})
     const checks = []; for (const item of spec.checks) checks.push(await check(root, item, stop, tracker));
     stop.throwIfAborted();
     const final = await snapshot(root), stable = final.hash === initial.hash;
+    if (spec.judge && (previous.judge?.passed !== true || previous.judge.snapshot !== final.hash)) throw new Error('judge_required: verify no llama al modelo; el veredicto del judge no cubre este artefacto. Usa run para un intento nuevo');
     const patch = await writeTaskPatch(path.join(directory, 'revision-0'), root, spec, originals, previous.base, final);
     const children = (previous.children ?? []).map(c => { const child = store.task(c.taskId), attempt = store.run(child.latestRun); return { key: c.key, taskId: child.id, runId: attempt.id, snapshot: attempt.result.snapshot }; });
     const proof = { stage: 'publication', workspace: root, passed: stable && checks.every(c => c.passed), stable, snapshot: final.hash, changed, checks, children, patch, recoveryOf: previous.id };

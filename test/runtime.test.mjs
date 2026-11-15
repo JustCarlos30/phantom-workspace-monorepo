@@ -3,8 +3,16 @@ import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
-import { execute } from '../src/runtime.mjs';
+import { execute, promptFor } from '../src/runtime.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
+import { economyPolicy, responsePolicy } from '../src/communication.mjs';
+
+test('el prompt del ejecutor incluye economía justo después de comunicación', () => {
+  for (const responseMode of ['brief', 'detail']) {
+    const prompt = promptFor({ goal: 'Cambio mínimo' }, {}, { responseMode });
+    assert.ok(prompt.includes(`${responsePolicy(responseMode)}\n${economyPolicy()}\n`));
+  }
+});
 
 test('una regresión preexistente bloquea el encargo antes de llamar al modelo', async t => {
   const f = await fixture(t);

@@ -107,6 +107,59 @@ local: un worktree no es un sandbox de procesos.
   una llamada adicional para redactar el cierre ni routing automático de modelos.
   Los contadores de tokens/caché no equivalen a una factura.
 
+## Judge de requisitos
+
+El judge es opcional y solo se admite en cards coordinadas con plan. Se activa
+con el campo `judge` del contrato completo o con cualquiera de las opciones
+`--judge`, `--require` o `--judge-model` de `card`. `--require` es repetible y
+añade requisitos explícitos que el judge debe acreditar.
+
+El campo admite `requirements` (hasta 20 textos no vacíos, sin duplicados y de
+hasta 2000 caracteres cada uno), `model`, `variant` y `budget`. El presupuesto
+del judge admite `timeoutMs` (predeterminado: 180000) y `maxTurns`
+(predeterminado: 12). Por ejemplo, este campo puede añadirse al contrato:
+
+```json
+{
+  "judge": {
+    "requirements": ["El cliente conserva la compatibilidad con la API"],
+    "model": "openai/gpt-6-astra",
+    "variant": "medium",
+    "budget": { "timeoutMs": 180000, "maxTurns": 12 }
+  }
+}
+```
+
+También se puede registrar desde la CLI:
+
+```sh
+phantom card "Integrar API y cliente" --workspace /ruta/al/repo \
+  --scope api.mjs --scope client.mjs \
+  --check '["node","--test","integration.test.mjs"]' \
+  --protect integration.test.mjs --plan /ruta/al/plan.json \
+  --require "El cliente conserva la compatibilidad con la API"
+```
+
+Se juzgan el objetivo de la card (id `goal`), el objetivo de cada hijo
+(`child:CLAVE`) y cada requisito explícito (`req:N`). El judge corre como sesión
+de solo lectura sobre el worktree de integración, después de los checks del
+conjunto y antes de publicar. Usa el modelo del run salvo que se indique
+`judge.model`; elegir un modelo distinto al de los hijos da un juicio más
+independiente.
+
+Cada ítem recibe `met`, `unmet` o `unverifiable`, con evidencia. Cualquier ítem
+distinto de `met` bloquea la card sin publicar (`judge_rejected`). También
+bloquean un veredicto inválido (`judge_invalid_verdict`), un fallo del judge
+(`judge_failed`) o una modificación del workspace por el judge
+(`judge_modified_workspace`). La evidencia queda en `judge.json`,
+`judge-prompt.txt` y `judge-response.txt`, y en los eventos `judge.started` y
+`judge.verdict`.
+
+`verify` (recuperación) no llama al modelo: exige un veredicto previo vigente
+para el mismo snapshot; si falta, bloquea con `judge_required`. El judge
+complementa a los checks, no los sustituye. Su veredicto es un juicio del modelo,
+no una prueba.
+
 ## Evidencia y límites operativos
 
 Además de las evidencias habituales de cada hijo, el intento padre guarda:
@@ -117,6 +170,7 @@ baseline-checks.json
 input-CLAVE.json                 snapshot de entrada y dependencias
 delivery-CLAVE.json              intento, snapshot y archivos entregados
 integration-checks.json          aceptación del conjunto aislado
+judge.json                      veredicto del judge opcional
 publication.json                intención o publicación verificada
 verification-0.json             checks en el workspace principal
 revision-0/task.patch            cambio atribuible a la card

@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, access } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { fixture } from '../helpers.mjs';
 import { execute, converse } from '../../src/runtime.mjs';
 import { scriptedProvider } from '../../examples/scripted-provider.mjs';
+import { economyPolicy } from '../../src/communication.mjs';
+import { coordinationFixture } from '../coordination-helpers.mjs';
+import { coordinationProvider } from '../../examples/coordinated-provider.mjs';
 
 // OpenCode real; el proveedor local es determinista y no realiza llamadas comerciales.
 async function provider(t, root, mode = 'fix', onWaiting) {
@@ -15,6 +21,85 @@ async function provider(t, root, mode = 'fix', onWaiting) {
 
 function options(f, mock) {
   return { model: 'fixture/fixture-model', provider: mock.config, artifacts: path.join(f.home, 'artifacts'), env: { OPENCODE_DB: path.join(f.home, 'opencode.db'), OPENCODE_DISABLE_MODELS_FETCH: '1' } };
+}
+
+for (const command of ['do', 'run']) {
+  for (const variant of [undefined, 'medium']) {
+    test(`CLI ${command} transmite ${variant ?? 'low por defecto'} a OpenCode real`, { timeout: 90000 }, async t => {
+      const f = await fixture(t), mock = await provider(t, f.root);
+      const config = path.join(f.home, 'provider.json');
+      await writeFile(config, JSON.stringify(mock.config));
+      const args = command === 'do'
+        ? ['do', f.spec.goal, '--workspace', f.root, '--scope', 'sum.mjs', '--check', JSON.stringify(f.spec.checks[0].argv), '--protect', 'check.mjs']
+        : ['run', f.store.create(f.spec).id];
+      const { stdout } = await promisify(execFile)(process.execPath, [
+        fileURLToPath(new URL('../../bin/phantom.mjs', import.meta.url)), ...args,
+        '--model', 'fixture/fixture-model', '--provider-config', config,
+        '--data', path.dirname(f.store.file), '--json', ...(variant ? ['--variant', variant] : []),
+      ], { env: { ...process.env, ...options(f, mock).env }, timeout: 80000 });
+      const { task, run } = JSON.parse(stdout);
+      assert.equal(task.status, 'completed', task.reason);
+      assert.equal(run.requestedVariant, variant ?? 'low');
+      const messages = JSON.parse(await readFile(path.join(run.result.artifacts, 'messages-0.json'), 'utf8'));
+      assert.equal(messages.find(m => m.info.role === 'user').info.model.variant, variant ?? 'low');
+      assert.ok(JSON.stringify(mock.requests[0].messages).includes(economyPolicy()));
+    });
+  }
+}
+
+for (const command of ['inspect', 'run']) {
+  for (const variant of [undefined, 'medium']) {
+    test(`CLI ${command} sobre inspect conserva ${variant ?? 'la variante omitida'}`, { timeout: 90000 }, async t => {
+      const f = await fixture(t), mock = await provider(t, f.root, 'conversation');
+      const config = path.join(f.home, 'provider.json');
+      await writeFile(config, JSON.stringify(mock.config));
+      const args = command === 'inspect'
+        ? ['inspect', 'Revisar la suma sin modificar archivos', '--workspace', f.root]
+        : ['run', f.store.create({ ...f.spec, lane: 'inspect', checks: [] }).id];
+      const { stdout } = await promisify(execFile)(process.execPath, [
+        fileURLToPath(new URL('../../bin/phantom.mjs', import.meta.url)), ...args,
+        '--model', 'fixture/fixture-model', '--provider-config', config,
+        '--data', path.dirname(f.store.file), '--json', ...(variant ? ['--variant', variant] : []),
+      ], { env: { ...process.env, ...options(f, mock).env }, timeout: 80000 });
+      const { task, run } = JSON.parse(stdout);
+      assert.equal(task.status, 'completed', task.reason);
+      assert.equal(run.requestedVariant, variant ?? null);
+      const messages = JSON.parse(await readFile(path.join(run.result.artifacts, 'messages-0.json'), 'utf8'));
+      assert.equal(messages.find(m => m.info.role === 'user').info.model.variant, variant);
+      assert.ok(JSON.stringify(mock.requests[0].messages).includes(economyPolicy()));
+      assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a - b/);
+    });
+  }
+}
+
+for (const variant of [undefined, 'medium']) {
+  test(`CLI run coordinated conserva ${variant ?? 'la variante omitida'} en sus hijos`, { timeout: 120000 }, async t => {
+    const f = await coordinationFixture(t), mock = await coordinationProvider();
+    t.after(mock.close);
+    const config = path.join(f.home, 'provider.json');
+    await writeFile(config, JSON.stringify(mock.config));
+    const task = f.store.create(f.spec);
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      fileURLToPath(new URL('../../bin/phantom.mjs', import.meta.url)), 'run', task.id,
+      '--model', 'fixture/fixture-model', '--provider-config', config,
+      '--data', path.dirname(f.store.file), '--json', ...(variant ? ['--variant', variant] : []),
+    ], { env: { ...process.env, ...options(f, mock).env }, timeout: 110000 });
+    const result = JSON.parse(stdout);
+    assert.equal(result.task.status, 'completed', result.task.reason);
+    assert.deepEqual(mock.errors, []);
+    assert.equal(result.run.requestedVariant, variant ?? null);
+    assert.equal(result.run.children.length, 2);
+    for (const link of result.run.children) {
+      const child = f.store.task(link.taskId), run = f.store.run(child.latestRun);
+      assert.equal(run.requestedVariant, variant ?? null);
+      const messages = JSON.parse(await readFile(path.join(run.result.artifacts, 'messages-0.json'), 'utf8'));
+      assert.equal(messages.find(m => m.info.role === 'user').info.model.variant, variant);
+    }
+    assert.equal(mock.requests.filter(r => r.first).length, 2);
+    for (const request of mock.requests.filter(r => r.first)) {
+      assert.ok(JSON.stringify(request.body.messages).includes(economyPolicy()));
+    }
+  });
 }
 
 test('OpenCode real ejecuta una edición acotada; Phantom verifica y cierra con evidencia', { timeout: 90000 }, async t => {
@@ -58,6 +143,7 @@ test('conversar con OpenCode devuelve texto sin crear tareas ni cards', { timeou
   const f = await fixture(t), mock = await provider(t, f.root, 'conversation');
   const result = await converse({ ...options(f, mock), workspace: f.root, text: '¿Qué pasaría si cambiamos la suma?' });
   assert.ok(result.text.length); assert.equal(f.store.list().length, 0);
+  assert.ok(!JSON.stringify(mock.requests[0].messages).includes(economyPolicy()));
   assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a - b/);
 });
 
@@ -80,4 +166,22 @@ test('cancelar después del efecto termina el intento, conserva el parche y no d
   assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a \+ b/);
   assert.equal(f.store.run(result.latestRun).status, 'cancelled');
   assert.equal(f.store.events(task.id).at(-1).type, 'task.cancelled');
+});
+
+test('OpenCode real ejecuta Bash exacto autorizado y el gate deniega una cadena añadida antes del efecto', { timeout: 90000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root, 'shell');
+  const task = f.store.create({ ...f.spec, shell: { commands: ['git status --short'] }, budget: { ...f.spec.budget, maxTurns: 6 } });
+  const result = await execute(f.store, task.id, options(f, mock));
+  assert.equal(result.status, 'completed', result.reason);
+  const events = f.store.events(task.id);
+  const intended = events.filter(e => e.type === 'action.intended' && e.data.tool === 'bash');
+  assert.equal(intended.length, 1);
+  assert.equal(intended[0].data.args.command, 'git status --short');
+  const observed = events.find(e => e.type === 'action.observed' && e.data.callID === intended[0].data.callID);
+  assert.ok(observed, 'Bash autorizado debe llegar al hook posterior');
+  assert.match(observed.data.output, /sum\.mjs/);
+  assert.ok(events.some(e => e.type === 'control.rejected' && /coincidencia exacta/.test(e.data.reason)));
+  await assert.rejects(access(path.join(f.root, 'denied.txt')), { code: 'ENOENT' });
+  assert.equal(f.store.run(result.latestRun).tools, 2, 'solo Bash autorizado y edit consumen herramientas');
+  assert.equal(f.store.run(result.latestRun).evidence.at(-1).passed, true);
 });

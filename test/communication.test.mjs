@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeContext, renderOutcome } from '../src/communication.mjs';
+import { defaultVariant, economyPolicy, encodeContext, renderOutcome } from '../src/communication.mjs';
+
+test('la política de economía pide el mínimo sin relajar las garantías existentes', () => {
+  const policy = economyPolicy();
+  assert.match(policy, /^ECONOMÍA:/);
+  assert.doesNotMatch(policy, /[\r\n]/);
+  assert.match(policy, /Antes de escribir código.*comprueba si hace falta.*repositorio.*librería estándar/);
+  assert.match(policy, /cambio mínimo.*contrato y sus checks/);
+  assert.match(policy, /sin abstracciones, opciones, comentarios ni refactors no pedidos/);
+  assert.match(policy, /No relajes validaciones, manejo de errores ni seguridad existentes/);
+});
+
+test('solo direct recibe low por defecto y la variante definida siempre gana', () => {
+  for (const lane of ['direct', 'inspect', 'coordinated', undefined]) {
+    assert.equal(defaultVariant(lane), lane === 'direct' ? 'low' : undefined);
+    assert.equal(defaultVariant(lane, undefined), lane === 'direct' ? 'low' : undefined);
+    for (const variant of ['medium', 'high', '', null]) {
+      assert.equal(defaultVariant(lane, variant), variant);
+    }
+  }
+});
 
 test('el contexto compacto conserva íntegros contratos, código, comandos y fuentes', () => {
   const original = {

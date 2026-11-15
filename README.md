@@ -15,6 +15,36 @@ phantom install --target all --user
 
 Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
 
+### Activar memoria y workflows en la instalación local existente
+
+```sh
+node scripts/deploy-memory-workflows.mjs --apply
+```
+
+Actualiza exclusivamente los módulos y archivos toolkit autorizados del paquete
+`/home/carlosj/.local/lib/node_modules/phantom-harness`, con un parche aditivo que
+conserva conventions. Ejecuta primero sus pruebas y un preflight MCP aislado;
+rechaza integraciones parciales, rutas con symlinks y conflictos de versión en
+el catálogo global `/home/carlosj/.local/state/phantom/skills.sqlite` antes de
+sustituir el runtime. Publica explícitamente `phantom-card` y `phantom-memory`
+con la CLI instalada y actualiza el bootstrap con `install --target all --user`.
+Conserva bytes previos, copia consistente del catálogo y receipt con rutas,
+hashes y checks en `.phantom/deploy-memory-workflows/`; un fallo posterior al
+preflight queda registrado allí para recuperación, sin resetear bases.
+
+Los procesos MCP ya abiertos requieren **reconexión para las herramientas nuevas**;
+el script no los termina. El catálogo actualizado de skills sí se puede consultar
+desde esos MCP abiertos mediante `skills_resolve` y `skills_load`.
+
+### convencions: base madre y decisiones por proyecto
+
+El MCP portable ofrece `conventions_register`, `conventions_integrate` y
+`conventions_query`: bases versionadas inmutables, adaptación explícita por
+identidad Git y consulta de reglas adoptadas con historial y control de revisión.
+Las nuevas versiones de una base no actualizan proyectos automáticamente.
+Registrar una comprobación es declarativo: no ejecuta comandos ni acredita su
+resultado. Contrato, límites y ejemplos completos: [CONVENTIONS.md](CONVENTIONS.md).
+
 ## Probarlo ahora
 
 Requisitos de ejecución gestionada: Linux con `/proc` e identidad de máquina accesibles, Node >=24, Git y `opencode` en PATH. Integración comprobada con OpenCode **1.19.0** y Node **26.11.1**.
@@ -64,6 +94,39 @@ node /home/carlosj/Carlos_World/harness_engineer/bin/phantom.mjs \
 
 La integración de esta versión es **por terminal**. Paradev proporciona el workspace, terminal y revisión de cambios; las cards se consultan en la CLI de Phantom. La sincronización con el tablero/estado visual de Paradev sigue pendiente.
 
+### Bash opcional en tareas direct
+
+Bash está denegado por defecto. Solo un contrato `direct` puede autorizar comandos exactos mediante `shell.commands`; `inspect` y `coordinated` (incluidos sus planes de hijos) no admiten esta opción. Por ejemplo, este contrato completo permite consultar el estado Git durante un cambio:
+
+```json
+{
+  "goal": "Corregir la suma y consultar el estado del trabajo",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/repo",
+  "scope": ["src/sum.mjs"],
+  "checks": [{
+    "name": "Suma correcta",
+    "argv": ["node", "--test", "test/sum.test.mjs"],
+    "protect": ["test/sum.test.mjs"],
+    "timeoutMs": 30000
+  }],
+  "shell": { "commands": ["git status --short"] }
+}
+```
+
+Guárdalo como `contrato.json`, ajustando rutas y archivos a tu proyecto, y usa `phantom create contrato.json` y `phantom run task_ID --model proveedor/modelo`. `create` y `run` conservan la autorización del JSON. En `do` también puedes declararla con el flag repetible:
+
+```sh
+phantom do "Corrige la suma y consulta el estado" --workspace "$PWD" \
+  --scope src/sum.mjs --check '["node","--test","test/sum.test.mjs"]' \
+  --protect test/sum.test.mjs --shell-command 'git status --short' \
+  --model proveedor/modelo
+```
+
+La llamada Bash debe usar `command: "git status --short"` exactamente: añadir espacios, argumentos, `&&` u otra cadena se rechaza salvo que esa cadena completa también esté declarada. `workdir` debe resolver a la raíz real del run, sin traversal ni symlinks; puede omitirse y su default es esa raíz. Se admiten 1–32 strings no vacíos, sin NUL, hasta 8192 bytes cada uno y 65536 bytes en total; no hay campos adicionales en `shell`.
+
+Estas son **autorizaciones explícitas a contenido arbitrario**, sin análisis de shell ni inferencia de seguridad. Permitir un comando exacto **no aísla procesos ni impide efectos externos o scripts que escriben**: usa solo comandos confiables. El gate trata Bash como posible escritura, comprueba autoridad, política y skills, consume el presupuesto y registra intención/resultado; después invalida el conocimiento de todo el scope. Se mantienen los checks finales y las restricciones de alcance, índice y HEAD. Los contratos antiguos sin `shell` conservan su comportamiento y las demás herramientas conservan sus permisos.
+
 ## Conversación, tareas y cards
 
 ```sh
@@ -87,6 +150,41 @@ npm run phantom -- cancel task_ID
 - `cancel`: cancela tareas/cards pendientes o bloqueadas. Durante una ejecución, **Ctrl+C** aborta la sesión y termina su proceso gestionado.
 
 En este prototipo el comando expresa la intención. La selección automática de carril a partir de conversación libre queda pendiente de evaluación.
+
+## Ledger de consumo
+
+```sh
+phantom ledger
+phantom ledger --source phantom,opencode,codex,claude --by source --json
+phantom ledger --since 2026-11-01 --workspace /ruta/al/repo --alerts
+```
+
+`ledger` consulta en solo lectura los intentos de Phantom, la base local de OpenCode
+(`~/.local/share/opencode/opencode.db`), las sesiones de Codex (`~/.codex/sessions`)
+y los transcripts de Claude Code (`~/.claude/projects`). Las rutas externas se
+sobreescriben con `--opencode-db`, `--codex-dir` y `--claude-dir`; `--data` elige el
+estado de Phantom. Las fuentes ausentes se omiten con aviso. Las sesiones de
+OpenCode asociadas a runs de Phantom se excluyen de OpenCode para evitar duplicados.
+
+Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
+`--source` admite una lista separada por comas o `all`; `--by` admite
+`day|source|model|project|session|status|kind`. `--since YYYY-MM-DD` es inclusivo y
+`--workspace` filtra por la ruta resuelta del proyecto y sus descendientes.
+La tabla muestra registros, llamadas, completados y fallidos, tokens de entrada,
+caché leída/escrita, salida y razonamiento, `wasted` (entrada + caché leída + salida
+de desenlaces fallidos, cancelados o interrumpidos) y el máximo contexto observado.
+Los contadores conservan la semántica reportada por cada cliente; los desenlaces
+desconocidos no cuentan como éxito o fallo. `--alerts` lista sesiones largas,
+polling, esfuerzo alto, fallos y muchas lecturas de imágenes. `--json` devuelve
+`{ rows, alerts?, quota, sources }`, con `rows` vacío al pedir alertas y `sources`
+como lista de fuentes disponibles seleccionadas.
+
+Si existe una captura local de cuota Codex/OpenAI, se muestra después de la tabla:
+la cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.
+Se conserva la ventana reportada por el cliente. El costo disponible en los datos
+es el **reportado, no una factura**. El ledger solo observa datos locales: no
+consulta proveedores ni reconstruye sesiones eliminadas o consumo de otros equipos;
+los campos ausentes y las diferencias de formato limitan las métricas.
 
 ## Admisión de contratos
 
@@ -140,7 +238,7 @@ no se publica automáticamente. Requisitos y límites: [RECOVERY.md](RECOVERY.md
 
 ## Comunicación breve y tiempo de ejecución
 
-La política **Caveman** está integrada en el ejecutor de Phantom y en `ask`: resultado o bloqueo primero, normalmente 1–4 líneas. Amplía cuando se pide detalle o cuando la respuesta es el entregable. Conserva código, comandos e incertidumbre material completos. `--detail` pide explicación ampliada y añade datos del intento; `--json` ofrece salida estructurada. La brevedad se solicita en el prompt, sin otra llamada para resumir ni recortar el texto recibido.
+La política **Caveman** está integrada en el ejecutor de Phantom y en `ask`: resultado o bloqueo primero, normalmente 1–4 líneas. Amplía cuando se pide detalle o cuando la respuesta es el entregable. Conserva código, comandos e incertidumbre material completos. `--detail` pide explicación ampliada y añade datos del intento; `--json` ofrece salida estructurada. La brevedad se solicita en el prompt, sin otra llamada para resumir ni recortar el texto recibido. El ejecutor añade economía de código: comprobar necesidad y reutilización en el repositorio o la librería estándar, entregar el mínimo que cumple contrato y checks, sin abstracciones, opciones, comentarios ni refactors no pedidos ni relajar validaciones, manejo de errores o seguridad existentes. `do` y `run` de tareas `direct` usan esfuerzo `low` por defecto; un `--variant` explícito siempre gana, y cards/coordinated e `inspect` mantienen su comportamiento.
 
 En `do`, `inspect` y `run`, el valor predeterminado `--startup overlap` prepara OpenCode mientras se ejecutan las comprobaciones iniciales. La sesión ejecutora se crea después de admitir el preflight y revalidar normas y skills. Si falla la admisión, Phantom cancela el arranque o cierra el motor preparado. Cada intento conserva su servidor propio. `--startup serial` permite comparar con el arranque secuencial.
 
@@ -219,7 +317,7 @@ npm run phantom -- memory-retire mem_ID --revision 2 --workspace /ruta/al/repo
 
 `memory-edit` recibe el contenido editable, con la misma `key`. Omitir `space`, `scope` o `expiresAt` conserva esos valores anteriores; quitar la caducidad requiere `expiresAt: null` explícito. `memory-retire` retira la memoria de la recuperación y conserva su historial; no es borrado físico. Normas contradictorias con la misma clave y ámbitos solapados bloquean el contexto en lugar de sobrescribirse silenciosamente.
 
-La escritura de recuerdos es explícita por CLI/API local. El modelo recibe herramientas de **consulta**, y los resultados de un run no se convierten automáticamente en normas. `PHANTOM_MEMORY.md` conserva la bitácora del diseño; no se convierte por su nombre en un conjunto de reglas del runtime.
+La escritura de recuerdos es explícita por CLI/API local o por las herramientas `memory_add/edit/retire` cuando estén disponibles y autorizadas en el MCP portable; `memory_query` permite consultar antes de corregir. Los ejecutores controlados reciben memoria de **solo lectura** y devuelven propuestas al padre. Los resultados de un run no se convierten automáticamente en normas. `PHANTOM_MEMORY.md` conserva la bitácora del diseño; no se convierte por su nombre en un conjunto de reglas del runtime.
 
 ### Buscar fuentes y comprobar citas
 
@@ -307,6 +405,29 @@ node bin/phantom.mjs skill-resolve commit.prepare --workspace /ruta/repo
 ```
 
 `do`, `inspect` y `card` aceptan `--action ACCION` y `--require-skill JSON`. Las convenciones propias se publican con `--workspace`; los procedimientos generales, con `--global`. Guía y ejemplos: [SKILLS.md](SKILLS.md). Pruebas específicas: `npm run test:skills`.
+
+### Preparar cambios y consolidar memoria
+
+El toolkit incluye dos paquetes planos MCP, en español, que el operador puede
+publicar explícitamente en su catálogo global (instalar la entrada no los publica):
+
+```sh
+node bin/phantom.mjs skill-publish toolkit/phantom-card.json --global
+node bin/phantom.mjs skill-publish toolkit/phantom-memory.json --global
+```
+
+La entrada `phantom` instruye resolver `card.prepare` antes de preparar el cambio
+y `memory.consolidate` antes de consolidar, y cargar las referencias exactas
+mediante `skills_resolve` / `skills_load` del MCP. La primera fija antes, después
+esperado, alcance, checks y aprobación; la segunda preserva fuentes, revisiones
+y separación entre hechos, hipótesis y normas. Tras revisar e integrar, se
+revalidan los hechos en destino y el padre consolida las notas útiles.
+
+Con catálogo vacío se declara la ausencia y se trabaja con el mandato y propuestas
+de memoria pendientes; una acción obligatoria ausente sigue bloqueando el contrato.
+Son instrucciones para el agente, no un nuevo cargador automático ni enforcement
+de aprobación/revisión: el controlador aplica los checks y el cierre. No conceden
+escritura o delegación. Ciclo, límites y comandos de resolución: [SKILLS.md](SKILLS.md#preparación-y-consolidación-del-toolkit).
 
 ## Coordinación — fase 3
 
@@ -576,10 +697,33 @@ Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md), [escenarios](PHANTOM_SCENARIOS
 
 Un contrato `direct` puede declarar `"git": { "message": "Integrar cambio verificado", "merge": "<SHA completo del commit>" }`.
 `merge` es opcional; sin él, el controlador crea un commit del cambio verificado.
-El modelo conserva sus herramientas de archivos y no recibe acceso a shell ni Git.
+El modelo conserva sus herramientas de archivos; `git` no concede acceso a shell ni Git al modelo. Solo la opción independiente `shell.commands` habilita los comandos Bash exactos autorizados, con los límites descritos arriba.
 El controlador exige un HEAD existente y un workspace limpio, rechaza operaciones pendientes y comprueba que todas las rutas entrantes pertenecen al alcance exacto del contrato.
 Preserva primero los borradores de los worktrees; esta opción no los guarda automáticamente.
 El merge se prepara sin commit y sin avance rápido; si hay conflicto, el intento queda bloqueado y conserva el estado para revisión, sin reset ni limpieza automática.
 Los checks se ejecutan sobre el contenido combinado antes del commit. Solo tras comprobar el artefacto final se agregan las rutas autorizadas y se crea el commit con hooks y firma desactivados; `git-final.json` y el evento `git.committed` registran HEAD y la evidencia previa al commit.
-Después del commit se repiten los checks y se registra `git-verification.json` sobre el HEAD final. Si fallan, el intento queda bloqueado conservando el commit y el diagnóstico.
+Después del commit se registra `git-verification.json` sobre el HEAD final reutilizando la verificación previa: el contenido del commit es idéntico byte a byte al artefacto verificado, por lo que los checks no se repiten. Se conserva la comprobación de estabilidad del snapshot y las comprobaciones posteriores de policy, autoridad y hash; si fallan, el intento queda bloqueado conservando el commit y el diagnóstico.
 Un contrato sin `git` sigue rechazando cualquier modificación del índice o HEAD. No se admite `git` en inspecciones ni planes coordinados.
+
+### Caché de checks
+
+La clave combina el contenido exacto de los archivos versionados/no ignorados con argv/cwd/timeout/minPassedTests, la versión de Node y la huella de `node_modules/.package-lock.json` del directorio del check y de la raíz (siguiendo symlinks; sin ese archivo, usa mtime y realpath de `node_modules`). Se guarda en `<artifacts>/check-cache`, con un máximo de 256 entradas y los últimos 16 KB (16384 caracteres) de stdout y stderr por separado; los conteos de tests se conservan íntegros. `PHANTOM_CHECK_CACHE=0` la desactiva. Otros archivos ignorados y las variables de entorno no forman parte de la clave.
+
+### Benchmark de reutilización de checks
+
+```sh
+node scripts/benchmark-check-reuse.mjs
+node scripts/benchmark-check-reuse.mjs --model openai/gpt-6.1-sol --variant medium
+```
+
+Compara OpenCode limpio, el harness de `main` (configurable con `--baseline-ref`), el runtime actual sin caché y con caché, mediante tres tareas secuenciales con commits sobre el mismo repo por brazo. Sin argumentos usa un proveedor local determinista y una suite lenta simulada; con `--model` usa el modelo real. Registra tiempos, ejecuciones reales de checks, eventos de caché y usage reportado en `.phantom/check-reuse-<aleatorio>/summary.json` y `report.md`, junto con la evidencia por tarea. Admite `--repetitions`, `--suite-ms`, `--arms` y `--out`; el informe documenta el método y sus límites, sin equiparar tokens reportados con ahorro monetario.
+
+### Benchmark del compactador
+
+```sh
+node scripts/benchmark-compaction.mjs --out .phantom/compaction-fixture
+node scripts/benchmark-compaction.mjs --scenarios long-session --arms harness-compactor --require-anchored --out .phantom/compaction-anchored
+node scripts/benchmark-compaction.mjs --model openai/gpt-6.1-sol --variant medium --repetitions 3 --out .phantom/compaction-live
+```
+
+Compara OpenCode limpio (`native`), el runtime de `main` (`harness-main`, configurable con `--baseline-ref`) y el actual (`harness-compactor`) sobre clones aislados. `big-read` busca un descuento en un catálogo de unos 200 KB; `long-session` exige leer ocho documentos completos y sumar sus claves. Sin `--model` usa un fixture local con usage proporcional a los bytes del request y contexto de 24000 tokens (ajustable con `--context-limit`, solo fixture). Registra corrección externa, tiempo, turnos, herramientas, tokens reportados, compactación, bytes originales/entregados y evidencia del estado anclado; calcula deltas emparejados por escenario y repetición en `summary.json` y `report.md`. Admite `--scenarios`, `--arms` y `--require-anchored`; sin `--out` crea `.phantom/compaction-<aleatorio>`. **Un `--out` existente se elimina y recrea.** El fixture no mide razonamiento y usage no equivale a factura; el informe conserva fallos y límites sin presuponer mejoras.

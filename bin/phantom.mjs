@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { Store } from '../src/store.mjs';
@@ -10,8 +10,10 @@ import { Knowledge } from '../src/knowledge.mjs';
 import { Skills, SkillSession } from '../src/skills.mjs';
 import { readSkillPackage } from '../src/skill-format.mjs';
 import { projectIdentity } from '../src/workspace.mjs';
-import { renderOutcome } from '../src/communication.mjs';
+import { defaultVariant, renderOutcome } from '../src/communication.mjs';
 import { packageInfo } from '../src/package-info.mjs';
+import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
+import { openCodeRecords, codexRecords, codexQuota, claudeRecords } from '../src/ledger-sources.mjs';
 
 const metadata = await packageInfo();
 const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode
@@ -30,6 +32,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   inspect "consulta" --workspace RUTA   Inspeccionar con herramientas de lectura
   card "objetivo" --workspace RUTA      Registrar card (--scope requerido)
        --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
+       [--judge] [--require TEXTO] [--judge-model ID]
   run ID --model proveedor/modelo       Ejecutar y verificar una tarea
   ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
   list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
@@ -37,6 +40,9 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   migrate-projects [--dry-run]          Asignar proyecto a tareas antiguas
   show ID                              Contrato, estado y último intento
   events ID                            Registro durable de eventos
+  ledger [--source LISTA] [--by CAMPO]  Consumo local (default: all, day, últimos 30 días)
+       [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
+       [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
   recovery-status [ID]                 Inspeccionar controladores y procesos registrados
   recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
@@ -64,11 +70,12 @@ Opciones:
   --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
   --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
   --model ID            Modelo explícito; usa las credenciales de OpenCode
-  --variant NOMBRE      Esfuerzo/variante admitido por el modelo (p. ej. medium)
+  --variant NOMBRE      Esfuerzo/variante del modelo; low por defecto en do/run direct; explícito gana
   --provider-config F   JSON con provider/providers para endpoints personalizados
    --workspace RUTA     Repositorio para tareas, consultas y list
    --scope VALOR        Archivo editable (do/card) o project|worktree (list)
   --check JSON         Comando de aceptación como array argv (repetible)
+  --shell-command CMD  Autorizar comando Bash exacto en do (repetible; solo confiables)
   --protect ARCHIVO    Archivo de comprobación protegido (repetible)
   --from ARCHIVO       Contenido completo de la nueva revisión de memoria
   --revision N         Revisión esperada para corregir/retirar, sin pisar cambios
@@ -79,6 +86,9 @@ Opciones:
   --action ACCION      Capacidad requerida en do/inspect/card (repetible)
   --require-skill JSON Referencia exacta {scope,id,version,sha256} (repetible)
   --plan ARCHIVO       coordination con children y maxConcurrency para card
+  --judge              Activar el judge de requisitos de la card
+  --require TEXTO      Requisito explícito que el judge debe acreditar (repetible; activa el judge)
+  --judge-model ID     Modelo del judge; por defecto el del run
   --skill-bytes N      Presupuesto de cuerpos/recursos por intento (1024–48000)
   --global             Operar sobre skills generales
   --version V          Versión exacta de una skill
@@ -93,6 +103,13 @@ Opciones:
   --dry-run            Previsualizar instalación o migrate-projects sin escribir
   --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
   --json               Salida estructurada
+  --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
+  --by CAMPO           ledger: day|source|model|project|session|status|kind (default day)
+  --since YYYY-MM-DD   ledger: fecha inicial inclusiva (default hace 30 días)
+  --alerts             ledger: listar alertas en lugar de agregados
+  --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db
+  --codex-dir RUTA     ledger: default ~/.codex/sessions
+  --claude-dir RUTA    ledger: default ~/.claude/projects
 
 La aceptación de un cambio requiere checks declarados. Ctrl+C cancela el intento.
 Las cards con plan explícito ejecutan hijos aislados y verifican el conjunto.
@@ -105,17 +122,24 @@ try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
     scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
+    'shell-command': { type: 'string', multiple: true },
     from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
     action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
     target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
+    judge: { type: 'boolean' }, require: { type: 'string', multiple: true }, 'judge-model': { type: 'string' },
     abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
+    'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
   } });
   const [command, argument] = positionals;
   if (!command || values.help) { console.log(help); }
   else {
     if (positionals.length > 2) throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
+    const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
+    if (hasJudge && command !== 'card') throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
     const output = value => console.log(JSON.stringify(value, null, 2));
     const provider = values['provider-config'] ? JSON.parse(await readFile(values['provider-config'], 'utf8')) : undefined;
@@ -184,6 +208,77 @@ try {
             output(await knowledge.edit(root, argument, revision, JSON.parse(await readFile(values.from, 'utf8')), values.reason));
           }
         }
+      } else if (command === 'ledger') {
+        if (argument) throw new Error('ledger no recibe argumentos posicionales');
+        const names = ['phantom', 'opencode', 'codex', 'claude'];
+        const requested = (values.source ?? 'all').split(',').map(name => name.trim());
+        if (requested.some(name => ![...names, 'all'].includes(name))) throw new Error('--source debe ser phantom,opencode,codex,claude o all');
+        const selected = requested.includes('all') ? names : [...new Set(requested)];
+        const by = values.by ?? 'day';
+        const start = new Date();
+        start.setDate(start.getDate() - 30);
+        const since = values.since ?? `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        // Validate options even if all selected sources are absent.
+        aggregate([], { by, since });
+        const files = {
+          phantom: path.join(data, 'phantom.sqlite'),
+          opencode: path.resolve(values['opencode-db'] ?? path.join(homedir(), '.local/share/opencode/opencode.db')),
+          codex: path.resolve(values['codex-dir'] ?? path.join(homedir(), '.codex/sessions')),
+          claude: path.resolve(values['claude-dir'] ?? path.join(homedir(), '.claude/projects')),
+        };
+        const available = async name => {
+          try { await stat(files[name]); return true; }
+          catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            console.error(`Phantom: aviso: fuente ${name} ausente: ${files[name]}`);
+            return false;
+          }
+        };
+        const excludeSessionIds = new Set();
+        if ((selected.includes('phantom') || selected.includes('opencode')) && await available('phantom')) {
+          store = new Store(files.phantom, { readOnly: true });
+          // Include historical runs and runs outside the date/workspace filter.
+          for (const row of store.db.prepare('SELECT document FROM runs').all()) {
+            const run = JSON.parse(row.document);
+            if (run.sessionId) excludeSessionIds.add(run.sessionId);
+          }
+        }
+        const sources = [], records = [];
+        let quota = null;
+        for (const name of selected) {
+          if (name === 'phantom' ? !store : !await available(name)) continue;
+          let items;
+          if (name === 'phantom') items = phantomRecords(store);
+          else if (name === 'opencode') items = await openCodeRecords(files.opencode, { since, excludeSessionIds });
+          else if (name === 'codex') {
+            items = await codexRecords(files.codex, { since });
+            quota = await codexQuota(files.codex);
+          } else items = await claudeRecords(files.claude, { since });
+          records.push(...items.map(normalizeRecord));
+          sources.push(name);
+        }
+        const workspace = values.workspace ? path.resolve(values.workspace) : null;
+        const filtered = records.filter(record => {
+          if (record.day < since) return false;
+          if (!workspace) return true;
+          if (record.project === null) return false;
+          const relative = path.relative(workspace, path.resolve(record.project));
+          return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+        });
+        const rows = values.alerts ? [] : aggregate(filtered, { by, since });
+        const notices = values.alerts ? alerts(filtered) : undefined;
+        if (values.json) output({ rows, ...(notices ? { alerts: notices } : {}), quota, sources });
+        else {
+          const short = value => value >= 1e6 ? `${Number((value / 1e6).toFixed(1))}M` : value >= 1e3 ? `${Number((value / 1e3).toFixed(1))}k` : String(value);
+          const table = notices
+            ? [['type', 'source', 'session', 'tokens', 'detail'], ...notices.map(item => [item.type, item.source, item.sessionId, short(item.tokens), item.detail])]
+            : [['key', 'records', 'calls', 'completed', 'failed', 'input', 'cacheRead', 'cacheWrite', 'output', 'reasoning', 'wasted', 'maxContext'],
+              ...rows.map(row => [row.key ?? '(desconocido)', row.records, row.calls, row.completed, row.failed,
+                ...['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'].map(key => short(row.tokens[key])), short(row.wastedTokens), short(row.maxContext)])];
+          const widths = table[0].map((_, index) => table.reduce((width, row) => Math.max(width, String(row[index]).length), 0));
+          for (const row of table) console.log(row.map((cell, index) => String(cell).padEnd(widths[index])).join('  ').trimEnd());
+          if (quota) console.log(`Cuota semanal Codex/OpenAI: ${quota.usedPercent}% usado; ventana reportada: ${quota.windowMinutes} min; reinicio: ${quota.resetsAt ?? 'desconocido'}. La cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.`);
+        }
       } else if (command === 'ask') {
         if (!argument || !values.workspace) throw new Error('ask requiere texto y --workspace');
         const result = await converse({ workspace: values.workspace, text: argument, model: values.model, variant: values.variant, provider, signal: abort.signal, knowledgeFile: path.join(data, 'knowledge.sqlite'), ...communication });
@@ -209,11 +304,13 @@ try {
             goal: argument, workspace: path.resolve(values.workspace), lane: { do: 'direct', inspect: 'inspect', card: 'coordinated' }[command],
             scope: values.scope ?? [], checks: (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] })),
             ...(values.plan ? { coordination: JSON.parse(await readFile(values.plan, 'utf8')) } : {}),
+            ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}) } } : {}),
+            ...(values['shell-command'] ? { shell: { commands: values['shell-command'] } } : {}),
             ...(values.action || values['require-skill'] || values['skill-bytes'] ? { skills: { actions: values.action ?? [], required: (values['require-skill'] ?? []).map(value => JSON.parse(value)), ...(values['skill-bytes'] ? { maxBytes: Number(values['skill-bytes']) } : {}) } } : {}),
           });
           if (command === 'card') output(task);
           else {
-            const result = await execute(store, task.id, { model: values.model, variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+            const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
             const run = result.latestRun && !result.admission ? store.run(result.latestRun) : null;
             if (values.json) output({ task: result, run });
             else console.log(renderOutcome(result, run, { detail: values.detail }));
@@ -256,7 +353,7 @@ try {
         }
         else if (command === 'cancel') output(store.cancel(argument));
         else if (command === 'run') {
-          const task = await execute(store, argument, { model: values.model, variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
           if (values.json) output({ task, run });
           else console.log(renderOutcome(task, run, { detail: values.detail }));

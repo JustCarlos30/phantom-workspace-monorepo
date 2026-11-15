@@ -25,6 +25,18 @@ Use the MCP server named `phantom`. Client prefixes vary; its tools are
 
 ## Work controlled by Phantom
 
+Before preparing a change, resolve `action: "card.prepare"` with `skills_resolve`
+and load the relevant exact refs with `skills_load`. When exploring a new area or
+resolving relevant uncertainty/contradiction, selectively resolve
+`action: "memory.recall"`. At closure, use `action: "memory.consolidate"` for durable
+findings. Load only what the current need requires, not both skills every time;
+reuse instructions still in context.
+If the catalog is empty or the action has no matches, explicitly report the missing
+procedure: use the current mandate to record observed before/expected after,
+scope, checks and approval, and return sourced memory proposals to the parent.
+Do not claim a skill was loaded or memory persisted. A required contract action
+with no match remains blocked; this fallback cannot bypass admission.
+
 1. Call `tasks` with `operation: "runtime"` to obtain the installed CLI argv and
    its managed engine. This toolkit uses **OpenCode** for controlled execution.
 2. Use the CLI's `--help` and `references/usage.md` as needed. Define the goal,
@@ -33,6 +45,21 @@ Use the MCP server named `phantom`. Client prefixes vary; its tools are
 3. The CLI's `do`/`run` owns effects, budgets and verification. Read task state
    through `tasks` or the CLI. Report `completed` only when Phantom records it.
 
+## Efficient orchestration
+
+- Group related changes and conflict resolutions into one task rather than several.
+- Use focused checks per task; reserve the full suite for final regression/review.
+- Bundle repairs into a single task instead of successive repair rounds.
+- Do not create tasks for read-only checks.
+- Phantom reuses check results for identical content and does not repeat checks
+  after a commit whose content is identical to the verified artifact.
+
 For native Claude Code/Codex/OpenCode edits, use the host's normal tools and
 permissions. Consulting this MCP supplies knowledge; it does not turn those
 edits into a Phantom-managed run or certify their result.
+
+These skills instruct the agent; they do not enforce approval or semantic review.
+The controller enforces declared scope, budgets, checks and run state. A controlled
+child reuses its existing contract: do not create tasks/runs or delegate from it.
+Portable memory writes, when exposed and authorized, are distinct from controlled
+executors' read-only memory access; those executors return proposals to the parent.

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, writeFile, chmod, rename, unlink, lstat, readlink, symlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, chmod, rename, unlink, lstat, readlink, symlink, realpath, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { relativeFile } from './contract.mjs';
@@ -95,6 +95,22 @@ export async function applyFiles(root, files, { expected, signal, beforeWrite = 
   return current ?? snapshot(root);
 }
 
+async function linkDependencies(root, target) {
+  const destination = path.join(target, 'node_modules');
+  try { await lstat(destination); return; }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  let source;
+  try {
+    source = await realpath(path.join(root, 'node_modules'));
+    if (!(await stat(source)).isDirectory()) return;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) return;
+    throw error;
+  }
+  // Dependencias compartidas de solo lectura por convención; Git las ignora.
+  await symlink(source, destination, 'dir');
+}
+
 // Sin commits, checkout de filtros, ramas nuevas ni cambios al índice del usuario.
 // El índice privado y los bytes reproducen también cambios staged/unstaged y nuevos.
 export async function createWorktree(root, target, base, files, signal, tracker) {
@@ -110,5 +126,6 @@ export async function createWorktree(root, target, base, files, signal, tracker)
   await git(target, ['update-index', '-z', '--index-info'], base.index, tracker, signal);
   await applyFiles(target, files, { signal });
   await assertSnapshot(target, base);
+  await linkDependencies(root, target);
   return target;
 }

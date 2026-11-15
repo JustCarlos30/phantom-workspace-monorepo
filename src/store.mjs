@@ -267,6 +267,7 @@ export class Store {
     if (!['completed', 'blocked', 'cancelled'].includes(status)) throw new Error('Desenlace inválido');
     return this.transaction(() => {
       const { run, task } = this.active(runId);
+      if (status === 'completed' && task.contract.judge && (run.judge?.passed !== true || run.judge.snapshot !== result.snapshot)) throw new Error('judge_required: falta un veredicto vigente del judge para el artefacto final');
       if ((run.processes ?? []).some(p => p.state !== 'exited' || !p.quiet)) throw new Error('Hay procesos sin resolver; conserva el lease y usa recover tras detener el controlador');
       if (run.children) {
         const children = run.children.map(c => this.task(c.taskId));

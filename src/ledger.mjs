@@ -1,0 +1,170 @@
+import path from 'node:path';
+
+const sources = ['phantom', 'opencode', 'codex', 'claude'];
+const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
+const tokenFields = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'];
+const groupFields = { day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind' };
+const emptyTokens = () => Object.fromEntries(tokenFields.map(key => [key, 0]));
+const totalTokens = tokens => tokenFields.reduce((sum, key) => sum + tokens[key], 0);
+
+function object(value, name) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${name} debe ser un objeto`);
+  return value;
+}
+
+function count(value, name) {
+  if (value == null) return 0;
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} debe ser un entero no negativo`);
+  return value;
+}
+
+function nullableNumber(value, name) {
+  if (value == null) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`${name} debe ser un número no negativo`);
+  return value;
+}
+
+function nullableString(value, name) {
+  if (value == null) return null;
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${name} debe ser una cadena no vacía`);
+  return value;
+}
+
+function validDay(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    || !Number.isFinite(Date.parse(`${value}T00:00:00Z`))
+    || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) throw new Error('day debe ser YYYY-MM-DD');
+  return value;
+}
+
+function localDay(startedAt) {
+  const date = new Date(startedAt);
+  if (!Number.isFinite(date.getTime())) throw new Error('startedAt debe ser una fecha ISO');
+  return `${String(date.getFullYear()).padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Complete a plain ledger record without reinterpreting provider token counters. */
+export function normalizeRecord(obj) {
+  object(obj, 'record');
+  if (!sources.includes(obj.source)) throw new Error('source inválido o ausente');
+  if (typeof obj.sessionId !== 'string' || !obj.sessionId.trim()) throw new Error('sessionId ausente o inválido');
+  const day = validDay(obj.day);
+  const startedAt = obj.startedAt ?? new Date(`${day}T00:00:00`).toISOString();
+  if (typeof startedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(startedAt) || !Number.isFinite(Date.parse(startedAt))) throw new Error('startedAt debe ser una fecha ISO');
+  const kind = obj.kind ?? (obj.source === 'phantom' ? 'run' : 'main');
+  if (!['main', 'subagent', 'run'].includes(kind)) throw new Error('kind inválido');
+  const project = nullableString(obj.project, 'project');
+  if (project !== null && !path.isAbsolute(project)) throw new Error('project debe ser una ruta absoluta');
+  const outcome = obj.outcome ?? null;
+  if (outcome !== null && !outcomes.includes(outcome)) throw new Error('outcome inválido');
+  const compacted = obj.compacted ?? null;
+  if (compacted !== null && typeof compacted !== 'boolean') throw new Error('compacted debe ser boolean o null');
+  const rawTokens = obj.tokens == null ? {} : object(obj.tokens, 'tokens');
+  const tokens = Object.fromEntries(tokenFields.map(key => [key, count(rawTokens[key], `tokens.${key}`)]));
+  const rawTools = obj.tools == null ? {} : object(obj.tools, 'tools');
+  const tools = Object.fromEntries(Object.entries(rawTools).map(([name, value]) => {
+    object(value, `tools.${name}`);
+    return [name, { calls: count(value.calls, `tools.${name}.calls`), outputBytes: count(value.outputBytes, `tools.${name}.outputBytes`) }];
+  }));
+  return {
+    source: obj.source, sessionId: obj.sessionId, parentId: nullableString(obj.parentId, 'parentId'), kind, project,
+    model: nullableString(obj.model, 'model'), effort: nullableString(obj.effort, 'effort'), startedAt, day,
+    calls: count(obj.calls, 'calls'), tokens, maxContext: count(obj.maxContext, 'maxContext'), compacted, outcome,
+    durationMs: nullableNumber(obj.durationMs, 'durationMs'), tools, imageReads: count(obj.imageReads, 'imageReads'),
+    cost: nullableNumber(obj.cost, 'cost'),
+  };
+}
+
+/** One row per run, including attempts preceding task.latestRun. Reads only. */
+export function phantomRecords(store) {
+  const records = [];
+  for (const task of store.list()) {
+    const ids = new Set();
+    if (task.latestRun) ids.add(task.latestRun);
+    // The table also covers historical imports without a run.started event.
+    for (const row of store.db.prepare('SELECT id FROM runs WHERE task_id=? ORDER BY rowid').all(task.id)) ids.add(row.id);
+    for (const id of ids) {
+      const run = store.run(id), reports = run.usage?.reports ?? [];
+      const tokens = emptyTokens(), models = new Set();
+      let maxContext = 0;
+      for (const report of reports) {
+        if (report.model) models.add(report.model.includes('/') || !report.provider
+          ? report.model : `${report.provider}/${report.model}`);
+        const raw = report.tokens ?? {};
+        const message = {
+          input: count(raw.input, 'input'), cacheRead: count(raw.cache?.read, 'cache.read'),
+          cacheWrite: count(raw.cache?.write, 'cache.write'), output: count(raw.output, 'output'), reasoning: count(raw.reasoning, 'reasoning'),
+        };
+        for (const key of tokenFields) tokens[key] += message[key];
+        maxContext = Math.max(maxContext, message.input + message.cacheRead + message.cacheWrite);
+      }
+      // A multi-model run remains one record; keep every reported model label.
+      const model = models.size ? [...models].sort().join(', ') : null;
+      const cost = run.usage?.estimatedCost ?? (reports.length && reports.every(report => Number.isFinite(report.cost))
+        ? reports.reduce((sum, report) => sum + report.cost, 0) : null);
+      records.push(normalizeRecord({
+        source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
+        // Current Store uses an identity object here, not a workspace path.
+        project: typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null,
+        model, effort: run.effort ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
+        tokens, maxContext, compacted: run.compacted ?? null, outcome: outcomes.includes(run.status) ? run.status : null,
+        durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools
+          : Object.fromEntries(Object.entries(run.toolOutput ?? {}).map(([name, value]) => [name, { calls: value.calls, outputBytes: value.outputBytes }])),
+        imageReads: run.imageReads ?? 0, cost,
+      }));
+    }
+  }
+  return records.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.sessionId.localeCompare(b.sessionId));
+}
+
+/** Rates use individual outcomes, never averages of previously computed rates. */
+export function aggregate(records, { by, since, project } = {}) {
+  if (!Object.hasOwn(groupFields, by)) throw new Error('by inválido');
+  if (since !== undefined) validDay(since);
+  const groups = new Map();
+  for (const input of records) {
+    const record = normalizeRecord(input);
+    if (since !== undefined && record.day < since || project !== undefined && record.project !== project) continue;
+    const key = record[groupFields[by]];
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(record);
+  }
+  return [...groups].map(([key, members]) => {
+    const tokens = emptyTokens();
+    let calls = 0, completed = 0, failed = 0, resolved = 0, wastedTokens = 0, maxContext = 0;
+    const durations = [];
+    for (const record of members) {
+      calls += record.calls;
+      completed += Number(record.outcome === 'completed');
+      failed += Number(record.outcome === 'failed');
+      resolved += Number(record.outcome !== null);
+      for (const field of tokenFields) tokens[field] += record.tokens[field];
+      if (record.outcome !== null && record.outcome !== 'completed') wastedTokens += record.tokens.input + record.tokens.cacheRead + record.tokens.output;
+      if (record.durationMs !== null) durations.push(record.durationMs);
+      maxContext = Math.max(maxContext, record.maxContext);
+    }
+    durations.sort((a, b) => a - b);
+    const middle = Math.floor(durations.length / 2);
+    return {
+      key, records: members.length, calls, completed, failed, acceptanceRate: resolved ? completed / resolved : null, tokens,
+      wastedTokens, tokensPerCompleted: completed ? totalTokens(tokens) / completed : null,
+      medianDurationMs: durations.length ? (durations[middle] + durations[Math.floor((durations.length - 1) / 2)]) / 2 : null,
+      maxContext,
+    };
+  }).sort((a, b) => a.key === b.key ? 0 : a.key === null ? -1 : b.key === null ? 1 : a.key.localeCompare(b.key));
+}
+
+export function alerts(records, { contextLimit = 200000, pollTools = ['wait', 'sleep', 'wait_agent', 'list_agents'], highEfforts = ['high', 'xhigh', 'max', 'ultra'] } = {}) {
+  const result = [];
+  for (const input of records) {
+    const record = normalizeRecord(input);
+    const add = (type, detail) => result.push({ type, source: record.source, sessionId: record.sessionId, project: record.project, detail, tokens: totalTokens(record.tokens) });
+    if (record.maxContext > contextLimit && record.compacted !== true) add('long_session', `maxContext=${record.maxContext}; contextLimit=${contextLimit}`);
+    const polling = [...new Set(pollTools)].reduce((sum, name) => sum + (Object.hasOwn(record.tools, name) ? record.tools[name].calls : 0), 0);
+    if (polling >= 5 && polling >= record.calls * 0.1) add('polling', `pollCalls=${polling}; calls=${record.calls}`);
+    if (highEfforts.includes(record.effort)) add('high_effort', `effort=${record.effort}`);
+    if (record.outcome === 'failed') add('failed_run', 'outcome=failed');
+    if (record.imageReads >= 20) add('image_reads', `imageReads=${record.imageReads}`);
+  }
+  return result.sort((a, b) => b.tokens - a.tokens);
+}
