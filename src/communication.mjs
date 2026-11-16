@@ -10,6 +10,13 @@ export function economyPolicy() {
   return 'ECONOMÍA: Antes de escribir código, comprueba si hace falta y si ya existe en el repositorio o la librería estándar. Entrega el cambio mínimo que cumple el contrato y sus checks; sin abstracciones, opciones, comentarios ni refactors no pedidos. No relajes validaciones, manejo de errores ni seguridad existentes.';
 }
 
+export function declaredExecution(contract, options = {}) {
+  return { ...options,
+    ...(contract.model !== undefined ? { model: contract.model } : {}),
+    ...(contract.variant !== undefined ? { variant: contract.variant } : {}),
+  };
+}
+
 export function defaultVariant(lane, variant) {
   return variant !== undefined ? variant : lane === 'direct' ? 'low' : undefined;
 }

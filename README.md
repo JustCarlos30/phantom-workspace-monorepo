@@ -102,6 +102,8 @@ Bash está denegado por defecto. Solo un contrato `direct` puede autorizar coman
 {
   "goal": "Corregir la suma y consultar el estado del trabajo",
   "lane": "direct",
+  "model": "openai/gpt-6-astra",
+  "variant": "medium",
   "workspace": "/ruta/absoluta/al/repo",
   "scope": ["src/sum.mjs"],
   "checks": [{
@@ -238,7 +240,7 @@ no se publica automáticamente. Requisitos y límites: [RECOVERY.md](RECOVERY.md
 
 ## Comunicación breve y tiempo de ejecución
 
-La política **Caveman** está integrada en el ejecutor de Phantom y en `ask`: resultado o bloqueo primero, normalmente 1–4 líneas. Amplía cuando se pide detalle o cuando la respuesta es el entregable. Conserva código, comandos e incertidumbre material completos. `--detail` pide explicación ampliada y añade datos del intento; `--json` ofrece salida estructurada. La brevedad se solicita en el prompt, sin otra llamada para resumir ni recortar el texto recibido. El ejecutor añade economía de código: comprobar necesidad y reutilización en el repositorio o la librería estándar, entregar el mínimo que cumple contrato y checks, sin abstracciones, opciones, comentarios ni refactors no pedidos ni relajar validaciones, manejo de errores o seguridad existentes. `do` y `run` de tareas `direct` usan esfuerzo `low` por defecto; un `--variant` explícito siempre gana, y cards/coordinated e `inspect` mantienen su comportamiento.
+La política **Caveman** está integrada en el ejecutor de Phantom y en `ask`: resultado o bloqueo primero, normalmente 1–4 líneas. Amplía cuando se pide detalle o cuando la respuesta es el entregable. Conserva código, comandos e incertidumbre material completos. `--detail` pide explicación ampliada y añade datos del intento; `--json` ofrece salida estructurada. La brevedad se solicita en el prompt, sin otra llamada para resumir ni recortar el texto recibido. El ejecutor añade economía de código: comprobar necesidad y reutilización en el repositorio o la librería estándar, entregar el mínimo que cumple contrato y checks, sin abstracciones, opciones, comentarios ni refactors no pedidos ni relajar validaciones, manejo de errores o seguridad existentes. En cualquier carril, cada campo `model`/`variant` declarado en el contrato gana sobre los flags de CLI; estos ganan sobre el esfuerzo `low` por defecto de `do` y `run` de tareas `direct`. Cada hijo usa su propia declaración y, para los campos ausentes, hereda el modelo/variante efectivos del padre.
 
 En `do`, `inspect` y `run`, el valor predeterminado `--startup overlap` prepara OpenCode mientras se ejecutan las comprobaciones iniciales. La sesión ejecutora se crea después de admitir el preflight y revalidar normas y skills. Si falla la admisión, Phantom cancela el arranque o cierra el motor preparado. Cada intento conserva su servidor propio. `--startup serial` permite comparar con el arranque secuencial.
 

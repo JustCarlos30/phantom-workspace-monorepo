@@ -36,7 +36,7 @@ través de la card. La CLI permite inspeccionar también cada tarea hija por ID.
 
 - `maxConcurrency`: de 1 a 4 hijos activos; predeterminado 2.
 - `children`: de 1 a 8 contratos, con `key`, `goal`, `scope`, `checks`, `budget`,
-  `dependencies` y `skills` opcionales. `goal`, `scope` y checks son necesarios.
+  `dependencies`, `skills`, `model` y `variant` opcionales. `goal`, `scope` y checks son necesarios.
 - `key`: identificador único con letras minúsculas, números, `_` o `-`, empezando
   por una letra. Las dependencias internas nombran estas claves.
 - `dependencies: ["api"]` retrasa ese hijo hasta aceptar la entrega de `api`.
@@ -48,7 +48,7 @@ través de la card. La CLI permite inspeccionar también cada tarea hija por ID.
 
 La interfaz entre unidades debe estar definida en objetivos, fuentes o checks.
 El plan es explícito; no hay descomposición automática ni delegación recursiva.
-Los hijos usan el modelo/variante elegidos para el run.
+Cada campo `model`/`variant` declarado en el contrato gana sobre los flags de CLI, que ganan sobre el esfuerzo `low` por defecto de direct. Cada hijo usa su propia declaración y, para los campos ausentes, hereda el modelo/variante efectivos del padre.
 
 ## Recorrido y autoridad
 

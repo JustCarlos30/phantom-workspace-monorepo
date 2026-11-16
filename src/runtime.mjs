@@ -9,7 +9,7 @@ import { check, checkCacheKey, createCheckCache, dependencyFingerprint, evaluate
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills, SkillSession } from './skills.mjs';
-import { responsePolicy, economyPolicy, encodeContext } from './communication.mjs';
+import { responsePolicy, economyPolicy, encodeContext, declaredExecution } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
 
@@ -76,6 +76,7 @@ export async function execute(store, taskId, options = {}) {
   try {
     if (owned) knowledge = new Knowledge(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'knowledge.sqlite'));
     if (ownSkills) skills = new Skills(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'skills.sqlite'));
+    options = declaredExecution(store.task(taskId).contract, options);
     if (store.task(taskId).contract.lane === 'coordinated') {
       const { executeCoordinated } = await import('./coordination.mjs');
       return await executeCoordinated(store, taskId, { ...options, knowledge, skills,
