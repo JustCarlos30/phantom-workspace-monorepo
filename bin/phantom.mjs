@@ -69,8 +69,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
 Opciones:
   --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
   --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
-  --model ID            Modelo explícito; usa las credenciales de OpenCode
-  --variant NOMBRE      Esfuerzo/variante del modelo; low por defecto en do/run direct; explícito gana
+  --model ID            Modelo si el contrato no declara model; usa las credenciales de OpenCode
+  --variant NOMBRE      Variante si el contrato no declara variant; low por defecto en do/run direct
   --provider-config F   JSON con provider/providers para endpoints personalizados
    --workspace RUTA     Repositorio para tareas, consultas y list
    --scope VALOR        Archivo editable (do/card) o project|worktree (list)

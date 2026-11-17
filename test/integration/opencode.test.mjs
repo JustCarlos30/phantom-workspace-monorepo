@@ -55,7 +55,7 @@ for (const command of ['inspect', 'run']) {
       await writeFile(config, JSON.stringify(mock.config));
       const args = command === 'inspect'
         ? ['inspect', 'Revisar la suma sin modificar archivos', '--workspace', f.root]
-        : ['run', f.store.create({ ...f.spec, lane: 'inspect', checks: [] }).id];
+        : ['run', f.store.create({ ...f.spec, lane: 'inspect', scope: [], checks: [] }).id];
       const { stdout } = await promisify(execFile)(process.execPath, [
         fileURLToPath(new URL('../../bin/phantom.mjs', import.meta.url)), ...args,
         '--model', 'fixture/fixture-model', '--provider-config', config,

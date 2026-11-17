@@ -2,14 +2,14 @@ import { prepareGit, commitGit } from './git-integration.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { startOpenCode, modelRef, usage } from './opencode.mjs';
+import { startOpenCode, modelRef, usage, spentTokens } from './opencode.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
 import { check, checkCacheKey, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills, SkillSession } from './skills.mjs';
-import { responsePolicy, economyPolicy, encodeContext } from './communication.mjs';
+import { responsePolicy, economyPolicy, encodeContext, declaredExecution } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
 
@@ -76,6 +76,7 @@ export async function execute(store, taskId, options = {}) {
   try {
     if (owned) knowledge = new Knowledge(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'knowledge.sqlite'));
     if (ownSkills) skills = new Skills(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'skills.sqlite'));
+    options = declaredExecution(store.task(taskId).contract, options);
     if (store.task(taskId).contract.lane === 'coordinated') {
       const { executeCoordinated } = await import('./coordination.mjs');
       return await executeCoordinated(store, taskId, { ...options, knowledge, skills,
@@ -229,6 +230,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     skillSession?.assertReady();
     const connection = await timed('session_attach', () => attachSession(initialized.value, { gate, signal: stopSignal }));
     engine = connection.engine; sessionId = connection.session.id;
+    gate.meter(async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.timeout(10000))));
     store.patchRun(run.id, { sessionId, artifacts: directory, engineVersion: connection.health.version, requestedModel: model, requestedVariant: variant ?? null });
     store.event(taskId, run.id, 'engine.connected', { sessionId, version: connection.health.version });
     const delivery = await initialContext(root, profile, { reuse: contextReuse });

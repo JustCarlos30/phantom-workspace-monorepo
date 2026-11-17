@@ -21,7 +21,7 @@ function positive(value, name, max) {
 
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated'].includes(input.lane)) throw new Error('Carril: inspect, direct o coordinated');
@@ -54,16 +54,20 @@ export function contract(input) {
     if (protectedFiles.has(file) || /(^|\/)AGENTS\.md$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
   }
   const b = input.budget ?? {};
-  for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
+  for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs', 'maxTokens'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
   const maxRepairs = b.maxRepairs ?? 0;
   if (!Number.isSafeInteger(maxRepairs) || maxRepairs < 0 || maxRepairs > 3) throw new Error('maxRepairs debe estar entre 0 y 3');
   const dependencies = input.dependencies ?? [];
   if (!Array.isArray(dependencies) || dependencies.some(d => typeof d !== 'string' || !d)) throw new Error('Dependencias inválidas');
+  if (input.model !== undefined && (typeof input.model !== 'string' || !/^[^/]+\/.+$/.test(input.model))) throw new Error('model requiere proveedor/modelo');
+  if (input.variant !== undefined && (typeof input.variant !== 'string' || !input.variant.trim())) throw new Error('variant requiere un string no vacío');
   const result = {
     goal: input.goal.trim(), lane: input.lane, workspace: path.resolve(input.workspace), scope, checks,
     dependencies: [...new Set(dependencies)],
+    ...(input.model !== undefined ? { model: input.model } : {}),
+    ...(input.variant !== undefined ? { variant: input.variant.trim() } : {}),
     ...(input.skills !== undefined ? { skills: skillRequirements(input.skills) } : {}),
-    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', 100), maxTools: positive(b.maxTools ?? 40, 'maxTools', 500), maxRepairs },
+    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', 100), maxTools: positive(b.maxTools ?? 40, 'maxTools', 500), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
   if (input.coordination !== undefined) {
     if (input.lane !== 'coordinated') throw new Error('coordination requiere el carril coordinated');
@@ -76,7 +80,7 @@ export function contract(input) {
     const keys = new Set(), owners = new Map();
     const children = plan.children.map(child => {
       if (!child || typeof child !== 'object' || Array.isArray(child)) throw new Error('Contrato de hijo inválido');
-      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
+      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'model', 'variant'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
       if (typeof child.key !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(child.key) || keys.has(child.key)) throw new Error('Cada hijo requiere una key única (letras minúsculas, números, guion)');
       keys.add(child.key);
       const { key, ...fields } = child;
@@ -115,10 +119,11 @@ export function contract(input) {
     if (judge.variant !== undefined && (typeof judge.variant !== 'string' || !judge.variant.trim())) throw new Error('judge.variant requiere un string no vacío');
     const budget = judge.budget === undefined ? {} : judge.budget;
     if (!budget || typeof budget !== 'object' || Array.isArray(budget)) throw new Error('judge.budget inválido');
-    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
+    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns', 'maxTokens'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
     result.judge = { requirements: trimmed, budget: {
       timeoutMs: positive(budget.timeoutMs === undefined ? 180000 : budget.timeoutMs, 'judge.timeoutMs', 900000),
       maxTurns: positive(budget.maxTurns === undefined ? 12 : budget.maxTurns, 'judge.maxTurns', 50),
+      ...(budget.maxTokens !== undefined ? { maxTokens: positive(budget.maxTokens, 'judge.maxTokens', 100000000) } : {}),
     }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}) };
   }
   if (input.shell !== undefined) {

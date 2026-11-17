@@ -102,6 +102,8 @@ Bash está denegado por defecto. Solo un contrato `direct` puede autorizar coman
 {
   "goal": "Corregir la suma y consultar el estado del trabajo",
   "lane": "direct",
+  "model": "openai/gpt-6-astra",
+  "variant": "medium",
   "workspace": "/ruta/absoluta/al/repo",
   "scope": ["src/sum.mjs"],
   "checks": [{
@@ -238,7 +240,7 @@ no se publica automáticamente. Requisitos y límites: [RECOVERY.md](RECOVERY.md
 
 ## Comunicación breve y tiempo de ejecución
 
-La política **Caveman** está integrada en el ejecutor de Phantom y en `ask`: resultado o bloqueo primero, normalmente 1–4 líneas. Amplía cuando se pide detalle o cuando la respuesta es el entregable. Conserva código, comandos e incertidumbre material completos. `--detail` pide explicación ampliada y añade datos del intento; `--json` ofrece salida estructurada. La brevedad se solicita en el prompt, sin otra llamada para resumir ni recortar el texto recibido. El ejecutor añade economía de código: comprobar necesidad y reutilización en el repositorio o la librería estándar, entregar el mínimo que cumple contrato y checks, sin abstracciones, opciones, comentarios ni refactors no pedidos ni relajar validaciones, manejo de errores o seguridad existentes. `do` y `run` de tareas `direct` usan esfuerzo `low` por defecto; un `--variant` explícito siempre gana, y cards/coordinated e `inspect` mantienen su comportamiento.
+La política **Caveman** está integrada en el ejecutor de Phantom y en `ask`: resultado o bloqueo primero, normalmente 1–4 líneas. Amplía cuando se pide detalle o cuando la respuesta es el entregable. Conserva código, comandos e incertidumbre material completos. `--detail` pide explicación ampliada y añade datos del intento; `--json` ofrece salida estructurada. La brevedad se solicita en el prompt, sin otra llamada para resumir ni recortar el texto recibido. El ejecutor añade economía de código: comprobar necesidad y reutilización en el repositorio o la librería estándar, entregar el mínimo que cumple contrato y checks, sin abstracciones, opciones, comentarios ni refactors no pedidos ni relajar validaciones, manejo de errores o seguridad existentes. En cualquier carril, cada campo `model`/`variant` declarado en el contrato gana sobre los flags de CLI; estos ganan sobre el esfuerzo `low` por defecto de `do` y `run` de tareas `direct`. Cada hijo usa su propia declaración y, para los campos ausentes, hereda el modelo/variante efectivos del padre.
 
 En `do`, `inspect` y `run`, el valor predeterminado `--startup overlap` prepara OpenCode mientras se ejecutan las comprobaciones iniciales. La sesión ejecutora se crea después de admitir el preflight y revalidar normas y skills. Si falla la admisión, Phantom cancela el arranque o cierra el motor preparado. Cada intento conserva su servidor propio. `--startup serial` permite comparar con el arranque secuencial.
 
@@ -385,6 +387,7 @@ Campos principales:
   - `protect`: archivos de comprobación que no pueden formar parte del alcance editable.
   - `minPassedTests`: para `node --test`, mínimo de pruebas registradas que deben pasar; default 1.
 - `budget`: tiempo total, turnos del modelo, llamadas a herramientas y reparaciones permitidas.
+  `budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: suma input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge. El presupuesto del judge admite `judge.budget.maxTokens` opcional (entero de 1 a 100000000), con el mismo conteo y comprobación por turno, independiente del tope agregado de la card.
 - `dependencies`: IDs de tareas cuya aceptación debe estar completada antes de iniciar.
 - `skills` (opcional): `actions`, referencias exactas `required` y `maxBytes`. Resuelve procedimientos generales y del proyecto antes de ejecutar; véase [Skills bajo demanda](SKILLS.md).
 - `coordination` (para ejecutar una card): contratos `children`, dependencias por clave y `maxConcurrency` de 1 a 4. El presupuesto padre es agregado; las reparaciones se declaran en los hijos. Véase [Coordinación](COORDINATION.md).

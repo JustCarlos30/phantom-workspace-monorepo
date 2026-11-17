@@ -118,6 +118,20 @@ export function modelRef(value) {
   return { providerID: value.slice(0, slash), modelID: value.slice(slash + 1) };
 }
 
+export function spentTokens(messages) {
+  const seen = new Set();
+  let spent = 0;
+  for (const { info } of messages) {
+    if (info?.role !== 'assistant' || info.id != null && seen.has(info.id)) continue;
+    if (info.id != null) seen.add(info.id);
+    for (const field of ['input', 'output', 'reasoning']) {
+      const value = info.tokens?.[field];
+      if (Number.isFinite(value)) spent += Math.max(0, Math.trunc(value));
+    }
+  }
+  return spent;
+}
+
 export function usage(messages) {
   const seen = new Set();
   const reports = [];

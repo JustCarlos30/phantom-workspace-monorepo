@@ -27,6 +27,8 @@ phantom card "Integrar API y cliente" --workspace /ruta/al/repo \
   --protect integration.test.mjs --plan /ruta/al/plan.json
 ```
 
+`budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: cuenta input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge.
+
 Un contrato completo permite elegir los límites del padre. Una card sin plan
 puede conservarse como borrador; ejecutarla requiere `coordination` y checks del
 conjunto. El MCP `tasks(operation: "show")` muestra los hijos y sus estados a
@@ -36,7 +38,7 @@ través de la card. La CLI permite inspeccionar también cada tarea hija por ID.
 
 - `maxConcurrency`: de 1 a 4 hijos activos; predeterminado 2.
 - `children`: de 1 a 8 contratos, con `key`, `goal`, `scope`, `checks`, `budget`,
-  `dependencies` y `skills` opcionales. `goal`, `scope` y checks son necesarios.
+  `dependencies`, `skills`, `model` y `variant` opcionales. `goal`, `scope` y checks son necesarios.
 - `key`: identificador único con letras minúsculas, números, `_` o `-`, empezando
   por una letra. Las dependencias internas nombran estas claves.
 - `dependencies: ["api"]` retrasa ese hijo hasta aceptar la entrega de `api`.
@@ -48,7 +50,7 @@ través de la card. La CLI permite inspeccionar también cada tarea hija por ID.
 
 La interfaz entre unidades debe estar definida en objetivos, fuentes o checks.
 El plan es explícito; no hay descomposición automática ni delegación recursiva.
-Los hijos usan el modelo/variante elegidos para el run.
+Cada campo `model`/`variant` declarado en el contrato gana sobre los flags de CLI, que ganan sobre el esfuerzo `low` por defecto de direct. Cada hijo usa su propia declaración y, para los campos ausentes, hereda el modelo/variante efectivos del padre.
 
 ## Recorrido y autoridad
 
@@ -116,8 +118,10 @@ añade requisitos explícitos que el judge debe acreditar.
 
 El campo admite `requirements` (hasta 20 textos no vacíos, sin duplicados y de
 hasta 2000 caracteres cada uno), `model`, `variant` y `budget`. El presupuesto
-del judge admite `timeoutMs` (predeterminado: 180000) y `maxTurns`
-(predeterminado: 12). Por ejemplo, este campo puede añadirse al contrato:
+del judge admite `timeoutMs` (predeterminado: 180000), `maxTurns`
+(predeterminado: 12) y `maxTokens` opcional (entero de 1 a 100000000).
+`judge.budget.maxTokens` usa el mismo conteo y comprobación por turno que `budget.maxTokens`,
+pero es independiente del tope agregado de la card. Por ejemplo, este campo puede añadirse al contrato:
 
 ```json
 {

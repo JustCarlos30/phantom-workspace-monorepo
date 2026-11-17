@@ -1,6 +1,6 @@
 import { startGate } from './gate.mjs';
 import { connect, resultText } from './runtime.mjs';
-import { modelRef, usage } from './opencode.mjs';
+import { modelRef, spentTokens, usage } from './opencode.mjs';
 
 export function judgeItems(spec) {
   return [
@@ -60,12 +60,14 @@ export function parseVerdict(text, items) {
 export async function runJudge({ root, spec, items, changed, patch, truncated, model, variant, provider, binary, env, signal, tracker }) {
   const prompt = judgePrompt({ root, spec, items, changed, patch, truncated });
   const budget = { timeoutMs: spec.judge.budget.timeoutMs, maxTurns: spec.judge.budget.maxTurns, maxTools: 0 };
+  if (spec.judge.budget.maxTokens !== undefined) budget.maxTokens = spec.judge.budget.maxTokens;
   const gate = await startGate({ root, spec: { lane: 'inspect', scope: [], budget } });
   let engine;
   try {
     const connection = await connect({ root, gate, budget, provider, binary, env, signal, tracker });
     engine = connection.engine;
     const sessionId = connection.session.id;
+    if (spec.judge.budget.maxTokens !== undefined) gate.meter(async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.timeout(10000))));
     const timeout = AbortSignal.timeout(budget.timeoutMs);
     const stopSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const response = await engine.request('POST', `/session/${sessionId}/message`, {
