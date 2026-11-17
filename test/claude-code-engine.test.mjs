@@ -187,6 +187,47 @@ test('el segundo proceso no puede reutilizar autorizaciones de modelo del primer
   await assert.rejects(f.send('Otra ronda'), /claude_code_unauthorized_request: 1 mensajes reales, 0 turnos/);
 });
 
+for (const type of ['stream_event', 'assistant']) {
+  test(`${type} real sin /model detiene en vivo un proceso que espera 30 s`, async t => {
+    const rogue = message('msg_rogue');
+    const event = type === 'assistant' ? { type, message: rogue } : { type, event: { type: 'message_start', message: rogue } };
+    const f = await fixture(t, { steps: [event, { type: 'wait', ms: 30000 }] });
+    const started = performance.now();
+    await assert.rejects(f.send('Sin autorización', {}, AbortSignal.timeout(5000)), /claude_code_unauthorized_request: 1 mensajes reales, 0 turnos/);
+    assert.ok(performance.now() - started < 5000);
+    assert.equal(f.gate.turns, 0);
+    assert.throws(() => process.kill(f.engine.pid, 0), { code: 'ESRCH' });
+  });
+}
+
+test('el corte en vivo escala a SIGKILL e impide una herramienta posterior', async t => {
+  const f = await fixture(t, { ignoreTerm: true, steps: [
+    { type: 'stream_event', event: { type: 'message_start', message: message('msg_rogue') } },
+    { type: 'wait', ms: 4000 }, edit(), { type: 'wait', ms: 30000 },
+  ] });
+  const started = performance.now();
+  await assert.rejects(f.send('No editar', {}, AbortSignal.timeout(5000)), /claude_code_unauthorized_request: 1 mensajes reales, 0 turnos/);
+  assert.ok(performance.now() - started < 5000);
+  assert.throws(() => process.kill(f.engine.pid, 0), { code: 'ESRCH' });
+  assert.equal(await readFile(path.join(f.root, 'file.txt'), 'utf8'), 'antes\n');
+  assert.equal((await f.capture()).events.some(e => e.endpoint === '/before'), false);
+});
+
+test('message_start autorizado con deltas e IDs repetidos completa sin detenerse', async t => {
+  const f = await fixture(t, { steps: [
+    { type: 'assistant', message: message('msg_hook_notice') },
+    { type: 'turn' },
+    { type: 'stream_event', event: { type: 'message_start', message: message('msg_1') } },
+    { type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 7 } } },
+    { type: 'assistant', message: message('msg_1') },
+    { type: 'wait', ms: 100 }, edit(),
+  ] });
+  assert.equal((await f.send()).parts[0].text, 'Respuesta fake');
+  assert.equal(f.gate.turns, 1);
+  assert.equal(f.engine.spent(), 10);
+  assert.equal(await readFile(path.join(f.root, 'file.txt'), 'utf8'), 'después\n');
+});
+
 test('abort por señal mata el proceso, conserva el motivo y stop elimina el mod de forma idempotente', async t => {
   const f = await fixture(t, { ignoreTerm: true, steps: [{ type: 'wait', ms: 10000 }] });
   const controller = new AbortController(), reason = new Error('Abort solicitado');

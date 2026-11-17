@@ -84,8 +84,9 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
       if (managed) managed.start();
       else child.stdin.end(input);
       const outcome = await closed;
-      onClosed?.();
+      const closeError = onClosed?.();
       stopSignal.throwIfAborted();
+      if (closeError) throw closeError;
       if (outcome?.error) throw new Error('process_guard: ' + outcome.error);
       return { stdout, processError, outcome };
     } finally {
@@ -124,10 +125,18 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
       '--permission-mode', 'dontAsk', '--setting-sources', '', '--strict-mcp-config', '--tools', builtin.join(','), '--allowedTools', [...builtin, ...own].join(','),
       '--disable-slash-commands', '--settings', '{}', '--plugin-dir', temp];
     const turnsBefore = gate.turns, realMessages = new Set(), deltas = new Map();
-    let result, currentId, lastId;
+    let result, currentId, lastId, unauthorized;
     const record = message => {
       if (!message?.id || String(message.id).startsWith('msg_hook_')) return;
-      realMessages.add(message.id); lastId = message.id;
+      if (!realMessages.has(message.id)) {
+        realMessages.add(message.id);
+        const turns = gate.turns - turnsBefore;
+        if (realMessages.size > turns) {
+          unauthorized ??= new Error(`claude_code_unauthorized_request: ${realMessages.size} mensajes reales, ${turns} turnos`);
+          active.abort();
+        }
+      }
+      lastId = message.id;
       const previous = messages.get(message.id);
       messages.set(message.id, { ...previous, ...message, usage: { ...previous?.usage, ...message.usage, ...deltas.get(message.id) } });
     };
@@ -143,7 +152,7 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
         }
       }
       if (event?.type === 'result') result = event;
-    }, () => { results.push(result ?? {}); if (result) lastResult = result; });
+    }, () => { results.push(result ?? {}); if (result) lastResult = result; return unauthorized; });
     if (!gate.ready) throw new Error('claude_code_mod_missing: Claude Code no confirmó el mod de control de Phantom');
     if (!result) throw new Error('claude_code_no_result: ' + stderr);
     const turns = gate.turns - turnsBefore;
