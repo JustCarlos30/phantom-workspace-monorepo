@@ -142,6 +142,26 @@ export class Store {
       return task;
     });
   }
+  // Amplía el techo de tokens de una tarea detenida sin tocar el resto del contrato.
+  // Solo sube el límite, exige motivo y deja historial con el consumo del intento previo.
+  amendBudget(taskId, { maxTokens, reason, expected } = {}) {
+    if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 100000000) throw new Error('maxTokens debe estar entre 1 y 100000000');
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error('Se requiere un motivo (--reason)');
+    return this.transaction(() => {
+      const task = this.task(taskId);
+      if (!['ready', 'blocked'].includes(task.status)) throw new Error(`Solo se amplía el presupuesto de una tarea ready o blocked, no ${task.status}`);
+      if (task.parentTaskId) throw new Error('El presupuesto de un hijo forma parte del plan aprobado de su card; amplía el de la card');
+      const from = task.contract.budget.maxTokens ?? null;
+      if (expected !== undefined && expected !== from) throw new Error(`El límite vigente es ${from}, no ${expected}`);
+      if (from !== null && maxTokens <= from) throw new Error(`El nuevo límite debe superar el vigente (${from})`);
+      const previous = task.latestRun ? this.run(task.latestRun) : null;
+      task.contract.budget.maxTokens = maxTokens;
+      const entry = { at: now(), from, to: maxTokens, reason: reason.trim(), afterRun: task.latestRun ?? null, tokensSpent: previous?.tokensSpent ?? null };
+      task.budgetHistory = [...(task.budgetHistory ?? []), entry];
+      this.saveTask(task); this.event(taskId, null, 'task.budget_amended', entry);
+      return task;
+    });
+  }
   run(runId) {
     const run = parse(this.db.prepare('SELECT document FROM runs WHERE id=?').get(runId));
     if (!run) throw new Error(`Intento desconocido: ${runId}`);

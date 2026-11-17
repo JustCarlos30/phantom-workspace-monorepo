@@ -44,6 +44,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
+  amend ID --max-tokens N --reason T   Ampliar el límite de tokens de una tarea bloqueada
+       [--revision N]                   (solo sube; revision = límite vigente esperado)
   recovery-status [ID]                 Inspeccionar controladores y procesos registrados
   recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
   verify ID                            Verificar artefacto recuperado, sin llamar al modelo
@@ -123,7 +125,7 @@ try {
     data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
     scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
     'shell-command': { type: 'string', multiple: true },
-    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
+    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, 'max-tokens': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
     action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
     target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
@@ -352,6 +354,11 @@ try {
           if (task.status !== 'completed') process.exitCode = 1;
         }
         else if (command === 'cancel') output(store.cancel(argument));
+        else if (command === 'amend') {
+          if (!argument) throw new Error('amend requiere el ID de tarea');
+          const int = v => v === undefined ? undefined : (/^\d+$/.test(v) ? Number(v) : NaN);
+          output(store.amendBudget(argument, { maxTokens: int(values['max-tokens']), reason: values.reason, expected: int(values.revision) }));
+        }
         else if (command === 'run') {
           const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
