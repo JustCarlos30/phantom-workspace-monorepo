@@ -769,3 +769,10 @@ Compara OpenCode limpio (`native`), el runtime de `main` (`harness-main`, config
 ## Ampliar el presupuesto de tokens de una tarea detenida
 
 `phantom amend ID --max-tokens N --reason "motivo" [--revision LIMITE_ACTUAL]` sube `budget.maxTokens` de una tarea `ready` o `blocked` sin tocar el resto del contrato. Solo permite subir el límite, exige motivo, no aplica a hijos (su presupuesto es parte del plan de la card; se amplía el de la card) y registra en `budgetHistory` y en el evento `task.budget_amended` el límite anterior, el nuevo y los tokens del último intento. Después, `phantom run ID` reintenta con el nuevo techo; el consumo de cada intento se mide por separado.
+
+Por ejemplo, para ampliar de 24000 a 80000 tokens una tarea bloqueada con `budget.maxTokens` en 24000 y reintentarla:
+
+```sh
+phantom amend ID --max-tokens 80000 --reason "Ampliar el presupuesto para completar la tarea" --revision 24000
+phantom run ID --model proveedor/modelo
+```
