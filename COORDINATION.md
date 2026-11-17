@@ -112,6 +112,8 @@ local: un worktree no es un sandbox de procesos.
 ## Judge de requisitos
 
 El judge es opcional y se admite en cards coordinadas con plan y en tareas `direct`.
+
+La política del proyecto puede hacerlo obligatorio mediante `phantom.policy.json` en la raíz, con formato `{"judgeRequired":["src", "bin/phantom.mjs"]}`. Solo admite esa clave y rutas relativas únicas de archivos o directorios: `[]` no exige judge y `["."]` lo exige para todo el proyecto. Se comprueba al crear el contrato y de nuevo al ejecutar; los hijos de una card quedan cubiertos por el judge del padre. Sin archivo no hay rutas obligatorias; un archivo inválido bloquea. `phantom.policy.json` está protegido del scope en cualquier nivel: ningún ejecutor puede editarlo, lo cambia una persona.
 En `direct` no se combina con `git`. Se activa
 con el campo `judge` del contrato completo o con cualquiera de las opciones
 `--judge`, `--require` o `--judge-model` de `card`. `--require` es repetible y

@@ -2,6 +2,7 @@ import path from 'node:path';
 import { stat } from 'node:fs/promises';
 import { isNodeTest } from './test-report.mjs';
 import { skillRequirements } from './skill-format.mjs';
+import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
 
 export function relativeFile(value) {
   if (typeof value !== 'string' || !value || value.includes('\0') || value.includes('\\') || path.isAbsolute(value)) {
@@ -52,7 +53,7 @@ export function contract(input) {
   if (input.lane === 'inspect' && checks.length) throw new Error('La inspección usa herramientas de lectura; no ejecuta comandos');
   const protectedFiles = new Set(checks.flatMap(c => c.protect));
   for (const file of scope) {
-    if (protectedFiles.has(file) || /(^|\/)AGENTS\.md$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
+    if (protectedFiles.has(file) || /(^|\/)(AGENTS\.md|phantom\.policy\.json)$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
   }
   const b = input.budget ?? {};
   for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs', 'maxTokens'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
@@ -152,6 +153,12 @@ export function contract(input) {
 
 export async function lintContract(input, normalized = contract(input)) {
   const errors = [], warnings = [];
+  if (!normalized.judge) {
+    try {
+      const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
+      if (files.length) errors.push(`judge obligatorio por política (phantom.policy.json): ${files.join(', ')}`);
+    } catch (error) { errors.push(error.message); }
+  }
   const inspect = async (raw, spec, prefix = '') => {
     const error = message => errors.push(`${prefix}${message}`);
     const warn = message => warnings.push(`${prefix}${message}`);

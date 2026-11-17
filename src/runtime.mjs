@@ -12,6 +12,7 @@ import { Skills, SkillSession } from './skills.mjs';
 import { responsePolicy, economyPolicy, encodeContext, declaredExecution } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
+import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
 
 export function promptFor(spec, profile, { responseMode = 'brief', contextFormat = 'compact' } = {}) {
   return `Eres el ejecutor de Phantom. Trabaja exclusivamente dentro del mandato adjunto.
@@ -77,6 +78,11 @@ export async function execute(store, taskId, options = {}) {
     if (owned) knowledge = new Knowledge(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'knowledge.sqlite'));
     if (ownSkills) skills = new Skills(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'skills.sqlite'));
     options = declaredExecution(store.task(taskId).contract, options);
+    const task = store.task(taskId), contract = task.contract;
+    if (!task.parentRunId && !contract.judge) {
+      const files = judgeRequiredFiles(await judgePolicy(contract.workspace), contract.scope);
+      if (files.length) throw new Error('judge_required_by_policy: el alcance toca rutas que exigen judge (phantom.policy.json): ' + files.join(', '));
+    }
     if (store.task(taskId).contract.lane === 'coordinated') {
       const { executeCoordinated } = await import('./coordination.mjs');
       return await executeCoordinated(store, taskId, { ...options, knowledge, skills,
