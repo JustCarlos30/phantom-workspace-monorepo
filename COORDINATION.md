@@ -118,8 +118,10 @@ añade requisitos explícitos que el judge debe acreditar.
 
 El campo admite `requirements` (hasta 20 textos no vacíos, sin duplicados y de
 hasta 2000 caracteres cada uno), `model`, `variant` y `budget`. El presupuesto
-del judge admite `timeoutMs` (predeterminado: 180000) y `maxTurns`
-(predeterminado: 12). Por ejemplo, este campo puede añadirse al contrato:
+del judge admite `timeoutMs` (predeterminado: 180000), `maxTurns`
+(predeterminado: 12) y `maxTokens` opcional (entero de 1 a 100000000).
+`judge.budget.maxTokens` usa el mismo conteo y comprobación por turno que `budget.maxTokens`,
+pero es independiente del tope agregado de la card. Por ejemplo, este campo puede añadirse al contrato:
 
 ```json
 {

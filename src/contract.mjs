@@ -119,10 +119,11 @@ export function contract(input) {
     if (judge.variant !== undefined && (typeof judge.variant !== 'string' || !judge.variant.trim())) throw new Error('judge.variant requiere un string no vacío');
     const budget = judge.budget === undefined ? {} : judge.budget;
     if (!budget || typeof budget !== 'object' || Array.isArray(budget)) throw new Error('judge.budget inválido');
-    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
+    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns', 'maxTokens'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
     result.judge = { requirements: trimmed, budget: {
       timeoutMs: positive(budget.timeoutMs === undefined ? 180000 : budget.timeoutMs, 'judge.timeoutMs', 900000),
       maxTurns: positive(budget.maxTurns === undefined ? 12 : budget.maxTurns, 'judge.maxTurns', 50),
+      ...(budget.maxTokens !== undefined ? { maxTokens: positive(budget.maxTokens, 'judge.maxTokens', 100000000) } : {}),
     }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}) };
   }
   if (input.shell !== undefined) {

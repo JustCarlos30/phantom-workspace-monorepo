@@ -31,9 +31,26 @@ test('el padre coordinated acepta y normaliza maxTokens', () => {
   });
 });
 
-test('el hijo admite maxTokens y judge.budget sigue rechazándolo', () => {
+test('el hijo y judge.budget admiten maxTokens y judge valida su rango', () => {
   assert.equal(contract(card({ maxTokens: 10 })).coordination.children[0].budget.maxTokens, 10);
-  assert.throws(() => contract({ ...card(), judge: { budget: { maxTokens: 10 } } }), /Límite de judge desconocido: maxTokens/);
+  for (const maxTokens of [1, 10, 100000000]) {
+    assert.deepEqual(contract({ ...card(), judge: { budget: { maxTokens } } }).judge.budget, {
+      timeoutMs: 180000, maxTurns: 12, maxTokens,
+    });
+  }
+  for (const maxTokens of [0, 1.5, '10', 100000001]) {
+    assert.throws(() => contract({ ...card(), judge: { budget: { maxTokens } } }), { message: 'judge.maxTokens debe estar entre 1 y 100000000' });
+  }
+});
+
+test('spentTokens suma todos los mensajes assistant sin id', () => {
+  for (const id of [undefined, null]) {
+    assert.equal(spentTokens([message(id, { input: 10, output: 5 }), message(id, { input: 2, reasoning: 3 })]), 20);
+  }
+});
+
+test('spentTokens cuenta los valores negativos como cero', () => {
+  assert.equal(spentTokens([message('a', { input: -10, output: 5, reasoning: -3 }), message('b', { input: 2, output: -4, reasoning: 1 })]), 8);
 });
 
 test('spentTokens suma input, output y reasoning deduplicados sin cache', () => {
