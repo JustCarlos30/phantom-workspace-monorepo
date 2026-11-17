@@ -25,8 +25,10 @@ test('la normalización sin maxTokens conserva sus bytes', () => {
   }));
 });
 
-test('el padre coordinated rechaza maxTokens', () => {
-  assert.throws(() => contract({ ...card(), budget: { maxTokens: 10 } }), { message: 'Los tokens se declaran por hijo; el padre no admite maxTokens' });
+test('el padre coordinated acepta y normaliza maxTokens', () => {
+  assert.deepEqual(contract({ ...card(), budget: { maxTokens: 10 } }).budget, {
+    timeoutMs: 180000, maxTurns: 8, maxTools: 40, maxRepairs: 0, maxTokens: 10,
+  });
 });
 
 test('el hijo admite maxTokens y judge.budget sigue rechazándolo', () => {

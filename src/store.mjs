@@ -239,6 +239,29 @@ export class Store {
       this.saveRun(run); this.saveTask(task); this.event(task.id, runId, type, data);
     });
   }
+  aggregateTokenLimit(runId) {
+    const run = this.run(runId);
+    if (!run.parentRunId) return null;
+    const parent = this.run(run.parentRunId);
+    return this.task(parent.taskId).contract.budget.maxTokens ?? null;
+  }
+  chargeTokens(runId, spent) {
+    if (!Number.isSafeInteger(spent) || spent < 0) throw new Error('Consumo de tokens no medible');
+    return this.transaction(() => {
+      const { run } = this.active(runId);
+      run.tokensSpent = spent;
+      this.saveRun(run);
+      let aggregate = null, aggregateLimit = null;
+      if (run.parentRunId) {
+        const parent = this.active(run.parentRunId);
+        parent.run.childTokens = { ...parent.run.childTokens, [run.id]: spent };
+        this.saveRun(parent.run);
+        aggregate = Object.values(parent.run.childTokens).reduce((sum, value) => sum + value, 0);
+        aggregateLimit = parent.task.contract.budget.maxTokens ?? null;
+      }
+      return { spent, aggregate, aggregateLimit };
+    });
+  }
   consume(runId, kind) {
     return this.transaction(() => {
       const { run, task } = this.active(runId);

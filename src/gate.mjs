@@ -105,11 +105,14 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         await assertAuthority?.();
         skills?.assertReady();
         if (++turns > spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
-        if (spec.budget.maxTokens !== undefined) {
+        const aggregateLimit = typeof store?.aggregateTokenLimit === 'function' ? store.aggregateTokenLimit(runId) : null;
+        if (spec.budget.maxTokens !== undefined || aggregateLimit !== null) {
           if (!medidor) throw new Error('Presupuesto de tokens sin medidor');
           const spent = await medidor();
           if (!Number.isSafeInteger(spent) || spent < 0) throw new Error('Consumo de tokens no medible');
-          if (spent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
+          const charge = typeof store?.chargeTokens === 'function' ? store.chargeTokens(runId, spent) : null;
+          if (spec.budget.maxTokens !== undefined && spent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
+          if (charge && charge.aggregateLimit !== null && charge.aggregate >= charge.aggregateLimit) throw new Error('Presupuesto agregado de tokens agotado');
         }
         store?.consume(runId, 'model'); store?.event(taskId, runId, 'model.requested', { model: data.model });
       } else if (req.url === '/before') {

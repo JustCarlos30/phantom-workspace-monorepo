@@ -27,7 +27,7 @@ phantom card "Integrar API y cliente" --workspace /ruta/al/repo \
   --protect integration.test.mjs --plan /ruta/al/plan.json
 ```
 
-`budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo, no en el padre de una card con coordinación: cuenta input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo.
+`budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: cuenta input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge.
 
 Un contrato completo permite elegir los límites del padre. Una card sin plan
 puede conservarse como borrador; ejecutarla requiere `coordination` y checks del

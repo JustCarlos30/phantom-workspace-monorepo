@@ -55,7 +55,6 @@ export function contract(input) {
   }
   const b = input.budget ?? {};
   for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs', 'maxTokens'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
-  if (input.coordination !== undefined && b.maxTokens !== undefined) throw new Error('Los tokens se declaran por hijo; el padre no admite maxTokens');
   const maxRepairs = b.maxRepairs ?? 0;
   if (!Number.isSafeInteger(maxRepairs) || maxRepairs < 0 || maxRepairs > 3) throw new Error('maxRepairs debe estar entre 0 y 3');
   const dependencies = input.dependencies ?? [];
