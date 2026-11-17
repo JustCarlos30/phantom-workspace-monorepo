@@ -654,6 +654,37 @@ Cada intento inicia un servidor OpenCode propio en localhost, con autenticación
 
 El guard registra la intención de cada herramienta **antes del efecto**, comprueba sesión, alcance y límites, y registra después el resultado observado. Se habilitan lectura/búsqueda y edición acotada; los comandos de verificación pertenecen al controlador. La ejecución de herramientas adicionales se incorporará al ampliar el contrato.
 
+## Ejecutor Claude Code
+
+Además de OpenCode, Phantom puede ejecutar con el binario `claude` instalado (Claude Code) cuando el modelo se declara como `claude-code/<modelo>`: en `--model`, en `model` del contrato o de un hijo, y en `judge.model`. Por ejemplo `--model claude-code/haiku`. Cualquier otro modelo sigue el camino de OpenCode sin cambios. Integración comprobada con Claude Code 2.1.326.
+
+```sh
+phantom do "Corrige sum en sum.mjs" --workspace RUTA --scope sum.mjs \
+  --check '["node","--test","test/sum.test.mjs"]' --model claude-code/haiku
+phantom inspect "¿Qué hace sum.mjs?" --workspace RUTA --model claude-code/haiku
+phantom ask "Explica el contrato" --workspace RUTA --model claude-code/haiku
+```
+
+Qué cubre: `do`, `run`, `inspect`, `ask`, hijos de cards, judge, Bash con coincidencia exacta (`shell.commands`), contexto y citas (`mcp__phantom__context`, `mcp__phantom__source`) y skills (`mcp__phantom__skills_*`). `--variant` se pasa como `--effort` y admite `low`, `medium`, `high`, `xhigh` y `max`.
+
+Cómo se controla:
+
+- **Mismo gate.** El gate decide sobre acciones neutrales; cada motor aporta su dialecto (`integrations/opencode/dialect.mjs`, `integrations/claude-code-dialect.mjs`). Alcance, carril, presupuestos y eventos son los mismos que con OpenCode.
+- **Mod de control.** Phantom genera en un directorio temporal un mod (`integrations/claude-code-mod.mjs`) y lo carga con `--plugin-dir`. El mod pide autorización al gate antes de cada petición al modelo y antes y después de cada herramienta, y sirve las herramientas propias de Phantom. Si el gate rechaza o el mod falla con una excepción, la petición no sale.
+- **Proceso aislado.** `claude -p` se lanza sin fuentes de configuración del usuario ni del proyecto, sin MCP ajenos, con entorno construido desde cero y solo las herramientas del carril. El prompt viaja por stdin.
+- **Un proceso por mensaje.** Cada ronda de reparación lanza un proceso nuevo que recibe el prompt original, la respuesta anterior y el fallo; no conserva la conversación. Los procesos quedan en el registro de procesos del intento.
+- **Falla cerrada al terminar.** El intento se bloquea si el mod no confirmó su carga (`claude_code_mod_missing`), si no hay resultado, si aparece un mensaje del modelo que el gate no autorizó (`claude_code_unauthorized_request`), si el gate rechazó (`claude_code_refused`) o si Claude Code reporta error. Un mensaje no autorizado detiene el proceso en cuanto empieza a llegar.
+
+Límites conocidos:
+
+- Si el mod se cuelga, Claude Code lo descarga a los 5 segundos y la petición pendiente sale sin autorización. Phantom lo detecta por conteo y detiene el proceso, pero esa petición ya se envió.
+- `--safe-mode` o `disableAllHooks` apagarían el mod; Phantom no los usa y el conteo de mensajes lo detectaría.
+- La compactación de contexto está desactivada con Claude Code.
+- `budget.maxTokens` suma input + escritura de caché + output reportados por Claude Code; la lectura de caché no cuenta.
+- El coste es el que reporta Claude Code; no acredita cargo de factura.
+
+Las pruebas usan un binario falso (`test/fake-claude.mjs`) contra el gate real y no llaman a ningún modelo: `node --test test/claude-code.test.mjs test/claude-code-engine.test.mjs`.
+
 ## Estado y evidencia
 
 Estado por defecto: `${XDG_STATE_HOME:-~/.local/state}/phantom`. Se puede elegir con `--data` o `PHANTOM_HOME`. Mantén el estado y la evidencia fuera del workspace que ejecuta el agente.
