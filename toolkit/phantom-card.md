@@ -42,17 +42,35 @@ Aprobación quién, cuándo y qué alcance y resultado aprobó, o el bloqueo pen
 La investigación de un hijo no acredita aprobación. Los pequeños cambios
 reversibles siguen directos, sin añadir estas puertas de aprobación.
 
-## Delegación selectiva
+## Plan y ruteo
 
-Como pauta configurable, considera delegar investigación que cruza varias áreas
-o compara alternativas, o tras dos rondas focalizadas sin resolver una
-incertidumbre relevante. También puede compensar trabajo mecánico repetitivo,
-acotado y verificable. Compara el beneficio con el coste de coordinación; las
-ediciones pequeñas siguen directas. No es un umbral automático ni un permiso.
+Antes de ejecutar, decide el plan y decláralo en el contrato; no lo dejes al
+ejecutor.
 
-Si está autorizado, usa un único nivel nativo de hijos: define alcance, inputs,
-output, checks y budget de cada uno. Asigna un escritor por nota compartida;
-el padre revisa, verifica y consolida las entregas antes de integrar.
+- **Clasifica el pedido.** Consulta o conversación: responde sin crear tarea.
+  Lectura o investigación del repositorio: `inspect`. Cambio pequeño, acotado y
+  verificable por checks: `direct`. Trabajo que cruza varias áreas, admite
+  partes independientes o no cabe en un contexto: `coordinated` con plan de
+  hijos.
+- **Descompón solo cuando lo justifique.** Compara el beneficio con el coste de
+  coordinación: una cadena dependiente que cabe en un contexto va en una sola
+  tarea. Cada hijo declara alcance, inputs, output, checks y budget propios, con
+  un único propietario por archivo.
+- **Declara modelo y esfuerzo** por tarea o por hijo con `model` y `variant`,
+  proporcionales a la dificultad: lo rápido, mecánico o bien especificado va al
+  modelo económico disponible con esfuerzo bajo; reserva el modelo más capaz y
+  el esfuerzo alto para núcleo, diseño difícil o un reintento tras un fallo. Usa
+  solo modelos comprobados en este entorno.
+- **Declara el presupuesto.** `budget.maxTokens` por tarea o por hijo y, en una
+  card, el tope agregado en el padre.
+- **Declara el judge** cuando el alcance toque rutas de `phantom.policy.json`
+  (es obligatorio y la admisión rechaza el contrato si falta) o cuando los
+  checks no basten para acreditar el objetivo. Ponlo en un modelo distinto al
+  del ejecutor y escribe requisitos comprobables.
+
+Usa un único nivel nativo de hijos. Asigna un escritor por nota compartida; el
+padre revisa, verifica y consolida las entregas antes de integrar. Decidir el
+plan no sustituye la aprobación del usuario para cambios fuertes.
 
 ## Entrega y revisión
 

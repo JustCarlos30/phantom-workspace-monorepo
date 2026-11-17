@@ -32,10 +32,24 @@ test('contrato sin judge conserva la normalización sin esa clave', async t => {
 test('judge requiere lane coordinated con plan y no se admite en hijos', async t => {
   const { spec } = await coordinationFixture(t);
   const { coordination, ...withoutPlan } = spec;
-  for (const input of [{ ...withoutPlan, lane: 'direct' }, withoutPlan, { ...withoutPlan, lane: 'inspect', scope: [], checks: [] }]) {
-    assert.throws(() => contract({ ...input, judge: {} }), { message: 'judge requiere una card con plan coordination' });
+  for (const input of [withoutPlan, { ...withoutPlan, lane: 'inspect', scope: [], checks: [] }]) {
+    assert.throws(() => contract({ ...input, judge: {} }), { message: 'judge requiere una card con plan coordination o una tarea direct' });
   }
   assert.throws(() => contract({ ...spec, coordination: { ...coordination, children: coordination.children.map(child => ({ ...child, judge: {} })) } }), /Campo de hijo desconocido: judge/);
+});
+
+test('judge direct se acepta y normaliza igual que en una card', async t => {
+  const { spec } = await coordinationFixture(t);
+  const { coordination, ...direct } = spec;
+  for (const judge of [{}, { requirements: ['  Evidencia  '] }, { requirements: ['Uno', 'Dos'], model: 'fixture/judge', variant: 'high', budget: { timeoutMs: 1000, maxTurns: 2, maxTokens: 100 } }]) {
+    assert.deepEqual(contract({ ...direct, lane: 'direct', judge }).judge, contract({ ...spec, judge }).judge);
+  }
+});
+
+test('judge direct no se combina con git', async t => {
+  const { spec } = await coordinationFixture(t);
+  const { coordination, ...direct } = spec;
+  assert.throws(() => contract({ ...direct, lane: 'direct', judge: {}, git: { message: 'Cambio' } }), { message: 'judge no se combina con git en una tarea direct' });
 });
 
 test('judge rechaza claves desconocidas y formas inválidas', async t => {

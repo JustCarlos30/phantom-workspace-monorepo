@@ -1,0 +1,20 @@
+{
+  "judgeRequired": [
+    "bin/phantom.mjs",
+    "integrations",
+    "src/checks.mjs",
+    "src/contract.mjs",
+    "src/coordination.mjs",
+    "src/gate.mjs",
+    "src/git-integration.mjs",
+    "src/judge.mjs",
+    "src/managed-process.mjs",
+    "src/opencode.mjs",
+    "src/policy.mjs",
+    "src/recovery.mjs",
+    "src/runtime.mjs",
+    "src/store.mjs",
+    "src/workspace.mjs",
+    "src/worktrees.mjs"
+  ]
+}
