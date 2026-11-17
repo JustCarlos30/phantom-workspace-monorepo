@@ -1,6 +1,8 @@
 import { startGate } from './gate.mjs';
 import { connect, resultText } from './runtime.mjs';
 import { modelRef, spentTokens, usage } from './opencode.mjs';
+import { claudeModel, runClaudeCode } from './claude-code.mjs';
+import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 
 export function judgeItems(spec) {
   return [
@@ -61,9 +63,22 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, m
   const prompt = judgePrompt({ root, spec, items, changed, patch, truncated });
   const budget = { timeoutMs: spec.judge.budget.timeoutMs, maxTurns: spec.judge.budget.maxTurns, maxTools: 0 };
   if (spec.judge.budget.maxTokens !== undefined) budget.maxTokens = spec.judge.budget.maxTokens;
-  const gate = await startGate({ root, spec: { lane: 'inspect', scope: [], budget } });
+  const gate = await startGate({ root, spec: { lane: 'inspect', scope: [], budget }, ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
   let engine;
   try {
+    if (claudeModel(model) !== null) {
+      const response = await runClaudeCode({ root, gate, prompt, model: claudeModel(model), binary, env, signal, timeoutMs: budget.timeoutMs,
+        onMeter: spec.judge.budget.maxTokens !== undefined ? meter => gate.meter(meter) : undefined,
+      });
+      let verdict;
+      try { verdict = parseVerdict(response.text, items); }
+      catch (error) {
+        error.prompt = prompt;
+        error.response = response.text;
+        throw error;
+      }
+      return { ...verdict, model, variant: variant ?? null, sessionId: response.sessionId, usage: response.usage, prompt, response: response.text };
+    }
     const connection = await connect({ root, gate, budget, provider, binary, env, signal, tracker });
     engine = connection.engine;
     const sessionId = connection.session.id;

@@ -181,6 +181,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
       medidor = fn;
     },
     get ready() { return ready; },
+    get turns() { return turns; },
     bind(id) { if (sessionId) throw new Error('La sesión ya está vinculada'); sessionId = id; },
     async close() {
       server.closeAllConnections();
