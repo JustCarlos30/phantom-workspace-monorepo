@@ -1,13 +1,25 @@
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
 
-const script = JSON.parse(process.env.FAKE_CLAUDE_SCRIPT ?? '{}');
+const argv = process.argv.slice(2);
+if (argv.includes('--version')) {
+  console.log('9.9.9 (Fake Claude)');
+  process.exit(0);
+}
+let script = JSON.parse(process.env.FAKE_CLAUDE_SCRIPT ?? '{}');
+if (script.rounds) {
+  let index = 0;
+  try { index = Number(await readFile(script.counter, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  await writeFile(script.counter, String(index + 1));
+  script = { ...script, ...script.rounds[index] };
+}
 if (script.ignoreTerm) process.on('SIGTERM', () => {});
 let prompt = '';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) prompt += chunk;
-const argv = process.argv.slice(2);
 const pluginDir = argv[argv.indexOf('--plugin-dir') + 1];
 const capture = {
   argv, envNames: Object.keys(process.env).sort(), prompt, pluginDir,
@@ -42,11 +54,21 @@ for (const [index, step] of (script.steps ?? []).entries()) {
     if (step.message) emit({ type: 'assistant', message: step.message });
   } else if (step.type === 'assistant') {
     emit({ type: 'assistant', message: step.message });
+  } else if (step.type === 'stream_event') {
+    emit(step);
   } else if (step.type === 'tool') {
-    const callID = step.callID ?? 'call-' + index;
+    const callID = step.callID ?? 'call-' + process.pid + '-' + index;
     const response = await post('/before', { callID, tool: step.tool, args: step.args ?? {} });
     if (response.status === 200) {
-      const output = step.tool === 'Read' ? await readFile(path.resolve(process.cwd(), step.args.file_path), 'utf8') : step.output ?? '';
+      let output = step.output ?? '';
+      if (step.tool === 'Read') output = await readFile(path.resolve(process.cwd(), step.args.file_path), 'utf8');
+      else if (step.tool === 'Edit') {
+        const file = path.resolve(process.cwd(), step.args.file_path);
+        const text = await readFile(file, 'utf8');
+        if (!text.includes(step.args.old_string)) throw new Error('Edit: old_string ausente');
+        await writeFile(file, step.args.replace_all ? text.replaceAll(step.args.old_string, step.args.new_string) : text.replace(step.args.old_string, step.args.new_string));
+      } else if (step.tool === 'Write') await writeFile(path.resolve(process.cwd(), step.args.file_path), step.args.content);
+      else if (step.tool === 'Bash') output = (await promisify(exec)(step.args.command, { cwd: process.cwd() })).stdout;
       await post('/after', { callID, tool: step.tool, output });
     }
   } else if (step.type === 'wait') {

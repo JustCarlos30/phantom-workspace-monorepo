@@ -3,6 +3,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { startOpenCode, modelRef, usage, spentTokens } from './opencode.mjs';
+import { claudeModel, startClaudeCode } from './claude-code.mjs';
+import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
 import { check, checkCacheKey, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
@@ -38,6 +40,12 @@ export function resultText(response) {
 }
 
 async function prepareEngine(options) {
+  if (claudeModel(options.model) !== null) {
+    const engine = await startClaudeCode({ root: options.root, gate: options.gate, lane: options.lane, model: claudeModel(options.model),
+      binary: options.binary, env: options.env, signal: options.signal, tracker: options.tracker });
+    try { const health = await engine.request('GET', '/global/health'); return { engine, health }; }
+    catch (error) { await engine.stop(); throw error; }
+  }
   const engine = await startOpenCode(options);
   try {
     const timeout = AbortSignal.timeout(30000), startup = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
@@ -148,7 +156,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   const save = async (name, data) => { await writeFile(path.join(directory, name), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 }); return path.join(directory, name); };
   const stop = async () => { if (engine && !stopped) { stopped = true; await timed('engine_shutdown', () => engine.stop()); } };
   const start = () => {
-    startupJob = timed('engine_startup', () => prepareEngine({ root, gate, budget: spec.budget, provider, binary, env, signal: bootstrapSignal, tracker }))
+    startupJob = timed('engine_startup', () => prepareEngine({ root, gate, budget: spec.budget, provider, binary, env, signal: bootstrapSignal, tracker, model, lane: spec.lane }))
       .then(value => { engine = value.engine; store.patchRun(run.id, { enginePid: engine.pid }); return { value }; })
       .catch(error => ({ error }));
   };
@@ -186,7 +194,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       catch (e) { if (e.code !== 'ENOENT') throw e; originals[file] = null; }
     }
     await save('originals.json', originals);
-    gate = await startGate({ store, runId: run.id, root, spec, knowledge, policyStamp, skills: skillSession, assertAuthority, inheritedRules: delegation?.rules });
+    gate = await startGate({ store, runId: run.id, root, spec, knowledge, policyStamp, skills: skillSession, assertAuthority, inheritedRules: delegation?.rules,
+      ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
     if (startupMode === 'overlap') start();
     await timed('preflight', async () => {
       const rawResults = [], hits = [], keys = [];
@@ -230,7 +239,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     skillSession?.assertReady();
     const connection = await timed('session_attach', () => attachSession(initialized.value, { gate, signal: stopSignal }));
     engine = connection.engine; sessionId = connection.session.id;
-    gate.meter(async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.timeout(10000))));
+    gate.meter(engine.spent ? () => engine.spent() : async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.timeout(10000))));
     store.patchRun(run.id, { sessionId, artifacts: directory, engineVersion: connection.health.version, requestedModel: model, requestedVariant: variant ?? null });
     store.event(taskId, run.id, 'engine.connected', { sessionId, version: connection.health.version });
     const delivery = await initialContext(root, profile, { reuse: contextReuse });
@@ -251,7 +260,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       timings.handbacks.push({ round, bytes: Buffer.byteLength(summary), lines: summary.split('\n').filter(line => line.trim()).length });
       const messages = await engine.request('GET', `/session/${sessionId}/message`);
       await save(`messages-${round}.json`, messages);
-      store.patchRun(run.id, { usage: usage(messages) });
+      store.patchRun(run.id, { usage: engine.usage ? engine.usage() : usage(messages) });
       const verificationStart = stamp();
       store.phase(run.id, 'verifying');
       const beforeChecks = await snapshot(root);
@@ -318,7 +327,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       catch { /* Se termina también el proceso gestionado antes de cerrar el intento. */ }
       try {
         const messages = await engine.request('GET', `/session/${sessionId}/message`, undefined, AbortSignal.timeout(2000));
-        store.patchRun(run.id, { usage: usage(messages) }); await save('interrupted-messages.json', messages);
+        store.patchRun(run.id, { usage: engine.usage ? engine.usage() : usage(messages) }); await save('interrupted-messages.json', messages);
       } catch (failure) { store.event(taskId, run.id, 'usage.unavailable', { reason: failure.message }); }
     }
     await stop();
@@ -351,16 +360,16 @@ export async function converse({ workspace, text, model, variant, provider, sign
     finally { memory.close(); }
   }
   const spec = { lane: 'conversation', budget: { timeoutMs: 120000, maxTurns: 2, maxTools: 0 } };
-  const gate = await startGate({ root, spec });
+  const gate = await startGate({ root, spec, ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
   let engine;
   try {
-    const connection = await connect({ root, gate, budget: spec.budget, provider, binary, env }); engine = connection.engine;
+    const connection = await connect({ root, gate, budget: spec.budget, provider, binary, env, model, lane: 'conversation' }); engine = connection.engine;
     const timeout = AbortSignal.timeout(spec.budget.timeoutMs);
     const response = await engine.request('POST', `/session/${connection.session.id}/message`, {
       agent: 'phantom', model: selectedModel, ...(variant ? { variant } : {}),
       parts: [{ type: 'text', text: `Esta es una conversación sin ejecución ni herramientas. Responde a la consulta; no apliques cambios.\n${communication}\n\n${text}${remembered ? `\n\nMemoria pertinente con procedencia:\n${encodeContext(remembered, contextFormat)}` : ''}` }],
     }, signal ? AbortSignal.any([signal, timeout]) : timeout);
     const messages = await engine.request('GET', `/session/${connection.session.id}/message`);
-    return { text: resultText(response), usage: usage(messages) };
+    return { text: resultText(response), usage: engine.usage ? engine.usage() : usage(messages) };
   } finally { await engine?.stop(); await gate.close(); }
 }

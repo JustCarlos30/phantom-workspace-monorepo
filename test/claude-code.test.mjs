@@ -66,7 +66,7 @@ test('el prompt viaja por stdin y el entorno solo hereda las variables permitida
     'CLAUDE_CODE_DISABLE_CRON', 'DISABLE_COMPACT', 'CLAUDE_CODE_DISABLE_FILE_MENTIONS', 'PHANTOM_AGENT_POLICY_OFF', 'PHANTOM_AGENT_HOOKS_OFF',
     'FAKE_CLAUDE_SCRIPT', 'PHANTOM_CONTROL_URL', 'PHANTOM_CONTROL_TOKEN', 'PHANTOM_SESSION_ID'].sort();
   assert.deepEqual(observed.envNames, expectedNames);
-  assert.deepEqual(observed.argv, ['-p', '--model', 'fake', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
+  assert.deepEqual(observed.argv, ['-p', '--model', 'fake', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
     '--permission-mode', 'dontAsk', '--setting-sources', '', '--strict-mcp-config', '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep',
     '--disable-slash-commands', '--settings', '{}', '--plugin-dir', observed.pluginDir]);
 });
@@ -96,12 +96,12 @@ test('Read fuera del root recibe 403 del gate real', async t => {
   assert.equal(events.some(event => event.endpoint === '/after'), false);
 });
 
-test('Edit desconocido para el dialecto recibe 403', async t => {
+test('Edit en inspect recibe 403', async t => {
   const { run, root } = await fixture(t);
   const capture = path.join(root, 'capture.json');
   await run({ capture, steps: [turn('msg_1'), { type: 'tool', tool: 'Edit', args: { file_path: 'file.txt', old_string: 'local', new_string: 'intrusión' } }] });
   const { events } = JSON.parse(await readFile(capture, 'utf8'));
-  assert.deepEqual(events.find(event => event.endpoint === '/before'), { endpoint: '/before', status: 403, body: { error: 'Herramienta fuera del contrato de etapa 1: Edit' } });
+  assert.deepEqual(events.find(event => event.endpoint === '/before'), { endpoint: '/before', status: 403, body: { error: 'El mandato solo permite lectura' } });
   assert.equal(await readFile(path.join(root, 'file.txt'), 'utf8'), 'Evidencia local\n');
 });
 
@@ -158,7 +158,7 @@ test('el plugin temporal contiene el mod exacto y se elimina al terminar', async
   await run({ capture, copyMod, steps: [turn('msg_1')] });
   const observed = JSON.parse(await readFile(capture, 'utf8'));
   assert.deepEqual(await readFile(copyMod), await readFile(new URL('../integrations/claude-code-mod.mjs', import.meta.url)));
-  assert.deepEqual(observed.plugin, { name: 'phantom-gate', version: '0.1.0', description: 'Control de Phantom', author: { name: 'phantom' } });
+  assert.deepEqual(observed.plugin, { name: 'phantom', version: '0.1.0', description: 'Control de Phantom', author: { name: 'phantom' } });
   assert.deepEqual(observed.hooks, { description: 'Phantom gate', modules: ['./register.js'] });
   assert.ok(path.basename(observed.pluginDir).startsWith('phantom-claude-'));
   await assert.rejects(access(observed.pluginDir), { code: 'ENOENT' });
