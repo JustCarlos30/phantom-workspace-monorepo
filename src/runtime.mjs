@@ -91,7 +91,7 @@ export async function execute(store, taskId, options = {}) {
   } finally { if (owned) knowledge?.close(); if (ownSkills) skills?.close(); }
 }
 
-async function executeTask(store, taskId, { model, variant, artifacts, provider, signal, binary, env, knowledge, skills, delegation, contextReuse = true, responseMode = 'brief', contextFormat = 'compact', startupMode = 'overlap' } = {}) {
+async function executeTask(store, taskId, { model, variant, artifacts, provider, signal, binary, env, knowledge, skills, delegation, judge, contextReuse = true, responseMode = 'brief', contextFormat = 'compact', startupMode = 'overlap' } = {}) {
   const clock = performance.now();
   responsePolicy(responseMode); encodeContext({}, contextFormat);
   if (!['serial', 'overlap'].includes(startupMode)) throw new Error('startupMode debe ser serial u overlap');
@@ -286,6 +286,36 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         skillSession?.assertReady();
         let final = await snapshot(root);
         if (final.hash !== verified.hash) throw new Error('El workspace cambió después de verificar; la evidencia quedó obsoleta');
+        if (spec.judge) {
+          const { judgeItems, parseVerdict, runJudge } = await import('./judge.mjs');
+          const items = judgeItems(spec);
+          const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
+          const judgeModel = spec.judge.model ?? model;
+          const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
+          store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash });
+          let result;
+          try {
+            result = await timed('judge', () => (judge ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated,
+              model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
+          } catch (error) {
+            if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
+            if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
+            const message = error instanceof Error ? error.message : String(error);
+            throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+          }
+          const { passed, verdicts, summary } = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+          try {
+            if ((await snapshot(root)).hash !== verified.hash) throw new Error('El workspace cambió después de verificar');
+          } catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
+          const { usage, sessionId } = result;
+          const file = await save('judge.json', { passed, snapshot: verified.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
+          if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
+          if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
+          store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, verdicts, summary, usage: usage ?? null, file } });
+          const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
+          store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet });
+          if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
+        }
         final = await commitGit(root, spec, final);
         if (spec.git) {
           await save('git-final.json', final);

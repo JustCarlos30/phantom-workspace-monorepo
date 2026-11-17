@@ -25,7 +25,8 @@ export function contract(input) {
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated'].includes(input.lane)) throw new Error('Carril: inspect, direct o coordinated');
-  if (input.judge !== undefined && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination');
+  if (input.judge !== undefined && input.lane !== 'direct' && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
+  if (input.lane === 'direct' && input.judge !== undefined && input.git !== undefined) throw new Error('judge no se combina con git en una tarea direct');
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
   if (input.lane === 'inspect' && scope.length) throw new Error('La inspección no tiene alcance de escritura');

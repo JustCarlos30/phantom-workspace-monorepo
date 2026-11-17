@@ -111,7 +111,8 @@ local: un worktree no es un sandbox de procesos.
 
 ## Judge de requisitos
 
-El judge es opcional y solo se admite en cards coordinadas con plan. Se activa
+El judge es opcional y se admite en cards coordinadas con plan y en tareas `direct`.
+En `direct` no se combina con `git`. Se activa
 con el campo `judge` del contrato completo o con cualquiera de las opciones
 `--judge`, `--require` o `--judge-model` de `card`. `--require` es repetible y
 añade requisitos explícitos que el judge debe acreditar.
@@ -150,6 +151,10 @@ de solo lectura sobre el worktree de integración, después de los checks del
 conjunto y antes de publicar. Usa el modelo del run salvo que se indique
 `judge.model`; elegir un modelo distinto al de los hijos da un juicio más
 independiente.
+
+En tareas `direct` se juzgan el objetivo (`goal`) y cada requisito (`req:N`)
+sobre el workspace de la tarea, después de pasar los checks y antes de cerrar.
+Un veredicto distinto de `met` bloquea la tarea sin reparación.
 
 Cada ítem recibe `met`, `unmet` o `unverifiable`, con evidencia. Cualquier ítem
 distinto de `met` bloquea la card sin publicar (`judge_rejected`). También
