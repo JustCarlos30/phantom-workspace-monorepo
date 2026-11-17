@@ -54,7 +54,8 @@ export function contract(input) {
     if (protectedFiles.has(file) || /(^|\/)AGENTS\.md$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
   }
   const b = input.budget ?? {};
-  for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
+  for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs', 'maxTokens'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
+  if (input.coordination !== undefined && b.maxTokens !== undefined) throw new Error('Los tokens se declaran por hijo; el padre no admite maxTokens');
   const maxRepairs = b.maxRepairs ?? 0;
   if (!Number.isSafeInteger(maxRepairs) || maxRepairs < 0 || maxRepairs > 3) throw new Error('maxRepairs debe estar entre 0 y 3');
   const dependencies = input.dependencies ?? [];
@@ -67,7 +68,7 @@ export function contract(input) {
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(input.variant !== undefined ? { variant: input.variant.trim() } : {}),
     ...(input.skills !== undefined ? { skills: skillRequirements(input.skills) } : {}),
-    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', 100), maxTools: positive(b.maxTools ?? 40, 'maxTools', 500), maxRepairs },
+    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', 100), maxTools: positive(b.maxTools ?? 40, 'maxTools', 500), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
   if (input.coordination !== undefined) {
     if (input.lane !== 'coordinated') throw new Error('coordination requiere el carril coordinated');

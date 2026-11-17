@@ -387,6 +387,7 @@ Campos principales:
   - `protect`: archivos de comprobación que no pueden formar parte del alcance editable.
   - `minPassedTests`: para `node --test`, mínimo de pruebas registradas que deben pasar; default 1.
 - `budget`: tiempo total, turnos del modelo, llamadas a herramientas y reparaciones permitidas.
+  `budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo, nunca en el padre de una card con coordinación: suma input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo.
 - `dependencies`: IDs de tareas cuya aceptación debe estar completada antes de iniciar.
 - `skills` (opcional): `actions`, referencias exactas `required` y `maxBytes`. Resuelve procedimientos generales y del proyecto antes de ejecutar; véase [Skills bajo demanda](SKILLS.md).
 - `coordination` (para ejecutar una card): contratos `children`, dependencias por clave y `maxConcurrency` de 1 a 4. El presupuesto padre es agregado; las reparaciones se declaran en los hijos. Véase [Coordinación](COORDINATION.md).

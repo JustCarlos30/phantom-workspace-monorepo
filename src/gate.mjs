@@ -60,6 +60,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
   const pendingSkills = new Map();
   const pending = new Set();
   let turns = 0;
+  let medidor;
   const handle = async (req, res) => {
     const abort = new AbortController();
     res.once('close', () => { if (!res.writableEnded) abort.abort(new Error('context_cancelled')); });
@@ -104,6 +105,12 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         await assertAuthority?.();
         skills?.assertReady();
         if (++turns > spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
+        if (spec.budget.maxTokens !== undefined) {
+          if (!medidor) throw new Error('Presupuesto de tokens sin medidor');
+          const spent = await medidor();
+          if (!Number.isSafeInteger(spent) || spent < 0) throw new Error('Consumo de tokens no medible');
+          if (spent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
+        }
         store?.consume(runId, 'model'); store?.event(taskId, runId, 'model.requested', { model: data.model });
       } else if (req.url === '/before') {
         await assertAuthority?.();
@@ -172,6 +179,11 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
   return {
     url: `http://127.0.0.1:${server.address().port}`, token,
     capabilities,
+    meter(fn) {
+      if (typeof fn !== 'function') throw new Error('El medidor de tokens requiere una función');
+      if (medidor) throw new Error('El medidor de tokens ya está fijado');
+      medidor = fn;
+    },
     get ready() { return ready; },
     bind(id) { if (sessionId) throw new Error('La sesión ya está vinculada'); sessionId = id; },
     async close() {
