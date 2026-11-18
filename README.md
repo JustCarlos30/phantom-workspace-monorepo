@@ -776,3 +776,5 @@ Por ejemplo, para ampliar de 24000 a 80000 tokens una tarea bloqueada con `budge
 phantom amend ID --max-tokens 80000 --reason "Ampliar el presupuesto para completar la tarea" --revision 24000
 phantom run ID --model proveedor/modelo
 ```
+
+El motivo de la ampliación también queda registrado en `budgetHistory`.
