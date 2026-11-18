@@ -765,3 +765,16 @@ node scripts/benchmark-compaction.mjs --model openai/gpt-6.1-sol --variant mediu
 ```
 
 Compara OpenCode limpio (`native`), el runtime de `main` (`harness-main`, configurable con `--baseline-ref`) y el actual (`harness-compactor`) sobre clones aislados. `big-read` busca un descuento en un catálogo de unos 200 KB; `long-session` exige leer ocho documentos completos y sumar sus claves. Sin `--model` usa un fixture local con usage proporcional a los bytes del request y contexto de 24000 tokens (ajustable con `--context-limit`, solo fixture). Registra corrección externa, tiempo, turnos, herramientas, tokens reportados, compactación, bytes originales/entregados y evidencia del estado anclado; calcula deltas emparejados por escenario y repetición en `summary.json` y `report.md`. Admite `--scenarios`, `--arms` y `--require-anchored`; sin `--out` crea `.phantom/compaction-<aleatorio>`. **Un `--out` existente se elimina y recrea.** El fixture no mide razonamiento y usage no equivale a factura; el informe conserva fallos y límites sin presuponer mejoras.
+
+## Ampliar el presupuesto de tokens de una tarea detenida
+
+`phantom amend ID --max-tokens N --reason "motivo" [--revision LIMITE_ACTUAL]` sube `budget.maxTokens` de una tarea `ready` o `blocked` sin tocar el resto del contrato. Solo permite subir el límite, exige motivo, no aplica a hijos (su presupuesto es parte del plan de la card; se amplía el de la card) y registra en `budgetHistory` y en el evento `task.budget_amended` el límite anterior, el nuevo y los tokens del último intento. Después, `phantom run ID` reintenta con el nuevo techo; el consumo de cada intento se mide por separado.
+
+Por ejemplo, para ampliar de 24000 a 80000 tokens una tarea bloqueada con `budget.maxTokens` en 24000 y reintentarla:
+
+```sh
+phantom amend ID --max-tokens 80000 --reason "Ampliar el presupuesto para completar la tarea" --revision 24000
+phantom run ID --model proveedor/modelo
+```
+
+El motivo de la ampliación también queda registrado en `budgetHistory`.
