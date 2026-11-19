@@ -147,6 +147,9 @@ export function aggregate(records, { by, since, project } = {}) {
     const middle = Math.floor(durations.length / 2);
     return {
       key, records: members.length, calls, completed, failed, acceptanceRate: resolved ? completed / resolved : null, tokens,
+      // wastedTokens only covers records with a known non-completed outcome; 0 with
+      // knownOutcomes=0 means "no data", not "no waste". Check outcomeCoverage.
+      knownOutcomes: resolved, unknownOutcomes: members.length - resolved, outcomeCoverage: resolved / members.length,
       wastedTokens, tokensPerCompleted: completed ? totalTokens(tokens) / completed : null,
       medianDurationMs: durations.length ? (durations[middle] + durations[Math.floor((durations.length - 1) / 2)]) / 2 : null,
       maxContext,

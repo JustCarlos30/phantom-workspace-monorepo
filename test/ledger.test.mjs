@@ -155,6 +155,7 @@ test('aggregate calcula tasas por desenlace, desperdicio explícito y mediana si
   assert.deepEqual(group, {
     key: 'codex', records: 5, calls: 5, completed: 1, failed: 1, acceptanceRate: 0.25,
     tokens: { input: 340, cacheRead: 60, cacheWrite: 27, output: 18, reasoning: 8 },
+    knownOutcomes: 4, unknownOutcomes: 1, outcomeCoverage: 0.8,
     wastedTokens: 58, tokensPerCompleted: 453, medianDurationMs: 25, maxContext: 200,
   });
   assert.equal(aggregate(rows.slice(0, 3), { by: 'source' })[0].medianDurationMs, 20);
@@ -164,6 +165,19 @@ test('aggregate calcula tasas por desenlace, desperdicio explícito y mediana si
   assert.equal(unknown.tokensPerCompleted, null);
   assert.equal(unknown.medianDurationMs, null);
   assert.equal(aggregate([rows[1]], { by: 'source' })[0].acceptanceRate, 0);
+});
+
+test('aggregate distingue cobertura desconocida de desperdicio cero', () => {
+  const unknown = aggregate([record({ sessionId: 'u1', tokens: { input: 50 } }), record({ sessionId: 'u2' })], { by: 'source' })[0];
+  assert.equal(unknown.knownOutcomes, 0);
+  assert.equal(unknown.unknownOutcomes, 2);
+  assert.equal(unknown.outcomeCoverage, 0);
+  assert.equal(unknown.wastedTokens, 0);
+  assert.equal(unknown.acceptanceRate, null);
+  const mixed = aggregate([record({ sessionId: 'k', outcome: 'failed', tokens: { input: 10 } }), record({ sessionId: 'u', tokens: { input: 90 } })], { by: 'source' })[0];
+  assert.deepEqual([mixed.knownOutcomes, mixed.unknownOutcomes, mixed.outcomeCoverage, mixed.wastedTokens], [1, 1, 0.5, 10]);
+  const known = aggregate([record({ sessionId: 'c', outcome: 'completed' }), record({ sessionId: 'x', outcome: 'cancelled', tokens: { output: 4 } })], { by: 'source' })[0];
+  assert.deepEqual([known.knownOutcomes, known.unknownOutcomes, known.outcomeCoverage, known.wastedTokens], [2, 0, 1, 4]);
 });
 
 test('phantomRecords mapea toolOutput cuando tools es contador y prioriza el objeto histórico', t => {

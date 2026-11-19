@@ -201,15 +201,16 @@ export async function executeCoordinated(store, taskId, options) {
     await authority(); await assertSnapshot(root, base);
     const patch = await writeTaskPatch(path.join(directory, 'revision-0'), integrationRoot, spec, originals, base, integrated);
     if (spec.judge) {
-      const { judgeItems, parseVerdict, runJudge } = await import('./judge.mjs');
+      const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
       const judge = options.judge ?? runJudge, items = judgeItems(spec);
+      const verification = verificationSummary({ root: integrationRoot, snapshot: integrationProof.snapshot, checks: integrationProof.checks });
       const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
       const judgeModel = spec.judge.model ?? model;
       const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
       store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash });
       let result;
       try {
-        result = await timed('judge', () => judge({ root: integrationRoot, spec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated,
+        result = await timed('judge', () => judge({ root: integrationRoot, spec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
           model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
       } catch (error) {
         if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });

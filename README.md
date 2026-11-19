@@ -176,7 +176,22 @@ La tabla muestra registros, llamadas, completados y fallidos, tokens de entrada,
 caché leída/escrita, salida y razonamiento, `wasted` (entrada + caché leída + salida
 de desenlaces fallidos, cancelados o interrumpidos) y el máximo contexto observado.
 Los contadores conservan la semántica reportada por cada cliente; los desenlaces
-desconocidos no cuentan como éxito o fallo. `--alerts` lista sesiones largas,
+desconocidos no cuentan como éxito o fallo. Cada fila añade `knownOutcomes`,
+`unknownOutcomes` y `outcomeCoverage` (0..1). `wastedTokens` sigue siendo numérico por
+compatibilidad, pero **solo cubre desenlaces conocidos**: `0` con `knownOutcomes=0`
+significa «sin datos», no «sin desperdicio». La tabla muestra `unknown` y `wasted=n/d`
+si ningún registro del grupo tiene desenlace, y un aviso de cobertura parcial si algún
+grupo tiene desconocidos. Los transcripts de Claude Code y de Codex no declaran
+desenlace: nunca se infiere de `stop_reason` ni del final del archivo.
+
+Claude Code: el uso (`usage`) se suma una vez por `message.id`/`requestId`; las
+herramientas se cuentan en todos los fragmentos assistant (un mensaje dividido puede
+llevar `tool_use` en bloques posteriores) deduplicadas por `tool_use.id`, y los
+`tool_result` y lecturas de imagen se cuentan una vez por ID. Si el primer fragmento no
+trae `usage` y uno posterior sí, se usa el primero que lo trae. Un `tool_use` sin ID solo
+colapsa repeticiones exactas (nombre y entrada) dentro del mismo mensaje/request, y no
+recibe `tool_result`, porque no hay forma de asociarlo. Las líneas JSONL corruptas se
+omiten. `--alerts` lista sesiones largas,
 polling, esfuerzo alto, fallos y muchas lecturas de imágenes. `--json` devuelve
 `{ rows, alerts?, quota, sources }`, con `rows` vacío al pedir alertas y `sources`
 como lista de fuentes disponibles seleccionadas.
@@ -187,6 +202,68 @@ Se conserva la ventana reportada por el cliente. El costo disponible en los dato
 es el **reportado, no una factura**. El ledger solo observa datos locales: no
 consulta proveedores ni reconstruye sesiones eliminadas o consumo de otros equipos;
 los campos ausentes y las diferencias de formato limitan las métricas.
+
+## Flujo operativo proporcional
+
+Son **instrucciones operativas** para quien redacta el encargo. Phantom solo enruta
+cuando se invoca `phantom route` (ver abajo); no clasifica conversaciones libres. Las
+sesiones correlacionadas siguen pendientes. Detalle de coordinación en
+[COORDINATION.md](COORDINATION.md#flujo-operativo-proporcional).
+
+- **Consulta / inspect**: sin escritura; no abre tarea de cambio.
+- **Direct**: cambio acotado y verificable, con presupuesto explícito en los nuevos encargos
+  (los históricos no se modifican) y checks preparados antes de la inferencia.
+- **Exploración acotada**: cuando falte contexto, con límite de turnos/tokens y sin escritura.
+- **Coordinated**: solo con entregas separables, interfaces definidas, un único propietario
+  por archivo, `dependencies` y checks conjuntos. Un cambio complejo pero acoplado puede
+  seguir en direct.
+- **Judge**: proporcional a los requisitos del cambio, salvo que la política lo exija;
+  nunca se retira un judge obligatorio por política.
+- **Reintentos**: conservar ID e historia, y distinguir fallos de contrato, entorno,
+  implementación y presupuesto antes de reintentar.
+- **Aceptación e integración** son pasos separados.
+- **Benchmark**: el check comparativo OpenCode virgen vs harness (`scripts/benchmark-check-reuse.mjs`)
+  es un control de regresión; no demuestra mejora de calidad ni latencia reales, ni mide la
+  exactitud del ledger, que se acredita con fixtures.
+
+### `phantom route` (v1)
+
+```sh
+# Solo propone: registra la planificación inspect y devuelve decisión + contrato válido
+phantom route "Corregir sum para sumar ambos números" --workspace . \
+  --model claude-code/sonnet --max-tokens 120000 \
+  --scope sum.mjs --check '["node","--test","test/sum.test.mjs"]'
+
+# Autoriza crear y ejecutar ese contrato (solo dentro del scope y checks dados)
+phantom route "..." --workspace . --model claude-code/sonnet --max-tokens 120000 \
+  --scope sum.mjs --check '["node","--test","test/sum.test.mjs"]' --execute
+# Si queda blocked, reintenta con el mismo ID: phantom run TASK_ID
+```
+
+- Una tarea `inspect` registrada (modelo `--planner-model`, por defecto `claude-code/haiku`, solo lectura,
+  sin shell ni subtareas) lee la petición, el scope y los checks autorizados y devuelve un JSON estricto.
+  El código lo valida: rechaza claves desconocidas, rutas fuera del scope, solapes, ciclos y checks que no
+  vengan de `--check`. El plan nunca aporta argv, checks, shell, git, workspace ni modelos.
+- Decisión: `inspect` (respuesta sin escrituras), `need_context` (preguntas; sin scope y checks autorizados
+  no se admite escribir), `direct` (modelo económico si es simple, `--model` si es complejo) o `coordinated`
+  (≥2 hijos con scopes únicos, interfaz, criterios, dependencias y checks asignados; el padre conserva los
+  checks conjuntos). El contrato resultante pasa por `contract` + `lintContract`.
+- Sin `--execute` no se crea tarea de cambio: solo existen la tarea inspect y los eventos `routing.decision`
+  vinculados a ella. Con `--execute` se crea la tarea (evento `routing.origin` enlaza ambas) y se ejecuta con
+  el controlador nativo. El JSON devuelto incluye `stage`, `reason`, IDs, contrato y estado observado;
+  el código de salida es distinto de cero si requiere entrada, falla, se bloquea o se cancela.
+- Presupuesto: `--max-tokens N` es obligatorio y se reparte en planificación (10 %, entre 4 000 y 40 000)
+  y ejecución (el resto). El tope se aplica por turno de forma aproximada: un turno puede sobrepasarlo y no
+  es un límite exacto vitalicio. Si el plan exige judge (política o petición del plan con requisitos
+  concretos), este usa un presupuesto propio de 90 000 tokens que **no** se descuenta de N.
+- Límites v1: solo modelos `claude-code/*`; comandos explícitos (no hay hook de conversación libre en
+  terminales); el ledger no alimenta el routing (sin aprendizaje adaptativo); la planificación consume tokens
+  y queda registrada; no establece confianza global; **aceptación no es integración**.
+
+El judge recibe además un resumen estructurado del recibo verificado por el controlador (snapshot y, por
+check, `name`, `argv`, `passed`, `exitCode` y conteos de tests si existen), nunca stdout/stderr ni rutas
+absolutas de artefactos. Sirve para acreditar que el check declarado corrió; no prueba calidad semántica.
+Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a runs anteriores.
 
 ## Admisión de contratos
 

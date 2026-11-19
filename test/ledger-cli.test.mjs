@@ -78,6 +78,9 @@ test('ledger --json agrupa las cuatro fuentes y conserva contadores y cuota repo
   assert.equal(phantom.failed, 1);
   assert.equal(phantom.completed, 0);
   assert.equal(phantom.wastedTokens, 150);
+  assert.deepEqual([phantom.knownOutcomes, phantom.unknownOutcomes, phantom.outcomeCoverage], [1, 0, 1]);
+  const codex = result.rows.find(row => row.key === 'codex');
+  assert.deepEqual([codex.knownOutcomes, codex.unknownOutcomes, codex.outcomeCoverage, codex.wastedTokens], [0, 1, 0, 0]);
   assert.equal(result.quota.usedPercent, 42);
   assert.equal(result.quota.windowMinutes, 10080);
   assert.equal(Object.hasOwn(result, 'alerts'), false);
@@ -141,7 +144,9 @@ test('ledger presenta tabla alineada, abreviaturas y cuota compartida; texto de 
   const { run } = fixture(t);
   const result = run('--by', 'source');
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^key\s+records\s+calls\s+completed\s+failed\s+input\s+cacheRead\s+cacheWrite\s+output\s+reasoning\s+wasted\s+maxContext/m);
+  assert.match(result.stdout, /^key\s+records\s+calls\s+completed\s+failed\s+input\s+cacheRead\s+cacheWrite\s+output\s+reasoning\s+unknown\s+wasted\s+maxContext/m);
+  assert.match(result.stdout, /n\/d/);
+  assert.match(result.stdout, /Aviso: cobertura parcial de desenlaces/);
   assert.match(result.stdout, /1k/);
   assert.match(result.stdout, /Cuota semanal Codex\/OpenAI: 42%/);
   assert.match(result.stdout, /comparten Codex, OpenCode y Phantom.*misma cuenta OpenAI/);
@@ -149,6 +154,17 @@ test('ledger presenta tabla alineada, abreviaturas y cuota compartida; texto de 
   assert.equal(resultAlerts.status, 0, resultAlerts.stderr);
   assert.match(resultAlerts.stdout, /failed_run/);
   assert.doesNotMatch(resultAlerts.stdout, /completed\s+failed/);
+});
+
+test('ledger tabla: sin desenlaces conocidos muestra wasted n/d y sin aviso cuando la cobertura es total', t => {
+  const { run } = fixture(t);
+  const unknown = run('--source', 'codex', '--by', 'source');
+  assert.equal(unknown.status, 0, unknown.stderr);
+  assert.match(unknown.stdout, /^codex\s.*\sn\/d\s/m);
+  assert.match(unknown.stdout, /cobertura parcial/);
+  const full = run('--source', 'phantom', '--by', 'source');
+  assert.equal(full.status, 0, full.stderr);
+  assert.doesNotMatch(full.stdout, /n\/d|cobertura parcial/);
 });
 
 test('ledger no altera las bases ni los transcripts consultados', t => {
