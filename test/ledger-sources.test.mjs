@@ -238,6 +238,70 @@ test('Claude sums thinking details once per call, defaults missing details to ze
   assert.equal(item.tokens.output, 35);
 });
 
+const claudeMessage = (content, usage, extra = {}, id = 'split') => ({
+  type: 'assistant', timestamp, sessionId: 'split-session', requestId: 'req-split',
+  message: { id, model: 'claude-split', content, ...(usage ? { usage } : {}) }, ...extra,
+});
+const toolUse = (id, name) => ({ type: 'tool_use', id, name, input: {} });
+const result = (id, content) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
+
+test('Claude counts tools in later fragments of a split message without duplicating usage or results', async t => {
+  const directory = await fixture(t);
+  const usage = { input_tokens: 10, output_tokens: 4 };
+  await jsonl(directory, 'split.jsonl', [
+    claudeMessage([{ type: 'thinking', thinking: 'x' }], usage),
+    claudeMessage([{ type: 'text', text: 'hi' }], usage),
+    claudeMessage([toolUse('b1', 'Bash')], usage),
+    claudeMessage([toolUse('b1', 'Bash'), toolUse('a1', 'Agent')], usage),
+    claudeMessage([toolUse('a1', 'Agent')], usage),
+    result('b1', 'ok'), result('b1', 'ok'), result('a1', 'done'), result('a1', 'done'),
+  ]);
+  const [item] = await claudeRecords(directory);
+  assert.equal(item.calls, 1);
+  assert.deepEqual(item.tokens, { input: 10, cacheWrite: 0, cacheRead: 0, output: 4, reasoning: 0 });
+  assert.deepEqual(item.tools, { Bash: { calls: 1, outputBytes: 2 }, Agent: { calls: 1, outputBytes: 4 } });
+});
+
+test('Claude counts usage once when the first fragment lacks it and a later one carries it', async t => {
+  const directory = await fixture(t);
+  await jsonl(directory, 'late.jsonl', [
+    claudeMessage([{ type: 'text', text: 'a' }], null),
+    claudeMessage([toolUse('b1', 'Bash')], { input_tokens: 7, output_tokens: 2 }),
+    claudeMessage([toolUse('b2', 'Bash')], { input_tokens: 7, output_tokens: 9 }),
+  ]);
+  const [item] = await claudeRecords(directory);
+  assert.equal(item.calls, 1);
+  assert.deepEqual(item.tokens, { input: 7, cacheWrite: 0, cacheRead: 0, output: 2, reasoning: 0 });
+  assert.equal(item.tools.Bash.calls, 2);
+});
+
+test('Claude tools without IDs collapse only exact repeats within one message and never infer outcome', async t => {
+  const directory = await fixture(t);
+  const anonymous = { type: 'tool_use', name: 'Bash', input: { command: 'ls' } };
+  await jsonl(directory, 'anon.jsonl', [
+    claudeMessage([anonymous], { input_tokens: 1 }),
+    claudeMessage([anonymous], { input_tokens: 1 }),
+    claudeMessage([anonymous], { input_tokens: 1 }, { requestId: 'other' }, 'other'),
+  ]);
+  const [item] = await claudeRecords(directory);
+  assert.equal(item.tools.Bash.calls, 2);
+  assert.equal(item.outcome, null);
+});
+
+test('Claude tolerates prototype tool names, null blocks and corrupt lines', async t => {
+  const directory = await fixture(t);
+  await jsonl(directory, 'proto.jsonl', [
+    '{corrupt',
+    claudeMessage([null, toolUse('p1', '__proto__'), toolUse('p2', 'constructor')], { input_tokens: 1 }),
+    { type: 'user', message: { content: [null, { type: 'tool_result', tool_use_id: 'p1', content: 'abc' }] } },
+  ]);
+  const [item] = await claudeRecords(directory);
+  assert.equal(Object.getPrototypeOf(item.tools), Object.prototype);
+  assert.equal(item.tools.__proto__.calls, 1);
+  assert.equal(item.tools.__proto__.outputBytes, 3);
+  assert.equal(item.tools.constructor.calls, 1);
+});
+
 test('Claude recognizes subagent paths and sidechains and filters records by local day', async t => {
   const directory = await fixture(t);
   await jsonl(directory, 'project/subagents/child.jsonl', claudeLines());

@@ -302,15 +302,16 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         let final = await snapshot(root);
         if (final.hash !== verified.hash) throw new Error('El workspace cambió después de verificar; la evidencia quedó obsoleta');
         if (spec.judge) {
-          const { judgeItems, parseVerdict, runJudge } = await import('./judge.mjs');
+          const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
           const items = judgeItems(spec);
+          const verification = verificationSummary({ root, snapshot: verified.hash, checks: results });
           const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
           const judgeModel = spec.judge.model ?? model;
           const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
           store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash });
           let result;
           try {
-            result = await timed('judge', () => (judge ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated,
+            result = await timed('judge', () => (judge ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated, verification,
               model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
           } catch (error) {
             if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });

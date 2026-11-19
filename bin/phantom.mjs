@@ -34,6 +34,11 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
        [--judge] [--require TEXTO] [--judge-model ID]
   run ID --model proveedor/modelo       Ejecutar y verificar una tarea
+  route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; solo claude-code/*
+       --model claude-code/M --max-tokens N   N = planificación + ejecución (el judge va aparte)
+       --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
+       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
+       [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
   list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
        [--scope project|worktree]       Proyecto por defecto al indicar workspace
@@ -133,6 +138,7 @@ try {
     abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
+    execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
   } });
   const [command, argument] = positionals;
   if (!command || values.help) { console.log(help); }
@@ -141,6 +147,7 @@ try {
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
     const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
     if (hasJudge && command !== 'card') throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
     const output = value => console.log(JSON.stringify(value, null, 2));
@@ -274,11 +281,15 @@ try {
           const short = value => value >= 1e6 ? `${Number((value / 1e6).toFixed(1))}M` : value >= 1e3 ? `${Number((value / 1e3).toFixed(1))}k` : String(value);
           const table = notices
             ? [['type', 'source', 'session', 'tokens', 'detail'], ...notices.map(item => [item.type, item.source, item.sessionId, short(item.tokens), item.detail])]
-            : [['key', 'records', 'calls', 'completed', 'failed', 'input', 'cacheRead', 'cacheWrite', 'output', 'reasoning', 'wasted', 'maxContext'],
+            : [['key', 'records', 'calls', 'completed', 'failed', 'input', 'cacheRead', 'cacheWrite', 'output', 'reasoning', 'unknown', 'wasted', 'maxContext'],
               ...rows.map(row => [row.key ?? '(desconocido)', row.records, row.calls, row.completed, row.failed,
-                ...['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'].map(key => short(row.tokens[key])), short(row.wastedTokens), short(row.maxContext)])];
+                ...['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'].map(key => short(row.tokens[key])),
+                row.unknownOutcomes, row.knownOutcomes ? short(row.wastedTokens) : 'n/d', short(row.maxContext)])];
           const widths = table[0].map((_, index) => table.reduce((width, row) => Math.max(width, String(row[index]).length), 0));
           for (const row of table) console.log(row.map((cell, index) => String(cell).padEnd(widths[index])).join('  ').trimEnd());
+          if (!notices && rows.some(row => row.unknownOutcomes > 0)) {
+            console.log('Aviso: cobertura parcial de desenlaces: "wasted" solo cuenta registros con desenlace conocido (n/d = ninguno conocido); "unknown" son registros sin desenlace, no éxitos ni fallos.');
+          }
           if (quota) console.log(`Cuota semanal Codex/OpenAI: ${quota.usedPercent}% usado; ventana reportada: ${quota.windowMinutes} min; reinicio: ${quota.resetsAt ?? 'desconocido'}. La cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.`);
         }
       } else if (command === 'ask') {
@@ -318,6 +329,16 @@ try {
             else console.log(renderOutcome(result, run, { detail: values.detail }));
             if (result.status !== 'completed') process.exitCode = 1;
           }
+        } else if (command === 'route') {
+          if (!argument || !values.workspace) throw new Error('route requiere la petición y --workspace');
+          if (values.plan || values.protect || values.action || values['require-skill'] || values['skill-bytes']) throw new Error('route no admite --plan, --protect, --action, --require-skill ni --skill-bytes');
+          const int = values['max-tokens'] === undefined ? undefined : /^\d+$/.test(values['max-tokens']) ? Number(values['max-tokens']) : NaN;
+          const { route } = await import('../src/routing.mjs');
+          const result = await route(store, { request: argument, workspace: path.resolve(values.workspace), model: values.model, plannerModel: values['planner-model'],
+            scope: values.scope ?? [], checks: (values.check ?? []).map(value => JSON.parse(value)), maxTokens: int, execute: values.execute === true },
+          { run: { variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } });
+          output(result);
+          if (!result.ok) process.exitCode = 1;
         } else if (command === 'create') {
           if (!argument) throw new Error('Falta el archivo del contrato');
           output(await admit(JSON.parse(await readFile(argument, 'utf8'))));

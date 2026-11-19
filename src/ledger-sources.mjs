@@ -210,6 +210,8 @@ export async function claudeRecords(directory, { since } = {}) {
     let hasSessionId = false;
     let hasTimestamp = false;
     const seen = new Set();
+    const toolsSeen = new Set();
+    const resultsSeen = new Set();
     const calls = new Map();
     const outputs = [];
     for await (const line of jsonLines(filename)) {
@@ -230,11 +232,12 @@ export async function claudeRecords(directory, { since } = {}) {
       const message = line.message;
       if (line.type === 'assistant' && message && message.model !== '<synthetic>') {
         const key = JSON.stringify([message.id ?? line.uuid, line.requestId ?? null]);
-        if (seen.has(key)) continue;
-        seen.add(key);
+        // Usage is counted once per message/request; tools are deduplicated separately
+        // because a split message carries its tool_use blocks in later fragments.
         item.model = modelName('anthropic', message.model) ?? item.model;
         const usage = message.usage;
-        if (usage) {
+        if (usage && !seen.has(key)) {
+          seen.add(key);
           item.calls++;
           const input = integer(usage.input_tokens);
           const cacheWrite = integer(usage.cache_creation_input_tokens);
@@ -247,20 +250,26 @@ export async function claudeRecords(directory, { since } = {}) {
           item.maxContext = Math.max(item.maxContext, input + cacheWrite + cacheRead);
         }
         if (Array.isArray(message.content)) for (const block of message.content) {
-          if (block.type !== 'tool_use' || typeof block.name !== 'string') continue;
+          if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
+          // Blocks without an ID cannot be matched to results; only exact repeats within
+          // the same message/request are collapsed, so identical calls in different messages count.
+          const identity = typeof block.id === 'string' ? `id:${block.id}` : `anon:${key}:${block.name}:${JSON.stringify(block.input ?? null)}`;
+          if (toolsSeen.has(identity)) continue;
+          toolsSeen.add(identity);
           tool(item, block.name).calls++;
-          calls.set(block.id, block.name);
+          if (typeof block.id === 'string') calls.set(block.id, block.name);
         }
       }
       if (line.type === 'user' && Array.isArray(message?.content)) {
-        outputs.push(...message.content.filter(block => block.type === 'tool_result'));
+        outputs.push(...message.content.filter(block => block?.type === 'tool_result'));
       }
       if (line.type === 'system' && line.subtype === 'compact_boundary') item.compacted = true;
     }
     if (item) {
       for (const output of outputs) {
         const name = calls.get(output.tool_use_id);
-        if (!name) continue;
+        if (!name || resultsSeen.has(output.tool_use_id)) continue;
+        resultsSeen.add(output.tool_use_id);
         tool(item, name).outputBytes += bytes(output.content);
         if (name === 'Read' && Array.isArray(output.content) && output.content.some(block => block.type === 'image')) item.imageReads++;
       }

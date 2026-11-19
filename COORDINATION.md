@@ -5,6 +5,24 @@ entregas y comprueba el resultado completo. El coordinador es código local; no
 añade una llamada de planificación o resumen al modelo. Cada hijo utiliza una
 sesión y un servidor OpenCode propios con los controles del carril directo.
 
+## Flujo operativo proporcional
+
+Instrucciones operativas. El routing de carril solo existe vía el comando explícito
+`phantom route` (v1, modelos `claude-code/*`; ver README, sección `phantom route`); no hay
+hook de conversación libre. Las sesiones correlacionadas siguen pendientes.
+
+1. **Consulta/inspect**: sin escritura.
+2. **Direct** para cambios acotados y verificables; los nuevos encargos llevan presupuesto
+   explícito (no se modifican los históricos) y los checks se preparan antes de la inferencia.
+   Un fallo de check previo a la inferencia no es evidencia de mala elección de modelo.
+3. **Exploración acotada** si falta contexto, antes de redactar el contrato.
+4. **Coordinated** solo con entregas separables, interfaces declaradas, propietario único por
+   archivo, `dependencies` y checks conjuntos. Un cambio complejo y acoplado puede seguir en direct.
+5. **Judge** proporcional a los requisitos del cambio, salvo obligatoriedad de la política.
+6. **Reintentar** conservando ID e historia y separando fallos de contrato, entorno,
+   implementación y presupuesto.
+7. **Aceptación** e **integración** son pasos distintos.
+
 ## Usar un plan
 
 [`examples/coordinated.json`](examples/coordinated.json) contiene un contrato
