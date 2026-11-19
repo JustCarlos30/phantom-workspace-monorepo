@@ -1,6 +1,6 @@
 # Phantom
 
-Toolkit local instalable en **Claude Code, Codex y OpenCode**, con ejecución controlada sobre **OpenCode** y uso desde la terminal de **Paradev**.
+Toolkit local instalable en **Claude Code, Codex y OpenCode**, con ejecución controlada sobre **OpenCode** o **Claude Code** (modelos `claude-code/`) y uso desde la terminal de **Paradev**.
 
 **Estado: prototipo 0.5, con recuperación explícita y referencias de contexto verificadas, además de memoria, índice, skills y coordinación de hijos aislados.** Ejecuta conversación, inspección, cambios directos y cards con plan explícito. Phantom conserva la autoridad sobre sus tareas/cards, intentos y aceptación. El núcleo usa JavaScript ESM y SQLite/FTS5 nativo de Node; los esquemas de herramientas de OpenCode usan Zod.
 
@@ -13,7 +13,7 @@ npm install -g ./.phantom/packages/phantom-harness-0.5.0.tgz
 phantom install --target all --user
 ```
 
-Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
+Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode o, con modelos `claude-code/<modelo>`, Claude Code. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
 
 ### Activar memoria y workflows en la instalación local existente
 

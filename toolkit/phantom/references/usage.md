@@ -31,5 +31,5 @@ memory-edit mem_ID --from /path/to/correction.json --revision N --workspace /rep
 
 Publishing general/project rules is an explicit operator action. Retrieval does
 not promote an inference into policy. An MCP lookup is not an acceptance check.
-Controlled execution requires OpenCode and a configured model; the toolkit's
+Controlled execution requires OpenCode (or the `claude` binary for `claude-code/<model>`) and a configured model; the toolkit's
 context, skill and task-reading tools work independently of that executable.

@@ -7,7 +7,9 @@ import { createInterface } from 'node:readline';
 import { stopProcess } from './managed-process.mjs';
 
 export function claudeModel(value) {
-  return typeof value === 'string' && value.startsWith('claude-code/') && value.length > 'claude-code/'.length ? value.slice('claude-code/'.length) : null;
+  if (typeof value !== 'string' || !value.startsWith('claude-code/')) return null;
+  if (value.length === 'claude-code/'.length) throw new Error('Modelo claude-code/ sin nombre: usa claude-code/<modelo>');
+  return value.slice('claude-code/'.length);
 }
 
 export function claudeTools({ lane, capabilities }) {

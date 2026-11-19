@@ -3,12 +3,12 @@
 Phantom 0.5 es un **toolkit portable**: instala un MCP local y un bootstrap
 nativo pequeño en cada cliente. Los tres consultan el mismo almacén de memoria,
 índice, skills y tareas. La ejecución controlada de `phantom do` / `phantom run`
-usa OpenCode; una edición hecha directamente por Claude Code o Codex sigue los
+usa OpenCode o, con un modelo `claude-code/<modelo>`, Claude Code; una edición hecha directamente por Claude Code o Codex sigue los
 permisos y el ciclo de su cliente.
 
 ## Instalar el paquete
 
-Requisitos del toolkit: Node >=24 y Git. OpenCode es necesario al ejecutar
+Requisitos del toolkit: Node >=24 y Git. OpenCode (o el binario `claude` para modelos `claude-code/`) es necesario al ejecutar
 tareas controladas, no para consultar el MCP desde los otros clientes.
 La ejecución gestionada y su recuperación requieren Linux con `/proc` e
 identidad de máquina (`/etc/machine-id`) accesibles.
@@ -134,7 +134,7 @@ intento, descritas en [SKILLS.md](SKILLS.md).
 
 El bootstrap utiliza los comandos existentes `create`, `do`, `inspect`, `run`,
 `show` y `events`. `tasks(operation: "runtime")` devuelve el argv del CLI
-instalado y `managedEngine: "opencode"`. Esto permite usarlo incluso si el
+instalado y `managedEngines: ["claude-code", "opencode"]` (`managedEngine: "opencode"` se conserva por compatibilidad). Esto permite usarlo incluso si el
 cliente gráfico no tiene `phantom` en PATH.
 
 El MCP portable ofrece consultas y escrituras declarativas explícitas de
