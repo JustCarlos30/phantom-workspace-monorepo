@@ -148,7 +148,7 @@ test('runJudge selecciona Claude Code y devuelve veredicto válido y usage', asy
 test('claudeModel extrae solo sufijos Claude Code no vacíos', () => {
   assert.equal(claudeModel('claude-code/haiku'), 'haiku');
   assert.equal(claudeModel('openai/x'), null);
-  assert.equal(claudeModel('claude-code/'), null);
+  assert.throws(() => claudeModel('claude-code/'), /sin nombre/);
   assert.equal(claudeModel(undefined), null);
 });
 

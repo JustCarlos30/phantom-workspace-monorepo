@@ -38,7 +38,7 @@ Do not claim a skill was loaded or memory persisted. A required contract action
 with no match remains blocked; this fallback cannot bypass admission.
 
 1. Call `tasks` with `operation: "runtime"` to obtain the installed CLI argv and
-   its managed engine. This toolkit uses **OpenCode** for controlled execution.
+   its managed engines. Controlled execution uses **Claude Code** for `claude-code/<model>` models and **OpenCode** otherwise.
 2. Use the CLI's `--help` and `references/usage.md` as needed. Define the goal,
    exact writable scope, relevant checks and model before creating/executing
    a task. Ask only for missing decisions that materially change the contract.

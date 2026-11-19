@@ -86,7 +86,7 @@ export class Toolkit {
     }
     if (name === 'tasks' && args.operation === 'runtime') {
       skillFields(args, ['operation', 'workspace'], 'tasks.runtime');
-      return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode',
+      return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode', managedEngines: ['claude-code', 'opencode'],
         cli: [process.execPath, cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
         authority: 'El MCP consulta contexto, skills y tareas y permite memoria del operador mediante memory_add/edit/retire; no acredita autenticación humana. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
     }

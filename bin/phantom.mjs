@@ -16,7 +16,7 @@ import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledge
 import { openCodeRecords, codexRecords, codexQuota, claudeRecords } from '../src/ledger-sources.mjs';
 
 const metadata = await packageInfo();
-const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode
+const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode o Claude Code
 
   install --target CLIENTE             Instalar MCP + bootstrap nativo
        [--user | --project]             Usuario o proyecto actual (default)
@@ -71,7 +71,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
 Opciones:
   --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
   --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
-  --model ID            Modelo si el contrato no declara model; usa las credenciales de OpenCode
+  --model ID            Modelo si el contrato no declara model; usa las credenciales de OpenCode; claude-code/<modelo> usa Claude Code
   --variant NOMBRE      Variante si el contrato no declara variant; low por defecto en do/run direct
   --provider-config F   JSON con provider/providers para endpoints personalizados
    --workspace RUTA     Repositorio para tareas, consultas y list
