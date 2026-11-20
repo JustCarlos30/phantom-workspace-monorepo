@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
@@ -14,32 +14,10 @@ const proof = "import test from 'node:test';\nimport assert from 'node:assert/st
 const acceptance = (files, extra = {}) => ({ name: 'TDD acceptance', kind: 'acceptance',
   argv: [process.execPath, '--test', ...files], minNewPassedTests: 1, ...extra });
 
-// Mismo protocolo scripted que examples/scripted-provider.mjs, con una escritura nueva.
-async function scriptedWrite(t, root, content = proof) {
-  let turn = 0;
-  const server = createServer(async (req, res) => {
-    for await (const _chunk of req) { /* consumir la petición */ }
-    const tool = turn++ === 0;
-    const delta = tool ? { role: 'assistant', tool_calls: [{ index: 0, id: 'call_tdd', type: 'function', function: {
-      name: 'write', arguments: JSON.stringify({ filePath: path.join(root, 'new.test.mjs'), content }),
-    } }] } : { role: 'assistant', content: 'Prueba creada para la verificación de Phantom.' };
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const chunk = (delta, finish_reason = null, extra = {}) => `data: ${JSON.stringify({ id: `fixture-${turn}`, object: 'chat.completion.chunk', created: 1,
-      model: 'fixture-model', choices: [{ index: 0, delta, finish_reason }], ...extra })}\n\n`;
-    res.write(chunk(delta));
-    res.write(chunk({}, tool ? 'tool_calls' : 'stop', { usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } }));
-    res.end('data: [DONE]\n\n');
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
-  return { provider: { fixture: {
-    npm: '@ai-sdk/openai-compatible', name: 'TDD fixture', options: { baseURL: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'fixture' },
-    models: { 'fixture-model': { name: 'Fixture', tool_call: true, limit: { context: 32768, output: 2048 }, cost: { input: 0, output: 0 } } },
-  } } };
-}
-
-const options = f => ({ model: 'fixture/fixture-model', artifacts: path.join(f.home, 'artifacts'), startupMode: 'serial',
-  knowledge: false, skills: false, env: { OPENCODE_DB: path.join(f.home, 'opencode.db'), OPENCODE_DISABLE_MODELS_FETCH: '1' } });
+const script = { steps: [{ type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } },
+  { type: 'tool', tool: 'Write', args: { file_path: 'new.test.mjs', content: proof } }], result: { result: 'Prueba creada para la verificación de Phantom.' } };
+const options = f => ({ model: 'claude-code/fake', binary: [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))],
+  artifacts: path.join(f.home, 'artifacts'), knowledge: false, skills: false, env: { FAKE_CLAUDE_SCRIPT: JSON.stringify(script) } });
 
 async function assertTddBaseline(f, task, run, names) {
   const baseline = JSON.parse(await readFile(path.join(run.artifacts, 'baseline-checks.json'), 'utf8'));
@@ -54,9 +32,9 @@ async function assertTddBaseline(f, task, run, names) {
 }
 
 test('TDD directo admite un archivo de prueba inexistente y exige pruebas nuevas al finalizar', { timeout: 90000 }, async t => {
-  const f = await fixture(t), provider = await scriptedWrite(t, f.root);
+  const f = await fixture(t);
   const task = f.store.create({ ...f.spec, scope: ['new.test.mjs'], checks: [acceptance(['new.test.mjs'])] });
-  const result = await execute(f.store, task.id, { ...options(f), provider });
+  const result = await execute(f.store, task.id, options(f));
   assert.equal(result.status, 'completed', result.reason);
   const run = f.store.run(result.latestRun);
   await assertTddBaseline(f, task, run, ['TDD acceptance']);
