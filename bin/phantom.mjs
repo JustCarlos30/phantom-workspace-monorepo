@@ -250,7 +250,17 @@ try {
           // Include historical runs and runs outside the date/workspace filter.
           for (const row of store.db.prepare('SELECT document FROM runs').all()) {
             const run = JSON.parse(row.document);
-            if (run.sessionId) excludeSessionIds.add(run.sessionId);
+            // run.sessionId solo identifica una sesión de Claude cuando el run la pidió explícitamente;
+            // el resto de identidades nativas llega acreditado en usage.nativeSessionIds.
+            const claude = run.requestedModel?.startsWith('claude-code/');
+            if (run.sessionId) {
+              if (!claude) excludeSessionIds.add(run.sessionId);
+              else if (selected.includes('phantom')) excludeClaudeSessionIds.add(run.sessionId);
+            }
+            if (selected.includes('phantom') && run.judge?.sessionId) {
+              const ids = run.judge.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
+              ids.add(run.judge.sessionId);
+            }
             for (const usage of [run.usage, run.judge?.usage]) {
               if (usage?.source !== 'claude_code_stream_usage' || !Array.isArray(usage.nativeSessionIds)) continue;
               for (const id of usage.nativeSessionIds) if (typeof id === 'string' && id.trim()) excludeClaudeSessionIds.add(id);
@@ -262,7 +272,7 @@ try {
         for (const name of selected) {
           if (name === 'phantom' ? !store : !await available(name)) continue;
           let items;
-          if (name === 'phantom') items = phantomRecords(store);
+          if (name === 'phantom') items = phantomRecords(store, { exclusiveSessions: selected.length > 1 });
           else if (name === 'opencode') items = await openCodeRecords(files.opencode, { since, excludeSessionIds });
           else if (name === 'codex') {
             items = await codexRecords(files.codex, { since });

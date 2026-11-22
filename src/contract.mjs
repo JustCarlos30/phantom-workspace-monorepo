@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import { isNodeTest } from './test-report.mjs';
 import { skillRequirements } from './skill-format.mjs';
 import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
+import { boundedPath } from './workspace.mjs';
 
 export function relativeFile(value) {
   if (typeof value !== 'string' || !value || value.includes('\0') || value.includes('\\') || path.isAbsolute(value)) {
@@ -164,16 +165,25 @@ export async function lintContract(input, normalized = contract(input)) {
     const warn = message => warnings.push(`${prefix}${message}`);
     for (const file of spec.scope) {
       try {
-        if ((await stat(path.resolve(normalized.workspace, file))).isDirectory()) error(`scope ${file}: se requiere un archivo exacto, no un directorio`);
+        // Un único error por entrada: el directorio se reporta aquí y no se vuelve a evaluar abajo.
+        if ((await stat(path.resolve(normalized.workspace, file))).isDirectory()) { error(`scope ${file}: se requiere un archivo exacto, no un directorio`); continue; }
       } catch (failure) {
         if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
       }
       const parent = path.dirname(path.resolve(normalized.workspace, file));
       try {
+        const { absolute } = await boundedPath(normalized.workspace, file, { write: true });
+        try {
+          const kind = await stat(absolute);
+          if (!kind.isFile()) {
+            error(`scope ${file}: se requiere un archivo exacto, no un directorio u otro tipo; declara sus archivos individuales`);
+            continue;
+          }
+        } catch (failure) { if (failure.code !== 'ENOENT') throw failure; }
         if (!(await stat(parent)).isDirectory()) error(`scope ${file}: el directorio padre no existe en el workspace`);
       } catch (failure) {
-        if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
-        error(`scope ${file}: el directorio padre no existe en el workspace`);
+        error(['ENOENT', 'ENOTDIR'].includes(failure.code)
+          ? `scope ${file}: el directorio padre no existe en el workspace` : `scope ${file}: ${failure.message}`);
       }
     }
     for (const [i, check] of spec.checks.entries()) {

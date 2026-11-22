@@ -91,6 +91,15 @@ test('OpenCode excludes an exact nested harness session and its descendants with
   assert.equal((await openCodeRecords(filename, { excludeSessionIds: new Set(['chi']) })).length, 4);
 });
 
+test('OpenCode excluye un sessionId hijo explícito y sus descendientes, no hermanos ni padre', async t => {
+  const { filename } = await openCodeFixture(t);
+  assert.deepEqual((await openCodeRecords(filename, { excludeSessionIds: new Set(['child']) })).map(item => item.sessionId), ['main', 'other']);
+  const rows = await openCodeRecords(filename, { excludeSessionIds: new Set(['unrelated']) });
+  assert.equal(rows.length, 4);
+  assert.equal(rows.find(item => item.sessionId === 'other').outcome, null);
+  assert.equal(rows.find(item => item.sessionId === 'other').compacted, null);
+});
+
 function codexLines(id = 'codex-main', source = 'cli') {
   return [
     { type: 'session_meta', timestamp, payload: { id, cwd: '/codex-project', thread_source: source } },
