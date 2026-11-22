@@ -119,6 +119,34 @@ test('ledger excluye sesiones OpenCode de todos los runs Phantom aunque no selec
   assert.equal(result.quota, null);
 });
 
+test('ledger CLI Claude excluye solo identidad nativa acreditada de executor y juez históricos', t => {
+  const { json, data, claude, workspace } = fixture(t);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    for (const [id, patch] of [
+      ['run-old', { usage: { source: 'claude_code_stream_usage', nativeSessionIds: ['native-owned', 'native-round'] },
+        judge: { usage: { source: 'claude_code_stream_usage', nativeSessionIds: ['native-judge'] } } }],
+      ['run-new', { usage: { source: 'opencode', nativeSessionIds: ['untrusted'] } }],
+    ]) {
+      const run = store.run(id);
+      store.db.prepare('UPDATE runs SET document = ? WHERE id = ?').run(JSON.stringify({ ...run, ...patch }), id);
+    }
+  } finally { store.close(); }
+  for (const id of ['native-owned', 'native-round', 'native-judge', 'native-owned-neighbor', 'native', 'owned-old', 'untrusted', 'independent']) {
+    jsonl(path.join(claude, `${id}.jsonl`), [{ type: 'assistant', timestamp, sessionId: id, cwd: workspace,
+      message: { id: `msg-${id}`, model: 'claude-model', usage: { input_tokens: 10, output_tokens: 2 } } }]);
+  }
+  const files = readdirSync(claude).map(name => path.join(claude, name));
+  const before = files.map(file => readFileSync(file));
+  const expected = ['claude-session', 'independent', 'native', 'native-owned-neighbor', 'owned-old', 'untrusted'];
+  for (const source of ['claude', 'phantom,claude']) {
+    const result = json('--source', source, '--by', 'session');
+    assert.deepEqual(result.rows.filter(row => !row.key.startsWith('run-')).map(row => row.key).sort(), expected);
+    assert.ok(result.rows.filter(row => expected.includes(row.key)).every(row => row.unknownOutcomes === 1));
+  }
+  for (const [index, file] of files.entries()) assert.deepEqual(readFileSync(file), before[index]);
+});
+
 test('all correlaciona Claude por sessionId explícito, conserva fuente individual y no deduplica por tiempo/modelo', t => {
   const { json, data, claude, workspace } = fixture(t);
   const store = new Store(path.join(data, 'phantom.sqlite'));

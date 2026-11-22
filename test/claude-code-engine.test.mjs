@@ -251,11 +251,12 @@ test('execute direct completa un contrato con check node --test real y registra 
     checks: [{ name: 'Contenido', kind: 'acceptance', argv: [process.execPath, '--test', 'proof.test.mjs'], protect: ['proof.test.mjs'], timeoutMs: 30000, minNewPassedTests: 1 }],
     budget: { timeoutMs: 45000, maxTurns: 4, maxTools: 6, maxRepairs: 0 } });
   const result = await execute(f.store, task.id, { model: 'claude-code/fake', binary, artifacts: path.join(f.home, 'artifacts'),
-    env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ steps: [turn(), edit()], result: { result: 'Actualizado', total_cost_usd: 0.25 } }) } });
+    env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ steps: [turn(), edit()], result: { result: 'Actualizado', total_cost_usd: 0.25, session_id: 'native-completed' } }) } });
   assert.equal(result.status, 'completed', result.reason);
   const run = f.store.run(result.latestRun);
   assert.equal(run.usage.source, 'claude_code_stream_usage');
   assert.equal(run.usage.estimatedCost, 0.25);
+  assert.deepEqual(run.usage.nativeSessionIds, ['native-completed']);
   assert.equal(run.engineVersion, '9.9.9');
   assert.equal(await readFile(path.join(f.root, 'file.txt'), 'utf8'), 'después\n');
 });
@@ -307,6 +308,33 @@ test('usage acumula el coste de todos los procesos terminados', async t => {
   await f.send(); await f.send('Segunda ronda');
   assert.equal(f.engine.usage().estimatedCost, 0.75);
   assert.equal(f.engine.usage().reports.length, 2);
+});
+
+test('adapter conserva IDs nativos de eventos y resultados entre rondas incluso con error', async t => {
+  const f = await fixture(t, { rounds: [
+    { steps: [turn(), { type: 'stream_event', session_id: 'native-event', event: { type: 'message_delta', usage: { output_tokens: 4 } } }], result: { session_id: 'native-result' } },
+    { steps: [turn('msg_2')], result: { session_id: 'native-error', is_error: true, subtype: 'error_during_execution' } },
+  ] });
+  assert.deepEqual(f.engine.usage().nativeSessionIds, []);
+  await f.send();
+  await assert.rejects(f.send('Segunda ronda'), /claude_code_error/);
+  assert.deepEqual(f.engine.usage().nativeSessionIds, ['native-event', 'native-result', 'native-error']);
+  assert.ok(!f.engine.usage().nativeSessionIds.includes(f.session.id));
+  assert.ok((await f.capture()).argv.includes('--no-session-persistence'));
+});
+
+test('runtime persiste identidad nativa observada aunque Claude termine sin resultado', async t => {
+  const f = await workspace(t);
+  f.store = new Store(path.join(f.home, 'state', 'phantom.sqlite'));
+  const task = f.store.create({ goal: 'Inspección interrumpida', lane: 'inspect', workspace: f.root, scope: [],
+    budget: { timeoutMs: 45000, maxTurns: 4, maxTools: 6, maxRepairs: 0 } });
+  const result = await execute(f.store, task.id, { model: 'claude-code/fake', binary, artifacts: path.join(f.home, 'artifacts'),
+    env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ steps: [turn(), { type: 'line', text: JSON.stringify({ type: 'system', subtype: 'init', session_id: 'native-interrupted' }) }], result: null }) } });
+  assert.equal(result.status, 'blocked');
+  assert.match(result.reason, /claude_code_no_result/);
+  const run = f.store.run(result.latestRun);
+  assert.deepEqual(run.usage.nativeSessionIds, ['native-interrupted']);
+  assert.notEqual(run.sessionId, 'native-interrupted');
 });
 
 test('spent incluye message_delta mientras el proceso sigue en curso', async t => {

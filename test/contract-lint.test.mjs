@@ -10,6 +10,22 @@ import { contract, lintContract } from '../src/contract.mjs';
 const cli = fileURLToPath(new URL('../bin/phantom.mjs', import.meta.url));
 const files = count => Array.from({ length: count }, (_, i) => `file-${i}.mjs`);
 
+test('lint rechaza un directorio existente como archivo de scope', async t => {
+  const { root, spec } = await fixture(t);
+  await mkdir(path.join(root, 'src'));
+  const result = await lintContract({ ...spec, scope: ['src'] });
+  assert.deepEqual(result.errors, ['scope src: se requiere un archivo exacto, no un directorio']);
+});
+
+test('lint rechaza scope directorio de hijo con diagnóstico de propietario', async t => {
+  const { root, spec } = await fixture(t);
+  await mkdir(path.join(root, 'src'));
+  const result = await lintContract({ ...spec, lane: 'coordinated', scope: ['src'], coordination: { children: [
+    { key: 'fix', goal: 'corregir', scope: ['src'], checks: spec.checks },
+  ] } });
+  assert.ok(result.errors.includes('fix: scope src: se requiere un archivo exacto, no un directorio'));
+});
+
 test('un contrato limpio no produce errores ni avisos; admite archivo nuevo con padre existente', async t => {
   const { root, spec } = await fixture(t);
   await mkdir(path.join(root, 'src'));

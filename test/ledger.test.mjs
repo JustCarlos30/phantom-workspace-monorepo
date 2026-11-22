@@ -128,6 +128,17 @@ test('phantomRecords conserva project explícito, desenlaces abiertos y costo de
   assert.equal(phantomRecords(store).find(row => row.sessionId === run.id).cost, 0);
 });
 
+test('phantomRecords conserva project legado cuando no hay workspace y mantiene desconocidos', t => {
+  const { store } = fixture(t);
+  const task = store.list()[0]; task.project = '/legacy'; delete task.contract.workspace; store.saveTask(task);
+  const run = store.run('run-empty'); delete run.status; store.saveRun(run);
+  const records = phantomRecords(store);
+  assert.ok(records.every(row => row.project === '/legacy'));
+  const unknown = records.find(row => row.sessionId === run.id);
+  assert.equal(unknown.outcome, null);
+  assert.equal(unknown.compacted, null);
+});
+
 test('phantomRecords atribuye cada intento a run.workspace antes del fallback legacy', t => {
   const { store, workspace } = fixture(t);
   const task = store.list()[0]; task.project = '/legacy/project'; store.saveTask(task);

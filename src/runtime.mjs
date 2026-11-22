@@ -38,10 +38,13 @@ export function resultText(response) {
     const error = response.info.error, data = error.data ?? {};
     const permanent = ['ProviderAuthError', 'ModelNotFoundError', 'ProviderModelNotFoundError'].includes(error.name) ||
       [401, 403, 404].includes(data.statusCode) || /unsupported_model|model_not_found|insufficient_quota/.test(JSON.stringify(data)) ||
+      error.name === 'APIError' && data.isRetryable !== true && [400, 401, 403, 404, 422].includes(data.statusCode) ||
       data.isRetryable === false && /model.*(?:not supported|unsupported|not available|not found|does not exist)|unsupported.*model/i.test(`${data.message ?? ''} ${data.responseBody ?? ''}`);
-    throw new Error(permanent
-      ? `model_request_permanent: revisa cuenta, permisos y modelo solicitado; sin fallback ni reintento automático: ${JSON.stringify(error)}`
+    const failure = new Error(permanent
+      ? `model_request_permanent: revisa cuenta, credenciales, acceso al modelo y parámetros; sin fallback ni reintento automático; no se intentará reparar código: ${JSON.stringify(error)}`
       : `El motor reportó un error: ${JSON.stringify(error)}`);
+    if (permanent) failure.code = 'provider_permanent';
+    throw failure;
   }
   const text = (response.parts ?? []).filter(p => p.type === 'text' && !p.ignored).map(p => p.text).join('\n').trim();
   if (!text) throw new Error('La sesión terminó sin una respuesta final utilizable');
@@ -393,7 +396,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         return store.finish(run.id, 'completed', 'Aceptación declarada comprobada sobre el artefacto final', { snapshot: final.hash, summary, changed, artifacts: directory });
       }
       if (!stable) throw new Error('Los checks modificaron el artefacto; la evidencia no acredita el resultado final');
-      if (spec.lane === 'direct' && !changed.length) throw new Error('No hay un cambio atribuible que satisfaga el encargo');
+      if (spec.lane === 'direct' && !changed.length) throw new Error(`No hay un cambio atribuible que satisfaga el encargo; ${results.every(c => c.passed) ? 'los checks ya pasan, revisa si el objetivo requiere un cambio o una inspección' : 'los checks siguen fallando, consulta la evidencia de verificación'}`);
       if (round === spec.budget.maxRepairs) throw new Error('Verificación fallida; margen de reparación agotado');
       store.phase(run.id, 'running');
       prompt = repairPrompt(results, round + 1, spec.budget.maxRepairs);

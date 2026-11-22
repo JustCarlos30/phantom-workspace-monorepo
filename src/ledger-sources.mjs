@@ -205,7 +205,7 @@ export async function codexQuota(directory) {
 }
 
 /** Claude transcripts are one session per file, including sidechain files. */
-export async function claudeRecords(directory, { since } = {}) {
+export async function claudeRecords(directory, { since, excludeSessionIds = new Set() } = {}) {
   const records = [];
   for await (const filename of jsonFiles(directory)) {
     let item = null;
@@ -278,5 +278,15 @@ export async function claudeRecords(directory, { since } = {}) {
       records.push(item);
     }
   }
-  return finish(records, since);
+  const byId = new Map(records.map(item => [item.sessionId, item]));
+  return finish(records.filter(item => {
+    let current = item;
+    const visited = new Set();
+    while (current && !visited.has(current.sessionId)) {
+      if (excludeSessionIds.has(current.sessionId) || excludeSessionIds.has(current.parentId)) return false;
+      visited.add(current.sessionId);
+      current = byId.get(current.parentId);
+    }
+    return true;
+  }), since);
 }

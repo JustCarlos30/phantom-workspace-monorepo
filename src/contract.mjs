@@ -164,11 +164,18 @@ export async function lintContract(input, normalized = contract(input)) {
     const error = message => errors.push(`${prefix}${message}`);
     const warn = message => warnings.push(`${prefix}${message}`);
     for (const file of spec.scope) {
+      try {
+        // Un único error por entrada: el directorio se reporta aquí y no se vuelve a evaluar abajo.
+        if ((await stat(path.resolve(normalized.workspace, file))).isDirectory()) { error(`scope ${file}: se requiere un archivo exacto, no un directorio`); continue; }
+      } catch (failure) {
+        if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
+      }
       const parent = path.dirname(path.resolve(normalized.workspace, file));
       try {
         const { absolute } = await boundedPath(normalized.workspace, file, { write: true });
         try {
-          if (!(await stat(absolute)).isFile()) {
+          const kind = await stat(absolute);
+          if (!kind.isFile()) {
             error(`scope ${file}: se requiere un archivo exacto, no un directorio u otro tipo; declara sus archivos individuales`);
             continue;
           }

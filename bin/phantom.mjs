@@ -245,12 +245,14 @@ try {
         };
         const excludeSessionIds = new Set();
         const excludeClaudeSessionIds = new Set();
-        if ((selected.includes('phantom') || selected.includes('opencode')) && await available('phantom')) {
+        if ((selected.includes('phantom') || selected.includes('opencode') || selected.includes('claude')) && await available('phantom')) {
           store = new Store(files.phantom, { readOnly: true });
           // Include historical runs and runs outside the date/workspace filter.
           for (const row of store.db.prepare('SELECT document FROM runs').all()) {
             const run = JSON.parse(row.document);
-            const claude = run.requestedModel?.startsWith('claude-code/') || run.usage?.source === 'claude_code_stream_usage';
+            // run.sessionId solo identifica una sesión de Claude cuando el run la pidió explícitamente;
+            // el resto de identidades nativas llega acreditado en usage.nativeSessionIds.
+            const claude = run.requestedModel?.startsWith('claude-code/');
             if (run.sessionId) {
               if (!claude) excludeSessionIds.add(run.sessionId);
               else if (selected.includes('phantom')) excludeClaudeSessionIds.add(run.sessionId);
@@ -258,6 +260,10 @@ try {
             if (selected.includes('phantom') && run.judge?.sessionId) {
               const ids = run.judge.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
               ids.add(run.judge.sessionId);
+            }
+            for (const usage of [run.usage, run.judge?.usage]) {
+              if (usage?.source !== 'claude_code_stream_usage' || !Array.isArray(usage.nativeSessionIds)) continue;
+              for (const id of usage.nativeSessionIds) if (typeof id === 'string' && id.trim()) excludeClaudeSessionIds.add(id);
             }
           }
         }
@@ -271,7 +277,7 @@ try {
           else if (name === 'codex') {
             items = await codexRecords(files.codex, { since });
             quota = await codexQuota(files.codex);
-           } else items = (await claudeRecords(files.claude, { since })).filter(item => !excludeClaudeSessionIds.has(item.sessionId));
+          } else items = await claudeRecords(files.claude, { since, excludeSessionIds: excludeClaudeSessionIds });
           records.push(...items.map(normalizeRecord));
           sources.push(name);
         }

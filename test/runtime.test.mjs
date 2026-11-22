@@ -1,12 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, mkdir, symlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture, commitBase } from './helpers.mjs';
-import { execute, promptFor, repairPrompt } from '../src/runtime.mjs';
+import { execute, promptFor, repairPrompt, resultText } from '../src/runtime.mjs';
 import { runJudge } from '../src/judge.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
 import { economyPolicy, responsePolicy } from '../src/communication.mjs';
+
+test('errores permanentes de proveedor conservan evidencia y bloquean antes de interpretar respuesta como reparación', () => {
+  for (const reported of [
+    { name: 'ProviderAuthError', data: { providerID: 'fixture' } },
+    { name: 'ModelNotFoundError', data: { modelID: 'unavailable' } },
+    { name: 'APIError', data: { statusCode: 403, message: 'Access denied', isRetryable: false } },
+    { name: 'APIError', data: { statusCode: 400, message: 'Unsupported variant' } },
+  ]) {
+    assert.throws(() => resultText({ info: { error: reported }, parts: [{ type: 'text', text: 'Listo' }] }), error => {
+      assert.equal(error.code, 'provider_permanent');
+      assert.ok(error.message.includes(JSON.stringify(reported)));
+      assert.match(error.message, /credenciales, acceso al modelo y parámetros/);
+      return true;
+    });
+  }
+});
+
+test('errores transitorios o desconocidos no se clasifican como acceso permanente ni como éxito', () => {
+  for (const data of [{ statusCode: 429 }, { statusCode: 503 }, { statusCode: 400, isRetryable: true }, {}]) {
+    assert.throws(() => resultText({ info: { error: { name: 'APIError', data } } }), error => {
+      assert.equal(error.code, undefined);
+      assert.match(error.message, /El motor reportó un error/);
+      return true;
+    });
+  }
+  assert.equal(resultText({ parts: [{ type: 'text', text: 'Listo' }] }), 'Listo');
+});
 
 test('el prompt del ejecutor incluye economía justo después de comunicación', () => {
   for (const responseMode of ['brief', 'detail']) {
@@ -49,6 +76,16 @@ test('una regresión preexistente bloquea el encargo antes de llamar al modelo',
   const run = f.store.run(result.latestRun);
   assert.equal(run.sessionId, null); assert.equal(run.turns, 0);
   assert.match(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), /a - b/);
+});
+
+test('scope convertido en directorio bloquea ejecución antes de abrir un run o invocar modelo', async t => {
+  const f = await fixture(t);
+  const task = f.store.create({ ...f.spec, scope: ['new.mjs'] });
+  await mkdir(path.join(f.root, 'new.mjs'));
+  const result = await execute(f.store, task.id, { model: 'fixture/model', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked');
+  assert.match(result.reason, /scope new\.mjs.*archivo exacto.*directorio/);
+  assert.equal(result.latestRun, null);
 });
 
 test('checks con efectos sobre el workspace invalidan el baseline y preservan el diagnóstico', async t => {
