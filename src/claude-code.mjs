@@ -43,12 +43,12 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
   const [command, ...priorArgs] = Array.isArray(binary) ? binary : [binary];
   const { builtin, own } = claudeTools({ lane, capabilities: gate.capabilities });
   if (tools !== undefined) builtin.splice(0, builtin.length, ...tools);
-  const messages = new Map(), results = [];
+  const messages = new Map(), results = [], nativeSessionIds = new Set();
   const finite = value => Number.isFinite(value) ? value : 0;
   const tokens = message => ({ input: finite(message.usage?.input_tokens), output: finite(message.usage?.output_tokens),
     cache: { read: finite(message.usage?.cache_read_input_tokens), write: finite(message.usage?.cache_creation_input_tokens) } });
   const spent = () => [...messages.values()].reduce((sum, message) => { const t = tokens(message); return sum + t.input + t.cache.write + t.output; }, 0);
-  const usage = () => ({ source: 'claude_code_stream_usage', reports: [...messages.values()].map(message => ({
+  const usage = () => ({ source: 'claude_code_stream_usage', nativeSessionIds: [...nativeSessionIds], reports: [...messages.values()].map(message => ({
     messageId: message.id, model: message.model, provider: 'claude-code', tokens: tokens(message), cost: null,
   })), estimatedCost: results.length && results.every(result => Number.isFinite(result.total_cost_usd)) ? results.reduce((sum, result) => sum + result.total_cost_usd, 0) : null,
   note: 'Coste reportado por Claude Code; no acredita cargo de factura.' });
@@ -145,6 +145,7 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
     const { processError } = await launch(args, prompt, requestSignal, line => {
       let event;
       try { event = JSON.parse(line); } catch { return; }
+      if (typeof event?.session_id === 'string' && event.session_id.trim()) nativeSessionIds.add(event.session_id);
       if (event?.type === 'assistant') record(event.message);
       if (event?.type === 'stream_event') {
         if (event.event?.type === 'message_start') { currentId = event.event.message.id; record(event.event.message); }

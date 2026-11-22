@@ -1,5 +1,5 @@
 import { prepareGit, commitGit } from './git-integration.mjs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { startOpenCode, modelRef, usage, spentTokens } from './opencode.mjs';
@@ -34,7 +34,14 @@ CONTEXTO INICIAL (fuentes y hashes)\n${encodeContext(profile, contextFormat)}`;
 }
 
 export function resultText(response) {
-  if (response.info?.error) throw new Error(`El motor reportó un error: ${JSON.stringify(response.info.error)}`);
+  if (response.info?.error) {
+    const reported = response.info.error;
+    const permanent = ['ProviderAuthError', 'ModelNotFoundError'].includes(reported.name) ||
+      reported.name === 'APIError' && reported.data?.isRetryable !== true && [400, 401, 403, 404, 422].includes(reported.data?.statusCode);
+    const error = new Error(`${permanent ? 'provider_permanent: revisa credenciales, acceso al modelo y parámetros; no se intentará reparar código' : 'El motor reportó un error'}: ${JSON.stringify(reported)}`);
+    if (permanent) error.code = 'provider_permanent';
+    throw error;
+  }
   const text = (response.parts ?? []).filter(p => p.type === 'text' && !p.ignored).map(p => p.text).join('\n').trim();
   if (!text) throw new Error('La sesión terminó sin una respuesta final utilizable');
   return text;
@@ -126,7 +133,14 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   if (!artifacts) throw new Error('Falta el directorio de evidencia');
   const artifactRelative = path.relative(root, path.resolve(artifacts));
   if (artifactRelative === '' || !artifactRelative.startsWith(`..${path.sep}`) && artifactRelative !== '..' && !path.isAbsolute(artifactRelative)) throw new Error('La evidencia debe guardarse fuera del workspace ejecutado');
-  for (const file of spec.scope) await boundedPath(root, file, { write: true });
+  for (const file of spec.scope) {
+    const { absolute } = await boundedPath(root, file, { write: true });
+    try {
+      if ((await stat(absolute)).isDirectory()) throw new Error(`scope ${file}: se requiere un archivo exacto, no un directorio`);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
   const prepared = knowledge ? await knowledge.prepareContext(root, spec) : { profile: await context(root, spec) };
   const { profile, policyStamp } = prepared;
   if (delegation) {
@@ -351,7 +365,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         return store.finish(run.id, 'completed', 'Aceptación declarada comprobada sobre el artefacto final', { snapshot: final.hash, summary, changed, artifacts: directory });
       }
       if (!stable) throw new Error('Los checks modificaron el artefacto; la evidencia no acredita el resultado final');
-      if (spec.lane === 'direct' && !changed.length) throw new Error('No hay un cambio atribuible que satisfaga el encargo');
+      if (spec.lane === 'direct' && !changed.length) throw new Error(`No hay un cambio atribuible que satisfaga el encargo; ${results.every(c => c.passed) ? 'los checks ya pasan, revisa si el objetivo requiere un cambio o una inspección' : 'los checks siguen fallando, consulta la evidencia de verificación'}`);
       if (round === spec.budget.maxRepairs) throw new Error('Verificación fallida; margen de reparación agotado');
       store.phase(run.id, 'running');
       prompt = `La verificación falló. Repara únicamente dentro del contrato vigente. Intento de reparación ${round + 1}/${spec.budget.maxRepairs}.\n${JSON.stringify(results.filter(r => !r.passed)).slice(0, 16000)}`;

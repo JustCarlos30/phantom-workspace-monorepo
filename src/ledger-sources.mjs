@@ -83,7 +83,7 @@ export async function openCodeRecords(dbPath, { since, excludeSessionIds = new S
         visited.add(root.parent_id);
         root = byId.get(root.parent_id);
       }
-      if (excludeSessionIds.has(root.id) || (root.parent_id && excludeSessionIds.has(root.parent_id))) continue;
+      if ([...visited].some(id => excludeSessionIds.has(id)) || (root.parent_id && excludeSessionIds.has(root.parent_id))) continue;
       const item = record('opencode', row.id, row.time_created ?? row.started_at);
       item.parentId = row.parent_id ?? null;
       item.kind = item.parentId ? 'subagent' : 'main';
@@ -97,7 +97,7 @@ export async function openCodeRecords(dbPath, { since, excludeSessionIds = new S
         reasoning: integer(row.tokens_reasoning),
       };
       item.cost = row.cost == null ? null : Number(row.cost);
-      item.compacted = row.time_compacting != null;
+      item.compacted = row.time_compacting != null ? true : null;
       records.set(row.id, item);
     }
     for (const row of db.prepare('SELECT * FROM message').all()) {
@@ -203,7 +203,7 @@ export async function codexQuota(directory) {
 }
 
 /** Claude transcripts are one session per file, including sidechain files. */
-export async function claudeRecords(directory, { since } = {}) {
+export async function claudeRecords(directory, { since, excludeSessionIds = new Set() } = {}) {
   const records = [];
   for await (const filename of jsonFiles(directory)) {
     let item = null;
@@ -276,5 +276,15 @@ export async function claudeRecords(directory, { since } = {}) {
       records.push(item);
     }
   }
-  return finish(records, since);
+  const byId = new Map(records.map(item => [item.sessionId, item]));
+  return finish(records.filter(item => {
+    let current = item;
+    const visited = new Set();
+    while (current && !visited.has(current.sessionId)) {
+      if (excludeSessionIds.has(current.sessionId) || excludeSessionIds.has(current.parentId)) return false;
+      visited.add(current.sessionId);
+      current = byId.get(current.parentId);
+    }
+    return true;
+  }), since);
 }

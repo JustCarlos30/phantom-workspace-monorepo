@@ -244,12 +244,17 @@ try {
           }
         };
         const excludeSessionIds = new Set();
-        if ((selected.includes('phantom') || selected.includes('opencode')) && await available('phantom')) {
+        const excludeClaudeSessionIds = new Set();
+        if ((selected.includes('phantom') || selected.includes('opencode') || selected.includes('claude')) && await available('phantom')) {
           store = new Store(files.phantom, { readOnly: true });
           // Include historical runs and runs outside the date/workspace filter.
           for (const row of store.db.prepare('SELECT document FROM runs').all()) {
             const run = JSON.parse(row.document);
             if (run.sessionId) excludeSessionIds.add(run.sessionId);
+            for (const usage of [run.usage, run.judge?.usage]) {
+              if (usage?.source !== 'claude_code_stream_usage' || !Array.isArray(usage.nativeSessionIds)) continue;
+              for (const id of usage.nativeSessionIds) if (typeof id === 'string' && id.trim()) excludeClaudeSessionIds.add(id);
+            }
           }
         }
         const sources = [], records = [];
@@ -262,7 +267,7 @@ try {
           else if (name === 'codex') {
             items = await codexRecords(files.codex, { since });
             quota = await codexQuota(files.codex);
-          } else items = await claudeRecords(files.claude, { since });
+          } else items = await claudeRecords(files.claude, { since, excludeSessionIds: excludeClaudeSessionIds });
           records.push(...items.map(normalizeRecord));
           sources.push(name);
         }

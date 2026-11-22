@@ -163,6 +163,11 @@ export async function lintContract(input, normalized = contract(input)) {
     const error = message => errors.push(`${prefix}${message}`);
     const warn = message => warnings.push(`${prefix}${message}`);
     for (const file of spec.scope) {
+      try {
+        if ((await stat(path.resolve(normalized.workspace, file))).isDirectory()) error(`scope ${file}: se requiere un archivo exacto, no un directorio`);
+      } catch (failure) {
+        if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
+      }
       const parent = path.dirname(path.resolve(normalized.workspace, file));
       try {
         if (!(await stat(parent)).isDirectory()) error(`scope ${file}: el directorio padre no existe en el workspace`);

@@ -105,7 +105,7 @@ export function phantomRecords(store) {
       records.push(normalizeRecord({
         source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
         // Current Store uses an identity object here, not a workspace path.
-        project: typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null,
+        project: run.workspace ?? task.contract?.workspace ?? (typeof task.project === 'string' ? task.project : null),
         model, effort: run.effort ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
         tokens, maxContext, compacted: run.compacted ?? null, outcome: outcomes.includes(run.status) ? run.status : null,
         durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools

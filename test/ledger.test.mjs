@@ -115,17 +115,39 @@ test('phantomRecords recupera todos los intentos sin eventos, suma por mensaje y
   assert.deepEqual(store.db.prepare('SELECT * FROM runs ORDER BY rowid').all(), before);
 });
 
-test('phantomRecords conserva project explícito, desenlaces abiertos y costo desconocido', t => {
-  const { store } = fixture(t);
+test('phantomRecords conserva workspace del contrato, desenlaces abiertos y costo desconocido', t => {
+  const { store, workspace } = fixture(t);
   const task = store.list()[0]; task.project = '/explicit/project'; store.saveTask(task);
   const run = store.run('run-multi');
   run.status = 'running'; run.usage.reports[0].cost = null; store.saveRun(run);
   const records = phantomRecords(store);
-  assert.ok(records.every(row => row.project === '/explicit/project'));
+  assert.ok(records.every(row => row.project === workspace));
   assert.equal(records.find(row => row.sessionId === run.id).outcome, null);
   assert.equal(records.find(row => row.sessionId === run.id).cost, null);
   run.usage.estimatedCost = 0; store.saveRun(run);
   assert.equal(phantomRecords(store).find(row => row.sessionId === run.id).cost, 0);
+});
+
+test('phantomRecords agrupa y filtra por workspace del run antes que contrato o project legado', t => {
+  const { store, workspace } = fixture(t);
+  const task = store.list()[0]; task.project = '/legacy'; store.saveTask(task);
+  const run = store.run('run-completed'); run.workspace = '/executed'; store.saveRun(run);
+  const records = phantomRecords(store);
+  assert.equal(records.find(row => row.sessionId === run.id).project, '/executed');
+  assert.equal(aggregate(records, { by: 'project', project: '/executed' })[0].records, 1);
+  assert.equal(aggregate(records, { by: 'project', project: workspace })[0].records, 3);
+  assert.deepEqual(aggregate(records, { by: 'project', project: '/legacy' }), []);
+});
+
+test('phantomRecords conserva project legado cuando no hay workspace y mantiene desconocidos', t => {
+  const { store } = fixture(t);
+  const task = store.list()[0]; task.project = '/legacy'; delete task.contract.workspace; store.saveTask(task);
+  const run = store.run('run-empty'); delete run.status; store.saveRun(run);
+  const records = phantomRecords(store);
+  assert.ok(records.every(row => row.project === '/legacy'));
+  const unknown = records.find(row => row.sessionId === run.id);
+  assert.equal(unknown.outcome, null);
+  assert.equal(unknown.compacted, null);
 });
 
 test('phantomRecords usa el proveedor de cada report y deduplica modelos ya prefijados', t => {
