@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fixture } from './helpers.mjs';
+import { fixture, commitBase } from './helpers.mjs';
 import { execute, promptFor, resultText } from '../src/runtime.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
 import { economyPolicy, responsePolicy } from '../src/communication.mjs';
@@ -132,18 +132,16 @@ test('execute direct entrega al judge la verificación real del controlador sin 
 });
 
 test('ejecución real confirma Git solo después de verificar el contenido', { timeout: 90000 }, async t => {
-  const { execFileSync } = await import('node:child_process');
-  const { scriptedProvider } = await import('../examples/scripted-provider.mjs');
+  const { fileURLToPath } = await import('node:url');
   const { snapshot } = await import('../src/workspace.mjs');
   const f = await fixture(t);
-  const git = (...args) => execFileSync('git', args, { cwd: f.root, encoding: 'utf8' }).trim();
-  git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
-  git('add', '.'); git('commit', '-qm', 'base');
-  const mock = await scriptedProvider(f.root, 'fix'); t.after(mock.close);
+  const git = commitBase(f.root);
+  const script = { steps: [{ type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } },
+    { type: 'tool', tool: 'Edit', args: { file_path: 'sum.mjs', old_string: 'a - b', new_string: 'a + b' } }], result: { result: 'Listo' } };
   const task = f.store.create({ ...f.spec, git: { message: 'Verified fix' } });
   const result = await execute(f.store, task.id, {
-    model: 'fixture/fixture-model', provider: mock.config, artifacts: path.join(f.home, 'artifacts'),
-    env: { OPENCODE_DB: path.join(f.home, 'opencode.db'), OPENCODE_DISABLE_MODELS_FETCH: '1' },
+    model: 'claude-code/fake', binary: [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))],
+    knowledge: false, skills: false, artifacts: path.join(f.home, 'artifacts'), env: { FAKE_CLAUDE_SCRIPT: JSON.stringify(script) },
   });
   assert.equal(result.status, 'completed', result.reason);
   assert.equal(git('log', '-1', '--format=%s'), 'Verified fix');

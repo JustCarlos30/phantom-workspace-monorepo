@@ -3,6 +3,14 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { Store } from '../src/store.mjs';
 
+// Commit base con identidad inline: 2 llamadas git en lugar de 3 con config.
+export function commitBase(root) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('add', '.');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
+  return git;
+}
+
 export async function fixture(t) {
   const home = await mkdtemp('/tmp/opencode/phantom-test-');
   const root = path.join(home, 'repo'); await mkdir(root);
