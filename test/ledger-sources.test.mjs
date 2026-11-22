@@ -71,7 +71,7 @@ test('OpenCode maps session counters, model, message calls and UTF-8 tool bytes;
   const child = records.find(item => item.sessionId === 'child');
   assert.equal(child.parentId, 'main');
   assert.equal(child.kind, 'subagent');
-  assert.equal(child.compacted, false);
+  assert.equal(child.compacted, null);
   assert.equal(child.cost, null);
   assert.deepEqual(await readFile(filename), original);
   assert.deepEqual(await readdir(directory), files);
@@ -82,6 +82,15 @@ test('OpenCode excludes whole descendant trees by root and filters by local day'
   assert.deepEqual((await openCodeRecords(filename, { excludeSessionIds: new Set(['main']) })).map(item => item.sessionId), ['other']);
   assert.equal((await openCodeRecords(filename, { since: day })).length, 4);
   assert.deepEqual(await openCodeRecords(filename, { since: '2099-01-01' }), []);
+});
+
+test('OpenCode excluye un sessionId hijo explícito y sus descendientes, no hermanos ni padre', async t => {
+  const { filename } = await openCodeFixture(t);
+  assert.deepEqual((await openCodeRecords(filename, { excludeSessionIds: new Set(['child']) })).map(item => item.sessionId), ['main', 'other']);
+  const rows = await openCodeRecords(filename, { excludeSessionIds: new Set(['unrelated']) });
+  assert.equal(rows.length, 4);
+  assert.equal(rows.find(item => item.sessionId === 'other').outcome, null);
+  assert.equal(rows.find(item => item.sessionId === 'other').compacted, null);
 });
 
 function codexLines(id = 'codex-main', source = 'cli') {

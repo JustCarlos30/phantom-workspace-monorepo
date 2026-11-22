@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, symlink } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -29,6 +29,20 @@ test('lint detecta padre inexistente y rutas absolutas externas salvo el ejecuta
   assert.deepEqual(await lintContract(inside), { errors: [], warnings: [] });
   const sibling = { ...spec, checks: [{ name: 'proof', argv: ['node', `${root}-other/accept.mjs`] }] };
   assert.equal((await lintContract(sibling)).errors.length, 1);
+});
+
+test('lint rechaza directorios y symlinks en scope, conservando archivos nuevos', async t => {
+  const { root, spec } = await fixture(t);
+  await mkdir(path.join(root, 'src'));
+  await symlink('src', path.join(root, 'linked'));
+  await symlink('sum.mjs', path.join(root, 'linked.mjs'));
+  for (const file of ['src', 'linked', 'linked/new.mjs', 'linked.mjs']) {
+    const result = await lintContract({ ...spec, scope: [file] });
+    assert.equal(result.errors.length, 1, file);
+    assert.match(result.errors[0], /archivo exacto|enlaces simbólicos/);
+    assert.doesNotMatch(result.errors[0], /EISDIR/);
+  }
+  assert.deepEqual((await lintContract({ ...spec, scope: ['src/new.mjs'] })).errors, []);
 });
 
 test('lint avisa de card sin hijos', async t => {

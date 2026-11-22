@@ -79,11 +79,13 @@ export async function openCodeRecords(dbPath, { since, excludeSessionIds = new S
     for (const row of sessions) {
       let root = row;
       const visited = new Set([row.id]);
+      let excluded = excludeSessionIds.has(row.id);
       while (root.parent_id && byId.has(root.parent_id) && !visited.has(root.parent_id)) {
         visited.add(root.parent_id);
         root = byId.get(root.parent_id);
+        excluded ||= excludeSessionIds.has(root.id);
       }
-      if (excludeSessionIds.has(root.id) || (root.parent_id && excludeSessionIds.has(root.parent_id))) continue;
+      if (excluded || (root.parent_id && excludeSessionIds.has(root.parent_id))) continue;
       const item = record('opencode', row.id, row.time_created ?? row.started_at);
       item.parentId = row.parent_id ?? null;
       item.kind = item.parentId ? 'subagent' : 'main';
@@ -97,7 +99,7 @@ export async function openCodeRecords(dbPath, { since, excludeSessionIds = new S
         reasoning: integer(row.tokens_reasoning),
       };
       item.cost = row.cost == null ? null : Number(row.cost);
-      item.compacted = row.time_compacting != null;
+      item.compacted = row.time_compacting != null ? true : null;
       records.set(row.id, item);
     }
     for (const row of db.prepare('SELECT * FROM message').all()) {

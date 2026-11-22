@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { contract } from '../src/contract.mjs';
-import { spentTokens } from '../src/opencode.mjs';
+import { spentTokens, usage } from '../src/opencode.mjs';
 import { startGate } from '../src/gate.mjs';
 
 const spec = { goal: 'tokens', lane: 'direct', workspace: '/tmp/repo', scope: ['a.mjs'], checks: [{ name: 'test', argv: ['node', '--test', 'test.mjs'] }] };
@@ -58,9 +58,18 @@ test('spentTokens suma input, output y reasoning deduplicados sin cache', () => 
   assert.equal(spentTokens([first, message('a', { input: 999 }), message('b', { input: 2, output: 1 }), first]), 21);
 });
 
-test('spentTokens ignora campos ausentes, null y no finitos', () => {
-  assert.equal(spentTokens([message('a'), message('b', null), message('c', { input: null, output: Infinity, reasoning: NaN }), message('d', { input: -Infinity, output: '10' })]), 0);
+test('spentTokens distingue ausencia de uso e inválidos de cero observado', () => {
+  for (const tokens of [undefined, null, {}, { input: null }, { output: Infinity }, { reasoning: NaN }, { input: '10' }]) {
+    assert.equal(spentTokens([message('a', { input: 4 }), message('b', tokens)]), null);
+  }
+  assert.equal(spentTokens([message('a', { input: 0, output: 0 })]), 0);
   assert.equal(spentTokens([]), 0);
+});
+
+test('usage no colapsa mensajes sin id y conserva consumo ausente como null', () => {
+  const reports = usage([message(undefined, { input: 2 }), message(undefined, null), message('a', { input: 3 }), message('a', { input: 99 })]).reports;
+  assert.equal(reports.length, 3);
+  assert.deepEqual(reports.map(report => report.tokens), [{ input: 2 }, null, { input: 3 }]);
 });
 
 test('spentTokens excluye otros roles antes de deduplicar', () => {
@@ -106,6 +115,7 @@ for (const spent of [10, 11]) {
     assert.equal(response.status, 403);
     assert.deepEqual(await response.json(), { error: 'Presupuesto de tokens agotado' });
     assert.equal(f.turns(), 0);
+    assert.equal(f.gate.turns, 0);
     assert.equal(f.events.includes('model.requested'), false);
   });
 }
@@ -115,6 +125,17 @@ test('sin medidor el gate falla cerrado', async t => {
   assert.equal(response.status, 403);
   assert.deepEqual(await response.json(), { error: 'Presupuesto de tokens sin medidor' });
   assert.equal(f.turns(), 0);
+});
+
+test('gate sin Store respeta turnos concurrentes del judge', async t => {
+  const gate = await startGate({ root: '/tmp', spec: { lane: 'inspect', scope: [], budget: { maxTurns: 1, maxTools: 0, maxTokens: 10 } } });
+  t.after(() => gate.close());
+  gate.bind('session');
+  gate.meter(async () => { await new Promise(resolve => setTimeout(resolve, 20)); return 0; });
+  const send = (endpoint, data) => fetch(`${gate.url}/${endpoint}`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID: 'session', ...data }) });
+  const responses = await Promise.all([send('model', {}), send('model', {})]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 403]);
+  assert.equal(gate.turns, 1);
 });
 
 test('un error del medidor se propaga sin consumir turno', async t => {

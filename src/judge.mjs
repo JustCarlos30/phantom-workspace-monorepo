@@ -90,6 +90,8 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
   const budget = { timeoutMs: spec.judge.budget.timeoutMs, maxTurns: spec.judge.budget.maxTurns, maxTools: 0 };
   if (spec.judge.budget.maxTokens !== undefined) budget.maxTokens = spec.judge.budget.maxTokens;
   const gate = await startGate({ root, spec: { lane: 'inspect', scope: [], budget }, ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
+  const timeout = AbortSignal.timeout(budget.timeoutMs);
+  const stopSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let engine;
   try {
     if (claudeModel(model) !== null) {
@@ -105,18 +107,16 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
       }
       return { ...verdict, model, variant: variant ?? null, sessionId: response.sessionId, usage: response.usage, prompt, response: response.text };
     }
-    const connection = await connect({ root, gate, budget, provider, binary, env, signal, tracker });
+    const connection = await connect({ root, gate, budget, provider, binary, env, signal: stopSignal, tracker, model });
     engine = connection.engine;
     const sessionId = connection.session.id;
-    if (spec.judge.budget.maxTokens !== undefined) gate.meter(async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.timeout(10000))));
-    const timeout = AbortSignal.timeout(budget.timeoutMs);
-    const stopSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    if (spec.judge.budget.maxTokens !== undefined) gate.meter(async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.any([stopSignal, AbortSignal.timeout(10000)]))));
     const response = await engine.request('POST', `/session/${sessionId}/message`, {
       agent: 'phantom', model: modelRef(model), ...(variant !== undefined && variant !== null ? { variant } : {}),
       parts: [{ type: 'text', text: prompt }],
     }, stopSignal);
     const text = resultText(response);
-    const messages = await engine.request('GET', `/session/${sessionId}/message`);
+    const messages = await engine.request('GET', `/session/${sessionId}/message`, undefined, stopSignal);
     let verdict;
     try { verdict = parseVerdict(text, items); }
     catch (error) {
