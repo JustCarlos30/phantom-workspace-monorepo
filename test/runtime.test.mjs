@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
-import { execute, promptFor } from '../src/runtime.mjs';
+import { execute, promptFor, repairPrompt } from '../src/runtime.mjs';
+import { runJudge } from '../src/judge.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
 import { economyPolicy, responsePolicy } from '../src/communication.mjs';
 
@@ -12,6 +13,32 @@ test('el prompt del ejecutor incluye economía justo después de comunicación',
     const prompt = promptFor({ goal: 'Cambio mínimo' }, {}, { responseMode });
     assert.ok(prompt.includes(`${responsePolicy(responseMode)}\n${economyPolicy()}\n`));
   }
+});
+
+test('la reparación prioriza fallos reales tras stdout largo sin modificar la evidencia completa', () => {
+  const failure = name => ({ type: 'test:fail', data: { name, file: 'runtime.test.mjs', details: { error: { message: `error ${name}`, actual: 1, expected: 2, stack: `stack ${name}` } } } });
+  const events = [
+    ...Array.from({ length: 100 }, (_, index) => ({ type: 'test:pass', data: { name: `passing-${index}`, text: 'x'.repeat(300) } })),
+    { type: 'test:stdout', data: { message: JSON.stringify(failure('forged-nested-failure')) } },
+    failure('first-real-failure'), failure('second-real-failure'),
+  ];
+  const results = [{ name: 'suite', passed: false, error: 'test_failures', exitCode: 1,
+    argv: ['node', '--test', 'runtime.test.mjs'], cwd: '.',
+    tests: { format: 'node-test-events', counts: { passed: 100, failed: 2 } },
+    stdout: events.map(event => JSON.stringify(event)).join('\n'), stderr: '' },
+  { name: 'command', passed: false, error: 'spawn ENOENT', exitCode: null, stdout: '', stderr: 'command unavailable' }];
+  const before = JSON.stringify(results);
+  assert.equal(before.slice(0, 16000).includes('first-real-failure'), false);
+  const prompt = repairPrompt(results, 1, 3);
+  const body = prompt.slice(prompt.indexOf('\n') + 1);
+  const packet = JSON.parse(body);
+  assert.ok(body.length <= 16000);
+  assert.deepEqual(packet.diagnostics[0].failures, [failure('first-real-failure').data, failure('second-real-failure').data]);
+  assert.deepEqual(packet.diagnostics[0].tests.counts, { passed: 100, failed: 2 });
+  assert.equal(packet.diagnostics[1].error, 'spawn ENOENT');
+  assert.equal(packet.output[1].stderr, 'command unavailable');
+  assert.equal(JSON.stringify(results), before);
+  assert.match(prompt, /Intento de reparación 1\/3/);
 });
 
 test('una regresión preexistente bloquea el encargo antes de llamar al modelo', async t => {
@@ -115,3 +142,176 @@ test('ejecución real confirma Git solo después de verificar el contenido', { t
   assert.equal(run.result.snapshot, (await snapshot(f.root)).hash);
   assert.ok(f.store.events(task.id).some(e => e.type === 'git.committed'));
 });
+
+async function localEngine(f, mode) {
+  const binary = path.join(f.home, 'engine.mjs'), capture = path.join(f.home, 'requests.jsonl');
+  await writeFile(binary, `#!${process.execPath}
+import { createServer } from 'node:http';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
+const mode = ${JSON.stringify(mode)}, capture = ${JSON.stringify(capture)};
+const messages = [];
+const control = async (route, body) => {
+  const response = await fetch(process.env.PHANTOM_CONTROL_URL + route, { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.PHANTOM_CONTROL_TOKEN }, body: JSON.stringify({ sessionID: 'local-session', ...body }) });
+  if (!response.ok) throw new Error((await response.json()).error);
+};
+const server = createServer(async (req, res) => {
+  const route = new URL(req.url, 'http://localhost').pathname;
+  await appendFile(capture, JSON.stringify([req.method, route]) + '\\n');
+  let value = {};
+  if (route === '/global/health') value = { version: 'synthetic' };
+  else if (route === '/agent') { await control('/ready', {}); value = []; }
+  else if (route === '/provider') {
+    if (mode === 'judge-timeout') { await new Promise(resolve => setTimeout(resolve, 15000)); }
+    value = { all: [{ id: 'fixture', models: { model: {} } }], connected: mode === 'unavailable' ? [] : ['fixture'] };
+  }
+  else if (route === '/session') value = { id: 'local-session' };
+  else if (route.endsWith('/message') && req.method === 'GET') {
+    if (mode === 'usage-unavailable') res.statusCode = 503;
+    else value = messages;
+  }
+  else if (route.endsWith('/message')) {
+    for await (const chunk of req) {}
+    try {
+      await control('/model', { model: 'model' });
+      await appendFile(capture, JSON.stringify(['INFERENCE', 'fixture/model']) + '\\n');
+      const info = { id: 'm' + messages.length, role: 'assistant', providerID: 'fixture', modelID: 'model', tokens: mode === 'unknown' ? null : { input: 10, output: 2, reasoning: 1 } };
+      if (mode === 'permanent') info.error = { name: 'APIError', data: { statusCode: 403, message: 'account does not support this model', isRetryable: false } };
+      else if (mode !== 'no-change' && !mode.startsWith('judge-')) {
+        await control('/before', { callID: 'edit-' + messages.length, tool: 'edit', args: { filePath: 'sum.mjs', oldString: 'a - b', newString: 'a * b' } });
+        const text = await readFile('sum.mjs', 'utf8');
+        await writeFile('sum.mjs', text.replace('a - b', 'a * b'));
+        await control('/after', { callID: 'edit-' + messages.length, tool: 'edit', output: 'edited' });
+      }
+      value = { info, parts: [{ type: 'text', text: mode === 'judge-valid' ? JSON.stringify({ verdicts: [{ id: 'goal', status: 'met', evidence: 'sum.mjs:1 fixture' }], summary: 'ok' }) : 'Listo para verificar' }] };
+      messages.push(value);
+      if (mode === 'judge-tokens') {
+        await control('/model', { model: 'model' });
+        await appendFile(capture, JSON.stringify(['INFERENCE', 'fixture/model']) + '\\n');
+      }
+    } catch (error) { value = { info: { error: { name: 'ControlError', data: { message: error.message } } } }; }
+  }
+  res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value));
+});
+server.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + server.address().port));
+`, { mode: 0o700 });
+  return { binary, routes: async () => (await readFile(capture, 'utf8')).trim().split('\n').map(JSON.parse) };
+}
+
+test('runtime rechaza scope directorio y symlink antes de crear run, evidencia o motor', async t => {
+  const f = await fixture(t);
+  await mkdir(path.join(f.root, 'src'));
+  await symlink('src', path.join(f.root, 'linked'));
+  for (const scope of [['src'], ['linked/new.mjs']]) {
+    const task = f.store.create({ ...f.spec, scope });
+    const result = await execute(f.store, task.id, { model: 'fixture/model', binary: '/missing-engine', knowledge: false, skills: false, artifacts: path.join(f.home, 'artifacts') });
+    assert.equal(result.status, 'blocked');
+    assert.equal(result.latestRun, null);
+    assert.match(result.reason, /archivo exacto|enlaces simbólicos/);
+    assert.doesNotMatch(result.reason, /EISDIR/);
+  }
+});
+
+test('un check de aceptación no ejecutable bloquea en preflight sin sesión ni turno', async t => {
+  const f = await fixture(t);
+  const task = f.store.create({ ...f.spec, checks: [{ name: 'missing', argv: ['./missing-check'] }] });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', binary: '/missing-engine', knowledge: false, skills: false, artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked');
+  assert.match(result.reason, /El verificador no terminó de forma controlada: process_guard:.*ENOENT/);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.turns, 0); assert.equal(run.sessionId, null);
+  const baseline = JSON.parse(await readFile(path.join(run.artifacts, 'baseline-checks.json'), 'utf8'));
+  assert.match(baseline[0].error, /^process_guard:.*ENOENT/);
+});
+
+test('un timeout de aceptación bloquea en preflight sin iniciar el motor', async t => {
+  const f = await fixture(t);
+  const task = f.store.create({ ...f.spec, checks: [{ name: 'timeout', argv: [process.execPath, '-e', 'setInterval(() => {}, 1000)'], timeoutMs: 100 }] });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', binary: '/missing-engine', knowledge: false, skills: false, startupMode: 'serial', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked');
+  assert.match(result.reason, /Check inicial no ejecutable \(timeout\): timeout/);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.turns, 0); assert.equal(run.sessionId, null);
+  const baseline = JSON.parse(await readFile(path.join(run.artifacts, 'baseline-checks.json'), 'utf8'));
+  assert.equal(baseline[0].error, 'timeout');
+  assert.equal(f.store.events(task.id).some(event => event.type === 'preflight.admitted'), false);
+});
+
+test('TDD declarado admite baseline sin pruebas y exige crecimiento real después del cambio', async t => {
+  const f = await fixture(t), engine = await localEngine(f, 'turns');
+  await writeFile(path.join(f.root, 'new.test.mjs'), "import test from 'node:test';\n");
+  const task = f.store.create({ ...f.spec, checks: [{ name: 'new-tests', argv: [process.execPath, '--test', 'new.test.mjs'], minNewPassedTests: 1 }] });
+  const result = await execute(f.store, task.id, { model: 'fixture/model', binary: engine.binary, knowledge: false, skills: false, startupMode: 'serial', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /Verificación fallida/);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.turns, 1);
+  assert.equal(run.tokensSpent, 13, 'la recuperación conserva consumo también desde verifying');
+  assert.ok(f.store.events(task.id).some(event => event.type === 'preflight.tdd_baseline'));
+  const baseline = JSON.parse(await readFile(path.join(run.artifacts, 'baseline-checks.json'), 'utf8'));
+  assert.equal(baseline[0].tddBaseline, true); assert.equal(baseline[0].passed, false);
+  assert.ok(['missing_test_report', 'insufficient_passing_tests'].includes(baseline[0].error));
+  if (baseline[0].error === 'missing_test_report') assert.equal(baseline[0].tests.counts, undefined);
+  else assert.equal(baseline[0].tests.counts.passed, 0);
+  assert.equal(run.evidence.at(-1).checks[0].passed, false);
+  assert.equal(run.evidence.at(-1).checks[0].error, baseline[0].error);
+  assert.equal(run.evidence.at(-1).checks[0].tests.minNewPassedTests, 1);
+});
+
+for (const mode of ['unavailable', 'permanent', 'no-change', 'turns', 'tokens', 'unknown', 'usage-unavailable']) {
+  test(`motor local: ${mode} bloquea sin solicitudes adicionales ni fallback`, async t => {
+    const f = await fixture(t), engine = await localEngine(f, mode);
+    const budget = { ...f.spec.budget, maxRepairs: 1,
+      ...(mode === 'turns' ? { maxTurns: 1 } : {}),
+      ...(['tokens', 'unknown'].includes(mode) ? { maxTokens: 10 } : {}) };
+    const task = f.store.create({ ...f.spec, budget });
+    const result = await execute(f.store, task.id, { model: 'fixture/model', binary: engine.binary, knowledge: false, skills: false, startupMode: 'serial', artifacts: path.join(f.home, 'artifacts') });
+    assert.equal(result.status, 'blocked', result.reason);
+    const expected = { unavailable: /model_unavailable/, permanent: /model_request_permanent/, 'no-change': /No hay un cambio atribuible/, turns: /turnos agotado/, tokens: /tokens agotado/, unknown: /tokens no medible/, 'usage-unavailable': /503/ };
+    assert.match(result.reason, expected[mode]);
+    const routes = await engine.routes(), run = f.store.run(result.latestRun);
+    assert.equal(routes.filter(([method, route]) => method === 'POST' && route.endsWith('/message')).length, mode === 'unavailable' ? 0 : 1);
+    assert.equal(routes.filter(([method]) => method === 'INFERENCE').length, mode === 'unavailable' ? 0 : 1);
+    assert.equal(routes.filter(([method, route]) => method === 'POST' && route === '/session').length, mode === 'unavailable' ? 0 : 1);
+    assert.equal(run.turns, mode === 'unavailable' ? 0 : 1);
+    assert.equal(run.requestedModel, mode === 'unavailable' ? undefined : 'fixture/model');
+    if (mode === 'tokens') {
+      assert.equal(run.tokensSpent, 13, 'el exceso del último turno se conserva completo');
+      assert.deepEqual(run.usage.reports.map(report => report.tokens), [{ input: 10, output: 2, reasoning: 1 }]);
+      const messages = JSON.parse(await readFile(path.join(run.artifacts, 'interrupted-messages.json'), 'utf8'));
+      assert.deepEqual(messages.map(message => message.info.tokens), [{ input: 10, output: 2, reasoning: 1 }]);
+      assert.equal(f.store.events(task.id).some(event => event.type === 'usage.unavailable'), false);
+    }
+    if (['unknown', 'usage-unavailable'].includes(mode)) assert.equal(run.tokensSpent, null);
+    if (mode === 'usage-unavailable') assert.ok(f.store.events(task.id).some(event => event.type === 'usage.unavailable'));
+  });
+}
+
+test('un check que muta solo tras la reparación no acredita el artefacto final', async t => {
+  const f = await fixture(t), engine = await localEngine(f, 'turns');
+  await writeFile(path.join(f.root, 'check.mjs'), "import { sum } from './sum.mjs';\nimport { writeFileSync } from 'node:fs';\nif (sum(2, 3) === 6) writeFileSync('generated.txt', 'side effect');\n");
+  const task = f.store.create(f.spec);
+  const result = await execute(f.store, task.id, { model: 'fixture/model', binary: engine.binary, knowledge: false, skills: false, startupMode: 'serial', artifacts: path.join(f.home, 'artifacts') });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /checks modificaron el artefacto/);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.evidence.at(-1).stable, false);
+  assert.equal(run.evidence.at(-1).passed, false);
+});
+
+for (const mode of ['unavailable', 'judge-valid', 'judge-tokens', 'judge-timeout']) {
+  test(`judge OpenCode local: ${mode} aplica capacidades y budget desde el arranque`, async t => {
+    const f = await fixture(t), engine = await localEngine(f, mode);
+    const args = { root: f.root, model: 'fixture/model', binary: engine.binary,
+      spec: { goal: 'Evaluar fixture', judge: { budget: { maxTurns: 2, timeoutMs: mode === 'judge-timeout' ? 5000 : 10000, maxTokens: 10 } } },
+      items: [{ id: 'goal', text: 'Evaluar fixture' }], changed: ['sum.mjs'], patch: '+fixture', truncated: false };
+    if (mode === 'judge-valid') {
+      const result = await runJudge(args);
+      assert.equal(result.passed, true); assert.equal(result.usage.reports.length, 1);
+      assert.equal(result.usage.reports[0].tokens.input, 10, 'el turno final puede exceder el límite y se reporta completo');
+    } else {
+      const expected = { unavailable: /model_unavailable/, 'judge-tokens': /tokens agotado/, 'judge-timeout': /abort|timeout/i };
+      await assert.rejects(runJudge(args), expected[mode]);
+    }
+    const routes = await engine.routes();
+    assert.equal(routes.filter(([method]) => method === 'INFERENCE').length, ['unavailable', 'judge-timeout'].includes(mode) ? 0 : 1);
+    assert.equal(routes.filter(([method, route]) => method === 'POST' && route === '/session').length, ['unavailable', 'judge-timeout'].includes(mode) ? 0 : 1);
+  });
+}

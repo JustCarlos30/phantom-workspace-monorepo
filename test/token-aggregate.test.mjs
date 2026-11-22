@@ -164,3 +164,31 @@ test('gate registra consumo antes de rechazar el tope local y prioriza su error'
   assert.equal(f.store.run(f.parent.id).childTokens[f.runs[0].id], 5);
   noTurn(f);
 });
+
+test('Store mantiene límites efectivos de herramientas y turnos antes de autorizar otra acción', async t => {
+  const f = await fixture(t);
+  const task = f.store.create({ ...f.spec, budget: { ...f.spec.budget, maxTools: 1, maxTurns: 1 } });
+  const run = f.store.begin(task.id, {}, f.root);
+  const gate = await startGate({ store: f.store, runId: run.id, root: f.root, spec: task.contract });
+  t.after(() => gate.close()); gate.bind('session');
+  const send = (route, data) => fetch(`${gate.url}/${route}`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID: 'session', ...data }) });
+  assert.equal((await send('before', { callID: 'r1', tool: 'read', args: { filePath: 'sum.mjs' } })).status, 200);
+  const tool = await send('before', { callID: 'r2', tool: 'read', args: { filePath: 'sum.mjs' } });
+  assert.equal(tool.status, 403); assert.match((await tool.json()).error, /tools agotado/);
+  assert.equal((await send('model', { model: 'fixture' })).status, 200);
+  assert.equal((await send('model', { model: 'fixture' })).status, 403);
+  assert.equal(f.store.run(run.id).tools, 1); assert.equal(f.store.run(run.id).turns, 1);
+  assert.equal(f.store.events(task.id).filter(event => event.type === 'action.intended').length, 1);
+});
+
+test('Store rechaza tiempo agotado sin consumir turno ni herramienta', async t => {
+  const f = await fixture(t), task = f.store.create(f.spec), run = f.store.begin(task.id, {}, f.root);
+  f.store.patchRun(run.id, { startedAt: new Date(Date.now() - task.contract.budget.timeoutMs - 1000).toISOString() });
+  const gate = await startGate({ store: f.store, runId: run.id, root: f.root, spec: task.contract });
+  t.after(() => gate.close()); gate.bind('session');
+  for (const [route, data] of [['model', { model: 'fixture' }], ['before', { callID: 'r1', tool: 'read', args: { filePath: 'sum.mjs' } }]]) {
+    const response = await fetch(`${gate.url}/${route}`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID: 'session', ...data }) });
+    assert.equal(response.status, 403); assert.match((await response.json()).error, /tiempo agotado/);
+  }
+  assert.equal(gate.turns, 0); assert.equal(f.store.run(run.id).turns, 0); assert.equal(f.store.run(run.id).tools, 0);
+});

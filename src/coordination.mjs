@@ -225,7 +225,7 @@ export async function executeCoordinated(store, taskId, options) {
       const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
       if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
       if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
-      store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, verdicts, summary, usage: usage ?? null, file } });
+      store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
       const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
       store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet });
       if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);

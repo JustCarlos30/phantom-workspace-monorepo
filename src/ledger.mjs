@@ -76,15 +76,29 @@ export function normalizeRecord(obj) {
 }
 
 /** One row per run, including attempts preceding task.latestRun. Reads only. */
-export function phantomRecords(store) {
+export function phantomRecords(store, { exclusiveSessions = false } = {}) {
   const records = [];
+  const owners = exclusiveSessions ? new Map(store.db.prepare('SELECT document FROM runs').all().map(row => {
+    const run = JSON.parse(row.document);
+    return [run.id, run];
+  })) : null;
   for (const task of store.list()) {
     const ids = new Set();
     if (task.latestRun) ids.add(task.latestRun);
     // The table also covers historical imports without a run.started event.
     for (const row of store.db.prepare('SELECT id FROM runs WHERE task_id=? ORDER BY rowid').all(task.id)) ids.add(row.id);
     for (const id of ids) {
-      const run = store.run(id), reports = run.usage?.reports ?? [];
+      const run = store.run(id);
+      let reports = [...(run.usage?.reports ?? [])];
+      if (!reports.some(report => report.role === 'judge' && report.runId === run.id)) {
+        reports.push(...(run.judge?.usage?.reports ?? []));
+      }
+      const reported = reports.length;
+      if (owners) reports = reports.filter(report => {
+        const owner = owners.get(report.runId);
+        return !owner?.sessionId || owner.id === run.id || report.messageId == null ||
+          !owner.usage?.reports?.some(item => item.messageId === report.messageId);
+      });
       const tokens = emptyTokens(), models = new Set();
       let maxContext = 0;
       for (const report of reports) {
@@ -100,12 +114,13 @@ export function phantomRecords(store) {
       }
       // A multi-model run remains one record; keep every reported model label.
       const model = models.size ? [...models].sort().join(', ') : null;
-      const cost = run.usage?.estimatedCost ?? (reports.length && reports.every(report => Number.isFinite(report.cost))
-        ? reports.reduce((sum, report) => sum + report.cost, 0) : null);
+      const reportedCost = (reports.length || reported !== reports.length) && reports.every(report => Number.isFinite(report.cost))
+        ? reports.reduce((sum, report) => sum + report.cost, 0) : null;
+      const cost = run.judge?.usage || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
       records.push(normalizeRecord({
         source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
-        // Current Store uses an identity object here, not a workspace path.
-        project: typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null,
+        // Legacy runs without an observed workspace retain their historical fallback.
+        project: run.workspace ?? (typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null),
         model, effort: run.effort ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
         tokens, maxContext, compacted: run.compacted ?? null, outcome: outcomes.includes(run.status) ? run.status : null,
         durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools
@@ -162,7 +177,7 @@ export function alerts(records, { contextLimit = 200000, pollTools = ['wait', 's
   for (const input of records) {
     const record = normalizeRecord(input);
     const add = (type, detail) => result.push({ type, source: record.source, sessionId: record.sessionId, project: record.project, detail, tokens: totalTokens(record.tokens) });
-    if (record.maxContext > contextLimit && record.compacted !== true) add('long_session', `maxContext=${record.maxContext}; contextLimit=${contextLimit}`);
+    if (record.maxContext > contextLimit && record.compacted !== true) add('long_session', `maxContext=${record.maxContext}; contextLimit=${contextLimit}; compacted=${record.compacted === null ? 'unknown' : record.compacted}`);
     const polling = [...new Set(pollTools)].reduce((sum, name) => sum + (Object.hasOwn(record.tools, name) ? record.tools[name].calls : 0), 0);
     if (polling >= 5 && polling >= record.calls * 0.1) add('polling', `pollCalls=${polling}; calls=${record.calls}`);
     if (highEfforts.includes(record.effort)) add('high_effort', `effort=${record.effort}`);

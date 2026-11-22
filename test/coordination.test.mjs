@@ -95,6 +95,29 @@ test('dos hijos se solapan, preservan trabajo previo y solo publican el conjunto
   assert.equal(f.store.db.prepare('SELECT COUNT(*) AS n FROM leases').get().n, 0);
 });
 
+for (const [status, sessionId] of [['met', 'coordinated-judge'], ['met', undefined], ['unmet', 'rejected-judge']]) {
+  test(`judge coordinado persiste sesión explícita o null: ${status}/${sessionId ?? 'unknown'}`, async t => {
+    const f = await coordinationFixture(t), base = await snapshot(f.root);
+    const task = f.store.create({ ...f.spec, judge: { requirements: ['API y cliente cumplen juntos'] } });
+    const usage = { reports: [{ messageId: 'judge-message', provider: 'fixture', model: 'fixture-model', tokens: { input: 7, output: 3 }, cost: 0 }] };
+    const result = await executeCoordinated(f.store, task.id, { ...options(f), judge: async ({ items }) => ({
+      verdicts: items.map(({ id }) => ({ id, status, evidence: 'api.mjs:1 y client.mjs:1; fixture' })), summary: 'Fixture de correlación', usage, sessionId,
+    }) });
+    assert.equal(result.status, status === 'met' ? 'completed' : 'blocked', result.reason);
+    const run = f.store.run(result.latestRun), evidence = JSON.parse(await readFile(run.judge.file, 'utf8'));
+    assert.equal(run.judge.sessionId, sessionId ?? null);
+    assert.equal(evidence.sessionId, run.judge.sessionId);
+    assert.equal(run.judge.passed, status === 'met');
+    assert.deepEqual(run.judge.usage, usage);
+    assert.deepEqual(run.usage.reports.filter(report => report.role === 'judge'), [{ ...usage.reports[0], role: 'judge', taskId: task.id, runId: run.id }]);
+    assert.equal(f.store.events(task.id).some(event => event.type === 'integration.publication_intended'), status === 'met');
+    if (status === 'unmet') {
+      assert.match(result.reason, /judge_rejected/);
+      assert.equal((await snapshot(f.root)).hash, base.hash);
+    }
+  });
+}
+
 test('un dependiente arranca con la entrega exacta de sus antecesores', async t => {
   const f = await coordinationFixture(t); f.spec.coordination.children[1].dependencies = ['api'];
   const task = f.store.create(f.spec);

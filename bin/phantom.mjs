@@ -244,12 +244,21 @@ try {
           }
         };
         const excludeSessionIds = new Set();
+        const excludeClaudeSessionIds = new Set();
         if ((selected.includes('phantom') || selected.includes('opencode')) && await available('phantom')) {
           store = new Store(files.phantom, { readOnly: true });
           // Include historical runs and runs outside the date/workspace filter.
           for (const row of store.db.prepare('SELECT document FROM runs').all()) {
             const run = JSON.parse(row.document);
-            if (run.sessionId) excludeSessionIds.add(run.sessionId);
+            const claude = run.requestedModel?.startsWith('claude-code/') || run.usage?.source === 'claude_code_stream_usage';
+            if (run.sessionId) {
+              if (!claude) excludeSessionIds.add(run.sessionId);
+              else if (selected.includes('phantom')) excludeClaudeSessionIds.add(run.sessionId);
+            }
+            if (selected.includes('phantom') && run.judge?.sessionId) {
+              const ids = run.judge.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
+              ids.add(run.judge.sessionId);
+            }
           }
         }
         const sources = [], records = [];
@@ -257,12 +266,12 @@ try {
         for (const name of selected) {
           if (name === 'phantom' ? !store : !await available(name)) continue;
           let items;
-          if (name === 'phantom') items = phantomRecords(store);
+          if (name === 'phantom') items = phantomRecords(store, { exclusiveSessions: selected.length > 1 });
           else if (name === 'opencode') items = await openCodeRecords(files.opencode, { since, excludeSessionIds });
           else if (name === 'codex') {
             items = await codexRecords(files.codex, { since });
             quota = await codexQuota(files.codex);
-          } else items = await claudeRecords(files.claude, { since });
+           } else items = (await claudeRecords(files.claude, { since })).filter(item => !excludeClaudeSessionIds.has(item.sessionId));
           records.push(...items.map(normalizeRecord));
           sources.push(name);
         }

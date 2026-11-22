@@ -1,8 +1,8 @@
 import { prepareGit, commitGit } from './git-integration.mjs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { startOpenCode, modelRef, usage, spentTokens } from './opencode.mjs';
+import { startOpenCode, modelRef, usage, spentTokens, assertModelAvailable } from './opencode.mjs';
 import { claudeModel, startClaudeCode } from './claude-code.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from './gate.mjs';
@@ -34,10 +34,35 @@ CONTEXTO INICIAL (fuentes y hashes)\n${encodeContext(profile, contextFormat)}`;
 }
 
 export function resultText(response) {
-  if (response.info?.error) throw new Error(`El motor reportó un error: ${JSON.stringify(response.info.error)}`);
+  if (response.info?.error) {
+    const error = response.info.error, data = error.data ?? {};
+    const permanent = ['ProviderAuthError', 'ModelNotFoundError', 'ProviderModelNotFoundError'].includes(error.name) ||
+      [401, 403, 404].includes(data.statusCode) || /unsupported_model|model_not_found|insufficient_quota/.test(JSON.stringify(data)) ||
+      data.isRetryable === false && /model.*(?:not supported|unsupported|not available|not found|does not exist)|unsupported.*model/i.test(`${data.message ?? ''} ${data.responseBody ?? ''}`);
+    throw new Error(permanent
+      ? `model_request_permanent: revisa cuenta, permisos y modelo solicitado; sin fallback ni reintento automático: ${JSON.stringify(error)}`
+      : `El motor reportó un error: ${JSON.stringify(error)}`);
+  }
   const text = (response.parts ?? []).filter(p => p.type === 'text' && !p.ignored).map(p => p.text).join('\n').trim();
   if (!text) throw new Error('La sesión terminó sin una respuesta final utilizable');
   return text;
+}
+
+export function repairPrompt(results, round, maxRepairs) {
+  const failed = results.filter(result => !result.passed);
+  const diagnostics = failed.map(result => {
+    const failures = [];
+    if (result.tests?.format === 'node-test-events') for (const line of (result.stdout ?? '').split('\n')) {
+      try {
+        const event = JSON.parse(line);
+        if (event.type === 'test:fail') failures.push(event.data);
+      } catch { /* Los comandos no estructurados conservan su salida acotada debajo. */ }
+    }
+    return { name: result.name, error: result.error, exitCode: result.exitCode, failures,
+      argv: result.argv, cwd: result.cwd, tests: result.tests };
+  });
+  const output = failed.map(result => ({ name: result.name, stdout: result.stdout?.slice(-2000), stderr: result.stderr?.slice(-2000) }));
+  return `La verificación falló. Repara únicamente dentro del contrato vigente. Intento de reparación ${round}/${maxRepairs}.\n${JSON.stringify({ diagnostics, output }).slice(0, 16000)}`;
 }
 
 async function prepareEngine(options) {
@@ -53,6 +78,7 @@ async function prepareEngine(options) {
     const health = await engine.request('GET', '/global/health', undefined, startup);
     // Inicializa el workspace y sus plugins, sin crear una sesión ejecutora.
     await engine.request('GET', '/agent', undefined, startup);
+    if (options.model) await assertModelAvailable(engine, options.model, startup);
     if (!options.gate.ready) throw new Error('OpenCode no confirmó el plugin de control de Phantom; revisa sus dependencias con npm ci y el log de arranque');
     if (options.gate.capabilities?.skills) {
       const status = await engine.request('GET', '/mcp', undefined, startup);
@@ -126,7 +152,12 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   if (!artifacts) throw new Error('Falta el directorio de evidencia');
   const artifactRelative = path.relative(root, path.resolve(artifacts));
   if (artifactRelative === '' || !artifactRelative.startsWith(`..${path.sep}`) && artifactRelative !== '..' && !path.isAbsolute(artifactRelative)) throw new Error('La evidencia debe guardarse fuera del workspace ejecutado');
-  for (const file of spec.scope) await boundedPath(root, file, { write: true });
+  for (const file of spec.scope) {
+    const { absolute } = await boundedPath(root, file, { write: true });
+    try {
+      if (!(await stat(absolute)).isFile()) throw new Error(`scope ${file}: se requiere un archivo exacto; declara los archivos individuales del directorio`);
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
   const prepared = knowledge ? await knowledge.prepareContext(root, spec) : { profile: await context(root, spec) };
   const { profile, policyStamp } = prepared;
   if (delegation) {
@@ -229,6 +260,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       if (baseline.some(r => !r.tddBaseline && ['missing_test_report', 'invalid_test_report', 'insufficient_passing_tests'].includes(r.error))) {
         throw new Error('Las comprobaciones no acreditan pruebas suficientes; revisa filtros, reporter y mínimo requerido antes de ejecutar');
       }
+      const unavailable = baseline.find(r => r.error && !r.tddBaseline && r.error !== 'test_failures');
+      if (unavailable) throw new Error(`Check inicial no ejecutable (${unavailable.name}): ${unavailable.error}; revisa comando, entorno y timeout en baseline-checks.json`);
       if (baseline.some((r, i) => spec.checks[i].kind === 'regression' && !r.passed)) throw new Error('Hay una regresión previa al cambio; consulta baseline-checks.json');
       const tddChecks = baseline.filter(r => r.tddBaseline).map(r => r.name);
       if (tddChecks.length) store.event(taskId, run.id, 'preflight.tdd_baseline', { checks: tddChecks });
@@ -258,6 +291,12 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     store.patchRun(run.id, { communication: { responseMode, contextFormat, promptBytes: Buffer.byteLength(prompt) }, contextDelivery: delivery.metrics });
     for (let round = 0; round <= spec.budget.maxRepairs; round++) {
       stopSignal.throwIfAborted();
+      if (gate.turns >= spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
+      const observed = store.run(run.id);
+      if (round && spec.budget.maxTokens !== undefined) {
+        if (observed.tokensSpent === null) throw new Error('Consumo de tokens no medible');
+        if (observed.tokensSpent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
+      }
       const response = await timed(`agent_round_${round}`, () => engine.request('POST', `/session/${sessionId}/message`, {
         model: selectedModel, ...(variant ? { variant } : {}), agent: 'phantom', parts: [{ type: 'text', text: prompt }],
       }, stopSignal));
@@ -267,6 +306,9 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       const messages = await engine.request('GET', `/session/${sessionId}/message`);
       await save(`messages-${round}.json`, messages);
       store.patchRun(run.id, { usage: engine.usage ? engine.usage() : usage(messages) });
+      const spent = engine.spent ? engine.spent() : spentTokens(messages);
+      if (Number.isSafeInteger(spent) && spent >= 0) store.chargeTokens(run.id, spent);
+      else store.patchRun(run.id, { tokensSpent: null });
       const verificationStart = stamp();
       store.phase(run.id, 'verifying');
       const beforeChecks = await snapshot(root);
@@ -327,7 +369,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           const file = await save('judge.json', { passed, snapshot: verified.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
           if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
           if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
-          store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, verdicts, summary, usage: usage ?? null, file } });
+          store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
           const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
           store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet });
           if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
@@ -354,10 +396,10 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       if (spec.lane === 'direct' && !changed.length) throw new Error('No hay un cambio atribuible que satisfaga el encargo');
       if (round === spec.budget.maxRepairs) throw new Error('Verificación fallida; margen de reparación agotado');
       store.phase(run.id, 'running');
-      prompt = `La verificación falló. Repara únicamente dentro del contrato vigente. Intento de reparación ${round + 1}/${spec.budget.maxRepairs}.\n${JSON.stringify(results.filter(r => !r.passed)).slice(0, 16000)}`;
+      prompt = repairPrompt(results, round + 1, spec.budget.maxRepairs);
     }
   } catch (error) {
-    bootstrapAbort.abort(error);
+    if (!sessionId) bootstrapAbort.abort(error);
     if (startupJob) await startupJob;
     if (engine && sessionId && !stopped) {
       try { await engine.request('POST', `/session/${sessionId}/abort`, undefined, AbortSignal.timeout(2000)); }
@@ -365,8 +407,15 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       try {
         const messages = await engine.request('GET', `/session/${sessionId}/message`, undefined, AbortSignal.timeout(2000));
         store.patchRun(run.id, { usage: engine.usage ? engine.usage() : usage(messages) }); await save('interrupted-messages.json', messages);
-      } catch (failure) { store.event(taskId, run.id, 'usage.unavailable', { reason: failure.message }); }
+        const spent = engine.spent ? engine.spent() : spentTokens(messages);
+        if (Number.isSafeInteger(spent) && spent >= 0) store.chargeTokens(run.id, spent);
+        else store.patchRun(run.id, { tokensSpent: null });
+      } catch (failure) {
+        store.patchRun(run.id, { tokensSpent: null });
+        store.event(taskId, run.id, 'usage.unavailable', { reason: failure.message });
+      }
     }
+    bootstrapAbort.abort(error);
     await stop();
     const status = signal?.aborted ? 'cancelled' : 'blocked';
     const reason = deadline.aborted ? 'Presupuesto de tiempo agotado' : error.message;

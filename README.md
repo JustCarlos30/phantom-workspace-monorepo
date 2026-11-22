@@ -167,6 +167,16 @@ y los transcripts de Claude Code (`~/.claude/projects`). Las rutas externas se
 sobreescriben con `--opencode-db`, `--codex-dir` y `--claude-dir`; `--data` elige el
 estado de Phantom. Las fuentes ausentes se omiten con aviso. Las sesiones de
 OpenCode asociadas a runs de Phantom se excluyen de OpenCode para evitar duplicados.
+Se conserva esa exclusión histórica al seleccionar únicamente OpenCode. Al combinar
+Phantom y Claude, se excluye de Claude solo el `sessionId` explícitamente vinculado
+al run (o a su judge con sesión registrada); `--source claude` conserva su significado
+de fuente individual. La correlación distingue motores y nunca usa hora, modelo o
+texto similares. Los descendientes OpenCode se vinculan por `parent_id` explícito.
+En vistas combinadas, las copias de rollup de Phantom se excluyen del consumo del
+padre solo si `report.runId` identifica otro run con `sessionId` y ese run conserva
+el mismo `messageId`; la fuente Phantom individual mantiene sus rollups históricos.
+La atribución de Phantom usa primero `run.workspace`; solo los runs legacy sin esa
+ruta usan `task.project` string o, en su defecto, `task.contract.workspace`.
 
 Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
 `--source` admite una lista separada por comas o `all`; `--by` admite
@@ -183,6 +193,12 @@ significa «sin datos», no «sin desperdicio». La tabla muestra `unknown` y `w
 si ningún registro del grupo tiene desenlace, y un aviso de cobertura parcial si algún
 grupo tiene desconocidos. Los transcripts de Claude Code y de Codex no declaran
 desenlace: nunca se infiere de `stop_reason` ni del final del archivo.
+La compactación permanece `null` si no hay evidencia positiva o un booleano
+explícito; un timestamp de compactación ausente en OpenCode no prueba `false`.
+La alerta `long_session` indica `compacted=unknown` cuando corresponde: no acredita
+ausencia de compactación. Los campos y contadores JSON existentes se conservan;
+los ceros de consumo sin reports no acreditan consumo real cero. El usage del judge
+directo se incluye en el run, sin volver a sumar un rollup ya marcado `role=judge`.
 
 Claude Code: el uso (`usage`) se suma una vez por `message.id`/`requestId`; las
 herramientas se cuentan en todos los fragmentos assistant (un mensaje dividido puede
@@ -465,6 +481,25 @@ Campos principales:
   - `minPassedTests`: para `node --test`, mínimo de pruebas registradas que deben pasar; default 1.
 - `budget`: tiempo total, turnos del modelo, llamadas a herramientas y reparaciones permitidas.
   `budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: suma input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge. El presupuesto del judge admite `judge.budget.maxTokens` opcional (entero de 1 a 100000000), con el mismo conteo y comprobación por turno, independiente del tope agregado de la card.
+
+  Una reparación no envía otra solicitud si ya agotó turnos o tokens observados.
+  El consumo final del turno se registra completo, incluso si excede el límite.
+  Uso ausente o inválido deja `tokensSpent=null`; con tope de tokens se bloquea
+  el siguiente turno si no se puede medir. `spentTokens` devuelve `null` en ese caso,
+  y `0` para una sesión sin mensajes assistant o un cero explícitamente reportado.
+  El timeout del judge OpenCode abarca arranque, capacidades, sesión y respuesta.
+  Sus límites públicos son tiempo, turnos y tokens; las lecturas del judge mantienen
+  la autorización de inspección existente, sin un nuevo límite de herramientas.
+
+  Antes de crear la sesión OpenCode, Phantom consulta `/provider` del motor y exige
+  proveedor conectado y modelo presente. Esto comprueba capacidades locales, no
+  cuota ni autorización remota. Un error permanente de cuenta/modelo es accionable
+  y no dispara fallback ni reintento del harness; los reintentos internos del motor
+  dependen de su clasificación del error. Un scope existente debe ser un archivo
+  exacto, sin symlinks; los directorios se rechazan antes de inferencia. Los archivos
+  nuevos siguen admitidos con padre existente. Los checks iniciales no ejecutables
+  bloquean con su diagnóstico, y la excepción TDD explícita conserva errores y exige
+  crecimiento final mediante `minNewPassedTests`.
 
   El `judge` opcional se admite en cards coordinadas con plan y en tareas `direct`. En `direct` evalúa el objetivo y cada requisito después de pasar los checks y antes de cerrar; cualquier veredicto distinto de `met` bloquea la tarea sin reparación. No se combina con `git` en `direct`. Véase [Judge de requisitos](COORDINATION.md#judge-de-requisitos).
 

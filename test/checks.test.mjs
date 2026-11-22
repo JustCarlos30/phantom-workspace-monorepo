@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
-import { check, evaluateCheckGrowth } from '../src/checks.mjs';
+import { check, evaluateCheckGrowth, evaluateCheckBaseline } from '../src/checks.mjs';
 import { contract } from '../src/contract.mjs';
 
 test('un comando Node que filtra todas sus pruebas no acredita aceptación', async t => {
@@ -74,4 +74,34 @@ test('el contrato valida minNewPassedTests positivo y solo para node --test dire
   assert.equal(make(2).checks[0].minNewPassedTests, 2);
   assert.equal(make(2).checks[0].minPassedTests, 1);
   assert.equal(make(undefined).checks[0].minNewPassedTests, undefined);
+});
+
+test('reporters y destinos declarados no desvían ni sustituyen la evidencia controlada', async t => {
+  const { root, home } = await fixture(t);
+  await writeFile(path.join(root, 'proof.test.mjs'), "import test from 'node:test';\ntest('one', () => {});\n");
+  const destination = path.join(home, 'diverted.txt');
+  const argv = [process.execPath, '--test', '--test-reporter', 'tap', '--test-reporter-destination', destination,
+    '--test-reporter=spec', '--test-reporter-destination=stdout', 'proof.test.mjs'];
+  const before = [...argv];
+  const result = await check(root, { name: 'reporters', cwd: '.', timeoutMs: 5000, argv, minPassedTests: 1 });
+  assert.equal(result.passed, true); assert.equal(result.tests.counts.passed, 1);
+  assert.deepEqual(result.argv, before); assert.deepEqual(argv, before);
+  assert.equal(result.executedArgv.filter(arg => arg.startsWith('--test-reporter=')).length, 1);
+  await assert.rejects(access(destination), { code: 'ENOENT' });
+});
+
+test('baseline TDD explícito preserva el error y exige crecimiento final; no admite evidencia inválida ni fallos de entorno', () => {
+  const spec = { name: 'new-tests', kind: 'acceptance', cwd: '.', argv: ['node', '--test', 'new.test.mjs'], minNewPassedTests: 2 };
+  const raw = { name: spec.name, cwd: spec.cwd, argv: spec.argv, passed: false, error: 'missing_test_report' };
+  const baseline = evaluateCheckBaseline(raw, spec);
+  assert.equal(baseline.tddBaseline, true); assert.equal(baseline.baselinePassedTests, 0);
+  assert.equal(baseline.passed, false); assert.equal(baseline.error, raw.error);
+  for (const error of ['invalid_test_report', 'timeout', 'spawn ENOENT']) {
+    assert.equal(evaluateCheckBaseline({ ...raw, error }, spec).tddBaseline, undefined);
+  }
+  assert.equal(evaluateCheckBaseline(raw, { ...spec, kind: 'regression' }).tddBaseline, undefined);
+  assert.equal(evaluateCheckBaseline(raw, { ...spec, minNewPassedTests: undefined }).tddBaseline, undefined);
+  const final = count => ({ ...raw, passed: true, error: null, tests: { passed: true, counts: { passed: count } } });
+  assert.equal(evaluateCheckGrowth(final(1), spec, [baseline]).passed, false);
+  assert.equal(evaluateCheckGrowth(final(2), spec, [baseline]).passed, true);
 });
