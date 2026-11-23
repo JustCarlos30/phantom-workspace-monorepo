@@ -111,7 +111,12 @@ test('Codex valida TOML, descubre la skill y llama al MCP desde su app-server', 
     const threadId = started.thread.id;
     const status = await client.request('mcpServerStatus/list', { serverName: 'phantom', threadId, detail: 'toolsAndAuthOnly' });
     const server = status.data.find(s => s.name === 'phantom'); assert.ok(server, JSON.stringify(status));
-    assert.equal(server.toolsError, null, JSON.stringify(server)); assert.equal(Object.keys(server.tools).length, 6);
+    assert.equal(server.toolsError, null, JSON.stringify(server));
+    assert.deepEqual(Object.keys(server.tools).sort(), [
+      'context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks',
+      'memory_query', 'memory_add', 'memory_edit', 'memory_retire',
+      'conventions_register', 'conventions_query', 'conventions_integrate',
+    ].sort());
     const response = await client.request('mcpServer/tool/call', { threadId, server: 'phantom', tool: 'context', arguments: { workspace: f.root, query: 'sum', path: 'sum.mjs' } });
     assert.notEqual(response.isError, true, JSON.stringify(response)); assert.match(JSON.stringify(response.content), /NATIVE_TOOLKIT_MEMORY/);
   } finally { await client.close(); }
