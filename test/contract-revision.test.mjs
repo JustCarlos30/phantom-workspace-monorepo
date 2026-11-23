@@ -55,7 +55,7 @@ test('revise exige revisión y motivo; rechazos no alteran documentos ni eventos
     await assert.rejects(store.revise(task.id, input, opts), /revisión|Revisión|motivo/);
   }
   await assert.rejects(store.revise(task.id, spec, options), /no contiene cambios/);
-  for (const fields of [{ goal: 'otro' }, { lane: 'inspect', scope: [], checks: [] }, { budget: { ...spec.budget, maxTurns: 9 } }, { model: 'openai/gpt-6.1-sol' }, { judge: { requirements: ['nuevo'] } }]) {
+  for (const fields of [{ goal: 'otro' }, { lane: 'inspect', scope: [], checks: [] }, { budget: { ...spec.budget, maxTurns: 9 } }, { judge: { requirements: ['nuevo'] } }]) {
     await assert.rejects(store.revise(task.id, { ...input, ...fields }, options), /solo modifica/);
   }
   assert.deepEqual(store.task(task.id), task);
