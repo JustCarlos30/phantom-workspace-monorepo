@@ -5,6 +5,7 @@ import path from 'node:path';
 import { contract, lintContract } from './contract.mjs';
 import { processIdentity, processStatus } from './process-identity.mjs';
 import { projectIdentity, workspaceRoot } from './workspace.mjs';
+import { enginePolicy } from './policy.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}_${randomUUID()}`;
@@ -172,6 +173,7 @@ export class Store {
     const { errors, warnings } = await lintContract(input, spec);
     if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
     const project = projectIdentity(spec.workspace);
+    const engines = await enginePolicy(spec.workspace);
     return this.transaction(() => {
       const task = this.task(taskId);
       const revision = task.contractRevision ?? 1;
@@ -183,9 +185,12 @@ export class Store {
       const runs = this.db.prepare('SELECT document FROM runs WHERE task_id=?').all(taskId).map(parse);
       if (runs.some(run => ['running', 'recovering'].includes(run.status) || this.db.prepare('SELECT 1 FROM leases WHERE run_id=?').get(run.id))) throw new Error('Hay un intento activo o en recuperación');
       for (const key of new Set([...Object.keys(task.contract), ...Object.keys(spec)])) {
-        if (!['scope', 'checks', 'dependencies'].includes(key) && JSON.stringify(task.contract[key]) !== JSON.stringify(spec[key])) throw new Error(`revise solo modifica scope, checks y dependencies; campo distinto: ${key}`);
+        if (!['scope', 'checks', 'dependencies', 'model', 'variant'].includes(key) && JSON.stringify(task.contract[key]) !== JSON.stringify(spec[key])) throw new Error(`revise solo modifica scope, checks, dependencies, model y variant; campo distinto: ${key}`);
       }
       if (JSON.stringify(task.contract) === JSON.stringify(spec)) throw new Error('La revisión no contiene cambios');
+      if (task.contract.model !== spec.model || task.contract.variant !== spec.variant) {
+        if (!spec.model || !engines.includes(spec.model.split('/')[0])) throw new Error('engine_not_enabled: revise requiere un model explícito con proveedor autorizado por engines en phantom.policy.json');
+      }
       const visiting = new Set(), visited = new Set();
       const visit = taskId => {
         if (visiting.has(taskId)) throw new Error('Ciclo en las dependencias');

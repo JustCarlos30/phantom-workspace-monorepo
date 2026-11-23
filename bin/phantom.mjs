@@ -51,7 +51,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
   amend ID --max-tokens N --reason T   Ampliar el límite de tokens de una tarea bloqueada
        [--revision N]                   (solo sube; revision = límite vigente esperado)
-  revise ID --from CONTRATO.json       Revisar scope/checks/dependencies de una tarea direct inactiva
+  revise ID --from CONTRATO.json       Revisar scope/checks/dependencies/model/variant de una tarea direct inactiva
          --revision N --reason T        Revisión vigente obligatoria y motivo auditado
   recovery-status [ID]                 Inspeccionar controladores y procesos registrados
   recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
