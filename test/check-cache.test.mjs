@@ -1,43 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fixture } from './helpers.mjs';
+import { fixture, fakeClaude, fakeFix } from './helpers.mjs';
 import { checkCacheKey, createCheckCache, dependencyFingerprint } from '../src/checks.mjs';
 import { execute } from '../src/runtime.mjs';
 import { snapshot } from '../src/workspace.mjs';
 
 const fixed = 'export const sum = (a, b) => a + b;\n';
-const options = f => ({ model: 'fixture/fixture-model', artifacts: path.join(f.home, 'artifacts'), startupMode: 'serial',
-  knowledge: false, skills: false, env: { OPENCODE_DB: path.join(f.home, 'opencode.db'), OPENCODE_DISABLE_MODELS_FETCH: '1' } });
-
-// Protocolo scripted de tdd-preflight: una escritura autorizada y una respuesta final.
-async function scriptedWrite(t, root) {
-  let turn = 0;
-  const server = createServer(async (req, res) => {
-    for await (const _chunk of req) { /* consumir la petición */ }
-    const tool = turn++ === 0;
-    const delta = tool ? { role: 'assistant', tool_calls: [{ index: 0, id: 'call_fix', type: 'function', function: {
-      name: 'edit', arguments: JSON.stringify({ filePath: path.join(root, 'sum.mjs'), oldString: 'a - b', newString: 'a + b' }),
-    } }] } : { role: 'assistant', content: 'Suma corregida.' };
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const chunk = (delta, finish_reason = null, extra = {}) => `data: ${JSON.stringify({ id: `fixture-${turn}`, object: 'chat.completion.chunk', created: 1,
-      model: 'fixture-model', choices: [{ index: 0, delta, finish_reason }], ...extra })}\n\n`;
-    res.write(chunk(delta));
-    res.write(chunk({}, tool ? 'tool_calls' : 'stop', { usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } }));
-    res.end('data: [DONE]\n\n');
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }));
-  return { provider: { fixture: {
-    npm: '@ai-sdk/openai-compatible', name: 'Cache fixture', options: { baseURL: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'fixture' },
-    models: { 'fixture-model': { name: 'Fixture', tool_call: true, limit: { context: 32768, output: 2048 }, cost: { input: 0, output: 0 } } },
-  } } };
-}
+const options = f => fakeClaude(f, [fakeFix]);
 
 function countedCheck(f) {
   const counter = path.join(f.home, 'check-runs.txt');
@@ -95,12 +69,12 @@ test('successive tasks on the same base reuse preflight raw results', { timeout:
   const f = await fixture(t), original = await readFile(path.join(f.root, 'sum.mjs'), 'utf8');
   const checks = [countedCheck(f)];
   const first = f.store.create({ ...f.spec, checks });
-  const result = await execute(f.store, first.id, { ...options(f), provider: await scriptedWrite(t, f.root) });
+  const result = await execute(f.store, first.id, options(f));
   assert.equal(result.status, 'completed', result.reason);
   assert.equal(await executions(f), 2);
   await writeFile(path.join(f.root, 'sum.mjs'), original);
   const second = f.store.create({ ...f.spec, checks });
-  const next = await execute(f.store, second.id, { ...options(f), provider: await scriptedWrite(t, f.root) });
+  const next = await execute(f.store, second.id, options(f));
   assert.equal(next.status, 'completed', next.reason);
   const run = f.store.run(next.latestRun), firstRun = f.store.run(result.latestRun);
   const events = f.store.events(second.id).filter(e => e.type === 'checks.cache_hit');
@@ -121,7 +95,7 @@ test('git commit derives evidence from verification without executing checks aga
   git('add', '.'); git('commit', '-qm', 'base');
   const checks = [countedCheck(f)];
   const task = f.store.create({ ...f.spec, checks, git: { message: 'Verified sum fix' } });
-  const result = await execute(f.store, task.id, { ...options(f), provider: await scriptedWrite(t, f.root) });
+  const result = await execute(f.store, task.id, options(f));
   assert.equal(result.status, 'completed', result.reason);
   const run = f.store.run(result.latestRun);
   const receipt = JSON.parse(await readFile(path.join(run.artifacts, 'git-verification.json'), 'utf8'));

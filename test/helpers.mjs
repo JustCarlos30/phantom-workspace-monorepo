@@ -1,7 +1,19 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.mjs';
+
+export const fakeBinary = [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))];
+
+// Opciones de execute con el claude-code falso: un turno, las herramientas indicadas y respuesta final.
+export function fakeClaude(f, tools, extra = {}) {
+  const steps = [{ type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } }, ...tools];
+  return { model: 'claude-code/fake', binary: fakeBinary, artifacts: path.join(f.home, 'artifacts'), knowledge: false, skills: false,
+    ...extra, env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ steps, result: { result: 'Listo' } }), ...extra.env } };
+}
+
+export const fakeFix = { type: 'tool', tool: 'Edit', args: { file_path: 'sum.mjs', old_string: 'a - b', new_string: 'a + b' } };
 
 export async function fixture(t) {
   const home = await mkdtemp('/tmp/opencode/phantom-test-');
