@@ -194,8 +194,8 @@ export async function lintContract(input, normalized = contract(input)) {
           }
         } catch (failure) { if (failure.code !== 'ENOENT') throw failure; }
       } catch (failure) {
-        error(['ENOENT', 'ENOTDIR'].includes(failure.code)
-          ? `scope ${file}: el directorio padre no existe en el workspace` : `scope ${file}: ${failure.message}`);
+        error(failure.code === 'ENOTDIR'
+          ? `scope ${file}: un componente padre no es un directorio` : `scope ${file}: ${failure.message}`);
       }
     }
     for (const [i, check] of spec.checks.entries()) {

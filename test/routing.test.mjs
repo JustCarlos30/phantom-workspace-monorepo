@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile, lstat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, lstat } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { cliFile } from '../src/package-info.mjs';
@@ -254,6 +254,18 @@ test('routing admite archivos con padres faltantes, ejecuta lint y no crea direc
   assert.equal(changeTasks(f).length, 0);
   assert.equal(decisions(f, result.planning.taskId)[0].data.stage, 'proposed');
   await assert.rejects(lstat(path.join(f.root, 'falta')), { code: 'ENOENT' });
+});
+
+test('route propone un archivo anidado sin padres y la admisión no crea nada', async t => {
+  const f = await fixture(t), calls = [];
+  const scope = ['nuevo/mas/sum.mjs'];
+  const result = await route(f.store, input(f, { scope }), { executor: engine(f, { plan: directPlan({ scope }), calls }) });
+  assert.equal(result.stage, 'proposed', result.reason);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.contract.scope, scope);
+  assert.deepEqual(calls.map(c => c.lane), ['inspect']);
+  assert.equal(changeTasks(f).length, 0);
+  await assert.rejects(lstat(path.join(f.root, 'nuevo')), { code: 'ENOENT' });
 });
 
 test('un fallo del planificador o un JSON inválido no crean tarea de cambio', async t => {

@@ -28,6 +28,7 @@ export function projectIdentity(workspace) {
 
 export async function boundedPath(root, value, { write = false } = {}) {
   if (typeof value !== 'string' || value.includes('\0')) throw new Error('Ruta inválida');
+  if (write && value.split(path.sep).includes('..')) throw new Error('Ruta fuera del ámbito permitido: traversal');
   const absolute = path.resolve(root, value);
   const relative = path.relative(root, absolute);
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) || relative.split(path.sep).some(p => ['.git', '.phantom'].includes(p))) throw new Error('Ruta fuera del ámbito permitido');
