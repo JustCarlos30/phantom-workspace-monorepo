@@ -81,6 +81,29 @@ hijos habían completado y sus snapshots siguen vigentes. Se registra
 bloqueada: `verify` no inventa sus entregas ni publica automáticamente un candidato
 parcial. Revisa los parches y prepara el siguiente intento según lo que falte.
 
+### Reintentar con entregas aceptadas
+
+Un `run` explícito sobre una card `blocked` (también tras `recover`) reutiliza las
+entregas aceptadas de **esa** card sin volver a llamar al modelo y ejecuta solo lo
+que falta. El intento nuevo referencia los hijos antiguos en
+`run.children[].reusedFrom` (productor, hijo, intento previo y cadena completa) sin
+modificar sus registros; `recoveryTree`, `recover` y `verify` reconocen ese árbol
+mixto, y un `verify` posterior hereda la procedencia de cada enlace.
+
+Política ante evidencia vieja: antes de ejecutar o publicar se revalida base,
+entradas, contrato, checks, snapshot y archivos del worktree, alcance, evidencia
+aprobada, política y skills (detalle en
+[COORDINATION.md](COORDINATION.md#reintentos-y-fallos-locales)). Una entrega
+obsoleta, corrupta o con base distinta **bloquea** el intento con diagnóstico en
+`reuse.json`; no se acepta ni se re-ejecuta en silencio. Si el intento anterior
+publicó parcialmente (`publicationObserved`), el reintento se bloquea con
+`reuse_blocked` hasta que uses `recover`/`verify` y revises el workspace: el estado
+parcial no se toma como base nueva.
+
+Limitaciones: el gasto de cada intento queda en su run (`usage.history` lo resume y
+conserva la labor fallida; lo desconocido es `null`); los límites siguen siendo por
+intento y no hay tope acumulado. No se mide ahorro frente a OpenCode virgen.
+
 ## Identidad y exclusión
 
 La identidad incluye máquina, arranque, namespace, PID y tiempo de creación.

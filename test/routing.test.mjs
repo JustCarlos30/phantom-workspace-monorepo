@@ -10,6 +10,7 @@ import { route, parsePlan, splitBudget, planningPrompt } from '../src/routing.mj
 import { executeCoordinated } from '../src/coordination.mjs';
 import { snapshot } from '../src/workspace.mjs';
 import { check } from '../src/checks.mjs';
+import { contract } from '../src/contract.mjs';
 
 const SUM_OK = 'export const sum = (a, b) => a + b;\n';
 const SUM_BAD = 'export const sum = (a, b) => a - b;\n';
@@ -153,6 +154,21 @@ test('coordinated válido con dependencias asigna checks por hijo, conserva los 
     [['api', ['check-1'], [], 45000, 'claude-code/sonnet'], ['client', ['check-2'], ['api'], 45000, 'claude-code/sonnet']]);
   assert.match(spec.coordination.children[0].goal, /Interfaz: readValue/);
   assert.equal(await readFile(path.join(f.root, 'client.mjs'), 'utf8'), 'export function valueOf(payload) { return payload.value; }\n');
+});
+
+test('coordinated con varios hijos propone un padre coherente con la suma de sus hijos y conserva reparto de tokens, timeouts y modelos', async t => {
+  const f = await coordinationFixture(t);
+  const scope = ['api.mjs', 'client.mjs', 'extra.mjs'];
+  const child = (key, file, check) => ({ key, goal: `Entregar ${key}`, scope: [file], checks: [check], interface: `${key}()`, criteria: `${key} pasa` });
+  const plan = JSON.stringify({ lane: 'coordinated', rationale: 'Tres entregas separables', complexity: 'complex', scope,
+    children: [child('api', 'api.mjs', 'check-1'), child('client', 'client.mjs', 'check-2'), child('extra', 'extra.mjs', 'check-3')] });
+  const checks = ['api-check.mjs', 'client-check.mjs', 'check.mjs'].map(file => [process.execPath, file]);
+  const result = await route(f.store, { request: 'Integrar tres piezas', workspace: f.root, model: 'claude-code/sonnet', scope, checks, maxTokens: 100000 }, { executor: engine(f, { plan }) });
+  assert.equal(result.stage, 'proposed', result.reason);
+  const spec = contract(result.contract);
+  assert.deepEqual(spec.coordination.children.map(c => [c.budget.maxTurns, c.budget.maxTools, c.budget.maxTokens, c.budget.timeoutMs, c.model]), Array(3).fill([30, 100, 30000, 900000, 'claude-code/sonnet']));
+  assert.deepEqual([spec.budget.maxTurns, spec.budget.maxTools, spec.budget.maxTokens, spec.budget.timeoutMs, spec.budget.maxRepairs, spec.model], [90, 300, 90000, 1800000, 0, 'claude-code/sonnet']);
+  assert.deepEqual((result.warnings ?? []).filter(w => /tope agregado/.test(w)), []);
 });
 
 test('el judge se añade con requisitos del plan cuando se pide o la política lo exige, y no por defecto', async t => {
