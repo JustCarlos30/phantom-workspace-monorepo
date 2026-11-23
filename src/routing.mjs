@@ -155,7 +155,8 @@ async function buildContract(plan, input, policyFiles) {
   }
   const each = Math.floor(budget.execution / plan.children.length);
   return { goal: request, lane: 'coordinated', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
-    budget: { timeoutMs: 1800000, maxTurns: 40, maxTools: 150, maxRepairs: 0, maxTokens: budget.execution }, model,
+    // El padre admite la capacidad local total de sus hijos (30 turnos/100 herramientas cada uno).
+    budget: { timeoutMs: 1800000, maxTurns: 30 * plan.children.length, maxTools: 100 * plan.children.length, maxRepairs: 0, maxTokens: budget.execution }, model,
     coordination: { maxConcurrency: 2, children: plan.children.map(child => ({ key: child.key,
       goal: `${child.goal}\nInterfaz: ${child.interface}\nCriterios: ${child.criteria}`, scope: child.scope, checks: scopedChecks(child.checks),
       dependencies: child.dependencies, model, budget: { timeoutMs: 900000, maxTurns: 30, maxTools: 100, maxRepairs: 1, maxTokens: each } })) },

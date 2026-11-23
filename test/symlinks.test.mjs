@@ -104,7 +104,7 @@ test('gate rechaza padre archivo o destino directorio introducidos tras admisió
   await writeFile(path.join(f.root, 'nuevo'), 'no soy directorio');
   let response = await f.write(f.spec.scope[0], 'file-parent');
   assert.equal(response.status, 403);
-  assert.match((await response.json()).error, /ENOTDIR/);
+  assert.match((await response.json()).error, /El directorio padre no es un directorio/);
   await unlink(path.join(f.root, 'nuevo'));
   await mkdir(path.join(f.root, f.spec.scope[0]), { recursive: true });
   for (const tool of ['write', 'edit', 'apply_patch']) {

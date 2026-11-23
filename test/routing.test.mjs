@@ -10,6 +10,7 @@ import { route, parsePlan, splitBudget, planningPrompt } from '../src/routing.mj
 import { executeCoordinated } from '../src/coordination.mjs';
 import { snapshot } from '../src/workspace.mjs';
 import { check } from '../src/checks.mjs';
+import { contract } from '../src/contract.mjs';
 
 const SUM_OK = 'export const sum = (a, b) => a + b;\n';
 const SUM_BAD = 'export const sum = (a, b) => a - b;\n';
@@ -155,6 +156,21 @@ test('coordinated válido con dependencias asigna checks por hijo, conserva los 
   assert.equal(await readFile(path.join(f.root, 'client.mjs'), 'utf8'), 'export function valueOf(payload) { return payload.value; }\n');
 });
 
+test('coordinated con varios hijos propone un padre coherente con la suma de sus hijos y conserva reparto de tokens, timeouts y modelos', async t => {
+  const f = await coordinationFixture(t);
+  const scope = ['api.mjs', 'client.mjs', 'extra.mjs'];
+  const child = (key, file, check) => ({ key, goal: `Entregar ${key}`, scope: [file], checks: [check], interface: `${key}()`, criteria: `${key} pasa` });
+  const plan = JSON.stringify({ lane: 'coordinated', rationale: 'Tres entregas separables', complexity: 'complex', scope,
+    children: [child('api', 'api.mjs', 'check-1'), child('client', 'client.mjs', 'check-2'), child('extra', 'extra.mjs', 'check-3')] });
+  const checks = ['api-check.mjs', 'client-check.mjs', 'check.mjs'].map(file => [process.execPath, file]);
+  const result = await route(f.store, { request: 'Integrar tres piezas', workspace: f.root, model: 'claude-code/sonnet', scope, checks, maxTokens: 100000 }, { executor: engine(f, { plan }) });
+  assert.equal(result.stage, 'proposed', result.reason);
+  const spec = contract(result.contract);
+  assert.deepEqual(spec.coordination.children.map(c => [c.budget.maxTurns, c.budget.maxTools, c.budget.maxTokens, c.budget.timeoutMs, c.model]), Array(3).fill([30, 100, 30000, 900000, 'claude-code/sonnet']));
+  assert.deepEqual([spec.budget.maxTurns, spec.budget.maxTools, spec.budget.maxTokens, spec.budget.timeoutMs, spec.budget.maxRepairs, spec.model], [90, 300, 90000, 1800000, 0, 'claude-code/sonnet']);
+  assert.deepEqual((result.warnings ?? []).filter(w => /tope agregado/.test(w)), []);
+});
+
 test('el judge se añade con requisitos del plan cuando se pide o la política lo exige, y no por defecto', async t => {
   const f = await fixture(t);
   const requested = await route(f.store, input(f), { executor: engine(f, { plan: directPlan({ judge: true, requirements: ['sum suma ambos argumentos'] }) }) });
@@ -217,12 +233,27 @@ test('la inyección de scope en route se rechaza sin crear tarea de cambio', asy
 });
 
 test('la admisión (contract + lintContract) no se omite ni con --execute', async t => {
-  const f = await fixture(t);
-  await mkdir(path.join(f.root, 'src'));
-  const result = await route(f.store, input(f, { scope: ['src'], execute: true }), { executor: engine(f, { plan: directPlan({ scope: ['src'] }) }) });
+  const f = await fixture(t), calls = [];
+  const result = await route(f.store, input(f, { scope: ['sum.mjs/child.mjs'], execute: true }), { executor: engine(f, { plan: directPlan({ scope: ['sum.mjs/child.mjs'] }), calls }) });
   assert.equal(result.stage, 'admission_rejected'); assert.equal(result.ok, false);
-  assert.match(result.reason, /archivo exacto.*directorio/);
+  assert.match(result.reason, /Admisión de contrato:\nscope sum\.mjs\/child\.mjs: El directorio padre no es un directorio/);
   assert.equal(changeTasks(f).length, 0);
+  assert.deepEqual(calls.map(call => call.lane), ['inspect']);
+  assert.equal(decisions(f, result.planning.taskId)[0].data.stage, 'admission_rejected');
+  assert.equal(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), SUM_BAD);
+});
+
+test('routing admite archivos con padres faltantes, ejecuta lint y no crea directorios al proponer', async t => {
+  const f = await fixture(t), calls = [], scope = ['falta/deep/sum.mjs'];
+  const result = await route(f.store, input(f, { scope, checks: [[process.execPath, '--test', 'sum.test.mjs']] }),
+    { executor: engine(f, { plan: directPlan({ scope }), calls }) });
+  assert.equal(result.stage, 'proposed', result.reason); assert.equal(result.ok, true);
+  assert.deepEqual(result.contract.scope, scope);
+  assert.deepEqual(result.warnings, ['check check-1: tests sin timeoutMs explícito (default 30 s)']);
+  assert.deepEqual(calls.map(call => call.lane), ['inspect']);
+  assert.equal(changeTasks(f).length, 0);
+  assert.equal(decisions(f, result.planning.taskId)[0].data.stage, 'proposed');
+  await assert.rejects(lstat(path.join(f.root, 'falta')), { code: 'ENOENT' });
 });
 
 test('route propone un archivo anidado sin padres y la admisión no crea nada', async t => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { judgePolicy, judgeRequiredFiles } from '../src/policy.mjs';
+import { judgePolicy, judgeRequiredFiles, enginePolicy } from '../src/policy.mjs';
 import { contract, lintContract } from '../src/contract.mjs';
 import { execute } from '../src/runtime.mjs';
 import { fixture } from './helpers.mjs';
@@ -18,6 +18,36 @@ async function policyRoot(t, text) {
 test('judgePolicy sin archivo no exige judge', async t => {
   assert.deepEqual(await judgePolicy(await policyRoot(t)), { judgeRequired: [] });
 });
+
+test('enginePolicy deniega por defecto y judgePolicy conserva la forma legacy', async t => {
+  for (const text of [undefined, '{"judgeRequired":["src"]}']) {
+    const root = await policyRoot(t, text);
+    assert.deepEqual(await enginePolicy(root), []);
+    assert.deepEqual(await judgePolicy(root), { judgeRequired: text ? ['src'] : [] });
+  }
+});
+
+test('política admite proveedores explícitos sin alterar judgeRequired', async t => {
+  const policy = { judgeRequired: ['src'], engines: ['openai', 'claude-code'] };
+  const root = await policyRoot(t, JSON.stringify(policy));
+  assert.deepEqual(await judgePolicy(root), policy);
+  assert.deepEqual(await enginePolicy(root), policy.engines);
+});
+
+test('judgePolicy conserva mensajes legacy', async t => {
+  await assert.rejects(judgePolicy(await policyRoot(t, '{}')),
+    { message: 'policy_invalid: se requiere un objeto con judgeRequired como array de rutas' });
+  await assert.rejects(judgePolicy(await policyRoot(t, '{"judgeRequired":["src","src"]}')),
+    { message: 'policy_invalid: rutas duplicadas' });
+});
+
+for (const engines of [null, 'openai', [], ['openai', 'openai'], [''], [' openai'], ['openai '], ['openai\n'], ['openai/gpt-6.1-sol'], ['../openai'], ['*'], ['a\nb'], [1], [null], [{}]]) {
+  test(`política rechaza engines ${JSON.stringify(engines)}`, async t => {
+    const root = await policyRoot(t, JSON.stringify({ judgeRequired: [], engines }));
+    await assert.rejects(judgePolicy(root), /^Error: policy_invalid: /);
+    await assert.rejects(enginePolicy(root), /^Error: policy_invalid: /);
+  });
+}
 
 for (const judgeRequired of [['src', 'bin/phantom.mjs'], [], ['.']]) {
   test(`judgePolicy acepta ${JSON.stringify(judgeRequired)}`, async t => {

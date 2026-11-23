@@ -538,6 +538,8 @@ Campos principales:
 - `dependencies`: IDs de tareas cuya aceptación debe estar completada antes de iniciar.
 - `skills` (opcional): `actions`, referencias exactas `required` y `maxBytes`. Resuelve procedimientos generales y del proyecto antes de ejecutar; véase [Skills bajo demanda](SKILLS.md).
 - `coordination` (para ejecutar una card): contratos `children`, dependencias por clave y `maxConcurrency` de 1 a 4. El presupuesto padre es agregado; las reparaciones se declaran en los hijos. Véase [Coordinación](COORDINATION.md).
+- `coordination.context` (opcional): `summary` del planificador (≤ 8000 bytes, no es una norma ni está revalidado) y hasta 16 `sources` con `path` exacto, `sha256` y `children` opcional. El coordinador lee y verifica los bytes desde su snapshot base (≤ 8192 bytes por fuente, ≤ 32768 en total, sin truncar) y entrega a cada hijo solo su selección; una fuente cambiada por un antecesor llega como `changed` sin cuerpo. Los cuerpos enviados consumen tokens del motor y no se afirma ahorro. Una exploración previa `inspect` tiene presupuesto y coste propios, no sumados a la card. Ejemplo con hash y límites: [Contexto compartido](COORDINATION.md#contexto-compartido).
+- Dependencias de los checks en hijos: los worktrees enlazan el `node_modules` real de la raíz (debe existir; sin instalación automática, enlace compartido y de solo lectura por convención; monorepos y `node_modules` anidados no están probados). Véase [Dependencias en los worktrees](COORDINATION.md#dependencias-en-los-worktrees).
 
 Una comprobación con salida cero acredita únicamente la condición que realmente comprueba. Diseña checks pertinentes al objetivo; la revisión semántica general aún no está implementada. Los checks declarados son comandos de confianza ejecutados por Phantom y deben trabajar en primer plano. Si modifican archivos versionados o no ignorados, el resultado queda bloqueado por evidencia inválida.
 
@@ -909,15 +911,36 @@ node scripts/benchmark-compaction.mjs --model openai/gpt-6.1-sol --variant mediu
 
 Compara OpenCode limpio (`native`), el runtime de `main` (`harness-main`, configurable con `--baseline-ref`) y el actual (`harness-compactor`) sobre clones aislados. `big-read` busca un descuento en un catálogo de unos 200 KB; `long-session` exige leer ocho documentos completos y sumar sus claves. Sin `--model` usa un fixture local con usage proporcional a los bytes del request y contexto de 24000 tokens (ajustable con `--context-limit`, solo fixture). Registra corrección externa, tiempo, turnos, herramientas, tokens reportados, compactación, bytes originales/entregados y evidencia del estado anclado; calcula deltas emparejados por escenario y repetición en `summary.json` y `report.md`. Admite `--scenarios`, `--arms` y `--require-anchored`; sin `--out` crea `.phantom/compaction-<aleatorio>`. **Un `--out` existente se elimina y recrea.** El fixture no mide razonamiento y usage no equivale a factura; el informe conserva fallos y límites sin presuponer mejoras.
 
-## Ampliar el presupuesto de tokens de una tarea detenida
+## Límites de presupuesto y ampliación de una tarea detenida
 
-`phantom amend ID --max-tokens N --reason "motivo" [--revision LIMITE_ACTUAL]` sube `budget.maxTokens` de una tarea `ready` o `blocked` sin tocar el resto del contrato. Solo permite subir el límite, exige motivo, no aplica a hijos (su presupuesto es parte del plan de la card; se amplía el de la card) y registra en `budgetHistory` y en el evento `task.budget_amended` el límite anterior, el nuevo y los tokens del último intento. Después, `phantom run ID` reintenta con el nuevo techo; el consumo de cada intento se mide por separado.
+Límites admitidos por `budget` (por intento):
 
-Por ejemplo, para ampliar de 24000 a 80000 tokens una tarea bloqueada con `budget.maxTokens` en 24000 y reintentarla:
+| Contrato | `maxTurns` | `maxTools` | Predeterminado |
+| --- | --- | --- | --- |
+| `direct`, `inspect` e hijo | 1–1000 | 1–5000 | 8 turnos, 40 herramientas |
+| Padre `coordinated` con `coordination` | 1–8000 | 1–40000 | suma de los límites de sus hijos |
+
+Si el padre omite `maxTurns`/`maxTools`, se derivan de la suma de los límites ya normalizados de sus hijos (la normalización es idempotente y no modifica contratos históricos al leerlos). Si los declara por debajo de esa suma, se respetan como **tope global compartido** intencional: el contrato se admite con un aviso que indica la capacidad local total de los hijos y el límite agregado. No se infla el límite explícito. Cada petición sigue cobrándose al hijo y al padre antes del efecto; subir los límites no abarata lecturas ni exploración.
+
+`phantom amend ID [--max-tokens N] [--max-turns N] [--max-tools N] --reason "motivo" [--contract-revision R] [--revision LIMITE_TOKENS_ACTUAL]` sube uno o varios límites de una tarea `ready` o `blocked` en una sola operación atómica: si un campo es inválido (no entero, fuera de rango, que no crece), no cambia ninguno. Exige motivo, no aplica a tareas `running` ni terminales, no aplica a hijos (su presupuesto es parte del plan de la card; se amplía el de la card) y no cambia el estado ni borra runs, consumo o evidencias. Cada ampliación sube `contractRevision` y registra en `budgetHistory` y en el evento `task.budget_amended` los `changes` (`field`, `from`, `to`), la revisión anterior y nueva, el motivo y el consumo observado del último intento (`observed`: turnos, herramientas y tokens).
+
+- `--contract-revision R` falla con `Revisión concurrente` si la revisión del contrato ya no es `R`; úsalo en ampliaciones de varios campos.
+- `--revision` conserva su significado histórico: el límite de tokens vigente esperado; solo vale junto a `--max-tokens`.
+
+Límite por intento y gasto acumulado: `maxTurns` y `maxTools` se cuentan por intento (cada `run` empieza en 0) y `maxTokens` se mide por intento en la tarea; ampliar no reinicia ni borra el gasto de intentos previos, que sigue en sus runs y en `budgetHistory.observed`. Los límites siguen siendo por intento: no hay tope acumulado, y el consumo de intentos anteriores (incluida la labor fallida) se conserva en `usage.history` de la card, con `null` para lo desconocido.
+
+**Reintentos de cards.** Un `phantom run ID` sobre una card coordinada `blocked` reutiliza automáticamente las entregas aceptadas y vigentes de esa misma card (sin repetir inferencia ni herramientas del hijo) y ejecuta solo lo que falta; las entregas reutilizadas aparecen como recibo histórico en `usage.reused`, sin duplicar costes. Antes de reutilizar se revalidan base, entradas, contrato, checks, worktree, evidencia, política y skills; una entrega obsoleta, corrupta o con base distinta bloquea con diagnóstico en `reuse.json`. `coordination.failureMode` admite `fail-fast` (predeterminado) y `continue-independent`, que aísla fallos locales de hijos pero sigue cancelando todo ante cancelación, plazo, presupuesto agregado o autoridad alterada. Ejemplo y límites: [COORDINATION.md](COORDINATION.md#reintentos-y-fallos-locales) y [RECOVERY.md](RECOVERY.md#reintentar-con-entregas-aceptadas).
+
+Ejemplos exactos:
 
 ```sh
+# Solo tokens (compatibilidad): de 24000 a 80000, esperando el límite vigente 24000
 phantom amend ID --max-tokens 80000 --reason "Ampliar el presupuesto para completar la tarea" --revision 24000
+
+# Varios campos con control de revisión del contrato (vigente: 1)
+phantom amend ID --max-turns 300 --max-tools 1500 --max-tokens 200000 --contract-revision 1 --reason "Exploración más amplia de lo previsto"
+
 phantom run ID --model proveedor/modelo
 ```
 
-El motivo de la ampliación también queda registrado en `budgetHistory`.
+Pendiente (no incluido): contexto compartido entre hijos y el benchmark comparativo final. No hay benchmark que compare OpenCode virgen con el harness para estos cambios; no se afirma mejora de rendimiento.
