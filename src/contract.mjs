@@ -54,8 +54,9 @@ export function contract(input) {
   if (input.lane === 'inspect' && checks.length) throw new Error('La inspección usa herramientas de lectura; no ejecuta comandos');
   const protectedFiles = new Set(checks.flatMap(c => c.protect));
   for (const file of scope) {
-    if (protectedFiles.has(file) || /(^|\/)(AGENTS\.md|phantom\.policy\.json)$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
+    if ([...protectedFiles].some(protectedFile => file === protectedFile || file.startsWith(`${protectedFile}/`) || protectedFile.startsWith(`${file}/`)) || /(^|\/)(AGENTS\.md|phantom\.policy\.json)(\/|$)/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
   }
+  for (const file of scope) for (const other of scope) if (other.startsWith(`${file}/`)) throw new Error(`Alcances incompatibles de archivo/directorio: ${file}`);
   const b = input.budget ?? {};
   for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs', 'maxTokens'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
   const maxRepairs = b.maxRepairs ?? 0;
@@ -154,12 +155,10 @@ export function contract(input) {
 
 export async function lintContract(input, normalized = contract(input)) {
   const errors = [], warnings = [];
-  if (!normalized.judge) {
-    try {
-      const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
-      if (files.length) errors.push(`judge obligatorio por política (phantom.policy.json): ${files.join(', ')}`);
-    } catch (error) { errors.push(error.message); }
-  }
+  try {
+    const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
+    if (!normalized.judge && files.length) errors.push(`judge obligatorio por política (phantom.policy.json): ${files.join(', ')}`);
+  } catch (error) { errors.push(error.message); }
   const inspect = async (raw, spec, prefix = '') => {
     const error = message => errors.push(`${prefix}${message}`);
     const warn = message => warnings.push(`${prefix}${message}`);
@@ -170,7 +169,6 @@ export async function lintContract(input, normalized = contract(input)) {
       } catch (failure) {
         if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
       }
-      const parent = path.dirname(path.resolve(normalized.workspace, file));
       try {
         const { absolute } = await boundedPath(normalized.workspace, file, { write: true });
         try {
@@ -180,7 +178,6 @@ export async function lintContract(input, normalized = contract(input)) {
             continue;
           }
         } catch (failure) { if (failure.code !== 'ENOENT') throw failure; }
-        if (!(await stat(parent)).isDirectory()) error(`scope ${file}: el directorio padre no existe en el workspace`);
       } catch (failure) {
         error(['ENOENT', 'ENOTDIR'].includes(failure.code)
           ? `scope ${file}: el directorio padre no existe en el workspace` : `scope ${file}: ${failure.message}`);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, writeFile, symlink } from 'node:fs/promises';
+import { mkdir, writeFile, symlink, lstat } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -34,13 +34,13 @@ test('un contrato limpio no produce errores ni avisos; admite archivo nuevo con 
   assert.deepEqual(await lintContract(spec), { errors: [], warnings: [] });
 });
 
-test('lint detecta padre inexistente y rutas absolutas externas salvo el ejecutable', async t => {
+test('lint admite padres faltantes sin crearlos y detecta rutas absolutas externas salvo el ejecutable', async t => {
   const { root, spec } = await fixture(t);
   const input = { ...spec, scope: ['rc/App.jsx'], checks: [{ name: 'proof', argv: [process.execPath, '/tmp/x/accept.mjs'] }] };
   const result = await lintContract(input);
-  assert.equal(result.errors.length, 2);
-  assert.match(result.errors[0], /rc\/App.jsx.*directorio padre/);
-  assert.match(result.errors[1], /proof.*fuera del workspace.*\/tmp\/x\/accept.mjs/);
+  assert.equal(result.errors.length, 1);
+  assert.match(result.errors[0], /proof.*fuera del workspace.*\/tmp\/x\/accept.mjs/);
+  await assert.rejects(lstat(path.join(root, 'rc')), { code: 'ENOENT' });
   const inside = { ...spec, checks: [{ name: 'proof', argv: [process.execPath, path.join(root, 'check.mjs')] }] };
   assert.deepEqual(await lintContract(inside), { errors: [], warnings: [] });
   const sibling = { ...spec, checks: [{ name: 'proof', argv: ['node', `${root}-other/accept.mjs`] }] };
@@ -101,7 +101,7 @@ test('lint aplica errores y avisos a hijos con prefijo de key', async t => {
   const result = await lintContract(input);
   const errors = result.errors.filter(message => message.startsWith('frontend: '));
   const warnings = result.warnings.filter(message => message.startsWith('frontend: '));
-  assert.equal(errors.length, 2);
+  assert.equal(errors.length, 1);
   assert.equal(warnings.length, 3);
   assert.ok(warnings.some(message => message.includes('timeoutMs')));
   assert.ok(warnings.some(message => message.includes('sin budget explícito')));
@@ -110,7 +110,7 @@ test('lint aplica errores y avisos a hijos con prefijo de key', async t => {
 
 test('create con errores de admisión no registra ninguna tarea', async t => {
   const { home, store, spec } = await fixture(t);
-  for (const input of [{ ...spec, scope: ['rc/App.jsx'] }, { ...spec, checks: [{ name: 'external', argv: ['node', '/tmp/x/accept.mjs'] }] }]) {
+  for (const input of [{ ...spec, scope: ['sum.mjs/child.jsx'] }, { ...spec, checks: [{ name: 'external', argv: ['node', '/tmp/x/accept.mjs'] }] }]) {
     const file = path.join(home, 'contract.json');
     await writeFile(file, JSON.stringify(input));
     const result = spawnSync(process.execPath, [cli, 'create', file, '--data', path.join(home, 'state')], { encoding: 'utf8' });
@@ -138,7 +138,7 @@ test('create y card imprimen y conservan los avisos en el documento de tarea', a
 test('do y card rechazan scope erróneo antes de registrar o ejecutar', async t => {
   const { home, root, store } = await fixture(t);
   for (const command of ['do', 'card']) {
-    const result = spawnSync(process.execPath, [cli, command, 'objetivo', '--workspace', root, '--scope', 'rc/App.jsx',
+    const result = spawnSync(process.execPath, [cli, command, 'objetivo', '--workspace', root, '--scope', 'sum.mjs/child.jsx',
       '--check', '["node","check.mjs"]', '--model', 'test/model', '--data', path.join(home, 'state')], { encoding: 'utf8' });
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /directorio padre/);

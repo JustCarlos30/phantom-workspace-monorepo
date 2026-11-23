@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { contract } from './contract.mjs';
+import { contract, lintContract } from './contract.mjs';
 import { processIdentity, processStatus } from './process-identity.mjs';
 import { projectIdentity, workspaceRoot } from './workspace.mjs';
 
@@ -52,7 +52,7 @@ export class Store {
       }
     }
     const { id: projectId, commonDir } = projectIdentity(projectWorkspace);
-    const task = { id: id('task'), kind: spec.lane === 'coordinated' ? 'card' : 'task', status: 'ready', contract: spec, createdAt: now(), updatedAt: now(), latestRun: null, ...relation, project: { id: projectId, commonDir } };
+    const task = { id: id('task'), kind: spec.lane === 'coordinated' ? 'card' : 'task', status: 'ready', contract: spec, contractRevision: 1, createdAt: now(), updatedAt: now(), latestRun: null, ...relation, project: { id: projectId, commonDir } };
     this.db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
     this.event(task.id, null, 'task.created', { kind: task.kind, contract: spec });
     return task;
@@ -155,10 +155,50 @@ export class Store {
       if (expected !== undefined && expected !== from) throw new Error(`El límite vigente es ${from}, no ${expected}`);
       if (from !== null && maxTokens <= from) throw new Error(`El nuevo límite debe superar el vigente (${from})`);
       const previous = task.latestRun ? this.run(task.latestRun) : null;
+      const fromRevision = task.contractRevision ?? 1;
       task.contract.budget.maxTokens = maxTokens;
-      const entry = { at: now(), from, to: maxTokens, reason: reason.trim(), afterRun: task.latestRun ?? null, tokensSpent: previous?.tokensSpent ?? null };
+      task.contractRevision = fromRevision + 1;
+      const entry = { at: now(), from, to: maxTokens, fromRevision, toRevision: task.contractRevision, reason: reason.trim(), afterRun: task.latestRun ?? null, tokensSpent: previous?.tokensSpent ?? null };
       task.budgetHistory = [...(task.budgetHistory ?? []), entry];
       this.saveTask(task); this.event(taskId, null, 'task.budget_amended', entry);
+      return task;
+    });
+  }
+  async revise(taskId, input, { expectedRevision, reason } = {}) {
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new Error('Se requiere --revision con la revisión vigente del contrato');
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error('Se requiere un motivo (--reason)');
+    input = structuredClone(input);
+    const spec = contract(input);
+    const { errors, warnings } = await lintContract(input, spec);
+    if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
+    const project = projectIdentity(spec.workspace);
+    return this.transaction(() => {
+      const task = this.task(taskId);
+      const revision = task.contractRevision ?? 1;
+      if (revision !== expectedRevision) throw new Error(`Revisión concurrente: la revisión vigente es ${revision}, no ${expectedRevision}`);
+      if (task.contract.lane !== 'direct' || task.parentTaskId || this.list().some(other => other.parentTaskId === taskId)) throw new Error('revise requiere una tarea direct sin padre ni hijos');
+      if (!['ready', 'blocked'].includes(task.status)) throw new Error(`revise requiere una tarea inactiva ready o blocked, no ${task.status}`);
+      if (task.project?.id && task.project.id !== project.id) throw new Error('La identidad del proyecto cambió');
+      if (this.db.prepare('SELECT 1 FROM leases WHERE workspace=?').get(project.root)) throw new Error('Hay un intento activo o en recuperación en el workspace');
+      const runs = this.db.prepare('SELECT document FROM runs WHERE task_id=?').all(taskId).map(parse);
+      if (runs.some(run => ['running', 'recovering'].includes(run.status) || this.db.prepare('SELECT 1 FROM leases WHERE run_id=?').get(run.id))) throw new Error('Hay un intento activo o en recuperación');
+      for (const key of new Set([...Object.keys(task.contract), ...Object.keys(spec)])) {
+        if (!['scope', 'checks', 'dependencies'].includes(key) && JSON.stringify(task.contract[key]) !== JSON.stringify(spec[key])) throw new Error(`revise solo modifica scope, checks y dependencies; campo distinto: ${key}`);
+      }
+      if (JSON.stringify(task.contract) === JSON.stringify(spec)) throw new Error('La revisión no contiene cambios');
+      const visiting = new Set(), visited = new Set();
+      const visit = taskId => {
+        if (visiting.has(taskId)) throw new Error('Ciclo en las dependencias');
+        if (visited.has(taskId)) return;
+        const dependencies = taskId === task.id ? spec.dependencies : this.task(taskId).contract.dependencies;
+        visiting.add(taskId); dependencies.forEach(visit); visiting.delete(taskId); visited.add(taskId);
+      };
+      visit(task.id);
+      const entry = { at: now(), fromRevision: revision, toRevision: revision + 1, reason: reason.trim(), afterRun: task.latestRun, before: task.contract, after: spec };
+      task.contract = spec; task.contractRevision = revision + 1;
+      task.contractHistory = [...(task.contractHistory ?? []), entry];
+      task.admission = null; task.admissionWarnings = warnings;
+      this.saveTask(task); this.event(taskId, null, 'task.contract_revised', entry);
       return task;
     });
   }
@@ -181,13 +221,15 @@ export class Store {
       return task;
     });
   }
-  begin(taskId, base, workspace, { recoveryOf } = {}) {
+  begin(taskId, base, workspace, { recoveryOf, expectedRevision } = {}) {
     return this.transaction(() => {
       const task = this.task(taskId);
       if (!['ready', 'blocked'].includes(task.status)) throw new Error(`La tarea está ${task.status}`);
+      if (expectedRevision !== undefined && expectedRevision !== (task.contractRevision ?? 1)) throw new Error('El contrato cambió durante la admisión; vuelve a iniciar');
       let recovered;
       if (recoveryOf) {
         recovered = this.run(recoveryOf);
+        if ((recovered.contractRevision ?? 1) !== (task.contractRevision ?? 1)) throw new Error('La revisión del contrato cambió; se requiere un nuevo intento, no verify');
         if (task.latestRun !== recoveryOf || recovered.taskId !== task.id || !this.reconciliationOrigin(recoveryOf)) throw new Error('La verificación requiere una cadena de intentos reconciliada');
         if ((recovered.children ?? []).some(c => this.task(c.taskId).status !== 'completed')) throw new Error('La card conserva hijos incompletos; revisa sus entregas o inicia un nuevo intento');
       }
@@ -197,7 +239,7 @@ export class Store {
         if (parent.task.status !== 'running') throw new Error('El padre ya no admite hijos');
       }
       for (const dep of task.contract.dependencies) if (this.task(dep).status !== 'completed') throw new Error(`Dependencia pendiente: ${dep}`);
-      const run = { id: id('run'), taskId, status: 'running', pid: process.pid, owner: processIdentity(), startedAt: now(), endedAt: null, workspace, sessionId: null, turns: 0, tools: 0, base, evidence: [], usage: null, processes: [] };
+      const run = { id: id('run'), taskId, contractRevision: task.contractRevision ?? 1, contract: task.contract, status: 'running', pid: process.pid, owner: processIdentity(), startedAt: now(), endedAt: null, workspace, sessionId: null, turns: 0, tools: 0, base, evidence: [], usage: null, processes: [] };
       if (recoveryOf) { run.mode = 'verification'; run.recoveryOf = recoveryOf; }
       if (recoveryOf && recovered.children) run.reusedChildrenOf = recovered.reusedChildrenOf ?? recoveryOf;
       if (task.parentRunId) run.parentRunId = task.parentRunId;
