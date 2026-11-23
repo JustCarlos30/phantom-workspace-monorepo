@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, lstat } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { cliFile } from '../src/package-info.mjs';
@@ -218,10 +218,23 @@ test('la inyección de scope en route se rechaza sin crear tarea de cambio', asy
 
 test('la admisión (contract + lintContract) no se omite ni con --execute', async t => {
   const f = await fixture(t);
-  const result = await route(f.store, input(f, { scope: ['falta/sum.mjs'], execute: true }), { executor: engine(f, { plan: directPlan({ scope: ['falta/sum.mjs'] }) }) });
+  await mkdir(path.join(f.root, 'src'));
+  const result = await route(f.store, input(f, { scope: ['src'], execute: true }), { executor: engine(f, { plan: directPlan({ scope: ['src'] }) }) });
   assert.equal(result.stage, 'admission_rejected'); assert.equal(result.ok, false);
-  assert.match(result.reason, /directorio padre no existe/);
+  assert.match(result.reason, /archivo exacto.*directorio/);
   assert.equal(changeTasks(f).length, 0);
+});
+
+test('route propone un archivo anidado sin padres y la admisión no crea nada', async t => {
+  const f = await fixture(t), calls = [];
+  const scope = ['nuevo/mas/sum.mjs'];
+  const result = await route(f.store, input(f, { scope }), { executor: engine(f, { plan: directPlan({ scope }), calls }) });
+  assert.equal(result.stage, 'proposed', result.reason);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.contract.scope, scope);
+  assert.deepEqual(calls.map(c => c.lane), ['inspect']);
+  assert.equal(changeTasks(f).length, 0);
+  await assert.rejects(lstat(path.join(f.root, 'nuevo')), { code: 'ENOENT' });
 });
 
 test('un fallo del planificador o un JSON inválido no crean tarea de cambio', async t => {

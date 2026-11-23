@@ -170,7 +170,6 @@ export async function lintContract(input, normalized = contract(input)) {
       } catch (failure) {
         if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
       }
-      const parent = path.dirname(path.resolve(normalized.workspace, file));
       try {
         const { absolute } = await boundedPath(normalized.workspace, file, { write: true });
         try {
@@ -180,10 +179,9 @@ export async function lintContract(input, normalized = contract(input)) {
             continue;
           }
         } catch (failure) { if (failure.code !== 'ENOENT') throw failure; }
-        if (!(await stat(parent)).isDirectory()) error(`scope ${file}: el directorio padre no existe en el workspace`);
       } catch (failure) {
-        error(['ENOENT', 'ENOTDIR'].includes(failure.code)
-          ? `scope ${file}: el directorio padre no existe en el workspace` : `scope ${file}: ${failure.message}`);
+        error(failure.code === 'ENOTDIR'
+          ? `scope ${file}: un componente padre no es un directorio` : `scope ${file}: ${failure.message}`);
       }
     }
     for (const [i, check] of spec.checks.entries()) {

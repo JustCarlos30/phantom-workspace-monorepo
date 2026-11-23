@@ -33,10 +33,10 @@ export async function authorize(root, spec, tool, args, dialect = opencodeDialec
   for (const file of paths) {
     const { absolute, relative } = await boundedPath(root, file, { write: true });
     if (!spec.scope.includes(relative)) throw new Error(`Edición fuera del alcance: ${relative}`);
-    if (action.create) {
-      try { await lstat(absolute); throw new Error('Usa edit para modificar un archivo existente'); }
-      catch (e) { if (e.code !== 'ENOENT') throw e; }
-    }
+    try {
+      if (!(await lstat(absolute)).isFile()) throw new Error('Se requiere un archivo exacto, no un directorio u otro tipo');
+      if (action.create) throw new Error('Usa edit para modificar un archivo existente');
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   return paths;
 }

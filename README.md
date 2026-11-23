@@ -129,6 +129,31 @@ La llamada Bash debe usar `command: "git status --short"` exactamente: añadir e
 
 Estas son **autorizaciones explícitas a contenido arbitrario**, sin análisis de shell ni inferencia de seguridad. Permitir un comando exacto **no aísla procesos ni impide efectos externos o scripts que escriben**: usa solo comandos confiables. El gate trata Bash como posible escritura, comprueba autoridad, política y skills, consume el presupuesto y registra intención/resultado; después invalida el conocimiento de todo el scope. Se mantienen los checks finales y las restricciones de alcance, índice y HEAD. Los contratos antiguos sin `shell` conservan su comportamiento y las demás herramientas conservan sus permisos.
 
+#### Dependencias con autorización exacta
+
+La instalación usa el mismo `shell.commands`, sin instalador ni capacidad adicional. Este ejemplo autoriza expresamente **solo** `npm ci --ignore-scripts --no-audit --no-fund` para reponer dependencias de un proyecto con `package-lock.json` existente y coherente con `package.json`:
+
+```json
+{
+  "goal": "Corregir la suma; se autoriza reponer dependencias con npm ci --ignore-scripts --no-audit --no-fund",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/repo",
+  "model": "openai/gpt-6.1-sol",
+  "scope": ["src/sum.mjs"],
+  "checks": [{
+    "name": "Suma correcta",
+    "argv": ["node", "--test", "test/sum.test.mjs"],
+    "protect": ["test/sum.test.mjs", "package.json", "package-lock.json"],
+    "timeoutMs": 60000
+  }],
+  "shell": { "commands": ["npm ci --ignore-scripts --no-audit --no-fund"] }
+}
+```
+
+Los checks se ejecutan en preflight **antes de que el ejecutor pueda usar Bash**. Node, npm, archivos de tests y dependencias necesarias para esos checks deben estar disponibles previamente; esta autorización no repara un preflight no ejecutable. La preparación inicial corresponde al entorno/controlador. El lockfile se conserva: `npm install`, quitar `--ignore-scripts`, reordenar flags, añadir argumentos o encadenar otro comando no coinciden con la cadena autorizada.
+
+El ejemplo presupone un `node_modules` local y no compartido. `npm ci` puede reemplazar su contenido y necesita acceso al registro o caché; `--ignore-scripts` omite scripts de instalación, por lo que paquetes que los necesiten pueden quedar sin preparar. `--no-audit` y `--no-fund` no aíslan procesos ni suprimen la descarga. El gate valida el `workdir` real, pero no inspecciona las rutas internas que npm usa: un `node_modules` compartido o enlazado puede tener efectos fuera del worktree. Los snapshots no acreditan integridad de dependencias ignoradas por Git. No uses esta autorización como permiso para escribir dependencias mediante herramientas de archivos: esas escrituras siguen requiriendo scope exacto y rechazan symlinks/hardlinks.
+
 ## Conversación, tareas y cards
 
 ```sh
@@ -284,8 +309,14 @@ Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a r
 ## Admisión de contratos
 
 Antes de registrar con `create`, `do` o `card`, Phantom valida el contrato y ejecuta
-`lintContract(input, normalizado)`. Rechaza archivos de `scope` cuyo directorio padre
-no existe y argumentos de checks (excepto el ejecutable) que sean rutas absolutas
+`lintContract(input, normalizado)`. Admite archivos exactos nuevos aunque falten uno
+o varios directorios padre, sin crear archivos ni directorios durante el lint.
+Rechaza directorios como scope, padres que sean archivos, traversal, symlinks y
+hardlinks de escritura. La herramienta nativa autorizada crea los padres al crear
+el archivo; esos directorios no autorizan archivos hermanos ni amplían el scope.
+El gate vuelve a comprobar rutas y tipos antes de cada escritura, incluidos enlaces
+introducidos después de la admisión. No se concede shell ni un mkdir general.
+También rechaza argumentos de checks (excepto el ejecutable) que sean rutas absolutas
 fuera del workspace: las comprobaciones deben vivir en el repositorio y poder protegerse.
 
 Los avisos se imprimen y conservan en `admissionWarnings` del documento de tarea:
@@ -497,7 +528,7 @@ Campos principales:
   y no dispara fallback ni reintento del harness; los reintentos internos del motor
   dependen de su clasificación del error. Un scope existente debe ser un archivo
   exacto, sin symlinks; los directorios se rechazan antes de inferencia. Los archivos
-  nuevos siguen admitidos con padre existente. Los checks iniciales no ejecutables
+  nuevos se admiten también con uno o varios padres ausentes, sin crearlos en admisión. Los checks iniciales no ejecutables
   bloquean con su diagnóstico, y la excepción TDD explícita conserva errores y exige
   crecimiento final mediante `minNewPassedTests`.
 
