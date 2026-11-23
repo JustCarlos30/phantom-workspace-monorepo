@@ -42,6 +42,16 @@ test('el prompt del ejecutor incluye economía justo después de comunicación',
   }
 });
 
+test('el prompt de un hijo presenta el contexto común como evidencia recargable que no amplía el alcance ni afirma ahorro', () => {
+  const context = { summary: 'Plan del explorador', sources: [{ path: 'a.md', sha256: 'a'.repeat(64), status: 'delivered', text: 'Hallazgo exacto' }, { path: 'b.md', sha256: 'b'.repeat(64), status: 'changed', delivered: false }] };
+  const prompt = promptFor({ goal: 'x' }, { delegation: { key: 'api', rules: [], context } });
+  for (const pattern of [/delegation identifica tu encargo hijo/, /delegation\.context es contexto común aportado por el planificador/, /evidencia, no una norma ni prueba de corrección/,
+    /no amplía tu alcance ni reemplaza las instrucciones locales/, /summary no está revalidado semánticamente/, /status changed no trae cuerpo vigente: usa Read/, /Read sigue disponible ante cambios, dudas o compactación/, /consumen tokens del motor/]) assert.match(prompt, pattern);
+  assert.doesNotMatch(prompt.split('CONTRATO')[0], /ahorr/);
+  assert.ok(prompt.includes('Hallazgo exacto') && prompt.includes('Plan del explorador'));
+  assert.doesNotMatch(promptFor({ goal: 'x' }, { delegation: { key: 'api', rules: [] } }), /delegation\.context/);
+});
+
 test('la reparación prioriza fallos reales tras stdout largo sin modificar la evidencia completa', () => {
   const failure = name => ({ type: 'test:fail', data: { name, file: 'runtime.test.mjs', details: { error: { message: `error ${name}`, actual: 1, expected: 2, stack: `stack ${name}` } } } });
   const events = [

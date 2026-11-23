@@ -3,6 +3,8 @@ import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { workspaceRoot, projectIdentity, boundedPath, snapshot, changes, diff, assertNoLinkChanges, entryOf } from './workspace.mjs';
 import { captureFiles, createWorktree, applyFiles, assertSnapshot, afterFiles } from './worktrees.mjs';
+import { planReuse, assertDelivery as assertDeliveryState, receiptOf } from './coordination-resume.mjs';
+import { prepareContext, deliveryFor, withoutBodies } from './delegation-context.mjs';
 import { check, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { SkillSession } from './skills.mjs';
@@ -39,7 +41,7 @@ export async function executeCoordinated(store, taskId, options) {
   const ordered = [], seen = new Set(), byKey = new Map(plan.children.map(c => [c.key, c]));
   const visit = key => { if (seen.has(key)) return; seen.add(key); byKey.get(key).dependencies.forEach(visit); ordered.push(byKey.get(key)); };
   plan.children.forEach(c => visit(c.key));
-  let parentSkills, initialFiles, integrationRoot, published = false;
+  let parentSkills, initialFiles, integrationRoot, sharedContext = null, published = false;
   let baseline = [];
   const save = async (name, value) => { const file = path.join(directory, name); await writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 }); return file; };
   const timed = async (name, action) => {
@@ -54,20 +56,30 @@ export async function executeCoordinated(store, taskId, options) {
     parentSkills?.assertReady();
     stopSignal.throwIfAborted();
   };
-  const receiptOf = delivery => ({ key: delivery.key, taskId: delivery.taskId, runId: delivery.runId, snapshot: delivery.snapshot.hash });
-  const assertDelivery = async delivery => {
-    const child = store.task(delivery.taskId), childRun = store.run(delivery.runId);
-    if (child.status !== 'completed' || child.latestRun !== childRun.id || child.parentRunId !== run.id || childRun.result.snapshot !== delivery.snapshot.hash || !childRun.evidence.at(-1)?.passed) throw new Error(`stale_delivery: entrega sustituida: ${delivery.key}`);
-    if (child.contract.checks.some(item => item.minNewPassedTests !== undefined)) {
-      const childBaseline = JSON.parse(await readFile(path.join(childRun.artifacts, 'baseline-checks.json'), 'utf8'));
-      for (const item of child.contract.checks.filter(item => item.minNewPassedTests !== undefined)) {
-        const result = childRun.evidence.at(-1).checks?.find(result => result.name === item.name);
-        if (!result || !evaluateCheckGrowth(result, item, childBaseline).passed) throw new Error(`insufficient_new_tests: hijo ${delivery.key}, check ${item.name}`);
-      }
-    }
-    await assertSnapshot(delivery.workspace, delivery.snapshot);
-    if (knowledge) await knowledge.assertPolicy(delivery.workspace, child.contract.scope, childRun.policyStamp);
-    for (const ref of childRun.skills?.references ?? []) skills.get(project, ref);
+  // Un hijo reutilizado conserva su intento productor original; `delivery.reused` lo fija el store, no el JSON de entrega.
+  const assertDelivery = delivery => assertDeliveryState({ store, knowledge, skills, project }, delivery, delivery.reused?.parentRunId ?? run.id);
+  const failures = new Map(), skipped = new Map();
+  let reuseReport = null;
+  const dependentsOf = key => {
+    const found = new Set(), walk = k => { for (const c of ordered) if (c.dependencies.includes(k) && !found.has(c.key)) { found.add(c.key); walk(c.key); } };
+    walk(key); return [...found];
+  };
+  const childStates = () => ordered.map(child => {
+    const record = children.get(child.key), task = record && store.task(record.id), link = record && store.run(run.id).children.find(c => c.key === child.key);
+    const failure = failures.get(child.key), skip = skipped.get(child.key);
+    return { key: child.key, taskId: record?.id ?? null, status: failure ? 'failed' : skip ? 'skipped' : task?.status ?? 'pending', reason: failure?.reason ?? skip?.reason ?? task?.reason ?? null,
+      scope: failure ? 'local' : null, reused: Boolean(link?.reusedFrom), runId: task?.latestRun ?? null };
+  });
+  // Un fallo es local solo si el hijo llegó a tener intento propio, nada global cambió y los límites agregados siguen vivos.
+  // Se decide con el estado observable del store y del workspace, nunca con el texto del error.
+  const localFailure = async error => {
+    const result = error.childResult;
+    if (!result || result.status !== 'blocked' || !result.latestRun || stopSignal.aborted) return false;
+    try { await authority(); await assertSnapshot(root, base); } catch { return false; }
+    const parent = store.run(run.id), limits = spec.budget, attempt = store.run(result.latestRun);
+    const spent = Object.values(parent.childTokens ?? {}).reduce((sum, value) => sum + value, 0);
+    if (parent.turns >= limits.maxTurns || parent.tools >= limits.maxTools || (limits.maxTokens !== undefined && spent >= limits.maxTokens) || Date.now() - Date.parse(parent.startedAt) >= limits.timeoutMs) return false;
+    return !(attempt.endedAt && Date.parse(attempt.endedAt) - Date.parse(attempt.startedAt) >= store.task(result.id).contract.budget.timeoutMs);
   };
   const ancestors = key => {
     const selected = new Set();
@@ -80,15 +92,28 @@ export async function executeCoordinated(store, taskId, options) {
     stopSignal.throwIfAborted(); return results;
   };
   const settleUsage = async () => {
-    const reports = [], missing = [];
-    for (const link of store.run(run.id).children) {
+    const reports = [], missing = [], reused = [], current = store.run(run.id);
+    for (const link of current.children) {
       const child = store.task(link.taskId), attempt = child.latestRun ? store.run(child.latestRun) : null;
+      if (link.reusedFrom) {
+        // Recibo histórico de una entrega ya pagada por un intento anterior: no suma a este intento ni a su coste.
+        const own = attempt?.usage?.reports ?? null;
+        reused.push({ key: link.key, taskId: child.id, runId: attempt?.id ?? null, producedBy: link.reusedFrom.parentRunId, chain: link.reusedFrom.chain,
+          turns: attempt?.turns ?? null, tools: attempt?.tools ?? null, tokensSpent: attempt?.tokensSpent ?? null, reports: own,
+          estimatedCost: own?.length && own.every(r => Number.isFinite(r.cost)) ? own.reduce((n, r) => n + r.cost, 0) : null });
+        continue;
+      }
       if (attempt?.turns && !attempt.usage?.reports?.length) missing.push(child.id);
       for (const report of attempt?.usage?.reports ?? []) reports.push({ ...report, taskId: child.id, runId: attempt.id });
     }
-    for (const report of store.run(run.id).judge?.usage?.reports ?? []) reports.push({ ...report, role: 'judge', taskId, runId: run.id });
+    for (const report of current.judge?.usage?.reports ?? []) reports.push({ ...report, role: 'judge', taskId, runId: run.id });
+    // Gasto de intentos anteriores de la card, incluida la labor fallida; lo desconocido queda en null.
+    const history = store.previousRuns(taskId, run.id).map(prior => ({ runId: prior.id, status: prior.status, startedAt: prior.startedAt, endedAt: prior.endedAt ?? null,
+      turns: prior.turns ?? null, tools: prior.tools ?? null, tokensSpent: prior.childTokens ? Object.values(prior.childTokens).reduce((sum, value) => sum + value, 0) : null,
+      reports: prior.usage?.reports?.length ?? null, estimatedCost: prior.usage?.estimatedCost ?? null, usageRecorded: Boolean(prior.usage) }));
     const usage = { source: 'coordinated_children', reports, missing, estimatedCost: reports.length && !missing.length && reports.every(r => Number.isFinite(r.cost)) ? reports.reduce((n, r) => n + r.cost, 0) : null,
-      note: 'Consumo reportado por los hijos, incluido el trabajo fallido. Caché y estimaciones del motor no acreditan factura.' };
+      reused, history,
+      note: 'Consumo reportado por los hijos de este intento, incluido el trabajo fallido; las entregas reutilizadas aparecen como recibo histórico y las cifras de intentos anteriores en history. Los límites se aplican por intento, no de forma acumulada. Caché y estimaciones del motor no acreditan factura.' };
     timings.totalMs = performance.now() - clock;
     store.patchRun(run.id, { usage, timings });
     await save('usage.json', usage); await save('timings.json', timings);
@@ -103,15 +128,16 @@ export async function executeCoordinated(store, taskId, options) {
     let input = base;
     for (const delivery of required) input = await applyFiles(workspace, delivery.files, { expected: input, signal: stopSignal });
     const inherited = knowledge ? await knowledge.prepareContext(root, child) : null;
+    const shared = sharedContext && deliveryFor(sharedContext, child.key, input);
     const delegation = { parentTaskId: taskId, parentRunId: run.id, key: child.key, base: base.hash, input: input.hash,
-      dependencies: required.map(receiptOf), rules: inherited?.profile.knowledge.memory.rules.filter(rule => rule.space === 'workspace') ?? [], assertAuthority: authority };
+      dependencies: required.map(receiptOf), rules: inherited?.profile.knowledge.memory.rules.filter(rule => rule.space === 'workspace') ?? [], ...(shared ? { context: shared } : {}), assertAuthority: authority };
     await authority(); await assertSnapshot(root, base);
-    await save(`input-${child.key}.json`, { snapshot: input, dependencies: delegation.dependencies, rules: delegation.rules });
+    await save(`input-${child.key}.json`, { snapshot: input, dependencies: delegation.dependencies, rules: delegation.rules, ...(shared ? { context: withoutBodies(shared) } : {}) });
     store.event(taskId, run.id, 'child.started', { key: child.key, taskId: record.id, input: input.hash });
     const result = await executeChild(record.id, { signal: stopSignal, artifacts: path.join(directory, 'children'), delegation,
       env: { ...env, OPENCODE_DB: path.join(directory, 'engines', `${child.key}.sqlite`) } });
     store.event(taskId, run.id, 'child.settled', { key: child.key, taskId: record.id, status: result.status, runId: result.latestRun, reason: result.reason });
-    if (result.status !== 'completed') throw new Error(`Hijo ${child.key}: ${result.reason ?? result.status}`);
+    if (result.status !== 'completed') throw Object.assign(new Error(`Hijo ${child.key}: ${result.reason ?? result.status}`), { childResult: result });
     const childRun = store.run(result.latestRun), final = await snapshot(workspace);
     const changed = changes(childRun.base, final);
     if (childRun.base.hash !== input.hash || final.hash !== childRun.result.snapshot || !childRun.evidence.at(-1)?.passed || final.index !== childRun.base.index || final.revision !== childRun.base.revision || !changed.length || changed.some(file => !child.scope.includes(file))) throw new Error(`stale_delivery: resultado inválido del hijo ${child.key}`);
@@ -141,6 +167,20 @@ export async function executeCoordinated(store, taskId, options) {
     initialFiles = await captureFiles(root, base, undefined, stopSignal);
     const originals = Object.fromEntries(spec.scope.map(file => [file, initialFiles[file]?.content ?? null]));
     await save('originals.json', originals);
+    // Paquete común: se verifica y persiste una vez, antes de arrancar hijos y de validar reutilizaciones.
+    if (plan.context) {
+      sharedContext = await timed('context_package', () => prepareContext(root, plan, base, stopSignal));
+      await save('context-manifest.json', sharedContext.manifest); await assertSnapshot(root, base);
+      store.event(taskId, run.id, 'context.prepared', { manifest: sharedContext.manifest.hash, ...sharedContext.manifest.metrics });
+    }
+    // Antes de ejecutar nada: las entregas aceptadas de intentos anteriores de esta card se validan o bloquean con diagnóstico.
+    let reuse = null;
+    try { reuse = await timed('reuse_validation', () => planReuse({ store, taskId, run: store.run(run.id), ordered, base, knowledge, skills, project, signal: stopSignal })); }
+    catch (error) {
+      if (error.report) { reuseReport = error.report; await save('reuse.json', { ...error.report, error: error.message }); store.event(taskId, run.id, 'reuse.rejected', { reason: error.message, children: error.report.children }); }
+      throw error;
+    }
+    if (reuse) { reuseReport = reuse.report; await save('reuse.json', reuse.report); store.event(taskId, run.id, 'reuse.validated', { children: reuse.report.children }); }
     integrationRoot = path.join(directory, 'workspaces', 'integration');
     store.event(taskId, run.id, 'worktree.intended', { key: 'integration', workspace: integrationRoot, base: base.hash });
     await timed('integration_workspace', () => createWorktree(root, integrationRoot, base, initialFiles, stopSignal, tracker));
@@ -158,13 +198,22 @@ export async function executeCoordinated(store, taskId, options) {
     store.event(taskId, run.id, 'preflight.admitted');
     for (const child of ordered) {
       const { key, dependencies, ...fields } = child;
+      const kept = reuse?.reused.get(key);
+      if (kept) {
+        // La entrega y su hijo no se reescriben: el intento vigente solo los referencia con su procedencia.
+        kept.delivery.reused = store.reuseChild(run.id, key, kept.taskId);
+        children.set(key, { id: kept.taskId }); deliveries.set(key, kept.delivery);
+        await save(`delivery-${key}.json`, kept.delivery);
+        store.event(taskId, run.id, 'child.delivery_accepted', { ...receiptOf(kept.delivery), reused: true });
+        continue;
+      }
       const inherited = parentSkills?.snapshot().required ?? [];
       const requirements = fields.skills || inherited.length ? { ...fields.skills, required: [...inherited, ...(fields.skills?.required ?? [])], maxBytes: fields.skills?.maxBytes ?? spec.skills?.maxBytes ?? 16000 } : undefined;
       const created = store.createChild(run.id, key, { ...fields, ...(requirements ? { skills: requirements } : {}), lane: 'direct', workspace: path.join(directory, 'workspaces', `child-${key}`), dependencies: dependencies.map(dep => children.get(dep).id) });
       children.set(key, created);
     }
     await timed('children', async () => {
-      const pending = new Set(ordered.map(c => c.key));
+      const pending = new Set(ordered.map(c => c.key).filter(key => !deliveries.has(key)));
       while (pending.size || active.size) {
         await authority();
         for (const child of ordered) {
@@ -173,11 +222,28 @@ export async function executeCoordinated(store, taskId, options) {
           pending.delete(child.key);
           active.set(child.key, runChild(child).then(delivery => ({ key: child.key, delivery }), error => ({ key: child.key, error })));
         }
-        if (!active.size) throw new Error('Dependencias sin una entrega vigente');
+        if (!active.size) {
+          if (!pending.size) break;
+          throw new Error('Dependencias sin una entrega vigente');
+        }
         const result = await Promise.race(active.values()); active.delete(result.key);
-        if (result.error) throw result.error;
+        if (result.error) {
+          if (plan.failureMode !== 'continue-independent' || !await localFailure(result.error)) throw result.error;
+          const reason = result.error.message;
+          failures.set(result.key, { reason, runId: result.error.childResult.latestRun });
+          store.event(taskId, run.id, 'child.failed_local', { key: result.key, taskId: children.get(result.key).id, runId: result.error.childResult.latestRun, reason });
+          for (const key of dependentsOf(result.key)) {
+            if (!pending.delete(key)) continue;
+            const why = `Dependiente no ejecutable: falló ${result.key}`;
+            skipped.set(key, { reason: why, blockedBy: result.key });
+            store.cancel(children.get(key).id, why);
+            store.event(taskId, run.id, 'child.skipped', { key, taskId: children.get(key).id, blockedBy: result.key, reason: why });
+          }
+          continue;
+        }
         deliveries.set(result.key, result.delivery);
       }
+      if (failures.size) throw new Error(`continue-independent: ${childStates().filter(s => ['failed', 'skipped'].includes(s.status)).map(s => `${s.key} (${s.status}: ${s.reason})`).join('; ')}; las entregas válidas se conservan para reintentar`);
     });
     await authority(); await assertSnapshot(root, base);
     const receipts = ordered.map(child => receiptOf(deliveries.get(child.key))), combined = {};
@@ -247,7 +313,7 @@ export async function executeCoordinated(store, taskId, options) {
     await settleUsage();
     await authority(); await assertSnapshot(root, final); stopSignal.throwIfAborted();
     return store.finish(run.id, 'completed', 'Conjunto integrado y comprobado sobre el workspace final', {
-      snapshot: final.hash, changed: proof.changed, artifacts: directory, children: receipts,
+      snapshot: final.hash, changed: proof.changed, artifacts: directory, children: receipts, ...(reuseReport ? { reuse: reuseReport } : {}),
       ...(spec.judge ? { judge: { passed: true, snapshot: expected.hash } } : {}),
       summary: `${deliveries.size} entregas integradas y verificadas.\n${ordered.map(c => `${c.key}: ${deliveries.get(c.key).summary ?? 'Entrega aceptada.'}`).join('\n')}`,
     });
@@ -256,10 +322,12 @@ export async function executeCoordinated(store, taskId, options) {
     await Promise.all(active.values());
     for (const child of children.values()) if (store.task(child.id).status === 'ready') store.cancel(child.id);
     const reason = deadline.aborted ? 'Presupuesto de tiempo agregado agotado' : error.message;
-    store.event(taskId, run.id, 'coordination.failed', { reason, publicationObserved: published });
+    let states = [];
+    try { states = childStates(); } catch (failure) { store.event(taskId, run.id, 'child.states_unavailable', { reason: failure.message }); }
+    store.event(taskId, run.id, 'coordination.failed', { reason, publicationObserved: published, failureMode: plan.failureMode ?? 'fail-fast', children: states });
     try { await save('interrupted-workspace.json', { snapshot: await snapshot(root), diff: diff(root), publicationObserved: published }); }
     catch (failure) { store.event(taskId, run.id, 'workspace.observation_failed', { reason: failure.message }); }
     try { await settleUsage(); } catch (failure) { store.event(taskId, run.id, 'usage.unavailable', { reason: failure.message }); }
-    return store.finish(run.id, signal?.aborted ? 'cancelled' : 'blocked', reason, { artifacts: directory, publicationObserved: published });
+    return store.finish(run.id, signal?.aborted ? 'cancelled' : 'blocked', reason, { artifacts: directory, publicationObserved: published, childStates: states, ...(reuseReport ? { reuse: reuseReport } : {}) });
   }
 }

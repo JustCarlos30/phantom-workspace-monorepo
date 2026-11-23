@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile, rm, lstat, realpath, readlink, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm, lstat, realpath, readlink, symlink } from 'node:fs/promises';
+import { check } from '../src/checks.mjs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -72,6 +73,51 @@ test('un origen enlazado fuera del repositorio usa directamente su realpath exis
   const require = createRequire(path.join(f.target, 'consumer.cjs'));
   assert.deepEqual(require('fixture-dependency'), { value: 42 });
   await assertSnapshot(f.target, base);
+});
+
+const project = path.resolve(import.meta.dirname, '..', 'node_modules');
+const probe = "import { parse } from 'jsonc-parser';\nconsole.log('jsonc-parser:' + JSON.stringify(parse('{\"valor\": /* comentario */ 42}')));\n";
+const probeTest = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { parse } from 'jsonc-parser';\ntest('importa jsonc-parser', () => assert.deepEqual(parse('{\"a\": 1 /* c */}'), { a: 1 }));\n";
+const checks = [{ name: 'Importación directa', kind: 'acceptance', argv: [process.execPath, 'dep-check.mjs'], cwd: '.', timeoutMs: 30000 },
+  { name: 'Importación en test', kind: 'acceptance', argv: [process.execPath, '--test', 'dep.test.mjs'], cwd: '.', timeoutMs: 30000, minPassedTests: 1 }];
+const withProbes = async f => { await writeFile(path.join(f.root, 'dep-check.mjs'), probe); await writeFile(path.join(f.root, 'dep.test.mjs'), probeTest); };
+const observed = async f => ({ head: git(f.root, 'rev-parse', 'HEAD'), index: git(f.root, 'ls-files', '--stage'), manifest: await readFile(path.join(project, 'jsonc-parser', 'package.json'), 'utf8') });
+
+test('los checks ejecutan la importación real de una dependencia instalada en el worktree y en el origen sin modificar snapshots', async t => {
+  const f = await fixture(t); await symlink(project, path.join(f.root, 'node_modules'), 'dir'); await withProbes(f);
+  const base = await snapshot(f.root), before = await observed(f), created = await create(f);
+  assert.equal(created.hash, base.hash);
+  for (const workspace of [f.target, f.root]) {
+    for (const item of checks) {
+      const result = await check(workspace, item);
+      assert.equal(result.passed, true, `${workspace}: ${result.stderr}`);
+      if (item.argv.includes('--test')) assert.equal(result.tests.counts.passed, 1);
+      else assert.equal(result.stdout.trim(), 'jsonc-parser:{"valor":42}');
+    }
+  }
+  assert.equal((await assertSnapshot(f.target, base)).hash, base.hash); assert.equal((await assertSnapshot(f.root, base)).hash, base.hash);
+  assert.deepEqual(await observed(f), before);
+  assert.equal(git(f.target, 'rev-parse', 'HEAD'), before.head);
+  assert.equal(await readlink(path.join(f.target, 'node_modules')), await realpath(project));
+});
+
+test('sin dependencia resoluble el check falla con diagnóstico de entorno y nunca queda en verde', async t => {
+  for (const mode of ['sin-node_modules', 'sin-paquete', 'cadena-rota']) await t.test(mode, async t => {
+    const f = await fixture(t); await withProbes(f);
+    if (mode === 'sin-paquete') await mkdir(path.join(f.root, 'node_modules'));
+    if (mode === 'cadena-rota') await symlink(path.join(f.home, 'missing'), path.join(f.root, 'node_modules'), 'dir');
+    const base = await snapshot(f.root); await create(f);
+    for (const item of checks) {
+      const result = await check(f.target, item);
+      assert.equal(result.passed, false); assert.notEqual(result.exitCode, 0);
+      assert.match(result.stderr + result.stdout, /ERR_MODULE_NOT_FOUND|Cannot find package 'jsonc-parser'/);
+      if (item.argv.includes('--test')) { assert.equal(result.tests.passed, false); assert.ok(!(result.tests.counts?.passed > 0)); assert.ok(result.error); }
+      else assert.equal(result.stdout, '');
+    }
+    assert.equal((await assertSnapshot(f.target, base)).hash, base.hash); assert.equal((await assertSnapshot(f.root, base)).hash, base.hash);
+    const linked = await lstat(path.join(f.target, 'node_modules')).then(info => info.isSymbolicLink(), error => error.code);
+    assert.equal(linked, mode === 'sin-paquete' ? true : 'ENOENT');
+  });
 });
 
 test('una cadena rota en node_modules se omite', async t => {

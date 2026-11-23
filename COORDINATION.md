@@ -55,6 +55,10 @@ través de la card. La CLI permite inspeccionar también cada tarea hija por ID.
 ### Forma de `coordination`
 
 - `maxConcurrency`: de 1 a 4 hijos activos; predeterminado 2.
+- `failureMode` (opcional): `fail-fast` (predeterminado, conducta histórica) o
+  `continue-independent`. Véase [Reintentos y fallos locales](#reintentos-y-fallos-locales).
+- `context` (opcional): resumen y fuentes con hash compartidos con los hijos. Véase
+  [Contexto compartido](#contexto-compartido).
 - `children`: de 1 a 8 contratos, con `key`, `goal`, `scope`, `checks`, `budget`,
   `dependencies`, `skills`, `model` y `variant` opcionales. `goal`, `scope` y checks son necesarios.
 - `key`: identificador único con letras minúsculas, números, `_` o `-`, empezando
@@ -101,11 +105,118 @@ Cada campo `model`/`variant` declarado en el contrato gana sobre los flags de CL
    final y a las entregas de todos los hijos.
 
 Los worktrees reproducen archivos Git y nuevos no ignorados. Los archivos
-ignorados, como dependencias locales o secretos de entorno, no se copian. Los
+ignorados, como secretos de entorno, no se copian; `node_modules` es la excepción
+descrita en [Dependencias en los worktrees](#dependencias-en-los-worktrees). Los
 checks deben poder ejecutarse en esos worktrees con sus prerrequisitos resueltos.
 Siguen aplicando las restricciones actuales sobre symlinks, submódulos y escritura
 de hardlinks. Los comandos declarados son de confianza y comparten el entorno
 local: un worktree no es un sandbox de procesos.
+
+## Contexto compartido
+
+`coordination.context` (opcional) evita que cada hijo redescubra las mismas
+fuentes. Es un paquete que **el planificador declara** y que el coordinador
+verifica y entrega; no es una norma, no amplía el alcance de ningún hijo, no
+reemplaza sus instrucciones locales ni prueba que el resumen sea correcto.
+
+```json
+{
+  "coordination": {
+    "maxConcurrency": 2,
+    "context": {
+      "summary": "La API devuelve { value }; el cliente debe leer value. Hallazgos de una exploración inspect previa (no revalidados).",
+      "sources": [
+        { "path": "docs/api-notes.md", "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", "children": ["client"] },
+        { "path": "docs/shared.md", "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" }
+      ]
+    },
+    "children": [ { "key": "api", "...": "..." }, { "key": "client", "dependencies": ["api"], "...": "..." } ]
+  }
+}
+```
+
+Ambos archivos del ejemplo contienen exactamente `hello` (5 bytes, sin salto de
+línea), cuyo SHA-256 es el indicado. Para tus fuentes, calcula el hash con
+`sha256sum ruta` (o `node -e "console.log(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync(process.argv[1])).digest('hex'))" ruta`).
+
+- `summary` (opcional): texto breve, máximo 8000 bytes. Es contexto del planificador,
+  **no** una norma ni evidencia verificada; Phantom no lo revalida semánticamente ni
+  genera resúmenes con un modelo.
+- `sources` (hasta 16): `path` relativo exacto (sin comodines, `..`, `\`, `.git`,
+  `.phantom` ni duplicados), `sha256` obligatorio (64 hexadecimales en minúscula) y
+  `children` opcional con keys de hijos existentes. Sin `children`, la fuente se
+  entrega a todos; con él, solo a esos hijos. El contrato **nunca incluye el contenido**:
+  el coordinador lee los bytes desde su snapshot base.
+- Se exige `summary` o al menos una fuente. Campos desconocidos se rechazan. Un contrato
+  sin `context` se normaliza igual que antes y normalizar uno ya normalizado no lo cambia.
+- Límites: cada cuerpo ≤ 8192 bytes y suma de cuerpos ≤ 32768 bytes. El exceso se rechaza
+  con `context_budget_exceeded`; nunca se trunca.
+
+### Preparación y entrega
+
+1. Antes de arrancar hijos (y antes de validar reutilizaciones) el coordinador lee cada
+   fuente desde el workspace verificando que figure en el snapshot base (no ignorada), no
+   sea un symlink, no sea un archivo de entorno/clave ni `node_modules`, sea texto UTF-8 y su
+   SHA-256 coincida con el declarado. Cualquier fallo (`context_source_stale`,
+   `context_source_missing`, `context_source_symlink`, `context_source_excluded`,
+   `context_budget_exceeded`) bloquea la card antes de crear worktrees y sin enviar cuerpos.
+   `phantom create` repite la comprobación en la admisión (`lintContract`).
+2. Se persiste `context-manifest.json` en los artefactos del intento: hash del paquete,
+   snapshot base, `path`/`sha256`/`bytes`/`children` por fuente y métricas
+   (`sources`, `bodyBytes`, `summaryBytes`). No contiene cuerpos.
+3. Cada hijo recibe en `delegation.context` solo las fuentes que seleccionó, con
+   procedencia (`coordinator_base_snapshot`), hash del manifiesto y los snapshots base/entrada.
+   Un hijo no ve las fuentes de sus hermanos que no seleccionó.
+4. Si una dependencia legítima ya integrada cambió una fuente antes de arrancar el hijo, esa
+   fuente llega como `status: "changed"`, `delivered: false` y sin cuerpo: el texto base no
+   se entrega como vigente y el hijo la lee del archivo actual con `Read`. Tampoco se crea
+   un alias de archivo vigente para ella.
+5. `initialContext` deduplica cuerpos idénticos contra `sources` y skills con referencias
+   resolubles (`textRef`, `bodyRef`, `contentRef`), conservando `path`, `sha256`, estado y
+   ámbito de cada registro. Los alias en `contextFiles` (`origin: "delegation.context"`) solo
+   se crean tras comprobar los bytes contra el worktree del propio hijo. Una referencia
+   comparte bytes, no autoridad.
+6. El prompt indica que el contexto común es evidencia, que `Read` sigue disponible ante
+   cambios, dudas o compactación y que no amplía el alcance ni reemplaza instrucciones locales.
+7. Reutilización (fase 2): cualquier cambio del contexto (resumen, fuentes, hashes o
+   selección) distingue la card del intento productor y bloquea el reuso con `reuse_invalid`,
+   sin tocar las entregas aceptadas. Con el mismo contexto y la misma base, las entregas se
+   reutilizan y los hijos pendientes reciben el paquete igual.
+
+**No es gratuito.** Los cuerpos enviados siguen siendo tokens de entrada del motor en cada hijo
+que los recibe. `metrics` y el manifiesto miden bytes y fuentes entregadas; no afirman ahorro
+de razonamiento ni de tokens. Mide el efecto con tus propios benchmarks.
+
+### Exploración inicial acotada
+
+Para no lanzar cinco exploraciones iguales, explora **una vez** con una tarea `inspect` y
+presupuesto propio, y lleva sus hallazgos al plan:
+
+```json
+{ "goal": "Mapear dónde se lee `value` y qué contrato asume el cliente; sin cambios.", "lane": "inspect",
+  "workspace": "/ruta/al/repo", "budget": { "timeoutMs": 120000, "maxTurns": 12, "maxTools": 40, "maxTokens": 60000 } }
+```
+
+Regístrala con `phantom create`, ejecútala con `phantom run`, revisa la respuesta, copia lo útil a `coordination.context.summary` y
+declara como `sources` los archivos clave con su hash. Límites: la inspección previa
+**consume tokens** y su coste **no se suma automáticamente** a la card coordinada separada;
+suma ambos tú mismo. No hay descubrimiento automático ni hijos `inspect` en esta fase.
+
+### Dependencias en los worktrees
+
+`createWorktree` enlaza (symlink) el `node_modules` real del workspace raíz en cada worktree
+(hijos e integración). Los checks resuelven allí las dependencias ya instaladas; Phantom no
+instala nada ni da al agente un shell para hacerlo.
+
+- `node_modules` debe existir en la raíz del workspace antes de ejecutar; si falta o su
+  enlace está roto, el worktree no lo tiene y un check que importe una dependencia falla con
+  `ERR_MODULE_NOT_FOUND` en su evidencia: el entorno se diagnostica y no se entrega un falso verde.
+- El enlace es **compartido** entre workspaces: no hay aislamiento físico de `node_modules`;
+  que sea de solo lectura es una convención, no una barrera.
+- Solo se enlaza el `node_modules` de la raíz. No se prueban monorepos ni `node_modules`
+  anidados por paquete; no los des por soportados.
+- Está probado con una dependencia real de este proyecto (`jsonc-parser`) en dos hijos
+  aislados y en el worktree de integración, y que snapshots, HEAD, índice y el origen no se alteran.
 
 ## Presupuesto, skills y cancelación
 
@@ -113,6 +224,21 @@ local: un worktree no es un sandbox de procesos.
   también su plazo propio. Turnos y herramientas se cargan **atómicamente al hijo
   y al padre antes del efecto**. Dos sesiones no pueden gastar por separado el
   mismo margen agregado.
+- Límites: cada hijo admite hasta 1000 turnos y 5000 herramientas; el padre, hasta
+  la suma máxima de 8 hijos (8000 turnos, 40000 herramientas). Sin `maxTurns`/
+  `maxTools` en el padre se derivan de la suma de los de sus hijos. Un valor
+  explícito inferior a esa suma se respeta como **tope compartido** y la admisión
+  avisa con la capacidad local total y el límite agregado. Diagnóstico: si un hijo
+  se bloquea con `Presupuesto agregado de turns/tools agotado` mientras su límite
+  local no se ha agotado, el padre es el cuello de botella; amplía el de la card.
+  `Presupuesto local …` indica el límite del propio hijo.
+- `phantom amend ID --max-turns N --max-tools N --max-tokens N --reason T
+  --contract-revision R` amplía atómicamente la card (no los hijos) mientras esté
+  `ready` o `blocked`; solo crece, deja historial con consumo observado y no borra
+  runs ni evidencias. Los contadores son por intento: cada `run` empieza en 0 y
+  no existe un tope acumulado entre intentos. Reintentar tras ampliar reutiliza las
+  entregas aceptadas (véase [Reintentos y fallos locales](#reintentos-y-fallos-locales));
+  el contexto compartido entre hijos sigue sin existir.
 - Las reparaciones se declaran por hijo. El padre utiliza `maxRepairs: 0`; una
   integración fallida se conserva para revisar el contrato o preparar otro
   intento. Los turnos de reparación de hijos también consumen el presupuesto total.
@@ -126,6 +252,94 @@ local: un worktree no es un sandbox de procesos.
 - El padre agrega contadores y uso reportado, incluyendo hijos fallidos. No hay
   una llamada adicional para redactar el cierre ni routing automático de modelos.
   Los contadores de tokens/caché no equivalen a una factura.
+
+## Reintentos y fallos locales
+
+### Reutilizar entregas aceptadas
+
+`phantom run ID` sobre una card `blocked` con un intento coordinado terminal anterior
+reutiliza **automáticamente** las entregas aceptadas y vigentes de **esa misma card**.
+Un `run` sin antecedentes se comporta como siempre. No se reutiliza nada de otra
+card o workspace. El hijo reutilizado no vuelve a llamar al modelo ni repite
+herramientas: sus bytes se reconstruyen desde su worktree, validado bajo el
+controlador, no desde el JSON de entrega (que solo se compara para detectar
+manipulación y nunca aporta rutas, identidades ni autoridad).
+
+Ejemplo reproducible (el hijo `client` agota el límite agregado del padre):
+
+```sh
+# Contrato completo (phantom create): lane coordinated, budget.maxTurns 3 y un plan con api y client, maxConcurrency 1
+phantom run ID --model proveedor/modelo      # api aceptado; client bloqueado: "Presupuesto agregado de turns agotado"
+phantom amend ID --max-turns 8 --reason "El cliente necesitaba más turnos agregados"
+phantom run ID --model proveedor/modelo      # api reutilizado (sin modelo); solo client se ejecuta; checks conjuntos y publicación
+```
+
+Antes de crear worktrees o ejecutar, el coordinador valida cada entrega candidata y
+escribe `reuse.json` (evento `reuse.validated` o `reuse.rejected`):
+
+- el intento productor pertenece a esta card y partió de la **misma base** actual;
+- objetivo, alcance y checks del plan no cambiaron (solo puede cambiar el
+  presupuesto del padre: una ampliación con `amend` **no** invalida entregas idénticas);
+- el contrato del hijo coincide con el plan aprobado vigente (skills heredadas incluidas);
+- la entrada del hijo coincide con la base más las entregas de sus antecesores;
+  un dependiente solo se reutiliza si **todos** sus antecesores se reutilizan;
+- el worktree sigue en el snapshot aceptado, sin cambios fuera de alcance, enlaces,
+  índice ni HEAD; la evidencia aprobada y el crecimiento de tests siguen vigentes;
+- la política y las skills actuales siguen coincidiendo con las del hijo.
+
+Un hijo sin entrega aceptada (bloqueado, cancelado, sin `delivery-KEY.json`) es
+trabajo pendiente normal. Una entrega **inválida** (worktree o base cambiados,
+evidencia corrupta o manipulada, contrato distinto) **bloquea** el intento antes de
+ejecutar o publicar, con el diagnóstico en `reuse.json`; no se re-ejecuta en
+silencio. Si el intento anterior publicó parcialmente, el reintento también se
+bloquea (`reuse_blocked`): usa `recover`/`verify` y revisa el workspace.
+
+El hijo y su run histórico no se modifican. El intento nuevo solo los referencia en
+`run.children[].reusedFrom` (`parentRunId` productor, `runId` del hijo,
+`previousRunId` y `chain` de intentos que lo arrastraron, también tras dos o más
+reintentos) y emite `child.reused`. `recoveryTree`, `recover` y `verify` aceptan árboles mixtos.
+
+### `failureMode`
+
+- `fail-fast` (predeterminado): el primer fallo de un hijo aborta a los hermanos
+  activos y cancela los pendientes, como antes. Las entregas ya aceptadas se conservan
+  y serán reutilizables.
+- `continue-independent`: un fallo **local** terminal de un hijo (implementación,
+  checks o límite local propio) marca como `skipped` a sus dependientes (cancelados
+  sin ejecutar, motivo `Dependiente no ejecutable: falló X`), deja terminar las ramas
+  independientes y conserva cada entrega válida. La card termina `blocked` mientras
+  falte cualquier hijo, sin comprobación conjunta ni publicación.
+  **Siguen cancelando toda la ejecución**: cancelación, plazo agregado o del hijo,
+  presupuesto agregado agotado, autoridad/política/skills o base alteradas, y un hijo
+  que falla antes de tener intento propio. La clasificación usa el estado observable
+  (store, workspace, contadores), no el texto del error; ante duda se trata como global.
+
+El estado por hijo (`key`, `status`, `reason`, `scope`, `reused`) se publica en los
+eventos `child.failed_local`, `child.skipped`, `coordination.failed` y en
+`result.childStates` del intento bloqueado.
+
+### Consumo, historial y límites
+
+`run.usage` de un intento coordinado contiene solo lo gastado por **ese** intento
+(incluida la labor fallida). Las entregas reutilizadas aparecen en `usage.reused`
+como recibo histórico separado y no suman a `reports` ni a `estimatedCost`; los
+intentos anteriores de la card, en `usage.history` (turnos, herramientas, tokens,
+reportes, coste). Lo desconocido (crash, sin reportes) es `null`, nunca `0`.
+Los límites siguen siendo **por intento**; no existe tope acumulado entre intentos
+y reutilizar no se acredita como ahorro monetario. El protocolo reproducible que compara OpenCode
+virgen con el harness (contexto compartido) y comprueba el reuso sin repetir hijos aceptados está en
+[reports/delegation-benchmark.md](reports/delegation-benchmark.md)
+(`node scripts/benchmark-delegation.mjs`); sus resultados se producen en cada ejecución, no se
+reproducen aquí.
+
+### Limitaciones
+
+- Si cambias el workspace entre intentos (base distinta), las entregas no se
+  reutilizan: el reintento se bloquea con `base_changed`. Crea una card nueva si
+  quieres partir de la base actual.
+- Los worktrees de hijos deben seguir existiendo; limpiar el directorio de evidencia
+  los invalida.
+- No hay opción para forzar o ignorar la reutilización ni reuso entre cards.
 
 ## Judge de requisitos
 
