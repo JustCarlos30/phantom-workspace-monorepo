@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { boundedPath } from './workspace.mjs';
+import { boundedPath, bootstrapParents } from './workspace.mjs';
 import { canonicalArguments, skillMcpResponse } from './skills-mcp.mjs';
 import { compactionContext } from '../integrations/opencode/compaction.mjs';
 import { opencodeDialect } from '../integrations/opencode/dialect.mjs';
@@ -127,6 +127,14 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         if (possibleWrite(action)) writes.set(data.callID, paths.map(file => path.relative(root, path.resolve(root, file))));
         // Durabilidad antes del efecto; la confirmación llega por separado.
         store?.event(taskId, runId, 'action.intended', data);
+        if (action?.kind === 'write') {
+          for (const file of paths) {
+            const created = await bootstrapParents(root, file, spec);
+            if (created.length) store?.event(taskId, runId, 'workspace.parents_created', { file, directories: created });
+          }
+          store?.active(runId);
+          await authorize(root, spec, data.tool, data.args ?? {}, { classify: () => action });
+        }
       } else if (req.url === '/after') {
         if (!calls.has(data.callID)) throw new Error('Resultado de acción desconocida');
         store?.event(taskId, runId, 'action.observed', data);

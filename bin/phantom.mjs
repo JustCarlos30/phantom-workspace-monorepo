@@ -51,6 +51,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
   amend ID --max-tokens N --reason T   Ampliar el límite de tokens de una tarea bloqueada
        [--revision N]                   (solo sube; revision = límite vigente esperado)
+  revise ID --from CONTRATO.json       Revisar scope/checks/dependencies de una tarea direct inactiva
+         --revision N --reason T        Revisión vigente obligatoria y motivo auditado
   recovery-status [ID]                 Inspeccionar controladores y procesos registrados
   recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
   verify ID                            Verificar artefacto recuperado, sin llamar al modelo
@@ -390,6 +392,13 @@ try {
           if (task.status !== 'completed') process.exitCode = 1;
         }
         else if (command === 'cancel') output(store.cancel(argument));
+        else if (command === 'revise') {
+          if (!argument || !values.from) throw new Error('revise requiere ID y --from con el contrato completo');
+          const expectedRevision = /^\d+$/.test(values.revision ?? '') ? Number(values.revision) : NaN;
+          const revised = await store.revise(argument, JSON.parse(await readFile(values.from, 'utf8')), { expectedRevision, reason: values.reason });
+          for (const warning of revised.admissionWarnings) console.error(`Phantom: aviso: ${warning}`);
+          output(revised);
+        }
         else if (command === 'amend') {
           if (!argument) throw new Error('amend requiere el ID de tarea');
           const int = v => v === undefined ? undefined : (/^\d+$/.test(v) ? Number(v) : NaN);

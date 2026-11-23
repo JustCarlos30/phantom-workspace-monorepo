@@ -171,11 +171,11 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   if (delegation && base.hash !== delegation.input) throw new Error('delegation_base_changed: el workspace hijo no coincide con la entrada asignada');
   const preparationEnd = stamp();
   timings.phases.push({ name: 'preparation', startMs: 0, endMs: preparationEnd, durationMs: preparationEnd, status: 'completed' });
-  const run = store.begin(taskId, base, root);
+  const run = store.begin(taskId, base, root, { expectedRevision: task.contractRevision ?? 1 });
   store.patchRun(run.id, { policyStamp: policyStamp ?? null });
   const directory = path.resolve(artifacts, run.id);
   const checkCache = process.env.PHANTOM_CHECK_CACHE === '0' || env?.PHANTOM_CHECK_CACHE === '0'
-    ? null : createCheckCache(path.resolve(artifacts, 'check-cache'));
+    ? null : createCheckCache(path.resolve(artifacts, 'check-cache', ...((task.contractRevision ?? 1) > 1 ? [task.id, `revision-${task.contractRevision}`] : [])));
   const cacheResults = async (snapshot, results) => {
     if (!checkCache) return;
     const provenance = { runId: run.id, at: new Date().toISOString() };

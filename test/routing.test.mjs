@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, lstat } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { cliFile } from '../src/package-info.mjs';
@@ -217,11 +217,27 @@ test('la inyección de scope en route se rechaza sin crear tarea de cambio', asy
 });
 
 test('la admisión (contract + lintContract) no se omite ni con --execute', async t => {
-  const f = await fixture(t);
-  const result = await route(f.store, input(f, { scope: ['falta/sum.mjs'], execute: true }), { executor: engine(f, { plan: directPlan({ scope: ['falta/sum.mjs'] }) }) });
+  const f = await fixture(t), calls = [];
+  const result = await route(f.store, input(f, { scope: ['sum.mjs/child.mjs'], execute: true }), { executor: engine(f, { plan: directPlan({ scope: ['sum.mjs/child.mjs'] }), calls }) });
   assert.equal(result.stage, 'admission_rejected'); assert.equal(result.ok, false);
-  assert.match(result.reason, /directorio padre no existe/);
+  assert.match(result.reason, /Admisión de contrato:\nscope sum\.mjs\/child\.mjs: El directorio padre no es un directorio/);
   assert.equal(changeTasks(f).length, 0);
+  assert.deepEqual(calls.map(call => call.lane), ['inspect']);
+  assert.equal(decisions(f, result.planning.taskId)[0].data.stage, 'admission_rejected');
+  assert.equal(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), SUM_BAD);
+});
+
+test('routing admite archivos con padres faltantes, ejecuta lint y no crea directorios al proponer', async t => {
+  const f = await fixture(t), calls = [], scope = ['falta/deep/sum.mjs'];
+  const result = await route(f.store, input(f, { scope, checks: [[process.execPath, '--test', 'sum.test.mjs']] }),
+    { executor: engine(f, { plan: directPlan({ scope }), calls }) });
+  assert.equal(result.stage, 'proposed', result.reason); assert.equal(result.ok, true);
+  assert.deepEqual(result.contract.scope, scope);
+  assert.deepEqual(result.warnings, ['check check-1: tests sin timeoutMs explícito (default 30 s)']);
+  assert.deepEqual(calls.map(call => call.lane), ['inspect']);
+  assert.equal(changeTasks(f).length, 0);
+  assert.equal(decisions(f, result.planning.taskId)[0].data.stage, 'proposed');
+  await assert.rejects(lstat(path.join(f.root, 'falta')), { code: 'ENOENT' });
 });
 
 test('un fallo del planificador o un JSON inválido no crean tarea de cambio', async t => {
