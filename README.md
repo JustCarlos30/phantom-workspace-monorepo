@@ -129,6 +129,31 @@ La llamada Bash debe usar `command: "git status --short"` exactamente: añadir e
 
 Estas son **autorizaciones explícitas a contenido arbitrario**, sin análisis de shell ni inferencia de seguridad. Permitir un comando exacto **no aísla procesos ni impide efectos externos o scripts que escriben**: usa solo comandos confiables. El gate trata Bash como posible escritura, comprueba autoridad, política y skills, consume el presupuesto y registra intención/resultado; después invalida el conocimiento de todo el scope. Se mantienen los checks finales y las restricciones de alcance, índice y HEAD. Los contratos antiguos sin `shell` conservan su comportamiento y las demás herramientas conservan sus permisos.
 
+#### Dependencias con autorización exacta
+
+La instalación usa el mismo `shell.commands`, sin instalador ni capacidad adicional. Este ejemplo autoriza expresamente **solo** `npm ci --ignore-scripts --no-audit --no-fund` para reponer dependencias de un proyecto con `package-lock.json` existente y coherente con `package.json`:
+
+```json
+{
+  "goal": "Corregir la suma; se autoriza reponer dependencias con npm ci --ignore-scripts --no-audit --no-fund",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/repo",
+  "model": "openai/gpt-6.1-sol",
+  "scope": ["src/sum.mjs"],
+  "checks": [{
+    "name": "Suma correcta",
+    "argv": ["node", "--test", "test/sum.test.mjs"],
+    "protect": ["test/sum.test.mjs", "package.json", "package-lock.json"],
+    "timeoutMs": 60000
+  }],
+  "shell": { "commands": ["npm ci --ignore-scripts --no-audit --no-fund"] }
+}
+```
+
+Los checks se ejecutan en preflight **antes de que el ejecutor pueda usar Bash**. Node, npm, archivos de tests y dependencias necesarias para esos checks deben estar disponibles previamente; esta autorización no repara un preflight no ejecutable. La preparación inicial corresponde al entorno/controlador. El lockfile se conserva: `npm install`, quitar `--ignore-scripts`, reordenar flags, añadir argumentos o encadenar otro comando no coinciden con la cadena autorizada.
+
+El ejemplo presupone un `node_modules` local y no compartido. `npm ci` puede reemplazar su contenido y necesita acceso al registro o caché; `--ignore-scripts` omite scripts de instalación, por lo que paquetes que los necesiten pueden quedar sin preparar. `--no-audit` y `--no-fund` no aíslan procesos ni suprimen la descarga. El gate valida el `workdir` real, pero no inspecciona las rutas internas que npm usa: un `node_modules` compartido o enlazado puede tener efectos fuera del worktree. Los snapshots no acreditan integridad de dependencias ignoradas por Git. No uses esta autorización como permiso para escribir dependencias mediante herramientas de archivos: esas escrituras siguen requiriendo scope exacto y rechazan symlinks/hardlinks.
+
 ## Conversación, tareas y cards
 
 ```sh
@@ -167,6 +192,16 @@ y los transcripts de Claude Code (`~/.claude/projects`). Las rutas externas se
 sobreescriben con `--opencode-db`, `--codex-dir` y `--claude-dir`; `--data` elige el
 estado de Phantom. Las fuentes ausentes se omiten con aviso. Las sesiones de
 OpenCode asociadas a runs de Phantom se excluyen de OpenCode para evitar duplicados.
+Se conserva esa exclusión histórica al seleccionar únicamente OpenCode. Al combinar
+Phantom y Claude, se excluye de Claude solo el `sessionId` explícitamente vinculado
+al run (o a su judge con sesión registrada); `--source claude` conserva su significado
+de fuente individual. La correlación distingue motores y nunca usa hora, modelo o
+texto similares. Los descendientes OpenCode se vinculan por `parent_id` explícito.
+En vistas combinadas, las copias de rollup de Phantom se excluyen del consumo del
+padre solo si `report.runId` identifica otro run con `sessionId` y ese run conserva
+el mismo `messageId`; la fuente Phantom individual mantiene sus rollups históricos.
+La atribución de Phantom usa primero `run.workspace`; solo los runs legacy sin esa
+ruta usan `task.project` string o, en su defecto, `task.contract.workspace`.
 
 Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
 `--source` admite una lista separada por comas o `all`; `--by` admite
@@ -183,6 +218,12 @@ significa «sin datos», no «sin desperdicio». La tabla muestra `unknown` y `w
 si ningún registro del grupo tiene desenlace, y un aviso de cobertura parcial si algún
 grupo tiene desconocidos. Los transcripts de Claude Code y de Codex no declaran
 desenlace: nunca se infiere de `stop_reason` ni del final del archivo.
+La compactación permanece `null` si no hay evidencia positiva o un booleano
+explícito; un timestamp de compactación ausente en OpenCode no prueba `false`.
+La alerta `long_session` indica `compacted=unknown` cuando corresponde: no acredita
+ausencia de compactación. Los campos y contadores JSON existentes se conservan;
+los ceros de consumo sin reports no acreditan consumo real cero. El usage del judge
+directo se incluye en el run, sin volver a sumar un rollup ya marcado `role=judge`.
 
 Claude Code: el uso (`usage`) se suma una vez por `message.id`/`requestId`; las
 herramientas se cuentan en todos los fragmentos assistant (un mensaje dividido puede
@@ -268,8 +309,14 @@ Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a r
 ## Admisión de contratos
 
 Antes de registrar con `create`, `do` o `card`, Phantom valida el contrato y ejecuta
-`lintContract(input, normalizado)`. Rechaza archivos de `scope` cuyo directorio padre
-no existe y argumentos de checks (excepto el ejecutable) que sean rutas absolutas
+`lintContract(input, normalizado)`. Admite archivos exactos nuevos aunque falten uno
+o varios directorios padre, sin crear archivos ni directorios durante el lint.
+Rechaza directorios como scope, padres que sean archivos, traversal, symlinks y
+hardlinks de escritura. La herramienta nativa autorizada crea los padres al crear
+el archivo; esos directorios no autorizan archivos hermanos ni amplían el scope.
+El gate vuelve a comprobar rutas y tipos antes de cada escritura, incluidos enlaces
+introducidos después de la admisión. No se concede shell ni un mkdir general.
+También rechaza argumentos de checks (excepto el ejecutable) que sean rutas absolutas
 fuera del workspace: las comprobaciones deben vivir en el repositorio y poder protegerse.
 
 Los avisos se imprimen y conservan en `admissionWarnings` del documento de tarea:
@@ -466,12 +513,33 @@ Campos principales:
 - `budget`: tiempo total, turnos del modelo, llamadas a herramientas y reparaciones permitidas.
   `budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: suma input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge. El presupuesto del judge admite `judge.budget.maxTokens` opcional (entero de 1 a 100000000), con el mismo conteo y comprobación por turno, independiente del tope agregado de la card.
 
+  Una reparación no envía otra solicitud si ya agotó turnos o tokens observados.
+  El consumo final del turno se registra completo, incluso si excede el límite.
+  Uso ausente o inválido deja `tokensSpent=null`; con tope de tokens se bloquea
+  el siguiente turno si no se puede medir. `spentTokens` devuelve `null` en ese caso,
+  y `0` para una sesión sin mensajes assistant o un cero explícitamente reportado.
+  El timeout del judge OpenCode abarca arranque, capacidades, sesión y respuesta.
+  Sus límites públicos son tiempo, turnos y tokens; las lecturas del judge mantienen
+  la autorización de inspección existente, sin un nuevo límite de herramientas.
+
+  Antes de crear la sesión OpenCode, Phantom consulta `/provider` del motor y exige
+  proveedor conectado y modelo presente. Esto comprueba capacidades locales, no
+  cuota ni autorización remota. Un error permanente de cuenta/modelo es accionable
+  y no dispara fallback ni reintento del harness; los reintentos internos del motor
+  dependen de su clasificación del error. Un scope existente debe ser un archivo
+  exacto, sin symlinks; los directorios se rechazan antes de inferencia. Los archivos
+  nuevos se admiten también con uno o varios padres ausentes, sin crearlos en admisión. Los checks iniciales no ejecutables
+  bloquean con su diagnóstico, y la excepción TDD explícita conserva errores y exige
+  crecimiento final mediante `minNewPassedTests`.
+
   El `judge` opcional se admite en cards coordinadas con plan y en tareas `direct`. En `direct` evalúa el objetivo y cada requisito después de pasar los checks y antes de cerrar; cualquier veredicto distinto de `met` bloquea la tarea sin reparación. No se combina con `git` en `direct`. Véase [Judge de requisitos](COORDINATION.md#judge-de-requisitos).
 
   `phantom.policy.json` en la raíz define cuándo el judge es obligatorio: `{"judgeRequired":["src", "bin/phantom.mjs"]}`. Solo admite esa clave y rutas relativas únicas de archivos o directorios; `[]` no exige judge y `["."]` lo exige para todo el proyecto. Se aplica al crear el contrato y otra vez al ejecutar; los hijos de una card quedan cubiertos por el judge del padre. Si falta el archivo no hay rutas obligatorias; un archivo inválido bloquea. Está protegido del scope en cualquier nivel: ningún ejecutor puede editarlo, lo cambia una persona.
 - `dependencies`: IDs de tareas cuya aceptación debe estar completada antes de iniciar.
 - `skills` (opcional): `actions`, referencias exactas `required` y `maxBytes`. Resuelve procedimientos generales y del proyecto antes de ejecutar; véase [Skills bajo demanda](SKILLS.md).
 - `coordination` (para ejecutar una card): contratos `children`, dependencias por clave y `maxConcurrency` de 1 a 4. El presupuesto padre es agregado; las reparaciones se declaran en los hijos. Véase [Coordinación](COORDINATION.md).
+- `coordination.context` (opcional): `summary` del planificador (≤ 8000 bytes, no es una norma ni está revalidado) y hasta 16 `sources` con `path` exacto, `sha256` y `children` opcional. El coordinador lee y verifica los bytes desde su snapshot base (≤ 8192 bytes por fuente, ≤ 32768 en total, sin truncar) y entrega a cada hijo solo su selección; una fuente cambiada por un antecesor llega como `changed` sin cuerpo. Los cuerpos enviados consumen tokens del motor y no se afirma ahorro. Una exploración previa `inspect` tiene presupuesto y coste propios, no sumados a la card. Ejemplo con hash y límites: [Contexto compartido](COORDINATION.md#contexto-compartido).
+- Dependencias de los checks en hijos: los worktrees enlazan el `node_modules` real de la raíz (debe existir; sin instalación automática, enlace compartido y de solo lectura por convención; monorepos y `node_modules` anidados no están probados). Véase [Dependencias en los worktrees](COORDINATION.md#dependencias-en-los-worktrees).
 
 Una comprobación con salida cero acredita únicamente la condición que realmente comprueba. Diseña checks pertinentes al objetivo; la revisión semántica general aún no está implementada. Los checks declarados son comandos de confianza ejecutados por Phantom y deben trabajar en primer plano. Si modifican archivos versionados o no ignorados, el resultado queda bloqueado por evidencia inválida.
 
@@ -843,15 +911,36 @@ node scripts/benchmark-compaction.mjs --model openai/gpt-6.1-sol --variant mediu
 
 Compara OpenCode limpio (`native`), el runtime de `main` (`harness-main`, configurable con `--baseline-ref`) y el actual (`harness-compactor`) sobre clones aislados. `big-read` busca un descuento en un catálogo de unos 200 KB; `long-session` exige leer ocho documentos completos y sumar sus claves. Sin `--model` usa un fixture local con usage proporcional a los bytes del request y contexto de 24000 tokens (ajustable con `--context-limit`, solo fixture). Registra corrección externa, tiempo, turnos, herramientas, tokens reportados, compactación, bytes originales/entregados y evidencia del estado anclado; calcula deltas emparejados por escenario y repetición en `summary.json` y `report.md`. Admite `--scenarios`, `--arms` y `--require-anchored`; sin `--out` crea `.phantom/compaction-<aleatorio>`. **Un `--out` existente se elimina y recrea.** El fixture no mide razonamiento y usage no equivale a factura; el informe conserva fallos y límites sin presuponer mejoras.
 
-## Ampliar el presupuesto de tokens de una tarea detenida
+## Límites de presupuesto y ampliación de una tarea detenida
 
-`phantom amend ID --max-tokens N --reason "motivo" [--revision LIMITE_ACTUAL]` sube `budget.maxTokens` de una tarea `ready` o `blocked` sin tocar el resto del contrato. Solo permite subir el límite, exige motivo, no aplica a hijos (su presupuesto es parte del plan de la card; se amplía el de la card) y registra en `budgetHistory` y en el evento `task.budget_amended` el límite anterior, el nuevo y los tokens del último intento. Después, `phantom run ID` reintenta con el nuevo techo; el consumo de cada intento se mide por separado.
+Límites admitidos por `budget` (por intento):
 
-Por ejemplo, para ampliar de 24000 a 80000 tokens una tarea bloqueada con `budget.maxTokens` en 24000 y reintentarla:
+| Contrato | `maxTurns` | `maxTools` | Predeterminado |
+| --- | --- | --- | --- |
+| `direct`, `inspect` e hijo | 1–1000 | 1–5000 | 8 turnos, 40 herramientas |
+| Padre `coordinated` con `coordination` | 1–8000 | 1–40000 | suma de los límites de sus hijos |
+
+Si el padre omite `maxTurns`/`maxTools`, se derivan de la suma de los límites ya normalizados de sus hijos (la normalización es idempotente y no modifica contratos históricos al leerlos). Si los declara por debajo de esa suma, se respetan como **tope global compartido** intencional: el contrato se admite con un aviso que indica la capacidad local total de los hijos y el límite agregado. No se infla el límite explícito. Cada petición sigue cobrándose al hijo y al padre antes del efecto; subir los límites no abarata lecturas ni exploración.
+
+`phantom amend ID [--max-tokens N] [--max-turns N] [--max-tools N] --reason "motivo" [--contract-revision R] [--revision LIMITE_TOKENS_ACTUAL]` sube uno o varios límites de una tarea `ready` o `blocked` en una sola operación atómica: si un campo es inválido (no entero, fuera de rango, que no crece), no cambia ninguno. Exige motivo, no aplica a tareas `running` ni terminales, no aplica a hijos (su presupuesto es parte del plan de la card; se amplía el de la card) y no cambia el estado ni borra runs, consumo o evidencias. Cada ampliación sube `contractRevision` y registra en `budgetHistory` y en el evento `task.budget_amended` los `changes` (`field`, `from`, `to`), la revisión anterior y nueva, el motivo y el consumo observado del último intento (`observed`: turnos, herramientas y tokens).
+
+- `--contract-revision R` falla con `Revisión concurrente` si la revisión del contrato ya no es `R`; úsalo en ampliaciones de varios campos.
+- `--revision` conserva su significado histórico: el límite de tokens vigente esperado; solo vale junto a `--max-tokens`.
+
+Límite por intento y gasto acumulado: `maxTurns` y `maxTools` se cuentan por intento (cada `run` empieza en 0) y `maxTokens` se mide por intento en la tarea; ampliar no reinicia ni borra el gasto de intentos previos, que sigue en sus runs y en `budgetHistory.observed`. Los límites siguen siendo por intento: no hay tope acumulado, y el consumo de intentos anteriores (incluida la labor fallida) se conserva en `usage.history` de la card, con `null` para lo desconocido.
+
+**Reintentos de cards.** Un `phantom run ID` sobre una card coordinada `blocked` reutiliza automáticamente las entregas aceptadas y vigentes de esa misma card (sin repetir inferencia ni herramientas del hijo) y ejecuta solo lo que falta; las entregas reutilizadas aparecen como recibo histórico en `usage.reused`, sin duplicar costes. Antes de reutilizar se revalidan base, entradas, contrato, checks, worktree, evidencia, política y skills; una entrega obsoleta, corrupta o con base distinta bloquea con diagnóstico en `reuse.json`. `coordination.failureMode` admite `fail-fast` (predeterminado) y `continue-independent`, que aísla fallos locales de hijos pero sigue cancelando todo ante cancelación, plazo, presupuesto agregado o autoridad alterada. Ejemplo y límites: [COORDINATION.md](COORDINATION.md#reintentos-y-fallos-locales) y [RECOVERY.md](RECOVERY.md#reintentar-con-entregas-aceptadas).
+
+Ejemplos exactos:
 
 ```sh
+# Solo tokens (compatibilidad): de 24000 a 80000, esperando el límite vigente 24000
 phantom amend ID --max-tokens 80000 --reason "Ampliar el presupuesto para completar la tarea" --revision 24000
+
+# Varios campos con control de revisión del contrato (vigente: 1)
+phantom amend ID --max-turns 300 --max-tools 1500 --max-tokens 200000 --contract-revision 1 --reason "Exploración más amplia de lo previsto"
+
 phantom run ID --model proveedor/modelo
 ```
 
-El motivo de la ampliación también queda registrado en `budgetHistory`.
+Pendiente (no incluido): contexto compartido entre hijos y el benchmark comparativo final. No hay benchmark que compare OpenCode virgen con el harness para estos cambios; no se afirma mejora de rendimiento.

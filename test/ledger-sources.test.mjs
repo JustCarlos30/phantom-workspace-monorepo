@@ -71,7 +71,7 @@ test('OpenCode maps session counters, model, message calls and UTF-8 tool bytes;
   const child = records.find(item => item.sessionId === 'child');
   assert.equal(child.parentId, 'main');
   assert.equal(child.kind, 'subagent');
-  assert.equal(child.compacted, false);
+  assert.equal(child.compacted, null);
   assert.equal(child.cost, null);
   assert.deepEqual(await readFile(filename), original);
   assert.deepEqual(await readdir(directory), files);
@@ -82,6 +82,22 @@ test('OpenCode excludes whole descendant trees by root and filters by local day'
   assert.deepEqual((await openCodeRecords(filename, { excludeSessionIds: new Set(['main']) })).map(item => item.sessionId), ['other']);
   assert.equal((await openCodeRecords(filename, { since: day })).length, 4);
   assert.deepEqual(await openCodeRecords(filename, { since: '2099-01-01' }), []);
+});
+
+test('OpenCode excludes an exact nested harness session and its descendants without excluding its parent', async t => {
+  const { filename } = await openCodeFixture(t);
+  const records = await openCodeRecords(filename, { excludeSessionIds: new Set(['child']) });
+  assert.deepEqual(records.map(item => item.sessionId), ['main', 'other']);
+  assert.equal((await openCodeRecords(filename, { excludeSessionIds: new Set(['chi']) })).length, 4);
+});
+
+test('OpenCode excluye un sessionId hijo explícito y sus descendientes, no hermanos ni padre', async t => {
+  const { filename } = await openCodeFixture(t);
+  assert.deepEqual((await openCodeRecords(filename, { excludeSessionIds: new Set(['child']) })).map(item => item.sessionId), ['main', 'other']);
+  const rows = await openCodeRecords(filename, { excludeSessionIds: new Set(['unrelated']) });
+  assert.equal(rows.length, 4);
+  assert.equal(rows.find(item => item.sessionId === 'other').outcome, null);
+  assert.equal(rows.find(item => item.sessionId === 'other').compacted, null);
 });
 
 function codexLines(id = 'codex-main', source = 'cli') {
@@ -195,6 +211,31 @@ function claudeLines() {
     { type: 'assistant', requestId: 'synthetic', message: { id: 'm-synthetic', model: '<synthetic>', usage: { input_tokens: 999 }, content: [{ type: 'tool_use', id: 'ignored', name: 'Ignore' }] } },
   ];
 }
+
+test('Claude excludes only exact evidenced session IDs and linked descendants, preserving ambiguous neighbors', async t => {
+  const directory = await fixture(t);
+  for (const [id, parentSessionId] of [['harness', null], ['child', 'harness'], ['grandchild', 'child'], ['harness-neighbor', null]]) {
+    await jsonl(directory, `${id}.jsonl`, [{
+      type: 'assistant', sessionId: id, parentSessionId, timestamp, cwd: '/same-workspace',
+      message: { id: `m-${id}`, model: 'claude-one', usage: { input_tokens: 10, output_tokens: 2 } },
+    }]);
+  }
+  const records = await claudeRecords(directory, { excludeSessionIds: new Set(['harness']) });
+  assert.deepEqual(records.map(item => item.sessionId), ['harness-neighbor']);
+  assert.equal(records[0].tokens.input, 10);
+  assert.equal(records[0].compacted, null);
+  assert.equal(records[0].outcome, null);
+  assert.equal((await claudeRecords(directory, { excludeSessionIds: new Set(['har']) })).length, 4);
+});
+
+test('OpenCode absence of compaction and outcome evidence remains unknown', async t => {
+  const { filename } = await openCodeFixture(t);
+  const records = await openCodeRecords(filename);
+  const child = records.find(item => item.sessionId === 'child');
+  assert.equal(child.compacted, null);
+  assert.equal(child.outcome, null);
+  assert.equal(records.find(item => item.sessionId === 'main').compacted, true);
+});
 
 test('Claude deduplicates by message and request IDs, ignores synthetic usage and attributes image Read results', async t => {
   const directory = await fixture(t);

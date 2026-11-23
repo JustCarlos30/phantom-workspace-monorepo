@@ -128,6 +128,42 @@ test('phantomRecords conserva project explícito, desenlaces abiertos y costo de
   assert.equal(phantomRecords(store).find(row => row.sessionId === run.id).cost, 0);
 });
 
+test('phantomRecords conserva project legado cuando no hay workspace y mantiene desconocidos', t => {
+  const { store } = fixture(t);
+  const task = store.list()[0]; task.project = '/legacy'; delete task.contract.workspace; store.saveTask(task);
+  const run = store.run('run-empty'); delete run.status; store.saveRun(run);
+  const records = phantomRecords(store);
+  assert.ok(records.every(row => row.project === '/legacy'));
+  const unknown = records.find(row => row.sessionId === run.id);
+  assert.equal(unknown.outcome, null);
+  assert.equal(unknown.compacted, null);
+});
+
+test('phantomRecords atribuye cada intento a run.workspace antes del fallback legacy', t => {
+  const { store, workspace } = fixture(t);
+  const task = store.list()[0]; task.project = '/legacy/project'; store.saveTask(task);
+  const run = store.run('run-completed'); run.workspace = '/observed/worktree'; store.saveRun(run);
+  let records = phantomRecords(store);
+  assert.equal(records.find(row => row.sessionId === run.id).project, '/observed/worktree');
+  assert.equal(records.find(row => row.sessionId === 'run-empty').project, '/legacy/project');
+  task.project = { id: 'identity' }; store.saveTask(task);
+  records = phantomRecords(store);
+  assert.equal(records.find(row => row.sessionId === run.id).project, '/observed/worktree');
+  assert.equal(records.find(row => row.sessionId === 'run-empty').project, workspace);
+  assert.equal(records.find(row => row.sessionId === 'run-empty').compacted, null);
+});
+
+test('el ledger incluye usage del judge directo una vez y conserva el rollup ya marcado', t => {
+  const { store } = fixture(t), run = store.run('run-empty');
+  const report = { provider: 'fixture', model: 'judge', messageId: 'judge-message', tokens: { input: 7, output: 3 }, cost: 0.2 };
+  run.judge = { sessionId: 'judge-session', usage: { reports: [report] } }; store.saveRun(run);
+  const direct = phantomRecords(store).find(row => row.sessionId === run.id);
+  assert.equal(direct.calls, 1);
+  assert.equal(direct.tokens.input, 7); assert.equal(direct.tokens.output, 3); assert.equal(direct.cost, 0.2);
+  run.usage = { reports: [{ ...report, role: 'judge', runId: run.id }] }; store.saveRun(run);
+  assert.deepEqual(phantomRecords(store).find(row => row.sessionId === run.id), direct);
+});
+
 test('phantomRecords usa el proveedor de cada report y deduplica modelos ya prefijados', t => {
   const { store } = fixture(t);
   const run = store.run('run-multi');
@@ -239,6 +275,7 @@ test('alerts respeta límites estrictos de contexto, compactación y ambos umbra
     record({ effort: 'low', imageReads: 19, outcome: 'cancelled' }),
   ]), []);
   assert.equal(alerts([record({ maxContext: 200001, compacted: false })])[0].type, 'long_session');
+  assert.match(alerts([record({ maxContext: 200001 })])[0].detail, /compacted=unknown/);
   assert.equal(alerts([record({ calls: 50, tools: { wait_agent: { calls: 3 }, list_agents: { calls: 2 } } })])[0].type, 'polling');
 });
 

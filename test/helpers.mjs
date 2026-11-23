@@ -4,6 +4,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.mjs';
 
+// Commit base con identidad inline: 2 llamadas git en lugar de 3 con config.
+export function commitBase(root) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  git('add', '.');
+  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base');
+  return git;
+}
+
 export const fakeBinary = [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))];
 
 // Opciones de execute con el claude-code falso: un turno, las herramientas indicadas y respuesta final.

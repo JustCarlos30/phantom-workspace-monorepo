@@ -119,6 +119,89 @@ test('ledger excluye sesiones OpenCode de todos los runs Phantom aunque no selec
   assert.equal(result.quota, null);
 });
 
+test('ledger CLI Claude excluye solo identidad nativa acreditada de executor y juez históricos', t => {
+  const { json, data, claude, workspace } = fixture(t);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    for (const [id, patch] of [
+      ['run-old', { usage: { source: 'claude_code_stream_usage', nativeSessionIds: ['native-owned', 'native-round'] },
+        judge: { usage: { source: 'claude_code_stream_usage', nativeSessionIds: ['native-judge'] } } }],
+      ['run-new', { usage: { source: 'opencode', nativeSessionIds: ['untrusted'] } }],
+    ]) {
+      const run = store.run(id);
+      store.db.prepare('UPDATE runs SET document = ? WHERE id = ?').run(JSON.stringify({ ...run, ...patch }), id);
+    }
+  } finally { store.close(); }
+  for (const id of ['native-owned', 'native-round', 'native-judge', 'native-owned-neighbor', 'native', 'owned-old', 'untrusted', 'independent']) {
+    jsonl(path.join(claude, `${id}.jsonl`), [{ type: 'assistant', timestamp, sessionId: id, cwd: workspace,
+      message: { id: `msg-${id}`, model: 'claude-model', usage: { input_tokens: 10, output_tokens: 2 } } }]);
+  }
+  const files = readdirSync(claude).map(name => path.join(claude, name));
+  const before = files.map(file => readFileSync(file));
+  const expected = ['claude-session', 'independent', 'native', 'native-owned-neighbor', 'owned-old', 'untrusted'];
+  for (const source of ['claude', 'phantom,claude']) {
+    const result = json('--source', source, '--by', 'session');
+    assert.deepEqual(result.rows.filter(row => !row.key.startsWith('run-')).map(row => row.key).sort(), expected);
+    assert.ok(result.rows.filter(row => expected.includes(row.key)).every(row => row.unknownOutcomes === 1));
+  }
+  for (const [index, file] of files.entries()) assert.deepEqual(readFileSync(file), before[index]);
+});
+
+test('all correlaciona Claude por sessionId explícito, conserva fuente individual y no deduplica por tiempo/modelo', t => {
+  const { json, data, claude, workspace } = fixture(t);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    const run = store.run('run-new');
+    run.requestedModel = 'claude-code/fake'; run.sessionId = 'claude-session';
+    run.workspace = path.join(workspace, 'observed');
+    store.saveRun(run);
+  } finally { store.close(); }
+  jsonl(path.join(claude, 'unlinked.jsonl'), [{ type: 'assistant', timestamp, sessionId: 'unlinked', cwd: workspace, message: {
+    id: 'same-message', model: 'claude-model', usage: { input_tokens: 300, output_tokens: 50 },
+  } }]);
+  const individual = json('--source', 'claude', '--by', 'session');
+  assert.deepEqual(individual.rows.map(row => row.key), ['claude-session', 'unlinked']);
+  const combined = json('--by', 'session');
+  assert.equal(combined.rows.some(row => row.key === 'claude-session'), false);
+  assert.equal(combined.rows.find(row => row.key === 'unlinked').tokens.input, 300);
+  assert.equal(combined.rows.some(row => row.key === 'owned-new'), true, 'un ID de otro motor no excluye OpenCode');
+  const attributed = json('--source', 'phantom', '--by', 'project');
+  assert.deepEqual(attributed.rows.map(row => row.key), [path.join(workspace, 'observed')]);
+});
+
+test('all excluye sesión del judge directo explícita y cuenta su consumo en Phantom', t => {
+  const { json, data, claude } = fixture(t);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    const run = store.run('run-new');
+    run.judge = { model: 'claude-code/fake', sessionId: 'claude-session', usage: { reports: [
+      { provider: 'anthropic', model: 'claude-model', tokens: { input: 300, output: 50 }, cost: 0.2 },
+    ] } };
+    store.saveRun(run);
+  } finally { store.close(); }
+  const combined = json('--by', 'source');
+  assert.equal(combined.rows.some(row => row.key === 'claude'), false);
+  assert.equal(combined.rows.find(row => row.key === 'phantom').tokens.input, 400);
+  assert.equal(json('--source', 'claude', '--by', 'source').rows[0].tokens.input, 300);
+  assert.ok(readFileSync(path.join(claude, 'session.jsonl')).length);
+});
+
+test('CLI combinada no suma otra vez el rollup de un hijo con sesión y mensaje explícitos', t => {
+  const { json, data, workspace } = fixture(t);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    const child = store.run('run-new'); child.usage.reports[0].messageId = 'child-message'; store.saveRun(child);
+    const parent = { id: 'run-rollup', taskId: 'task-fixture', sessionId: null, startedAt: timestamp, status: 'completed', workspace,
+      usage: { source: 'coordinated_children', reports: [{ ...child.usage.reports[0], runId: child.id }], estimatedCost: 0.1 } };
+    store.db.prepare('INSERT INTO runs VALUES (?,?,?)').run(parent.id, parent.taskId, JSON.stringify(parent));
+  } finally { store.close(); }
+  const individual = json('--source', 'phantom', '--by', 'source').rows[0];
+  assert.equal(individual.tokens.input, 200); assert.equal(individual.calls, 2);
+  const combined = json('--by', 'source').rows.find(row => row.key === 'phantom');
+  assert.equal(combined.tokens.input, 100); assert.equal(combined.calls, 1);
+  assert.equal(combined.records, 2, 'las filas y outcomes de runs conservan su semántica');
+});
+
 test('ledger omite fuentes ausentes con aviso y no crea estado nuevo', t => {
   const { run, json, root, data } = fixture(t);
   const missing = path.join(root, 'missing');

@@ -2,9 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, lstatSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import { contract } from './contract.mjs';
+import { contract, lintContract, budgetCeiling } from './contract.mjs';
 import { processIdentity, processStatus } from './process-identity.mjs';
 import { projectIdentity, workspaceRoot } from './workspace.mjs';
+import { enginePolicy } from './policy.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}_${randomUUID()}`;
@@ -52,30 +53,67 @@ export class Store {
       }
     }
     const { id: projectId, commonDir } = projectIdentity(projectWorkspace);
-    const task = { id: id('task'), kind: spec.lane === 'coordinated' ? 'card' : 'task', status: 'ready', contract: spec, createdAt: now(), updatedAt: now(), latestRun: null, ...relation, project: { id: projectId, commonDir } };
+    const task = { id: id('task'), kind: spec.lane === 'coordinated' ? 'card' : 'task', status: 'ready', contract: spec, contractRevision: 1, createdAt: now(), updatedAt: now(), latestRun: null, ...relation, project: { id: projectId, commonDir } };
     this.db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
     this.event(task.id, null, 'task.created', { kind: task.kind, contract: spec });
     return task;
+  }
+  // Contrato que el plan aprobado de la card exige para un hijo en este intento.
+  plannedChild(run, task, key, workspace) {
+    const child = task.contract.coordination?.children.find(c => c.key === key);
+    if (task.status !== 'running' || !child || run.children.some(c => c.key === key)) throw new Error('Delegación desconocida o duplicada');
+    const { key: _key, dependencies, ...fields } = child;
+    const inherited = run.skills?.required ?? [];
+    const requirements = fields.skills || inherited.length ? { ...fields.skills, required: [...inherited, ...(fields.skills?.required ?? [])], maxBytes: fields.skills?.maxBytes ?? task.contract.skills?.maxBytes ?? 16000 } : undefined;
+    return contract({ ...fields, ...(requirements ? { skills: requirements } : {}), workspace, lane: 'direct', dependencies: dependencies.map(dep => {
+      const found = run.children.find(c => c.key === dep);
+      if (!found) throw new Error(`Registra primero la dependencia ${dep}`);
+      return found.taskId;
+    }) });
   }
   createChild(parentRunId, key, input) {
     const spec = contract(input);
     return this.transaction(() => {
       const { run, task } = this.active(parentRunId);
-      const child = task.contract.coordination?.children.find(c => c.key === key);
-      if (task.status !== 'running' || !child || run.children.some(c => c.key === key)) throw new Error('Delegación desconocida o duplicada');
-      const { key: _key, dependencies, ...fields } = child;
-      const inherited = run.skills?.required ?? [];
-      const requirements = fields.skills || inherited.length ? { ...fields.skills, required: [...inherited, ...(fields.skills?.required ?? [])], maxBytes: fields.skills?.maxBytes ?? task.contract.skills?.maxBytes ?? 16000 } : undefined;
-      const expected = contract({ ...fields, ...(requirements ? { skills: requirements } : {}), workspace: spec.workspace, lane: 'direct', dependencies: dependencies.map(dep => {
-        const found = run.children.find(c => c.key === dep);
-        if (!found) throw new Error(`Registra primero la dependencia ${dep}`);
-        return found.taskId;
-      }) });
+      const expected = this.plannedChild(run, task, key, spec.workspace);
       if (JSON.stringify(spec) !== JSON.stringify(expected)) throw new Error('El hijo no corresponde a su contrato aprobado');
       const created = this.insertTask(spec, { parentTaskId: task.id, parentRunId, childKey: key });
       run.children.push({ key, taskId: created.id, workspace: spec.workspace }); this.saveRun(run);
       this.event(task.id, parentRunId, 'child.created', { key, taskId: created.id, workspace: spec.workspace });
       return created;
+    });
+  }
+  // Intentos anteriores de una card (del más antiguo al más reciente), sin el vigente.
+  previousRuns(taskId, currentRunId) {
+    return this.db.prepare('SELECT document FROM runs WHERE task_id=? ORDER BY rowid').all(taskId).map(parse).filter(run => run.id !== currentRunId);
+  }
+  // Entregas aceptadas de intentos anteriores de ESTA card: por key, el hijo completado más reciente
+  // y la cadena de intentos que lo arrastraron. No valida su evidencia; eso corresponde a coordination-resume.
+  reuseCandidates(taskId, currentRunId) {
+    const task = this.task(taskId), found = new Map(), runs = this.previousRuns(taskId, currentRunId);
+    if (runs.some(run => ['running', 'recovering'].includes(run.status))) throw new Error('Hay un intento anterior sin resolver; usa recover antes de reintentar');
+    for (const run of runs.reverse()) for (const link of run.children ?? []) {
+      if (found.has(link.key)) continue;
+      const child = this.task(link.taskId);
+      if (child.status !== 'completed' || !child.latestRun || child.parentTaskId !== task.id || child.childKey !== link.key) continue;
+      found.set(link.key, { link, source: run, child, chain: [...(link.reusedFrom?.chain ?? []), run.id] });
+    }
+    return found;
+  }
+  // Registra en el intento vigente una entrega ya aceptada, sin mutar el hijo ni su intento.
+  reuseChild(parentRunId, key, taskId) {
+    return this.transaction(() => {
+      const { run, task } = this.active(parentRunId);
+      const candidate = this.reuseCandidates(task.id, parentRunId).get(key);
+      if (!candidate || candidate.child.id !== taskId) throw new Error(`Entrega no reutilizable: ${key} no pertenece a esta card`);
+      const { child } = candidate;
+      if (child.project?.id !== task.project?.id || this.run(child.latestRun).status !== 'completed') throw new Error(`Entrega no reutilizable: ${key}`);
+      const expected = this.plannedChild(run, task, key, child.contract.workspace);
+      if (JSON.stringify(child.contract) !== JSON.stringify(expected)) throw new Error(`reuse_invalid: el contrato del hijo ${key} ya no corresponde al plan aprobado`);
+      const reusedFrom = { parentRunId: child.parentRunId, runId: child.latestRun, previousRunId: candidate.source.id, chain: candidate.chain };
+      run.children.push({ key, taskId, workspace: child.contract.workspace, reusedFrom }); this.saveRun(run);
+      this.event(task.id, parentRunId, 'child.reused', { key, taskId, ...reusedFrom });
+      return reusedFrom;
     });
   }
   task(taskId) {
@@ -133,32 +171,94 @@ export class Store {
     };
     return dryRun ? migrate() : this.transaction(migrate);
   }
-  cancel(taskId) {
+  cancel(taskId, reason = 'Cancelado por el usuario') {
     return this.transaction(() => {
       const task = this.task(taskId);
       if (!['ready', 'blocked'].includes(task.status)) throw new Error('Una ejecución activa se cancela con Ctrl+C en su terminal; una tarea completada conserva su resultado');
-      task.status = 'cancelled'; task.reason = 'Cancelado por el usuario'; this.saveTask(task);
+      task.status = 'cancelled'; task.reason = reason; this.saveTask(task);
       this.event(taskId, null, 'task.cancelled', { reason: task.reason });
       return task;
     });
   }
-  // Amplía el techo de tokens de una tarea detenida sin tocar el resto del contrato.
-  // Solo sube el límite, exige motivo y deja historial con el consumo del intento previo.
-  amendBudget(taskId, { maxTokens, reason, expected } = {}) {
-    if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 100000000) throw new Error('maxTokens debe estar entre 1 y 100000000');
+  // Amplía maxTokens/maxTurns/maxTools de una tarea detenida sin tocar el resto del contrato.
+  // Todos los campos pedidos se validan antes de mutar (atómico), solo crecen, exigen motivo
+  // y dejan historial con el consumo observado del intento previo. No altera runs ni evidencias.
+  // `expected` conserva su semántica histórica (límite de tokens esperado);
+  // `expectedRevision` compara la revisión del contrato y sirve para cualquier combinación.
+  amendBudget(taskId, { maxTokens, maxTurns, maxTools, reason, expected, expectedRevision } = {}) {
+    const requested = [['maxTokens', maxTokens, 100000000], ['maxTurns', maxTurns, null], ['maxTools', maxTools, null]].filter(([, value]) => value !== undefined);
+    if (!requested.length) throw new Error('Indica al menos un límite a ampliar: maxTokens, maxTurns o maxTools');
+    for (const [field, value, max] of requested) {
+      if (!Number.isSafeInteger(value) || value < 1 || (max !== null && value > max)) throw new Error(max === null ? `${field} debe ser un entero positivo` : `${field} debe estar entre 1 y ${max}`);
+    }
     if (typeof reason !== 'string' || !reason.trim()) throw new Error('Se requiere un motivo (--reason)');
+    if (expected !== undefined && maxTokens === undefined) throw new Error('--revision compara el límite de tokens esperado y requiere --max-tokens; usa --contract-revision para la revisión del contrato');
+    if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) throw new Error('--contract-revision debe ser un entero positivo');
     return this.transaction(() => {
       const task = this.task(taskId);
       if (!['ready', 'blocked'].includes(task.status)) throw new Error(`Solo se amplía el presupuesto de una tarea ready o blocked, no ${task.status}`);
       if (task.parentTaskId) throw new Error('El presupuesto de un hijo forma parte del plan aprobado de su card; amplía el de la card');
-      const from = task.contract.budget.maxTokens ?? null;
-      if (expected !== undefined && expected !== from) throw new Error(`El límite vigente es ${from}, no ${expected}`);
-      if (from !== null && maxTokens <= from) throw new Error(`El nuevo límite debe superar el vigente (${from})`);
+      const fromRevision = task.contractRevision ?? 1;
+      if (expectedRevision !== undefined && expectedRevision !== fromRevision) throw new Error(`Revisión concurrente: la revisión vigente es ${fromRevision}, no ${expectedRevision}`);
+      const ceiling = budgetCeiling(Boolean(task.contract.coordination));
+      const budget = task.contract.budget;
+      const changes = requested.map(([field, to]) => {
+        const from = budget[field] ?? null;
+        if (field === 'maxTokens' && expected !== undefined && expected !== from) throw new Error(`El límite vigente es ${from}, no ${expected}`);
+        if (field !== 'maxTokens' && to > ceiling[field]) throw new Error(`${field} debe estar entre 1 y ${ceiling[field]}`);
+        if (from !== null && to <= from) throw new Error(`El nuevo límite de ${field} debe superar el vigente (${from})`);
+        return { field, from, to };
+      });
       const previous = task.latestRun ? this.run(task.latestRun) : null;
-      task.contract.budget.maxTokens = maxTokens;
-      const entry = { at: now(), from, to: maxTokens, reason: reason.trim(), afterRun: task.latestRun ?? null, tokensSpent: previous?.tokensSpent ?? null };
+      for (const { field, to } of changes) budget[field] = to;
+      task.contractRevision = fromRevision + 1;
+      const tokens = changes.find(change => change.field === 'maxTokens');
+      const entry = { at: now(), ...(tokens ? { from: tokens.from, to: tokens.to } : {}), changes, fromRevision, toRevision: task.contractRevision, reason: reason.trim(), afterRun: task.latestRun ?? null,
+        tokensSpent: previous?.tokensSpent ?? null, observed: previous ? { turns: previous.turns ?? 0, tools: previous.tools ?? 0, tokensSpent: previous.tokensSpent ?? null } : null };
       task.budgetHistory = [...(task.budgetHistory ?? []), entry];
       this.saveTask(task); this.event(taskId, null, 'task.budget_amended', entry);
+      return task;
+    });
+  }
+  async revise(taskId, input, { expectedRevision, reason } = {}) {
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new Error('Se requiere --revision con la revisión vigente del contrato');
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error('Se requiere un motivo (--reason)');
+    input = structuredClone(input);
+    const spec = contract(input);
+    const { errors, warnings } = await lintContract(input, spec);
+    if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
+    const project = projectIdentity(spec.workspace);
+    const engines = await enginePolicy(spec.workspace);
+    return this.transaction(() => {
+      const task = this.task(taskId);
+      const revision = task.contractRevision ?? 1;
+      if (revision !== expectedRevision) throw new Error(`Revisión concurrente: la revisión vigente es ${revision}, no ${expectedRevision}`);
+      if (task.contract.lane !== 'direct' || task.parentTaskId || this.list().some(other => other.parentTaskId === taskId)) throw new Error('revise requiere una tarea direct sin padre ni hijos');
+      if (!['ready', 'blocked'].includes(task.status)) throw new Error(`revise requiere una tarea inactiva ready o blocked, no ${task.status}`);
+      if (task.project?.id && task.project.id !== project.id) throw new Error('La identidad del proyecto cambió');
+      if (this.db.prepare('SELECT 1 FROM leases WHERE workspace=?').get(project.root)) throw new Error('Hay un intento activo o en recuperación en el workspace');
+      const runs = this.db.prepare('SELECT document FROM runs WHERE task_id=?').all(taskId).map(parse);
+      if (runs.some(run => ['running', 'recovering'].includes(run.status) || this.db.prepare('SELECT 1 FROM leases WHERE run_id=?').get(run.id))) throw new Error('Hay un intento activo o en recuperación');
+      for (const key of new Set([...Object.keys(task.contract), ...Object.keys(spec)])) {
+        if (!['scope', 'checks', 'dependencies', 'model', 'variant'].includes(key) && JSON.stringify(task.contract[key]) !== JSON.stringify(spec[key])) throw new Error(`revise solo modifica scope, checks, dependencies, model y variant; campo distinto: ${key}`);
+      }
+      if (JSON.stringify(task.contract) === JSON.stringify(spec)) throw new Error('La revisión no contiene cambios');
+      if (task.contract.model !== spec.model || task.contract.variant !== spec.variant) {
+        if (!spec.model || !engines.includes(spec.model.split('/')[0])) throw new Error('engine_not_enabled: revise requiere un model explícito con proveedor autorizado por engines en phantom.policy.json');
+      }
+      const visiting = new Set(), visited = new Set();
+      const visit = taskId => {
+        if (visiting.has(taskId)) throw new Error('Ciclo en las dependencias');
+        if (visited.has(taskId)) return;
+        const dependencies = taskId === task.id ? spec.dependencies : this.task(taskId).contract.dependencies;
+        visiting.add(taskId); dependencies.forEach(visit); visiting.delete(taskId); visited.add(taskId);
+      };
+      visit(task.id);
+      const entry = { at: now(), fromRevision: revision, toRevision: revision + 1, reason: reason.trim(), afterRun: task.latestRun, before: task.contract, after: spec };
+      task.contract = spec; task.contractRevision = revision + 1;
+      task.contractHistory = [...(task.contractHistory ?? []), entry];
+      task.admission = null; task.admissionWarnings = warnings;
+      this.saveTask(task); this.event(taskId, null, 'task.contract_revised', entry);
       return task;
     });
   }
@@ -181,13 +281,15 @@ export class Store {
       return task;
     });
   }
-  begin(taskId, base, workspace, { recoveryOf } = {}) {
+  begin(taskId, base, workspace, { recoveryOf, expectedRevision } = {}) {
     return this.transaction(() => {
       const task = this.task(taskId);
       if (!['ready', 'blocked'].includes(task.status)) throw new Error(`La tarea está ${task.status}`);
+      if (expectedRevision !== undefined && expectedRevision !== (task.contractRevision ?? 1)) throw new Error('El contrato cambió durante la admisión; vuelve a iniciar');
       let recovered;
       if (recoveryOf) {
         recovered = this.run(recoveryOf);
+        if ((recovered.contractRevision ?? 1) !== (task.contractRevision ?? 1)) throw new Error('La revisión del contrato cambió; se requiere un nuevo intento, no verify');
         if (task.latestRun !== recoveryOf || recovered.taskId !== task.id || !this.reconciliationOrigin(recoveryOf)) throw new Error('La verificación requiere una cadena de intentos reconciliada');
         if ((recovered.children ?? []).some(c => this.task(c.taskId).status !== 'completed')) throw new Error('La card conserva hijos incompletos; revisa sus entregas o inicia un nuevo intento');
       }
@@ -197,7 +299,7 @@ export class Store {
         if (parent.task.status !== 'running') throw new Error('El padre ya no admite hijos');
       }
       for (const dep of task.contract.dependencies) if (this.task(dep).status !== 'completed') throw new Error(`Dependencia pendiente: ${dep}`);
-      const run = { id: id('run'), taskId, status: 'running', pid: process.pid, owner: processIdentity(), startedAt: now(), endedAt: null, workspace, sessionId: null, turns: 0, tools: 0, base, evidence: [], usage: null, processes: [] };
+      const run = { id: id('run'), taskId, contractRevision: task.contractRevision ?? 1, contract: task.contract, status: 'running', pid: process.pid, owner: processIdentity(), startedAt: now(), endedAt: null, workspace, sessionId: null, turns: 0, tools: 0, base, evidence: [], usage: null, processes: [] };
       if (recoveryOf) { run.mode = 'verification'; run.recoveryOf = recoveryOf; }
       if (recoveryOf && recovered.children) run.reusedChildrenOf = recovered.reusedChildrenOf ?? recoveryOf;
       if (task.parentRunId) run.parentRunId = task.parentRunId;
@@ -353,7 +455,9 @@ export class Store {
     const run = this.run(task.latestRun), members = [{ task, run }];
     for (const link of run.children ?? []) {
       const child = this.task(link.taskId);
-      if (child.parentRunId !== (run.reusedChildrenOf ?? run.id)) throw new Error('Relación padre/hijo inconsistente');
+      // Un hijo reutilizado conserva su intento productor original; su enlace lo declara y el hijo no se reescribe.
+      if (child.parentRunId !== (link.reusedFrom?.parentRunId ?? run.reusedChildrenOf ?? run.id)) throw new Error('Relación padre/hijo inconsistente');
+      if (link.reusedFrom && (child.parentTaskId !== task.id || child.latestRun !== link.reusedFrom.runId)) throw new Error('Relación padre/hijo inconsistente');
       members.push({ task: child, run: child.latestRun ? this.run(child.latestRun) : null });
     }
     return { task, run, members };

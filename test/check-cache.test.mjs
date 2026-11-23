@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fixture, fakeClaude, fakeFix } from './helpers.mjs';
+import { fixture, commitBase, fakeClaude, fakeFix } from './helpers.mjs';
 import { checkCacheKey, createCheckCache, dependencyFingerprint } from '../src/checks.mjs';
 import { execute } from '../src/runtime.mjs';
 import { snapshot } from '../src/workspace.mjs';
@@ -90,9 +89,7 @@ test('successive tasks on the same base reuse preflight raw results', { timeout:
 
 test('git commit derives evidence from verification without executing checks again', { timeout: 90000 }, async t => {
   const f = await fixture(t);
-  const git = (...args) => execFileSync('git', args, { cwd: f.root, encoding: 'utf8' }).trim();
-  git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
-  git('add', '.'); git('commit', '-qm', 'base');
+  commitBase(f.root);
   const checks = [countedCheck(f)];
   const task = f.store.create({ ...f.spec, checks, git: { message: 'Verified sum fix' } });
   const result = await execute(f.store, task.id, options(f));

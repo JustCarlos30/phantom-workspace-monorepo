@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { lstat, readFile, readdir, readlink } from 'node:fs/promises';
+import { realpathSync, constants } from 'node:fs';
+import { lstat, readFile, readdir, readlink, mkdir, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 export const hash = value => createHash('sha256').update(value).digest('hex');
@@ -28,19 +28,59 @@ export function projectIdentity(workspace) {
 
 export async function boundedPath(root, value, { write = false } = {}) {
   if (typeof value !== 'string' || value.includes('\0')) throw new Error('Ruta inválida');
+  if (write && value.split(path.sep).includes('..')) throw new Error('Ruta fuera del ámbito permitido: traversal');
   const absolute = path.resolve(root, value);
   const relative = path.relative(root, absolute);
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) || relative.split(path.sep).some(p => ['.git', '.phantom'].includes(p))) throw new Error('Ruta fuera del ámbito permitido');
   let current = root;
-  for (const component of relative.split(path.sep).filter(Boolean)) {
+  const components = relative.split(path.sep).filter(Boolean);
+  for (const [index, component] of components.entries()) {
     current = path.join(current, component);
     let stat;
     try { stat = await lstat(current); }
     catch (error) { if (error.code === 'ENOENT') continue; throw error; }
     if (stat.isSymbolicLink()) throw new Error('El primer prototipo requiere rutas sin enlaces simbólicos');
+    if (index < components.length - 1 && !stat.isDirectory()) throw new Error('El directorio padre no es un directorio');
     if (write && stat.isFile() && stat.nlink > 1) throw new Error('No se permite escribir archivos con hardlinks');
   }
   return { absolute, relative };
+}
+
+export async function bootstrapParents(root, file, spec) {
+  const { relative } = await boundedPath(root, file, { write: true });
+  if (spec.lane !== 'direct' || !spec.scope.includes(relative)) throw new Error(`Edición fuera del alcance: ${relative}`);
+  if (relative.split('/').some(part => ['AGENTS.md', 'phantom.policy.json'].includes(part)) ||
+    (spec.checks ?? []).some(check => (check.protect ?? []).some(protectedFile => relative === protectedFile || relative.startsWith(`${protectedFile}/`) || protectedFile.startsWith(`${relative}/`)))) throw new Error('Ruta protegida');
+  const parents = relative.split('/').slice(0, -1);
+  if (!parents.length) return [];
+  const handles = [], created = [];
+  try {
+    let directory = await open(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    handles.push(directory);
+    let current = root;
+    for (const component of parents) {
+      const next = path.join(current, component);
+      const anchored = process.platform === 'linux' ? `/proc/self/fd/${directory.fd}` : current;
+      if (await realpath(anchored) !== current) throw new Error('El padre cambió durante el bootstrap');
+      const target = `${anchored}/${component}`;
+      try {
+        const kind = await lstat(target);
+        if (kind.isSymbolicLink() || !kind.isDirectory()) throw new Error('El padre debe ser un directorio sin enlaces simbólicos');
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        if (process.platform !== 'linux') throw new Error('Bootstrap seguro requiere Linux con /proc/self/fd');
+        try { await mkdir(target); created.push(path.relative(root, next)); }
+        catch (failure) { if (failure.code !== 'EEXIST') throw failure; }
+      }
+      const child = await open(target, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+      handles.push(child);
+      const expected = await child.stat(), observed = await lstat(next);
+      if (observed.isSymbolicLink() || expected.dev !== observed.dev || expected.ino !== observed.ino || await realpath(anchored) !== current) throw new Error('El padre cambió durante el bootstrap');
+      directory = child; current = next;
+    }
+    await boundedPath(root, relative, { write: true });
+    return created;
+  } finally { await Promise.all(handles.map(handle => handle.close())); }
 }
 
 export async function snapshot(root) {

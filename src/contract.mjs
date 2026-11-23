@@ -3,6 +3,8 @@ import { stat } from 'node:fs/promises';
 import { isNodeTest } from './test-report.mjs';
 import { skillRequirements } from './skill-format.mjs';
 import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
+import { boundedPath } from './workspace.mjs';
+import { normalizeContext, readSource, CONTEXT_LIMITS } from './delegation-context.mjs';
 
 export function relativeFile(value) {
   if (typeof value !== 'string' || !value || value.includes('\0') || value.includes('\\') || path.isAbsolute(value)) {
@@ -18,6 +20,14 @@ export function relativeFile(value) {
 function positive(value, name, max) {
   if (!Number.isSafeInteger(value) || value < 1 || value > max) throw new Error(`${name} debe estar entre 1 y ${max}`);
   return value;
+}
+
+// Techo por tarea direct/inspect/hijo; un padre con plan admite la suma máxima de sus hijos.
+export const MAX_CHILDREN = 8;
+export const TASK_BUDGET_CEILING = { maxTurns: 1000, maxTools: 5000 };
+export function budgetCeiling(coordinating) {
+  const factor = coordinating ? MAX_CHILDREN : 1;
+  return { maxTurns: TASK_BUDGET_CEILING.maxTurns * factor, maxTools: TASK_BUDGET_CEILING.maxTools * factor };
 }
 
 export function contract(input) {
@@ -53,8 +63,9 @@ export function contract(input) {
   if (input.lane === 'inspect' && checks.length) throw new Error('La inspección usa herramientas de lectura; no ejecuta comandos');
   const protectedFiles = new Set(checks.flatMap(c => c.protect));
   for (const file of scope) {
-    if (protectedFiles.has(file) || /(^|\/)(AGENTS\.md|phantom\.policy\.json)$/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
+    if ([...protectedFiles].some(protectedFile => file === protectedFile || file.startsWith(`${protectedFile}/`) || protectedFile.startsWith(`${file}/`)) || /(^|\/)(AGENTS\.md|phantom\.policy\.json)(\/|$)/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
   }
+  for (const file of scope) for (const other of scope) if (other.startsWith(`${file}/`)) throw new Error(`Alcances incompatibles de archivo/directorio: ${file}`);
   const b = input.budget ?? {};
   for (const key of Object.keys(b)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxRepairs', 'maxTokens'].includes(key)) throw new Error(`Límite desconocido: ${key}`);
   const maxRepairs = b.maxRepairs ?? 0;
@@ -63,13 +74,14 @@ export function contract(input) {
   if (!Array.isArray(dependencies) || dependencies.some(d => typeof d !== 'string' || !d)) throw new Error('Dependencias inválidas');
   if (input.model !== undefined && (typeof input.model !== 'string' || !/^[^/]+\/.+$/.test(input.model))) throw new Error('model requiere proveedor/modelo');
   if (input.variant !== undefined && (typeof input.variant !== 'string' || !input.variant.trim())) throw new Error('variant requiere un string no vacío');
+  const ceiling = budgetCeiling(input.lane === 'coordinated' && input.coordination !== undefined);
   const result = {
     goal: input.goal.trim(), lane: input.lane, workspace: path.resolve(input.workspace), scope, checks,
     dependencies: [...new Set(dependencies)],
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(input.variant !== undefined ? { variant: input.variant.trim() } : {}),
     ...(input.skills !== undefined ? { skills: skillRequirements(input.skills) } : {}),
-    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', 100), maxTools: positive(b.maxTools ?? 40, 'maxTools', 500), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
+    budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', ceiling.maxTurns), maxTools: positive(b.maxTools ?? 40, 'maxTools', ceiling.maxTools), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
   if (input.coordination !== undefined) {
     if (input.lane !== 'coordinated') throw new Error('coordination requiere el carril coordinated');
@@ -77,8 +89,9 @@ export function contract(input) {
     if (maxRepairs) throw new Error('Las reparaciones se declaran por hijo; el padre requiere maxRepairs: 0');
     const plan = input.coordination;
     if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Plan de coordinación inválido');
-    for (const key of Object.keys(plan)) if (!['children', 'maxConcurrency'].includes(key)) throw new Error(`Campo de coordinación desconocido: ${key}`);
-    if (!Array.isArray(plan.children) || !plan.children.length || plan.children.length > 8) throw new Error('La coordinación admite de 1 a 8 hijos directos');
+    for (const key of Object.keys(plan)) if (!['children', 'maxConcurrency', 'failureMode', 'context'].includes(key)) throw new Error(`Campo de coordinación desconocido: ${key}`);
+    if (plan.failureMode !== undefined && !['fail-fast', 'continue-independent'].includes(plan.failureMode)) throw new Error('coordination.failureMode debe ser fail-fast o continue-independent');
+    if (!Array.isArray(plan.children) || !plan.children.length || plan.children.length > MAX_CHILDREN) throw new Error(`La coordinación admite de 1 a ${MAX_CHILDREN} hijos directos`);
     const keys = new Set(), owners = new Map();
     const children = plan.children.map(child => {
       if (!child || typeof child !== 'object' || Array.isArray(child)) throw new Error('Contrato de hijo inválido');
@@ -107,7 +120,11 @@ export function contract(input) {
       visiting.add(key); byKey.get(key).dependencies.forEach(visit); visiting.delete(key); visited.add(key);
     };
     children.forEach(c => visit(c.key));
-    result.coordination = { maxConcurrency: positive(plan.maxConcurrency ?? 2, 'maxConcurrency', 4), children };
+    result.coordination = { maxConcurrency: positive(plan.maxConcurrency ?? 2, 'maxConcurrency', 4), ...(plan.failureMode !== undefined ? { failureMode: plan.failureMode } : {}),
+      ...(plan.context !== undefined ? { context: normalizeContext(plan.context, keys) } : {}), children };
+    // Sin límite explícito, el padre admite la capacidad local total de sus hijos; uno explícito es un tope global intencional.
+    if (b.maxTurns === undefined) result.budget.maxTurns = positive(children.reduce((sum, c) => sum + c.budget.maxTurns, 0), 'maxTurns', ceiling.maxTurns);
+    if (b.maxTools === undefined) result.budget.maxTools = positive(children.reduce((sum, c) => sum + c.budget.maxTools, 0), 'maxTools', ceiling.maxTools);
   }
   if (input.judge !== undefined) {
     const judge = input.judge;
@@ -153,22 +170,32 @@ export function contract(input) {
 
 export async function lintContract(input, normalized = contract(input)) {
   const errors = [], warnings = [];
-  if (!normalized.judge) {
-    try {
-      const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
-      if (files.length) errors.push(`judge obligatorio por política (phantom.policy.json): ${files.join(', ')}`);
-    } catch (error) { errors.push(error.message); }
-  }
+  try {
+    const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
+    if (!normalized.judge && files.length) errors.push(`judge obligatorio por política (phantom.policy.json): ${files.join(', ')}`);
+  } catch (error) { errors.push(error.message); }
   const inspect = async (raw, spec, prefix = '') => {
     const error = message => errors.push(`${prefix}${message}`);
     const warn = message => warnings.push(`${prefix}${message}`);
     for (const file of spec.scope) {
-      const parent = path.dirname(path.resolve(normalized.workspace, file));
       try {
-        if (!(await stat(parent)).isDirectory()) error(`scope ${file}: el directorio padre no existe en el workspace`);
+        // Un único error por entrada: el directorio se reporta aquí y no se vuelve a evaluar abajo.
+        if ((await stat(path.resolve(normalized.workspace, file))).isDirectory()) { error(`scope ${file}: se requiere un archivo exacto, no un directorio`); continue; }
       } catch (failure) {
         if (!['ENOENT', 'ENOTDIR'].includes(failure.code)) throw failure;
-        error(`scope ${file}: el directorio padre no existe en el workspace`);
+      }
+      try {
+        const { absolute } = await boundedPath(normalized.workspace, file, { write: true });
+        try {
+          const kind = await stat(absolute);
+          if (!kind.isFile()) {
+            error(`scope ${file}: se requiere un archivo exacto, no un directorio u otro tipo; declara sus archivos individuales`);
+            continue;
+          }
+        } catch (failure) { if (failure.code !== 'ENOENT') throw failure; }
+      } catch (failure) {
+        error(failure.code === 'ENOTDIR'
+          ? `scope ${file}: un componente padre no es un directorio` : `scope ${file}: ${failure.message}`);
       }
     }
     for (const [i, check] of spec.checks.entries()) {
@@ -189,6 +216,19 @@ export async function lintContract(input, normalized = contract(input)) {
     if (spec.scope.length > 5 && spec.budget.maxRepairs === 0) warn('maxRepairs 0 con más de 5 archivos en scope');
   };
   await inspect(input, normalized);
+  // Admisión previa: hashes, rutas y límites de cuerpos; el coordinador repite la lectura contra su snapshot base.
+  let contextBytes = 0;
+  for (const source of normalized.coordination?.context?.sources ?? []) {
+    try { contextBytes += (await readSource(normalized.workspace, source)).bytes; }
+    catch (error) { errors.push(`coordination.context: ${error.message}`); }
+  }
+  if (contextBytes > CONTEXT_LIMITS.totalBytes) errors.push(`coordination.context: context_budget_exceeded: los cuerpos suman ${contextBytes} bytes y el máximo es ${CONTEXT_LIMITS.totalBytes}`);
+  if (normalized.coordination) {
+    for (const [field, label] of [['maxTurns', 'turnos'], ['maxTools', 'herramientas']]) {
+      const local = normalized.coordination.children.reduce((sum, c) => sum + c.budget[field], 0);
+      if (normalized.budget[field] < local) warnings.push(`${field}: tope agregado compartido de ${normalized.budget[field]} ${label} inferior a la capacidad local total de los hijos (${local}); los hijos compartirán ese límite del padre`);
+    }
+  }
   for (const child of normalized.coordination?.children ?? []) {
     const raw = input.coordination.children.find(item => item.key === child.key);
     await inspect(raw, child, `${child.key}: `);

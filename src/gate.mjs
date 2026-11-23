@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { boundedPath } from './workspace.mjs';
+import { boundedPath, bootstrapParents } from './workspace.mjs';
 import { canonicalArguments, skillMcpResponse } from './skills-mcp.mjs';
 import { compactionContext } from '../integrations/opencode/compaction.mjs';
 import { opencodeDialect } from '../integrations/opencode/dialect.mjs';
@@ -33,10 +33,10 @@ export async function authorize(root, spec, tool, args, dialect = opencodeDialec
   for (const file of paths) {
     const { absolute, relative } = await boundedPath(root, file, { write: true });
     if (!spec.scope.includes(relative)) throw new Error(`Edición fuera del alcance: ${relative}`);
-    if (action.create) {
-      try { await lstat(absolute); throw new Error('Usa edit para modificar un archivo existente'); }
-      catch (e) { if (e.code !== 'ENOENT') throw e; }
-    }
+    try {
+      if (!(await lstat(absolute)).isFile()) throw new Error('Se requiere un archivo exacto, no un directorio u otro tipo');
+      if (action.create) throw new Error('Usa edit para modificar un archivo existente');
+    } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   return paths;
 }
@@ -96,17 +96,21 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
       if (req.url === '/model') {
         await assertAuthority?.();
         skills?.assertReady();
-        if (++turns > spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
-        const aggregateLimit = typeof store?.aggregateTokenLimit === 'function' ? store.aggregateTokenLimit(runId) : null;
-        if (spec.budget.maxTokens !== undefined || aggregateLimit !== null) {
-          if (!medidor) throw new Error('Presupuesto de tokens sin medidor');
-          const spent = await medidor();
-          if (!Number.isSafeInteger(spent) || spent < 0) throw new Error('Consumo de tokens no medible');
-          const charge = typeof store?.chargeTokens === 'function' ? store.chargeTokens(runId, spent) : null;
-          if (spec.budget.maxTokens !== undefined && spent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
-          if (charge && charge.aggregateLimit !== null && charge.aggregate >= charge.aggregateLimit) throw new Error('Presupuesto agregado de tokens agotado');
-        }
-        store?.consume(runId, 'model'); store?.event(taskId, runId, 'model.requested', { model: data.model });
+        if (turns >= spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
+        turns++;
+        try {
+          const aggregateLimit = typeof store?.aggregateTokenLimit === 'function' ? store.aggregateTokenLimit(runId) : null;
+          if (spec.budget.maxTokens !== undefined || aggregateLimit !== null) {
+            if (!medidor) throw new Error('Presupuesto de tokens sin medidor');
+            const spent = await medidor();
+            if (!Number.isSafeInteger(spent) || spent < 0) throw new Error('Consumo de tokens no medible');
+            const charge = typeof store?.chargeTokens === 'function' ? store.chargeTokens(runId, spent) : null;
+            if (spec.budget.maxTokens !== undefined && spent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
+            if (charge && charge.aggregateLimit !== null && charge.aggregate >= charge.aggregateLimit) throw new Error('Presupuesto agregado de tokens agotado');
+          }
+          store?.consume(runId, 'model');
+          store?.event(taskId, runId, 'model.requested', { model: data.model });
+        } catch (error) { turns--; throw error; }
       } else if (req.url === '/before') {
         await assertAuthority?.();
         if (!data.callID || calls.has(data.callID)) throw new Error('Acción duplicada o sin identidad');
@@ -123,6 +127,14 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         if (possibleWrite(action)) writes.set(data.callID, paths.map(file => path.relative(root, path.resolve(root, file))));
         // Durabilidad antes del efecto; la confirmación llega por separado.
         store?.event(taskId, runId, 'action.intended', data);
+        if (action?.kind === 'write') {
+          for (const file of paths) {
+            const created = await bootstrapParents(root, file, spec);
+            if (created.length) store?.event(taskId, runId, 'workspace.parents_created', { file, directories: created });
+          }
+          store?.active(runId);
+          await authorize(root, spec, data.tool, data.args ?? {}, { classify: () => action });
+        }
       } else if (req.url === '/after') {
         if (!calls.has(data.callID)) throw new Error('Resultado de acción desconocida');
         store?.event(taskId, runId, 'action.observed', data);

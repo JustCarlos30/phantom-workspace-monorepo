@@ -58,6 +58,19 @@ test('bash requiere coincidencia exacta y root real, sin escapes ni enlaces', as
   await assert.rejects(authorize(root, normalized, 'edit', { filePath: 'personal.txt' }), /alcance/);
 });
 
+test('npm ci solo se autoriza con la cadena exacta declarada, sin ejecutar instalación', async t => {
+  const { root, spec } = await fixture(t);
+  const install = 'npm ci --ignore-scripts --no-audit --no-fund';
+  const normalized = contract({ ...spec, shell: { commands: [install] } });
+  assert.deepEqual(await authorize(root, normalized, 'bash', { command: install }), spec.scope);
+  for (const altered of ['npm ci', 'npm install --ignore-scripts --no-audit --no-fund',
+    'npm ci --no-audit --no-fund', 'npm ci --ignore-scripts --no-fund --no-audit',
+    `${install} --offline`, ` ${install}`, `${install}\n`, `${install} && npm test`, `${install}; npm test`]) {
+    await assert.rejects(authorize(root, normalized, 'bash', { command: altered }), /coincidencia exacta/);
+  }
+  await assert.rejects(authorize(root, contract(spec), 'bash', { command: install }), /coincidencia exacta/);
+});
+
 test('bash pasa autoridad, skills y política antes de consumir; registra e invalida después', async t => {
   const { root, spec, store } = await fixture(t);
   const task = store.create({ ...spec, shell: { commands: [command] }, budget: { ...spec.budget, maxTools: 1 } });

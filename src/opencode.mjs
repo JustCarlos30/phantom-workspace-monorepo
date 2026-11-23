@@ -118,14 +118,28 @@ export function modelRef(value) {
   return { providerID: value.slice(0, slash), modelID: value.slice(slash + 1) };
 }
 
+export async function assertModelAvailable(engine, model, signal) {
+  const { providerID, modelID } = modelRef(model);
+  const catalog = await engine.request('GET', '/provider', undefined, signal);
+  if (!Array.isArray(catalog?.all) || !Array.isArray(catalog?.connected)) {
+    throw new Error('model_capabilities_unavailable: OpenCode no devolvió all/connected en /provider; revisa la versión del motor');
+  }
+  const provider = catalog.all.find(item => item.id === providerID);
+  if (!provider || !catalog.connected.includes(providerID) || !Object.hasOwn(provider.models ?? {}, modelID)) {
+    throw new Error(`model_unavailable: ${model}; proveedor no conectado o modelo ausente en /provider. Revisa autenticación/configuración y el ID del modelo; sin fallback ni reintento automático`);
+  }
+}
+
 export function spentTokens(messages) {
   const seen = new Set();
   let spent = 0;
   for (const { info } of messages) {
     if (info?.role !== 'assistant' || info.id != null && seen.has(info.id)) continue;
     if (info.id != null) seen.add(info.id);
+    if (!info.tokens || typeof info.tokens !== 'object' || !['input', 'output', 'reasoning'].some(field => Number.isFinite(info.tokens[field]))) return null;
     for (const field of ['input', 'output', 'reasoning']) {
       const value = info.tokens?.[field];
+      if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) return null;
       if (Number.isFinite(value)) spent += Math.max(0, Math.trunc(value));
     }
   }
@@ -136,8 +150,8 @@ export function usage(messages) {
   const seen = new Set();
   const reports = [];
   for (const { info } of messages) {
-    if (info.role !== 'assistant' || seen.has(info.id)) continue;
-    seen.add(info.id);
+    if (info?.role !== 'assistant' || info.id != null && seen.has(info.id)) continue;
+    if (info.id != null) seen.add(info.id);
     reports.push({ messageId: info.id, model: info.modelID, provider: info.providerID, tokens: info.tokens ?? null, cost: info.cost ?? null });
   }
   return { source: 'opencode_message_usage', reports, estimatedCost: reports.length && reports.every(r => Number.isFinite(r.cost)) ? reports.reduce((sum, r) => sum + r.cost, 0) : null, note: 'Coste reportado por OpenCode; no acredita cargo de factura. Los contadores originales se conservan sin renormalizar.' };

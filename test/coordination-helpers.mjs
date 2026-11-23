@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, rm, readFile, symlink } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { Store } from '../src/store.mjs';
@@ -37,6 +37,22 @@ export async function coordinationFixture(t) {
     })) },
   };
   return { home, root, store, spec };
+}
+
+export const dependencyMarker = 'dependencia:jsonc-parser:1';
+const projectModules = path.resolve(import.meta.dirname, '..', 'node_modules');
+
+// Los checks importan jsonc-parser (dependencia real de este proyecto) y lo anuncian antes de afirmar nada:
+// su stdout prueba que la importación se ejecutó incluso cuando la aserción posterior falla en la base.
+// Con `install`, el origen enlaza el node_modules del proyecto (nada se instala); sin él, la resolución debe fallar.
+export async function withDependencyChecks(f, { install = true } = {}) {
+  const probe = (imports, assertion) => `import assert from 'node:assert/strict'; import { parse } from 'jsonc-parser'; ${imports}\nconsole.log('dependencia:jsonc-parser:' + parse('{"v": /* c */ 1}').v);\n${assertion}\n`;
+  await writeFile(path.join(f.root, 'api-check.mjs'), probe("import { readValue } from './api.mjs';", 'assert.equal(readValue().value, 42);'));
+  await writeFile(path.join(f.root, 'client-check.mjs'), probe("import { valueOf } from './client.mjs';", 'assert.equal(valueOf({ value: 7 }), 7);'));
+  await writeFile(path.join(f.root, 'check.mjs'), probe("import { readValue } from './api.mjs'; import { valueOf } from './client.mjs';", 'assert.equal(valueOf(readValue()), 42);'));
+  await writeFile(path.join(f.root, '.gitignore'), 'ignored.txt\nnode_modules\n');
+  if (install) await symlink(projectModules, path.join(f.root, 'node_modules'), 'dir');
+  return projectModules;
 }
 
 // Sustituye solo al ejecutor en tests del coordinador. Checks, snapshots, DAG,

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { httpJson } from '../src/opencode.mjs';
+import { httpJson, assertModelAvailable } from '../src/opencode.mjs';
+import { resultText } from '../src/runtime.mjs';
 
 async function transport(t, handler) {
   const server = createServer(handler);
@@ -90,4 +91,37 @@ test('httpJson incluye el contexto de la petición ante un fallo de red', async 
     assert.equal(error.cause.code, 'ECONNRESET');
     return true;
   });
+});
+
+test('capacidades reales del motor rechazan proveedor desconectado y modelo ausente sin inferencia', async t => {
+  for (const catalog of [
+    { all: [], connected: [] },
+    { all: [{ id: 'fixture', models: { model: {} } }], connected: [] },
+    { all: [{ id: 'fixture', models: {} }], connected: ['fixture'] },
+  ]) {
+    const routes = [];
+    const request = await transport(t, (req, res) => { routes.push([req.method, new URL(req.url, 'http://localhost').pathname]); res.end(JSON.stringify(catalog)); });
+    await assert.rejects(assertModelAvailable({ request: (method, route, body, signal) => request({ method, route, body, signal }) }, 'fixture/model'), /model_unavailable: fixture\/model.*sin fallback ni reintento automático/);
+    assert.deepEqual(routes, [['GET', '/provider']]);
+  }
+});
+
+test('catálogo local no promete autorización remota; el modelo disponible conserva su selección', async () => {
+  const calls = [];
+  const engine = { request: async (...args) => { calls.push(args); return { all: [{ id: 'fixture', models: { 'model/alias': {} } }], connected: ['fixture'] }; } };
+  await assertModelAvailable(engine, 'fixture/model/alias');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1], '/provider');
+  await assert.rejects(assertModelAvailable({ request: async () => ({ all: [] }) }, 'fixture/model'), /model_capabilities_unavailable/);
+});
+
+test('errores permanentes de cuenta/modelo son accionables; no se reinterpretan fallos transitorios', () => {
+  for (const error of [
+    { name: 'ModelNotFoundError', data: { modelID: 'missing' } },
+    { name: 'ProviderAuthError', data: {} },
+    { name: 'APIError', data: { statusCode: 403, message: 'account unsupported' } },
+    { name: 'APIError', data: { statusCode: 400, message: 'unsupported_model' } },
+    { name: 'APIError', data: { statusCode: 400, isRetryable: false, message: 'This model is not supported with this account' } },
+  ]) assert.throws(() => resultText({ info: { error } }), /model_request_permanent:.*sin fallback ni reintento/);
+  assert.throws(() => resultText({ info: { error: { name: 'APIError', data: { statusCode: 503 } } } }), /^Error: El motor reportó un error/);
 });
