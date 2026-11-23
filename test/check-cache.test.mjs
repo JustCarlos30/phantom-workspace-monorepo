@@ -1,20 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fixture, commitBase } from './helpers.mjs';
+import { fixture, commitBase, fakeClaude, fakeFix } from './helpers.mjs';
 import { checkCacheKey, createCheckCache, dependencyFingerprint } from '../src/checks.mjs';
 import { execute } from '../src/runtime.mjs';
 import { snapshot } from '../src/workspace.mjs';
 
 const fixed = 'export const sum = (a, b) => a + b;\n';
-const script = { steps: [{ type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } },
-  { type: 'tool', tool: 'Edit', args: { file_path: 'sum.mjs', old_string: 'a - b', new_string: 'a + b' } }], result: { result: 'Suma corregida.' } };
-const options = f => ({ model: 'claude-code/fake', binary: [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))],
-  artifacts: path.join(f.home, 'artifacts'), knowledge: false, skills: false, env: { FAKE_CLAUDE_SCRIPT: JSON.stringify(script) } });
+const options = f => fakeClaude(f, [fakeFix]);
 
 function countedCheck(f) {
   const counter = path.join(f.home, 'check-runs.txt');

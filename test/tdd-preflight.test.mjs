@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fixture } from './helpers.mjs';
+import { fixture, fakeClaude } from './helpers.mjs';
 import { coordinationFixture, assertPersonal } from './coordination-helpers.mjs';
 import { execute } from '../src/runtime.mjs';
 import { executeCoordinated } from '../src/coordination.mjs';
@@ -14,10 +13,7 @@ const proof = "import test from 'node:test';\nimport assert from 'node:assert/st
 const acceptance = (files, extra = {}) => ({ name: 'TDD acceptance', kind: 'acceptance',
   argv: [process.execPath, '--test', ...files], minNewPassedTests: 1, ...extra });
 
-const script = { steps: [{ type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } },
-  { type: 'tool', tool: 'Write', args: { file_path: 'new.test.mjs', content: proof } }], result: { result: 'Prueba creada para la verificación de Phantom.' } };
-const options = f => ({ model: 'claude-code/fake', binary: [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))],
-  artifacts: path.join(f.home, 'artifacts'), knowledge: false, skills: false, env: { FAKE_CLAUDE_SCRIPT: JSON.stringify(script) } });
+const options = f => fakeClaude(f, [{ type: 'tool', tool: 'Write', args: { file_path: 'new.test.mjs', content: proof } }]);
 
 async function assertTddBaseline(f, task, run, names) {
   const baseline = JSON.parse(await readFile(path.join(run.artifacts, 'baseline-checks.json'), 'utf8'));
