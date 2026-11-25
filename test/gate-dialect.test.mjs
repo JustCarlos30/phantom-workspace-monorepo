@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { contract } from '../src/contract.mjs';
@@ -69,7 +69,9 @@ test('startGate aplica el dialecto una vez por /before y conserva la acción par
   assert.equal((await send('/before', { tool: 'Edit', callID: 'inside', args: { file_path: 'file.mjs' } })).status, 200);
   const outside = await send('/before', { tool: 'Edit', callID: 'outside', args: { file_path: 'other.mjs' } });
   assert.equal(outside.status, 403);
-  assert.deepEqual(await outside.json(), { error: 'Edición fuera del alcance: other.mjs' });
+  const rejected = await outside.json();
+  assert.equal(rejected.error, 'Edición fuera del alcance: other.mjs');
+  assert.match(rejected.guidance, /revisión del contrato/);
   assert.equal(classifications, 2);
   assert.equal(readiness, 2);
   assert.equal(policies, 2);
@@ -78,6 +80,44 @@ test('startGate aplica el dialecto una vez por /before y conserva la acción par
   const { context } = await (await send('/compacting')).json();
   assert.ok(context.join('\n').includes('Archivos ya editados en este intento:\n- file.mjs'));
   assert.equal(classifications, 2);
+});
+
+for (const [name, dialect, tool, key] of [['claude', claudeDialect, 'Edit', 'file_path'], ['opencode', opencodeDialect, 'edit', 'filePath']]) {
+  test(`el gate HTTP orienta rechazos de rutas y autoriza la llamada corregida (${name})`, async t => {
+    const { root, spec } = await fixture(t);
+    const gate = await startGate({ root, spec, dialect });
+    t.after(() => gate.close());
+    gate.bind('session');
+    const send = (endpoint, data) => fetch(`${gate.url}${endpoint}`, { method: 'POST',
+      headers: { Authorization: `Bearer ${gate.token}` }, body: JSON.stringify({ sessionID: 'session', ...data }) });
+    const readTool = name === 'claude' ? 'Read' : 'read';
+    const readKey = name === 'claude' ? 'file_path' : 'filePath';
+    const escape = await send('/before', { tool: readTool, callID: 'r1', args: { [readKey]: '../outside' } });
+    assert.equal(escape.status, 403);
+    const escaped = await escape.json();
+    assert.match(escaped.error, /Ruta fuera del ámbito permitido/);
+    assert.ok(escaped.guidance.includes(root));
+    const absolute = await send('/before', { tool, callID: 'w1', args: { [key]: '/elsewhere/original/file.mjs' } });
+    assert.equal(absolute.status, 403);
+    assert.match((await absolute.json()).guidance, /Escritura/);
+    const other = await send('/before', { tool, callID: 'w2', args: { [key]: path.join(root, 'other.mjs') } });
+    assert.equal(other.status, 403);
+    assert.equal((await other.json()).error, 'Edición fuera del alcance: other.mjs');
+    await assert.rejects(readFile(path.join(root, 'other.mjs')), { code: 'ENOENT' });
+    assert.equal((await send('/before', { tool, callID: 'w3', args: { [key]: path.join(root, 'file.mjs') } })).status, 200);
+    assert.equal(await readFile(path.join(root, 'file.mjs'), 'utf8'), 'export const value = 1;\n');
+  });
+}
+
+test('errores ajenos a rutas no reciben guidance', async t => {
+  const { root, spec } = await fixture(t);
+  const gate = await startGate({ root, spec, dialect: claudeDialect });
+  t.after(() => gate.close());
+  gate.bind('session');
+  const res = await fetch(`${gate.url}/before`, { method: 'POST', headers: { Authorization: `Bearer ${gate.token}` },
+    body: JSON.stringify({ sessionID: 'session', tool: 'Unknown', callID: 'u', args: {} }) });
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: 'Herramienta fuera del contrato de etapa 1: Unknown' });
 });
 
 test('opencodeDialect clasifica herramientas y conserva sus argumentos neutrales', () => {

@@ -10,6 +10,12 @@ import { opencodeDialect } from '../integrations/opencode/dialect.mjs';
 const possibleWrite = action => action?.kind === 'write' || action?.kind === 'shell';
 const permitsBash = spec => spec.lane === 'direct' && Boolean(spec.shell?.commands?.length);
 
+const withGuidance = async (guidance, run) => {
+  try { return await run(); } catch (error) { if (error && typeof error === 'object' && !error.guidance) error.guidance = guidance; throw error; }
+};
+const readGuidance = root => `Lectura: root vigente de este intento: ${root}. Repite la llamada con una ruta dentro de ese root (relativa o bajo él); no reutilices rutas absolutas del checkout padre/original. Si el archivo no está en el root, devuelve el bloqueo.`;
+const writeGuidance = (root, scope) => `Escritura: root vigente: ${root}. Solo se editan archivos exactos del scope (${scope.join(', ') || 'ninguno'}) con ruta dentro del root. Corrige la ruta; si el archivo requerido no está autorizado, solicita revisión del contrato en lugar de repetir la llamada.`;
+
 export async function authorize(root, spec, tool, args, dialect = opencodeDialect) {
   if (spec.lane === 'conversation') throw new Error('La conversación no ejecuta herramientas');
   const action = dialect.classify(tool, args);
@@ -25,14 +31,15 @@ export async function authorize(root, spec, tool, args, dialect = opencodeDialec
   if (action?.kind === 'skill') return [];
   if (action?.kind !== 'read' && action?.kind !== 'write') throw new Error(`Herramienta fuera del contrato de etapa 1: ${tool}`);
   if (action.kind === 'read') {
-    await boundedPath(root, action.path);
+    await withGuidance(readGuidance(root), () => boundedPath(root, action.path));
     return [];
   }
   if (spec.lane !== 'direct') throw new Error('El mandato solo permite lectura');
   const paths = action.paths();
   for (const file of paths) {
-    const { absolute, relative } = await boundedPath(root, file, { write: true });
-    if (!spec.scope.includes(relative)) throw new Error(`Edición fuera del alcance: ${relative}`);
+    const guidance = writeGuidance(root, spec.scope);
+    const { absolute, relative } = await withGuidance(guidance, () => boundedPath(root, file, { write: true }));
+    if (!spec.scope.includes(relative)) throw Object.assign(new Error(`Edición fuera del alcance: ${relative}`), { guidance });
     try {
       if (!(await lstat(absolute)).isFile()) throw new Error('Se requiere un archivo exacto, no un directorio u otro tipo');
       if (action.create) throw new Error('Usa edit para modificar un archivo existente');
@@ -176,7 +183,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
       res.end('{"ok":true}');
     } catch (error) {
       try { store?.event(store.run(runId).taskId, runId, 'control.rejected', { endpoint: req.url, reason: error.message }); } catch { /* El error original se devuelve al ejecutor. */ }
-      if (!res.destroyed) { res.writeHead(403); res.end(JSON.stringify({ error: error.message })); }
+      if (!res.destroyed) { res.writeHead(403); res.end(JSON.stringify(error.guidance ? { error: error.message, guidance: error.guidance } : { error: error.message })); }
     }
   };
   const server = createServer((req, res) => {

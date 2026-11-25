@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { promptFor } from '../src/runtime.mjs';
 import { defaultVariant, economyPolicy, encodeContext, renderOutcome } from '../src/communication.mjs';
+
+test('promptFor orienta sobre root efectivo, lectura dirigida y escritura exacta', () => {
+  const prompt = promptFor({ lane: 'direct', scope: ['a.mjs'] }, {});
+  assert.match(prompt, /root efectivo es el workspace del contrato/);
+  assert.match(prompt, /no reutilices rutas absolutas del padre\/original/);
+  assert.match(prompt, /Sin rebasing automático ni bypass/);
+});
 
 test('la política de economía pide el mínimo sin relajar las garantías existentes', () => {
   const policy = economyPolicy();
