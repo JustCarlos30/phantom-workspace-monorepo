@@ -9,6 +9,8 @@ import { skillFields, skillAction, resourceName, skillRef } from './skill-format
 import { mcpResponse } from './skills-mcp.mjs';
 import { packageInfo, cliFile } from './package-info.mjs';
 import { memoryMcpTools, memoryToolNames, dispatchMemory } from './memory-mcp.mjs';
+import { EventsMcp } from './events-mcp.mjs';
+import { TaskActivityFeed } from './task-events.mjs';
 
 const workspace = { type: 'string', description: 'Raíz Git absoluta. Puede omitirse solo si esta instalación está vinculada a un proyecto.' };
 const ref = { type: 'object', properties: { scope: { type: 'string' }, id: { type: 'string' }, version: { type: 'string' }, sha256: { type: 'string' } }, required: ['scope', 'id', 'version', 'sha256'], additionalProperties: false };
@@ -165,10 +167,25 @@ export class Toolkit {
 }
 
 export async function serveToolkit(options, { input = process.stdin, output = process.stdout } = {}) {
-  const backend = new Toolkit(options), info = await packageInfo();
+  const { events: eventOptions = {}, ...toolkitOptions } = options;
+  const backend = new Toolkit(toolkitOptions), info = await packageInfo();
+  const serverInfo = { name: info.name, version: info.version };
+  // El acceso se revalida en cada entrega: una instalación vinculada solo sirve su propio proyecto.
+  const events = new EventsMcp({ serverInfo, instructions: toolkitInstructions, maxStreams: eventOptions.maxStreams, heartbeatMs: eventOptions.heartbeatMs,
+    feed: () => new TaskActivityFeed(backend.store, { pollIntervalMs: eventOptions.pollIntervalMs,
+      authorize: (_filter, project) => !backend.bound || projectIdentity(backend.bound).id === project.id }) });
   const lines = createInterface({ input, crlfDelay: Infinity }), pending = new Map();
   let stopping = false;
   const send = value => { if (!stopping && !output.destroyed) output.write(JSON.stringify(value) + '\n'); };
+  // Escritura con backpressure para streams: espera 'drain' (o cancelación/cierre) antes de producir más.
+  const emit = async (value, signal) => {
+    if (stopping || output.destroyed) return;
+    if (output.write(JSON.stringify(value) + '\n')) return;
+    await new Promise(resolve => {
+      const done = () => { output.off('drain', done); output.off('close', done); signal?.removeEventListener('abort', done); resolve(); };
+      output.once('drain', done); output.once('close', done); signal?.addEventListener('abort', done, { once: true });
+    });
+  };
   const stop = () => { stopping = true; for (const item of pending.values()) item.abort.abort(new Error('MCP connection closed')); lines.close(); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   try {
@@ -180,8 +197,10 @@ export async function serveToolkit(options, { input = process.stdin, output = pr
       if (request?.method === 'notifications/cancelled') { pending.get(request.params?.requestId)?.abort.abort(new Error('MCP request cancelled')); continue; }
       if (pending.has(request?.id)) { send({ jsonrpc: '2.0', id: request.id, error: { code: -32600, message: 'Duplicate request id' } }); continue; }
       const abort = new AbortController();
-      const operation = mcpResponse(request, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo: { name: info.name, version: info.version },
-        call: (name, args) => backend.call(name, args, abort.signal) }).then(response => { if (response) send(response); });
+      const base = req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo,
+        call: (name, args) => backend.call(name, args, abort.signal) });
+      const operation = events.handle(request, { base, signal: abort.signal, send: message => emit(message, abort.signal) })
+        .then(response => { if (response) send(response); });
       pending.set(request?.id, { abort, operation });
       operation.then(() => pending.delete(request?.id), error => {
         send({ jsonrpc: '2.0', id: request?.id ?? null, error: { code: -32603, message: error.message } }); pending.delete(request?.id);

@@ -94,7 +94,7 @@ reinstala desde su nueva ubicación; los registros ajenos no se sobrescriben.
 - **Codex:** `$phantom` o el nombre de la skill.
 - **OpenCode:** carga la skill `phantom` por nombre.
 
-El servidor MCP se llama `phantom` y expone nueve herramientas:
+El servidor MCP se llama `phantom` y expone trece herramientas (`tools/list`):
 
 | Herramienta | Para qué sirve |
 |---|---|
@@ -104,9 +104,20 @@ El servidor MCP se llama `phantom` y expone nueve herramientas:
 | `skills_load` | Cargar una versión exacta del procedimiento. |
 | `skills_resource` | Leer un recurso de ese paquete. |
 | `tasks` | Consultar tareas/eventos o el comando CLI y motor con `operation: "runtime"`. |
+| `memory_add` | Declarar memoria del operador (los facts requieren evidencia). |
+| `memory_edit` | Corregir memoria con revisión esperada y razón explícita. |
+| `memory_retire` | Retirar memoria con revisión esperada y razón explícita. |
+| `memory_query` | Consultar memorias visibles, su vigencia e historial. |
 | `conventions_register` | Registrar explícitamente una versión inmutable de una base. |
 | `conventions_integrate` | Adaptar/adoptar por proyecto con revisión esperada e historial. |
 | `conventions_query` | Consultar catálogo, referencia exacta, decisiones efectivas e historial. |
+
+Esta tabla es el catálogo de **herramientas** (`tools/list`, `tools/call`). La
+actividad durable de tareas **no es una herramienta**: se ofrece como evento MCP
+`phantom.task.activity` con métodos propios (`events/list`, `events/poll`,
+`events/stream`), separados de `tools/*`. Un cliente que solo usa herramientas
+sigue viendo las trece de arriba y `tasks(operation: "events")` conserva su
+ventana de lectura. Contrato, límites y ejemplo: [EVENTS.md](EVENTS.md).
 
 Los prefijos de herramientas varían: Claude/Codex suelen mostrar
 `mcp__phantom__context`; OpenCode, `phantom_context`. Las respuestas de skills
@@ -175,7 +186,7 @@ inesperadas antes de escribir. Un fallo informa del recibo y del backup; este
 clientes cerrados. No se realiza rollback automático de datos.
 
 La verificación usa subprocesses del **CLI instalado**, protocolo stdio
-`initialize`, `tools/list`, `tools/call`, nueve herramientas y anotaciones de
+`initialize`, `tools/list`, `tools/call`, trece herramientas y anotaciones de
 escritura; también comprueba el argv de `tasks(operation: "runtime")`. Un catálogo
 y repositorio temporales prueban registro, integración, consulta, revisión
 conflictiva, historial y persistencia tras cerrar/reabrir. Esas fixtures no se
