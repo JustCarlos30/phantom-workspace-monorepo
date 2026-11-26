@@ -333,6 +333,12 @@ y `minNewPassedTests: 2` exige 5; con 4 falla con `insufficient_new_tests`.
 La evidencia final incluye `tests.baselinePassedTests` y `tests.minNewPassedTests`,
 también en la aceptación de hijos y del conjunto coordinado.
 
+## Catálogo MCP y actividad de tareas
+
+El MCP `phantom` expone **13 herramientas** (`context`, `source`, `skills_resolve`, `skills_load`, `skills_resource`, `tasks`, `memory_add`, `memory_edit`, `memory_retire`, `memory_query`, `conventions_register`, `conventions_integrate`, `conventions_query`); la tabla está en [INSTALL.md](INSTALL.md).
+
+La actividad durable de tareas se ofrece aparte, como evento de la extensión MCP Events (SEP-3415, beta): `phantom.task.activity`, con replay por cursor, filtros y entrega `poll`/`push` mediante `events/list`, `events/poll` y `events/stream`. No es una herramienta ni sustituye a `tasks(operation: "events")`, que sigue devolviendo una ventana puntual. No hay webhook. Contrato, ciclo, límites, autorización y mapeo externo de chats/terminales: [EVENTS.md](EVENTS.md). Consumidor stdio de ejemplo: `examples/task-events-client.mjs`. Protocolo de medición (sin resultados registrados aún): [reports/task-events-benchmark.md](reports/task-events-benchmark.md).
+
 ## Tareas por proyecto
 
 El MCP `tasks` agrupa `list`, `show` y `events` por proyecto Git de forma predeterminada (`scope: "project"`): el repositorio principal y sus worktrees comparten identidad, incluso después de borrar un worktree. `scope: "worktree"` limita la consulta a la ruta exacta del workspace existente. Las filas de `list` incluyen `workspace`, `project` y, cuando corresponde, `parentTaskId` y `childKey` para identificar las entregas hijas.

@@ -444,6 +444,22 @@ export class Store {
     this.task(taskId);
     return this.db.prepare('SELECT * FROM events WHERE task_id=? ORDER BY seq').all(taskId).map(e => ({ ...e, data: JSON.parse(e.data) }));
   }
+  // Lectura incremental del diario (sin efectos). Solo ve filas ya confirmadas: los escritores
+  // serializan con BEGIN IMMEDIATE, así que el orden por seq coincide con el orden de commit y
+  // un lector que avanza por seq nunca se salta una fila que se confirme después.
+  eventHead() { return this.db.prepare('SELECT COALESCE(MAX(seq),0) AS head FROM events').get().head; }
+  // Hasta `limit` filas con seq > after, en orden. `data` se devuelve como texto JSON sin interpretar.
+  eventsAfter(after, limit = 500) {
+    if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1) throw new Error('Lectura de eventos inválida');
+    return this.db.prepare('SELECT seq, task_id AS taskId, run_id AS runId, at, type, data FROM events WHERE seq>? ORDER BY seq LIMIT ?').all(after, Math.min(limit, 1000));
+  }
+  // Parentesco y proyecto de una tarea; undefined si no existe. No muta nada.
+  taskLineage(taskId) {
+    const row = this.db.prepare('SELECT document FROM tasks WHERE id=?').get(taskId);
+    if (!row) return undefined;
+    const task = parse(row);
+    return { id: task.id, parentTaskId: task.parentTaskId ?? null, projectId: (task.project?.id ?? this.resolveProject(task)?.id) ?? null };
+  }
   recoveryTree(taskId) {
     let task = this.task(taskId);
     if (task.parentRunId) {
