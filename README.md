@@ -353,6 +353,11 @@ card sin plan de hijos, más de 10 archivos sin `budget` explícito, tests
 (`node --test`, `npm test`, `npm run test*`) sin `timeoutMs` explícito (default 30 s),
 y `maxRepairs: 0` con más de 5 archivos. Las mismas reglas se aplican a cada hijo
 con su `key` como prefijo. Una card sin plan conserva su condición de borrador.
+Avisos de coste (solo warnings, umbrales en `LINT_LIMITS`; el aviso nombra al hijo en el texto):
+- `heavy_check_per_child`: un hijo declara un check con el mismo argv que uno del conjunto, que ya lo cubre una vez.
+- `long_goal`: con `judge`, un goal de más de 1500 caracteres (y cada hijo con goal de más de 1500); mejor `judge.requirements` o referencias a archivos.
+- `model_undeclared`: un hijo de una card coordinada sin `model` propio cuando el contrato tampoco lo declara.
+- `budget_oversized`: `budget.maxTokens` mayor de 1000000 en un contrato direct o en un hijo.
 
 `phantom create CONTRATO.json --validate` ejecuta además los checks base del contrato
 (tras el lint y antes de registrar) con las mismas reglas del preflight de un run:

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
-import { contract, lintContract } from '../src/contract.mjs';
+import { contract, lintContract, LINT_LIMITS } from '../src/contract.mjs';
 import { hash } from '../src/workspace.mjs';
 import { coordinationFixture } from './coordination-helpers.mjs';
 
@@ -281,4 +281,75 @@ test('un límite explícito del padre inferior a la suma se respeta, no se infla
   assert.equal(contract(card(spec, [null, null], { maxTurns: 8000, maxTools: 40000 })).budget.maxTools, 40000);
   assert.throws(() => contract(card(spec, [null, null], { maxTurns: 8001 })), /maxTurns debe estar entre 1 y 8000/);
   assert.throws(() => contract(card(spec, [null, null], { maxTools: 40001 })), /maxTools debe estar entre 1 y 40000/);
+});
+
+// Avisos de coste: base limpia de estos avisos (hijo con check propio, modelo del contrato).
+const own = { name: 'own', argv: ['node', '--test', 'other.mjs'], timeoutMs: 60000 };
+const costCard = (spec, { child = {}, ...top } = {}) => ({ ...spec, lane: 'coordinated', model: 'p/m', ...top, coordination: { children: [
+  { key: 'a', goal: 'x', scope: ['sum.mjs'], checks: [own], ...child }] } });
+const codes = async input => (await lintContract(input)).warnings.filter(w => /^(heavy_check_per_child|long_goal|model_undeclared|budget_oversized):/.test(w));
+
+test('LINT_LIMITS exporta los umbrales', () => {
+  assert.deepEqual(LINT_LIMITS, { goalChars: 1500, maxTokens: 1000000 });
+});
+
+test('heavy_check_per_child: argv idéntico al del conjunto avisa', async t => {
+  const { spec } = await fixture(t);
+  const [warning] = await codes(costCard(spec, { child: { checks: spec.checks } }));
+  assert.match(warning, /^heavy_check_per_child:.*hijo a.*Suma correcta.*ya lo cubre una vez/);
+});
+
+test('heavy_check_per_child: argv distinto no avisa', async t => {
+  const { spec } = await fixture(t);
+  assert.deepEqual(await codes(costCard(spec)), []);
+});
+
+test('long_goal: judge con goal largo avisa; sin judge o en el límite no', async t => {
+  const { spec } = await fixture(t);
+  const judge = { requirements: ['ok'] };
+  const long = 'x'.repeat(LINT_LIMITS.goalChars + 1);
+  assert.match((await codes({ ...spec, goal: long, judge }))[0], /^long_goal:.*judge\.requirements/);
+  assert.deepEqual(await codes({ ...spec, goal: long }), []);
+  assert.deepEqual(await codes({ ...spec, goal: 'x'.repeat(LINT_LIMITS.goalChars), judge }), []);
+});
+
+test('long_goal: un hijo con goal largo avisa y nombra al hijo; uno corto no', async t => {
+  const { spec } = await fixture(t);
+  const [warning] = await codes(costCard(spec, { child: { goal: 'x'.repeat(LINT_LIMITS.goalChars + 1) } }));
+  assert.match(warning, /^long_goal:.*hijo a/);
+  assert.deepEqual(await codes(costCard(spec, { child: { goal: 'x'.repeat(LINT_LIMITS.goalChars) } })), []);
+});
+
+test('model_undeclared: hijo sin model y contrato sin model avisa; con alguno no', async t => {
+  const { spec } = await fixture(t);
+  const [warning] = await codes(costCard(spec, { model: undefined }));
+  assert.match(warning, /^model_undeclared:.*hijo a/);
+  assert.deepEqual(await codes(costCard(spec)), []);
+  assert.deepEqual(await codes(costCard(spec, { model: undefined, child: { model: 'p/m' } })), []);
+});
+
+test('budget_oversized: maxTokens sobre el umbral en direct avisa; en el umbral no', async t => {
+  const { spec } = await fixture(t);
+  const over = LINT_LIMITS.maxTokens + 1;
+  assert.match((await codes({ ...spec, budget: { ...spec.budget, maxTokens: over } }))[0], /^budget_oversized:/);
+  assert.deepEqual(await codes({ ...spec, budget: { ...spec.budget, maxTokens: LINT_LIMITS.maxTokens } }), []);
+});
+
+test('budget_oversized: un hijo con maxTokens sobre el umbral avisa y nombra al hijo', async t => {
+  const { spec } = await fixture(t);
+  const [warning] = await codes(costCard(spec, { child: { budget: { maxTokens: LINT_LIMITS.maxTokens + 1 } } }));
+  assert.match(warning, /^budget_oversized:.*hijo a/);
+  assert.deepEqual(await codes(costCard(spec, { child: { budget: { maxTokens: LINT_LIMITS.maxTokens } } })), []);
+});
+
+test('un contrato con los cuatro avisos de coste sigue sin errores', async t => {
+  const { spec } = await fixture(t);
+  const input = costCard(spec, { model: undefined, goal: 'x'.repeat(LINT_LIMITS.goalChars + 1), judge: { requirements: ['ok'] },
+    child: { checks: spec.checks, budget: { maxTokens: LINT_LIMITS.maxTokens + 1 } } });
+  const result = await lintContract(input);
+  assert.deepEqual(result.errors, []);
+  for (const code of ['heavy_check_per_child', 'long_goal', 'model_undeclared', 'budget_oversized']) {
+    assert.ok(result.warnings.some(w => w.startsWith(`${code}:`)), code);
+  }
+  assert.doesNotThrow(() => contract(input));
 });
