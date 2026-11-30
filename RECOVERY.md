@@ -39,6 +39,14 @@ tener efectos propios. `recover` solo observa el trabajo y su estado. Si la
 interrupción ocurrió antes de tener bytes originales fiables, el informe indica
 que no puede construir un parche; no fabrica una base.
 
+Si el contrato exige judge, `verify` falla con `judge_required` salvo que ya
+exista un veredicto aprobado para el mismo snapshot (se reutiliza sin llamar al
+modelo). `verify ID --judge [--model proveedor/modelo]` permite cerrar la tarea
+sin ejecutor: tras pasar los checks con el snapshot estable, invoca solo al judge
+sobre el parche del artefacto (modelo: `judge.model` del contrato o, si falta,
+`--model`). Un veredicto aprobado completa la tarea; uno rechazado deja
+`blocked` con `judge_rejected` y sus ítems, y un fallo del judge, `judge_failed`.
+
 ## Workspace o worktree desaparecido
 
 Si el directorio del intento fue borrado, `recover` normal no puede observarlo:

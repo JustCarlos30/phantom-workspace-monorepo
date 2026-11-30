@@ -99,7 +99,7 @@ export async function recover(store, taskId, { signal, waitMs = 5000, abandon = 
   }
 }
 
-export async function verifyRecovered(store, taskId, { artifacts, signal } = {}) {
+export async function verifyRecovered(store, taskId, { artifacts, signal, judge } = {}) {
   const task = store.task(taskId), previous = task.latestRun && store.run(task.latestRun), spec = task.contract;
   if (!previous || !store.reconciliationOrigin(previous.id) || task.status !== 'blocked') throw new Error('verify requiere una tarea reconciliada mediante recover');
   if (spec.lane === 'inspect' || !spec.checks.length) throw new Error('Una inspección requiere retomar su respuesta con run; verify solo comprueba artefactos con checks');
@@ -140,15 +140,47 @@ export async function verifyRecovered(store, taskId, { artifacts, signal } = {})
     const checks = []; for (const item of spec.checks) checks.push(await check(root, item, stop, tracker));
     stop.throwIfAborted();
     const final = await snapshot(root), stable = final.hash === initial.hash;
-    if (spec.judge && (previous.judge?.passed !== true || previous.judge.snapshot !== final.hash)) throw new Error('judge_required: verify no llama al modelo; el veredicto del judge no cubre este artefacto. Usa run para un intento nuevo');
+    const covered = previous.judge?.passed === true && previous.judge.snapshot === final.hash;
+    if (spec.judge && !covered && !judge) throw new Error('judge_required: verify no llama al modelo; el veredicto del judge no cubre este artefacto. Usa run para un intento nuevo o verify --judge');
     const patch = await writeTaskPatch(path.join(directory, 'revision-0'), root, spec, originals, previous.base, final);
     const children = (previous.children ?? []).map(c => { const child = store.task(c.taskId), attempt = store.run(child.latestRun); return { key: c.key, taskId: child.id, runId: attempt.id, snapshot: attempt.result.snapshot }; });
     const proof = { stage: 'publication', workspace: root, passed: stable && checks.every(c => c.passed), stable, snapshot: final.hash, changed, checks, children, patch, recoveryOf: previous.id };
     const file = path.join(directory, 'verification-0.json'); await save(file, proof); store.evidence(run.id, { ...proof, file });
     if (!proof.passed) throw new Error('El artefacto recuperado no supera la verificación o cambió durante ella');
+    let summary = 'Artefacto recuperado verificado; cero llamadas al modelo.';
+    if (spec.judge && !covered) {
+      const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
+      const items = judgeItems(spec), verification = verificationSummary({ root, snapshot: final.hash, checks });
+      const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
+      const judgeModel = spec.judge.model ?? judge.model, judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : judge.variant);
+      store.event(task.id, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: final.hash });
+      let result;
+      try {
+        result = await (judge.run ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated, verification,
+          model: judgeModel, variant: judgeVariant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker });
+      } catch (error) {
+        if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
+        if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+      }
+      const verdict = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+      try { if ((await snapshot(root)).hash !== final.hash) throw new Error('El workspace cambió después de verificar'); }
+      catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
+      const { usage, sessionId } = result;
+      const file = path.join(directory, 'judge.json');
+      await save(file, { passed: verdict.passed, snapshot: final.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts: verdict.verdicts, summary: verdict.summary, usage: usage ?? null, sessionId: sessionId ?? null });
+      if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
+      if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
+      store.patchRun(run.id, { judge: { passed: verdict.passed, snapshot: final.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts: verdict.verdicts, summary: verdict.summary, usage: usage ?? null, file } });
+      const unmet = verdict.verdicts.filter(v => v.status !== 'met').map(v => v.id);
+      store.event(task.id, run.id, 'judge.verdict', { passed: verdict.passed, snapshot: final.hash, unmet });
+      if (!verdict.passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
+      summary = verdict.summary || summary;
+    }
     await validateAuthority(); if ((await snapshot(root)).hash !== final.hash) throw new Error('Evidencia obsoleta tras verificar');
     stop.throwIfAborted();
-    return store.finish(run.id, 'completed', 'Artefacto recuperado verificado sin reanudar el modelo', { snapshot: final.hash, changed, children, artifacts: directory, summary: 'Artefacto recuperado verificado; cero llamadas al modelo.' });
+    return store.finish(run.id, 'completed', 'Artefacto recuperado verificado sin reanudar el modelo', { snapshot: final.hash, changed, children, artifacts: directory, summary });
   } catch (error) { return store.finish(run.id, signal?.aborted ? 'cancelled' : 'blocked', error.message, { artifacts: directory, recoveryOf: previous.id }); }
   finally { memory?.close(); skills?.close(); }
 }

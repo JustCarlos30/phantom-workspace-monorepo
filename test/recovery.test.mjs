@@ -239,6 +239,54 @@ test('--abandon exige ausencia y owner inactivo en todos los miembros activos de
   assert.equal(f.store.db.prepare('SELECT COUNT(*) AS n FROM leases').get().n, 0);
 });
 
+async function recoveredWithJudge(t) {
+  const f = await fixture(t), task = f.store.create({ ...f.spec, judge: { requirements: ['Suma ambos números'], model: 'claude-code/sonnet', budget: { timeoutMs: 1000, maxTurns: 2 } } });
+  const w = worker(t, { mode: 'unconfirmed', taskId: task.id, data: f.store.file, artifacts: path.join(f.home, 'artifacts') });
+  await w.ready; w.child.kill('SIGKILL'); await w.exited; await recover(f.store, task.id);
+  return { f, task, artifacts: path.join(f.home, 'artifacts') };
+}
+const verdictOf = status => async ({ items, model }) => ({ verdicts: items.map(item => ({ id: item.id, status, evidence: 'ok' })), summary: 'resumen', model });
+
+test('verify --judge con judge inyectado acepta y completa la tarea recuperada', async t => {
+  const { f, task, artifacts } = await recoveredWithJudge(t);
+  let calls = 0, seen;
+  const run = async input => { calls++; seen = input; return verdictOf('met')(input); };
+  const result = await verifyRecovered(f.store, task.id, { artifacts, judge: { run } });
+  assert.equal(result.status, 'completed', result.reason); assert.equal(calls, 1);
+  assert.equal(seen.model, 'claude-code/sonnet'); assert.match(seen.patch, /a \+ b/);
+  const attempt = f.store.run(result.latestRun);
+  assert.equal(attempt.judge.passed, true); assert.equal(attempt.judge.snapshot, attempt.result.snapshot);
+  assert.deepEqual(f.store.events(task.id).filter(e => e.type.startsWith('judge.')).map(e => e.type), ['judge.started', 'judge.verdict']);
+});
+
+test('verify --judge rechazado deja blocked con judge_rejected', async t => {
+  const { f, task, artifacts } = await recoveredWithJudge(t);
+  const result = await verifyRecovered(f.store, task.id, { artifacts, judge: { run: verdictOf('unmet') } });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /judge_rejected: .*goal/);
+});
+
+test('un error del judge deja blocked con judge_failed', async t => {
+  const { f, task, artifacts } = await recoveredWithJudge(t);
+  const result = await verifyRecovered(f.store, task.id, { artifacts, judge: { run: async () => { throw new Error('sin red'); } } });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /judge_failed: sin red/);
+});
+
+test('sin la opción judge sigue fallando con judge_required', async t => {
+  const { f, task, artifacts } = await recoveredWithJudge(t);
+  const result = await verifyRecovered(f.store, task.id, { artifacts });
+  assert.equal(result.status, 'blocked'); assert.match(result.reason, /judge_required/);
+});
+
+test('un veredicto vigente del mismo snapshot se reutiliza sin invocar al judge', async t => {
+  const { f, task, artifacts } = await recoveredWithJudge(t);
+  const previous = f.store.run(f.store.task(task.id).latestRun);
+  const hash = (await snapshot(f.root)).hash;
+  f.store.transaction(() => f.store.saveRun({ ...previous, judge: { passed: true, snapshot: hash, verdicts: [], summary: '' } }));
+  let calls = 0;
+  const result = await verifyRecovered(f.store, task.id, { artifacts, judge: { run: async () => { calls++; } } });
+  assert.equal(result.status, 'completed', result.reason); assert.equal(calls, 0);
+});
+
 test('CLI recover --abandon admite el flag y publica el informe sin workspace', async t => {
   const f = await fixture(t), task = f.store.create(f.spec), run = f.store.begin(task.id, await snapshot(f.root), f.root);
   const registered = f.store.reserveProcess(run.id, 'check', path.join(f.home, 'processes'));

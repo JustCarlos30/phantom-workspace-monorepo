@@ -58,7 +58,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
          --revision N --reason T        Revisión vigente obligatoria y motivo auditado
   recovery-status [ID]                 Inspeccionar controladores y procesos registrados
   recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
-  verify ID                            Verificar artefacto recuperado, sin llamar al modelo
+  verify ID [--judge] [--model P/M]    Verificar artefacto recuperado, sin llamar al modelo;
+                                       --judge invoca solo al judge si el contrato lo exige
   index --workspace RUTA               Reconciliar índice textual local
   index-status --workspace RUTA        Ver cobertura y última comprobación
   search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
@@ -151,7 +152,7 @@ try {
     if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
     const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
-    if (hasJudge && command !== 'card') throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if (hasJudge && command !== 'card' && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
     if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
@@ -395,7 +396,8 @@ try {
         } else if (command === 'verify') {
           if (!argument) throw new Error('verify requiere el ID de tarea recuperada');
           const { verifyRecovered } = await import('../src/recovery.mjs');
-          const task = await verifyRecovered(store, argument, { artifacts: path.join(data, 'artifacts'), signal: abort.signal });
+          const task = await verifyRecovered(store, argument, { artifacts: path.join(data, 'artifacts'), signal: abort.signal,
+            ...(values.judge ? { judge: { model: values.model, variant: values.variant, provider } } : {}) });
           const run = store.run(task.latestRun);
           if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
           if (task.status !== 'completed') process.exitCode = 1;
