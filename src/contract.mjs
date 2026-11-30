@@ -169,6 +169,8 @@ export function contract(input) {
   return result;
 }
 
+export const LINT_LIMITS = { goalChars: 1500, maxTokens: 1000000 };
+
 export async function lintContract(input, normalized = contract(input)) {
   const errors = [], warnings = [];
   try {
@@ -233,6 +235,19 @@ export async function lintContract(input, normalized = contract(input)) {
   for (const child of normalized.coordination?.children ?? []) {
     const raw = input.coordination.children.find(item => item.key === child.key);
     await inspect(raw, child, `${child.key}: `);
+  }
+  // Avisos de coste: solo warnings; el nombre del hijo va en el texto (sin prefijo) para no mezclarse con los avisos por hijo existentes.
+  const children = normalized.coordination?.children ?? [];
+  if (normalized.judge && normalized.goal.length > LINT_LIMITS.goalChars) warnings.push(`long_goal: el goal tiene ${normalized.goal.length} caracteres (más de ${LINT_LIMITS.goalChars}); el judge puede no verificar entero un objetivo largo: pasa el detalle a judge.requirements o referencia archivos`);
+  if (normalized.lane === 'direct' && normalized.budget.maxTokens > LINT_LIMITS.maxTokens) warnings.push(`budget_oversized: budget.maxTokens ${normalized.budget.maxTokens} supera ${LINT_LIMITS.maxTokens}`);
+  for (const child of children) {
+    for (const check of child.checks) {
+      const twin = normalized.checks.find(c => JSON.stringify(c.argv) === JSON.stringify(check.argv));
+      if (twin) warnings.push(`heavy_check_per_child: el hijo ${child.key} declara el check ${check.name} con el mismo argv que el check del conjunto ${twin.name}; el check del conjunto ya lo cubre una vez`);
+    }
+    if (child.goal.length > LINT_LIMITS.goalChars) warnings.push(`long_goal: el goal del hijo ${child.key} tiene ${child.goal.length} caracteres (más de ${LINT_LIMITS.goalChars}); el judge puede no verificar entero un objetivo largo: pasa el detalle a judge.requirements o referencia archivos`);
+    if (child.model === undefined && normalized.model === undefined) warnings.push(`model_undeclared: el hijo ${child.key} no declara model y el contrato tampoco`);
+    if (child.budget.maxTokens > LINT_LIMITS.maxTokens) warnings.push(`budget_oversized: el hijo ${child.key} declara budget.maxTokens ${child.budget.maxTokens}, más de ${LINT_LIMITS.maxTokens}`);
   }
   return { errors, warnings };
 }

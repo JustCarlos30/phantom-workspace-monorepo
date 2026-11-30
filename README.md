@@ -331,6 +331,10 @@ check, `name`, `argv`, `passed`, `exitCode` y conteos de tests si existen), nunc
 absolutas de artefactos. Sirve para acreditar que el check declarado corrió; no prueba calidad semántica.
 Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a runs anteriores.
 
+## Precarga del alcance
+
+Al arrancar, `context()` añade a `sources` los archivos de `scope` que existan (kind `scope_file`, con `path`, `hash` y `text`), en el orden del contrato, para que el ejecutor no gaste turnos leyéndolos. Límites (`SCOPE_PRELOAD` en `src/workspace.mjs`): 16000 bytes por archivo y 40000 en total. Se omiten los binarios (byte NUL), los demasiado grandes y los que harían pasar el total; estos se listan en `profile.scopeSkipped` como `{ path, bytes, reason: 'too_large'|'binary'|'budget' }` y el ejecutor debe leerlos él mismo (los inexistentes no se listan). Los archivos de `scope` que ya figuran como instrucciones (`AGENTS.md`, `package.json`) no se duplican, el límite de 48 KB de instrucciones no cuenta la precarga y un archivo problemático se omite sin fallar el arranque. El contrato no admite hoy un interruptor `preloadScope` (rechaza campos desconocidos), así que no se añadió.
+
 ## Admisión de contratos
 
 Antes de registrar con `create`, `do` o `card`, Phantom valida el contrato y ejecuta
@@ -349,6 +353,11 @@ card sin plan de hijos, más de 10 archivos sin `budget` explícito, tests
 (`node --test`, `npm test`, `npm run test*`) sin `timeoutMs` explícito (default 30 s),
 y `maxRepairs: 0` con más de 5 archivos. Las mismas reglas se aplican a cada hijo
 con su `key` como prefijo. Una card sin plan conserva su condición de borrador.
+Avisos de coste (solo warnings, umbrales en `LINT_LIMITS`; el aviso nombra al hijo en el texto):
+- `heavy_check_per_child`: un hijo declara un check con el mismo argv que uno del conjunto, que ya lo cubre una vez.
+- `long_goal`: con `judge`, un goal de más de 1500 caracteres (y cada hijo con goal de más de 1500); mejor `judge.requirements` o referencias a archivos.
+- `model_undeclared`: un hijo de una card coordinada sin `model` propio cuando el contrato tampoco lo declara.
+- `budget_oversized`: `budget.maxTokens` mayor de 1000000 en un contrato direct o en un hijo.
 
 `phantom create CONTRATO.json --validate` ejecuta además los checks base del contrato
 (tras el lint y antes de registrar) con las mismas reglas del preflight de un run:
