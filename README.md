@@ -352,6 +352,19 @@ phantom migrate-projects
 
 Sin `--workspace`, `phantom list` conserva el listado global. Las tareas nuevas guardan `project: { id, commonDir }` como metadato. Los hijos registrados antes de materializar su worktree obtienen la identidad del workspace de origen del padre aprobado. Las antiguas se resuelven desde su workspace o, si desapareció, desde `knowledge_workspaces` en el `knowledge.sqlite` del mismo directorio de datos, abierto en solo lectura. Si no hay identidad recuperable, su proyecto es `null` (`unresolved`) y siguen disponibles en el listado global. `migrate-projects` persiste las identidades resueltas en una transacción, emite `task.project_assigned` por tarea y reporta `{ assigned, unresolved, already }`; es idempotente y `--dry-run` solo calcula el informe.
 
+## Carril live (registro posterior)
+
+`phantom.policy.json` puede declarar `"live": { "paths": [...], "checks": [...] }`. Una ruta no puede ser live y `judgeRequired` a la vez (`policy_invalid`).
+
+```bash
+phantom lane docs/a.md src/x.mjs --workspace .   # carril y judge que la política asigna (JSON)
+phantom live "Actualizar docs" --workspace .     # registrar el cambio ya hecho en el worktree
+```
+
+Garantiza: solo registra si todos los archivos que difieren de HEAD (incluidos nuevos y borrados) caen en las rutas declaradas por el proyecto, sin enlaces simbólicos ni `AGENTS.md`/`phantom.policy.json`; ejecuta únicamente los checks de la política, exige que el worktree no cambie durante ellos y guarda parche HEAD→worktree y evidencia fuera del workspace. No llama a ningún modelo. Un check fallido deja la tarea `blocked`.
+
+No garantiza: no hay copia aislada ni verificación previa; el cambio ya existe en el worktree antes de registrarse y un registro rechazado no lo revierte.
+
 ## Recuperar una interrupción
 
 ```sh

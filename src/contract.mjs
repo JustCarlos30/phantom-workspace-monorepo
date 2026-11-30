@@ -35,7 +35,8 @@ export function contract(input) {
   const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
-  if (!['inspect', 'direct', 'coordinated'].includes(input.lane)) throw new Error('Carril: inspect, direct o coordinated');
+  if (!['inspect', 'direct', 'coordinated', 'live'].includes(input.lane)) throw new Error('Carril: inspect, direct, coordinated o live');
+  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant']) if (input[key] !== undefined) throw new Error(`El carril live no admite ${key}`);
   if (input.judge !== undefined && input.lane !== 'direct' && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
   if (input.lane === 'direct' && input.judge !== undefined && input.git !== undefined) throw new Error('judge no se combina con git en una tarea direct');
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');

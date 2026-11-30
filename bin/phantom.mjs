@@ -39,6 +39,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
        [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
+  lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
+  live "objetivo" --workspace RUTA      Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
   ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
   list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
        [--scope project|worktree]       Proyecto por defecto al indicar workspace
@@ -146,7 +148,7 @@ try {
   const [command, argument] = positionals;
   if (!command || values.help) { console.log(help); }
   else {
-    if (positionals.length > 2) throw new Error('Demasiados argumentos; usa comillas para el texto');
+    if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
     const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
     if (hasJudge && command !== 'card') throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
@@ -310,6 +312,12 @@ try {
           }
           if (quota) console.log(`Cuota semanal Codex/OpenAI: ${quota.usedPercent}% usado; ventana reportada: ${quota.windowMinutes} min; reinicio: ${quota.resetsAt ?? 'desconocido'}. La cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.`);
         }
+      } else if (command === 'lane') {
+        if (!values.workspace || positionals.length < 2) throw new Error('lane requiere ARCHIVO... y --workspace');
+        const { judgePolicy, laneFor } = await import('../src/policy.mjs');
+        const { workspaceRoot } = await import('../src/workspace.mjs');
+        const { relativeFile } = await import('../src/contract.mjs');
+        output(laneFor(await judgePolicy(await workspaceRoot(path.resolve(values.workspace))), positionals.slice(1).map(relativeFile)));
       } else if (command === 'ask') {
         if (!argument || !values.workspace) throw new Error('ask requiere texto y --workspace');
         const result = await converse({ workspace: values.workspace, text: argument, model: values.model, variant: values.variant, provider, signal: abort.signal, knowledgeFile: path.join(data, 'knowledge.sqlite'), ...communication });
@@ -388,6 +396,14 @@ try {
           if (!argument) throw new Error('verify requiere el ID de tarea recuperada');
           const { verifyRecovered } = await import('../src/recovery.mjs');
           const task = await verifyRecovered(store, argument, { artifacts: path.join(data, 'artifacts'), signal: abort.signal });
+          const run = store.run(task.latestRun);
+          if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
+          if (task.status !== 'completed') process.exitCode = 1;
+        }
+        else if (command === 'live') {
+          if (!argument || !values.workspace) throw new Error('live requiere objetivo y --workspace');
+          const { registerLive } = await import('../src/live.mjs');
+          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal });
           const run = store.run(task.latestRun);
           if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
           if (task.status !== 'completed') process.exitCode = 1;

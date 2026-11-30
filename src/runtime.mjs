@@ -109,6 +109,7 @@ export async function connect(options) {
 }
 
 export async function execute(store, taskId, options = {}) {
+  if (store.task(taskId).contract.lane === 'live') throw new Error('Una tarea live no se ejecuta con un motor; se registra con phantom live');
   const owned = options.knowledge === undefined;
   const ownSkills = options.skills === undefined;
   let knowledge = options.knowledge;
