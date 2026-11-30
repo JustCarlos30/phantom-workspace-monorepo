@@ -1,0 +1,82 @@
+import { mkdir, writeFile, realpath, lstat } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { workspaceRoot, snapshot, hash } from './workspace.mjs';
+import { writeTaskPatch } from './evidence.mjs';
+import { judgePolicy, laneFor } from './policy.mjs';
+import { processTracker } from './managed-process.mjs';
+import { check } from './checks.mjs';
+
+const save = (file, value) => writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
+const inside = (root, file) => { const rel = path.relative(root, file); return rel === '' || rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
+const git = (cwd, args, encoding = 'utf8') => execFileSync('git', ['--no-optional-locks', '--literal-pathspecs', ...args], { cwd, encoding, maxBuffer: 50 * 1024 * 1024 });
+const list = text => text.split('\0').filter(Boolean);
+
+// Archivos de HEAD con modo y blob, sin seguir enlaces.
+function headEntries(root, files) {
+  const entries = {};
+  if (!files.length) return entries;
+  for (const line of list(git(root, ['ls-tree', '-z', 'HEAD', '--', ...files]))) {
+    const [meta, file] = [line.slice(0, line.indexOf('\t')), line.slice(line.indexOf('\t') + 1)];
+    const [mode, type, blob] = meta.split(' ');
+    if (type === 'blob') entries[file] = { mode, blob };
+  }
+  return entries;
+}
+
+export function liveChanges(root) {
+  try { git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']); }
+  catch { throw new Error('El registro live requiere un commit HEAD'); }
+  return [...new Set([...list(git(root, ['diff', '--name-only', '--no-renames', '-z', 'HEAD'])), ...list(git(root, ['ls-files', '--others', '--exclude-standard', '-z']))])].sort();
+}
+
+export async function registerLive(store, { goal, workspace, artifacts, signal } = {}) {
+  const root = await workspaceRoot(workspace), policy = await judgePolicy(root);
+  const changed = liveChanges(root);
+  if (!changed.length) throw new Error('No hay cambios respecto a HEAD que registrar');
+  const head = headEntries(root, changed);
+  const routed = laneFor(policy, changed), refused = [];
+  for (const file of changed) {
+    let link = head[file]?.mode === '120000';
+    try { link ||= (await lstat(path.join(root, file))).isSymbolicLink(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (!routed.files.live.includes(file)) refused.push(`${file} (fuera de live.paths)`);
+    else if (link) refused.push(`${file} (enlace simbólico)`);
+    else if (file.split('/').some(part => ['AGENTS.md', 'phantom.policy.json'].includes(part))) refused.push(`${file} (archivo protegido)`);
+  }
+  if (refused.length) throw new Error(`El registro live no admite: ${refused.join(', ')}`);
+  if (!artifacts || inside(root, path.resolve(artifacts))) throw new Error('La evidencia debe estar fuera del workspace');
+  await mkdir(artifacts, { recursive: true, mode: 0o700 });
+  const artifactRoot = await realpath(artifacts);
+  if (inside(root, artifactRoot)) throw new Error('La evidencia debe estar fuera del workspace');
+
+  const task = store.create({ goal, lane: 'live', workspace: root, scope: changed, checks: policy.live.checks ?? [] }), spec = task.contract;
+  const originals = {}, base = { revision: git(root, ['rev-parse', 'HEAD']).trim(), entries: {} };
+  for (const file of spec.scope) {
+    const entry = head[file];
+    if (!entry) { originals[file] = null; continue; }
+    const bytes = git(root, ['cat-file', 'blob', entry.blob], 'buffer');
+    originals[file] = bytes.toString('base64');
+    base.entries[file] = { hash: hash(bytes), mode: parseInt(entry.mode.slice(-3), 8) };
+  }
+  const run = store.begin(task.id, base, root), directory = path.join(artifactRoot, run.id);
+  store.patchRun(run.id, { artifacts: directory });
+  const tracker = processTracker(store, run.id, directory), timeout = AbortSignal.timeout(spec.budget.timeoutMs), stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  try {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    await save(path.join(directory, 'contract.json'), spec); await save(path.join(directory, 'base.json'), base); await save(path.join(directory, 'originals.json'), originals);
+    const initial = await snapshot(root);
+    if (JSON.stringify(liveChanges(root)) !== JSON.stringify(changed)) throw new Error('El workspace cambió durante la admisión live');
+    store.phase(run.id, 'verifying');
+    const checks = []; for (const item of spec.checks) checks.push(await check(root, item, stop, tracker));
+    stop.throwIfAborted();
+    const final = await snapshot(root), stable = final.hash === initial.hash;
+    const patch = await writeTaskPatch(path.join(directory, 'revision-0'), root, spec, originals, base, final);
+    const proof = { stage: 'live', workspace: root, passed: stable && checks.every(c => c.passed), stable, snapshot: final.hash, revision: base.revision, changed, checks, patch, modelsCalled: 0 };
+    const file = path.join(directory, 'verification-0.json'); await save(file, proof); store.evidence(run.id, { ...proof, file });
+    if (!stable) throw new Error('El workspace cambió durante los checks live');
+    const failed = checks.filter(c => !c.passed).map(c => c.name);
+    if (failed.length) throw new Error(`Checks live fallidos: ${failed.join(', ')}`);
+    if ((await snapshot(root)).hash !== final.hash) throw new Error('Evidencia obsoleta tras verificar');
+    return store.finish(run.id, 'completed', 'Cambio live registrado sin llamar al modelo', { snapshot: final.hash, changed, artifacts: directory, summary: 'Cambio live registrado; cero llamadas al modelo.' });
+  } catch (error) { return store.finish(run.id, signal?.aborted ? 'cancelled' : 'blocked', error.message, { artifacts: directory }); }
+}
