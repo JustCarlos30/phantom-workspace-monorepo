@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm, unlink, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, unlink, symlink, readdir, stat, chmod } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { judgePolicy, laneFor } from '../src/policy.mjs';
-import { contract } from '../src/contract.mjs';
+import { contract, lintContract } from '../src/contract.mjs';
 import { registerLive } from '../src/live.mjs';
 import { execute } from '../src/runtime.mjs';
 import { Store } from '../src/store.mjs';
@@ -131,6 +131,72 @@ test('execute rechaza una tarea live sin arrancar motor', async t => {
   const task = f.store.create({ goal: 'g', lane: 'live', workspace: f.root, scope: ['docs/a.md'] });
   await assert.rejects(execute(f.store, task.id, { model: 'claude-code/fake', binary: ['/nonexistent'] }), /phantom live/);
   assert.equal(f.store.task(task.id).status, 'ready');
+});
+
+async function tree(root) {
+  const out = {};
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    const file = path.join(entry.parentPath, entry.name), rel = path.relative(root, file);
+    if (rel === '.git' || rel.startsWith(`.git${path.sep}`) || !entry.isFile()) continue;
+    out[rel] = { bytes: (await readFile(file)).toString('base64'), exec: ((await stat(file)).mode & 0o111) !== 0 };
+  }
+  return out;
+}
+
+test('el parche live reproduce el árbol de trabajo en un clon limpio de HEAD', async t => {
+  const f = await repo(t);
+  await writeFile(path.join(f.root, 'docs/run.sh'), '#!/bin/sh\necho hi\n');
+  await writeFile(path.join(f.root, 'docs/img.bin'), Buffer.from([0, 1, 2, 255, 0, 10]));
+  execFileSync('git', ['add', '.'], { cwd: f.root });
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'más'], { cwd: f.root });
+  // modificado y parcialmente en el índice
+  await writeFile(path.join(f.root, 'docs/a.md'), 'dos\n');
+  execFileSync('git', ['add', 'docs/a.md'], { cwd: f.root });
+  await writeFile(path.join(f.root, 'docs/a.md'), 'dos\ntres\n');
+  await unlink(path.join(f.root, 'docs/old.md'));
+  await writeFile(path.join(f.root, 'docs/nuevo con espacios.md'), 'hola\n');
+  await chmod(path.join(f.root, 'docs/run.sh'), 0o755);
+  await writeFile(path.join(f.root, 'docs/img.bin'), Buffer.from([0, 9, 8, 255, 254, 0, 0]));
+
+  const task = await registerLive(f.store, { goal: 'g', workspace: f.root, artifacts: f.artifacts });
+  assert.equal(task.status, 'completed', task.reason);
+  assert.deepEqual(task.contract.scope, ['docs/a.md', 'docs/img.bin', 'docs/nuevo con espacios.md', 'docs/old.md', 'docs/run.sh']);
+  const patch = f.store.run(task.latestRun).evidence.at(-1).patch;
+
+  const clone = path.join(f.home, 'clone');
+  execFileSync('git', ['clone', '--quiet', f.root, clone]);
+  execFileSync('git', ['apply', '-p1', patch], { cwd: clone });
+  const expected = await tree(f.root), actual = await tree(clone);
+  assert.equal(actual['docs/run.sh'].exec, true);
+  assert.equal(actual['docs/old.md'], undefined);
+  assert.deepEqual(actual, expected);
+});
+
+test('contrato live sin scope se rechaza', () => {
+  assert.throws(() => contract({ goal: 'g', lane: 'live', workspace: '/tmp/x' }), /alcance/);
+});
+
+test('una política con live no altera la normalización de inspect, direct y coordinated', async t => {
+  const root = await policyRoot(t, { judgeRequired: [] });
+  const plain = JSON.stringify({ judgeRequired: [] }), withLive = JSON.stringify({ judgeRequired: [], live: { paths: ['docs'], checks: [] } });
+  const checks = [{ name: 'c', argv: [process.execPath, '-e', '0'] }];
+  const inputs = [
+    { goal: 'g', lane: 'inspect', workspace: root },
+    { goal: 'g', lane: 'direct', workspace: root, scope: ['a.txt'], checks },
+    { goal: 'g', lane: 'coordinated', workspace: root, scope: ['a.txt', 'b.txt'], checks, coordination: { children: [{ key: 'uno', goal: 'u', scope: ['a.txt'], checks }, { key: 'dos', goal: 'd', scope: ['b.txt'], checks }] } },
+  ];
+  const run = async () => { const out = []; for (const input of inputs) out.push({ spec: contract(input), lint: await lintContract(input) }); return out; };
+  await writeFile(path.join(root, 'phantom.policy.json'), plain);
+  const before = await run();
+  await writeFile(path.join(root, 'phantom.policy.json'), withLive);
+  assert.deepEqual(await run(), before);
+});
+
+test('una clave live inválida hace fallar judgePolicy con policy_invalid sin política parcial', async t => {
+  const root = await policyRoot(t, { judgeRequired: ['src'], live: { paths: ['docs'], bogus: true } });
+  let result;
+  await assert.rejects(async () => { result = await judgePolicy(root); }, /policy_invalid/);
+  assert.equal(result, undefined);
 });
 
 test('CLI lane y live de extremo a extremo', async t => {
