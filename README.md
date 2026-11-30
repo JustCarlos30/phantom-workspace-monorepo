@@ -188,10 +188,11 @@ phantom ledger --since 2026-11-01 --workspace /ruta/al/repo --alerts
 
 `phantom board [--since YYYY-MM-DD] [--workspace RUTA] [--json]` es un tablero de solo
 lectura sobre lo que `ledger` no dice: gasto frente a `maxTokens` por tarea, runs
-fallidos/bloqueados por causa (provider, budget, judge, contract, work, interrupted),
+fallidos/bloqueados por causa (provider, budget, judge, contract, harness, work, interrupted),
 tiempo por fase, costo por objetivo (intentos y tokens hasta lograrlo) y límites. De
 Codex muestra su cuota; de Claude solo **avisos observados** ("You've hit your … limit")
-en los runs y transcripts, nunca un porcentaje. Un dato ausente se informa como `null`/`n/d`,
+en los runs y en registros de error reales de los transcripts (no en respuestas que citan
+la frase), por clase con su último visto, reinicio y si sigue activo; nunca un porcentaje. Un dato ausente se informa como `null`/`n/d`,
 no como 0, y una fuente ausente avisa por stderr y deja su sección en `null`.
 
 `ledger` consulta en solo lectura los intentos de Phantom, la base local de OpenCode

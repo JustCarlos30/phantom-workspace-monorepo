@@ -30,10 +30,11 @@ export function classifyBlock(reason) {
     else if (independent) text = independent[1];
     else break;
   }
-  if (/5-hour limit|weekly limit|session limit|rate_limit|OpenCode GET|claude_code_error/i.test(text)) return 'provider';
+  if (/judge_/.test(text)) return 'judge';
+  if (/5-hour limit|weekly limit|session limit|rate_limit|OpenCode (GET|POST)|claude_code_error|El motor reportó un error|fetch failed/i.test(text)) return 'provider';
   if (/Presupuesto/.test(text)) return 'budget';
-  if (/judge_rejected|judge_failed|judge_invalid_verdict/.test(text)) return 'judge';
-  if (/PHANTOM_GATE_REFUSED|Check inicial no ejecutable|regresión previa|unauthorized_request|admisi[oó]n/i.test(text)) return 'contract';
+  if (/EISDIR|El verificador no terminó de forma controlada|process_guard/.test(text)) return 'harness';
+  if (/PHANTOM_GATE_REFUSED|Check inicial no ejecutable|regresión previa|unauthorized_request|admisi[oó]n|no acreditan pruebas suficientes|comprobaciones iniciales modificaron|checks modificaron el artefacto|git_dirty/i.test(text)) return 'contract';
   if (/Verificación fallida|No hay un cambio atribuible|verificación conjunta falló/i.test(text)) return 'work';
   if (/recovery|recuperaci[oó]n|controlador (perdido|muerto)|controlador.*perdid/i.test(text)) return 'interrupted';
   return 'unknown';
@@ -51,7 +52,7 @@ const inside = (root, project) => {
  * Pure summary. tasks/runs: documents already read, or null when the store is absent.
  * claudeHits: result of claudeLimitHits or null; codexQuota: result of codexQuota or null.
  */
-export function board({ tasks = null, runs = null, since, workspace = null, claudeHits = null, codexQuota = null } = {}) {
+export function board({ tasks = null, runs = null, since, workspace = null, claudeHits = null, codexQuota = null, now = Date.now() } = {}) {
   const root = workspace ? path.resolve(workspace) : null;
   const byTask = new Map((tasks ?? []).map(task => [task.id, task]));
   let selected = null;
@@ -85,9 +86,9 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
     for (const run of selected) {
       if (run.status !== 'failed' && run.status !== 'blocked') continue;
       const cause = classifyBlock(run.reason);
-      const entry = causes[cause] ??= { runs: 0, tokens: 0, unknownTokens: 0, runIds: [] };
+      const entry = causes[cause] ??= { runs: 0, tokens: null, unknownTokens: 0, runIds: [] };
       entry.runs++; entry.runIds.push(run.id);
-      if (known(run.tokensSpent)) entry.tokens += run.tokensSpent; else entry.unknownTokens++;
+      if (known(run.tokensSpent)) entry.tokens = (entry.tokens ?? 0) + run.tokensSpent; else entry.unknownTokens++;
     }
     result.blocks = { total: sum(Object.values(causes).map(entry => entry.runs)), causes };
 
@@ -124,17 +125,22 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
     let claude = null;
     if (claudeAvailable) {
       const classes = {};
-      const add = (kind, at, text, from) => {
-        const entry = classes[kind] ??= { count: 0, fromRuns: 0, fromTranscripts: 0, last: null };
+      const add = (kind, at, text, from, resetsAt = null) => {
+        const entry = classes[kind] ??= { count: 0, fromRuns: 0, fromTranscripts: 0, last: null, resetsAt: null, active: null };
         entry.count++; entry[from]++;
-        if (at && (!entry.last || at > entry.last.at)) entry.last = { at, text };
+        if (at && (!entry.last || at > entry.last.at)) { entry.last = { at, text }; entry.resetsAt = resetsAt ?? null; }
+        else if (resetsAt && !entry.resetsAt) entry.resetsAt = resetsAt;
       };
       for (const run of selected ?? []) {
         if (run.status !== 'failed' && run.status !== 'blocked') continue;
         const kind = limitClass(String(run.reason ?? '').match(/(5-hour|weekly|session) limit/i)?.[0] ?? '');
         if (kind) add(kind, run.endedAt ?? run.startedAt, run.reason, 'fromRuns');
       }
-      for (const hit of claudeHits ?? []) add(hit.class ?? 'other', hit.at, hit.text, 'fromTranscripts');
+      for (const hit of claudeHits ?? []) add(hit.class ?? 'other', hit.at, hit.text, 'fromTranscripts', hit.resetsAt);
+      for (const entry of Object.values(classes)) {
+        const reset = entry.resetsAt ? new Date(entry.resetsAt).getTime() : NaN;
+        entry.active = Number.isNaN(reset) ? null : reset > now;
+      }
       claude = { note: 'avisos observados; Claude no publica porcentaje de cuota local', transcripts: claudeHits !== null, runs: selected !== null, classes };
     }
     result.limits = { codex: codexQuota ?? null, claude };
@@ -166,7 +172,7 @@ export function renderBoard(data) {
     else {
       const entries = Object.entries(claude.classes);
       lines.push(`  Claude (avisos observados, sin porcentaje de cuota): ${entries.length ? '' : 'ninguno'}`.trimEnd());
-      for (const [kind, entry] of entries) lines.push(`    ${kind}: ${entry.count}${entry.last ? `; último ${entry.last.at}: ${String(entry.last.text).slice(0, 160)}` : ''}`);
+      for (const [kind, entry] of entries) lines.push(`    ${kind}: ${entry.count}${entry.last ? `; último ${entry.last.at}: ${String(entry.last.text).slice(0, 160)}` : ''}; reinicio ${entry.resetsAt ?? 'n/d'}; activo ${entry.active === null ? 'n/d' : entry.active ? 'sí' : 'no'}`);
     }
   });
   return lines.join('\n');

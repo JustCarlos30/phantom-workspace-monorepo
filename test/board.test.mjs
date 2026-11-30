@@ -24,6 +24,14 @@ test('classifyBlock covers every cause and unwraps prefixes', () => {
     unknown: ['otra cosa', undefined],
   };
   for (const [cause, reasons] of Object.entries(cases)) for (const reason of reasons) assert.equal(classifyBlock(reason), cause, String(reason));
+  const added = {
+    contract: ['no acreditan pruebas suficientes', 'comprobaciones iniciales modificaron x', 'checks modificaron el artefacto', 'git_dirty'],
+    judge: ['judge_required', 'judge_rejected: fetch failed', 'judge_failed OpenCode POST /x'],
+    provider: ['El motor reportó un error', 'OpenCode POST /session 500', 'fetch failed'],
+    harness: ['EISDIR: illegal operation', 'El verificador no terminó de forma controlada', 'process_guard'],
+    unknown: ['', null],
+  };
+  for (const [cause, reasons] of Object.entries(added)) for (const reason of reasons) assert.equal(classifyBlock(reason), cause, String(reason));
   assert.equal(classifyBlock('Hijo a: Presupuesto de tokens agotado'), 'budget');
   assert.equal(classifyBlock('continue-independent: step (failed: judge_rejected)'), 'judge');
 });
@@ -44,6 +52,33 @@ test('blocks group failed and blocked runs by cause with tokens', () => {
   const { blocks } = board({ tasks: [task('t', 100)], runs, since: '2026-11-01' });
   assert.equal(blocks.total, 2);
   assert.deepEqual(blocks.causes.work, { runs: 2, tokens: 10, unknownTokens: 1, runIds: ['r1', 'r2'] });
+});
+
+test('blocks: tokens is null when no run of the cause has known tokens', () => {
+  const runs = [run('r1', 't', { status: 'failed', reason: 'judge_rejected' }), run('r2', 't', { status: 'failed', reason: 'judge_failed', tokensSpent: 0 })];
+  const more = [run('r3', 't', { status: 'failed', reason: 'git_dirty' })];
+  const { blocks } = board({ tasks: [task('t', 100)], runs: [...runs, ...more], since: '2026-11-01' });
+  assert.equal(blocks.causes.judge.tokens, 0);
+  assert.equal(blocks.causes.contract.tokens, null);
+  assert.match(renderBoard({ budget: null, phases: null, objectives: null, limits: null, blocks }), /contract: 1 runs, n\/d tokens \(\+1 sin dato\)/);
+});
+
+test('limits: claude classes carry resetsAt and active against an injectable now', () => {
+  const hits = [{ class: '5-hour', at: '2026-11-12T00:00:00.000Z', text: 'a', resetsAt: '2026-11-12T05:00:00.000Z' },
+    { class: 'weekly', at: '2026-11-12T00:00:00.000Z', text: 'b', resetsAt: null }];
+  const input = { tasks: [task('t', 1)], runs: [], since: '2026-11-01', claudeHits: hits };
+  const early = board({ ...input, now: Date.parse('2026-11-12T01:00:00.000Z') }).limits.claude.classes;
+  assert.equal(early['5-hour'].active, true);
+  assert.equal(early['5-hour'].resetsAt, '2026-11-12T05:00:00.000Z');
+  assert.equal(early.weekly.active, null);
+  assert.equal(board({ ...input, now: Date.parse('2026-11-12T06:00:00.000Z') }).limits.claude.classes['5-hour'].active, false);
+});
+
+test('blocks: a cause with known tokens sums them and keeps unknownTokens', () => {
+  const runs = [run('r1', 't', { status: 'failed', reason: 'git_dirty', tokensSpent: 5 }), run('r2', 't', { status: 'failed', reason: 'git_dirty', tokensSpent: 7 }),
+    run('r3', 't', { status: 'failed', reason: 'git_dirty' })];
+  const { blocks } = board({ tasks: [task('t', 100)], runs, since: '2026-11-01' });
+  assert.deepEqual(blocks.causes.contract, { runs: 3, tokens: 12, unknownTokens: 1, runIds: ['r1', 'r2', 'r3'] });
 });
 
 test('phases collapse agent_round_N and verification_N; runs without timings are reported', () => {
@@ -94,7 +129,7 @@ test('CLI board reads a temporary store without writing and warns about absent s
   store.db.close();
   const claude = path.join(dir, 'claude');
   await mkdir(claude);
-  await writeFile(path.join(claude, 's.jsonl'), JSON.stringify({ type: 'assistant', uuid: 'u1', timestamp: new Date().toISOString(), message: { content: [{ type: 'text', text: "You've hit your session limit · resets 5pm" }] } }) + '\n');
+  await writeFile(path.join(claude, 's.jsonl'), JSON.stringify({ type: 'assistant', uuid: 'u1', isApiErrorMessage: true, timestamp: new Date().toISOString(), message: { content: [{ type: 'text', text: "You've hit your session limit · resets 5pm" }] } }) + '\n');
   const result = spawnSync(process.execPath, [cli, 'board', '--json', '--data', dir, '--claude-dir', claude, '--codex-dir', path.join(dir, 'nope')], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   const output = JSON.parse(result.stdout);
