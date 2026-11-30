@@ -98,6 +98,22 @@ test('objectives: attempts, retries and tokens in achieved and never-achieved go
   assert.deepEqual(objectives.aggregate, { objectives: 3, achieved: 2, achievedAfterRetry: 1, tokensPerAchieved: 150, tokensInNeverAchieved: 70 });
 });
 
+test('blocks: usa run.cause cuando existe y clasifica por texto solo los runs antiguos', () => {
+  const tasks = [task('t', 1, 'blocked')];
+  const runs = [run('a', 't', { status: 'failed', reason: 'Presupuesto agotado', cause: 'harness', tokensSpent: 5 }), run('b', 't', { status: 'failed', reason: 'Presupuesto agotado', tokensSpent: 7 })];
+  const { blocks } = board({ tasks, runs, since: '2026-11-01' });
+  assert.deepEqual(Object.fromEntries(Object.entries(blocks.causes).map(([cause, entry]) => [cause, entry.runIds])), { harness: ['a'], budget: ['b'] });
+});
+
+test('objectives: una tarea superseded y su sucesora cuentan como un solo objetivo', () => {
+  const tasks = [task('old', 1, 'superseded', { supersededBy: 'new' }), task('new', 1, 'completed', { supersedes: 'old' }), task('solo', 1, 'completed')];
+  const runs = [run('a', 'old', { tokensSpent: 100 }), run('b', 'new', { tokensSpent: 50 }), run('c', 'solo', { tokensSpent: 10 })];
+  const { objectives } = board({ tasks, runs, since: '2026-11-01' });
+  assert.deepEqual(objectives.objectives.find(item => item.taskId === 'new'), { taskId: 'new', attempts: 2, tokens: 150, unknownTokenRuns: 0, completed: true });
+  assert.equal(objectives.objectives.length, 2);
+  assert.equal(objectives.aggregate.achieved, 2);
+});
+
 test('since and workspace filter runs', () => {
   const runs = [run('old', 't', { startedAt: '2026-01-01T12:00:00.000Z', tokensSpent: 1 }), run('other', 't', { workspace: '/elsewhere', tokensSpent: 2 }), run('new', 't', { tokensSpent: 4 })];
   const input = { tasks: [task('t', 10)], runs, since: '2026-11-01' };

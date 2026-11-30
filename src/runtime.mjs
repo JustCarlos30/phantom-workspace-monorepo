@@ -8,6 +8,7 @@ import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
 import { check, checkCacheKey, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
+import { baselineProblem } from './preflight.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills, SkillSession } from './skills.mjs';
@@ -261,14 +262,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           if (!baseline[i].cached) await checkCache.put(keys[i], rawResults[i], { runId: run.id, at: new Date().toISOString() });
         }
       }
-      const uncontrolled = baseline.find(r => r.error?.startsWith('process_guard:'));
-      if (uncontrolled) throw new Error(`El verificador no terminó de forma controlada: ${uncontrolled.error}`);
-      if (baseline.some(r => !r.tddBaseline && ['missing_test_report', 'invalid_test_report', 'insufficient_passing_tests'].includes(r.error))) {
-        throw new Error('Las comprobaciones no acreditan pruebas suficientes; revisa filtros, reporter y mínimo requerido antes de ejecutar');
-      }
-      const unavailable = baseline.find(r => r.error && !r.tddBaseline && r.error !== 'test_failures');
-      if (unavailable) throw new Error(`Check inicial no ejecutable (${unavailable.name}): ${unavailable.error}; revisa comando, entorno y timeout en baseline-checks.json`);
-      if (baseline.some((r, i) => spec.checks[i].kind === 'regression' && !r.passed)) throw new Error('Hay una regresión previa al cambio; consulta baseline-checks.json');
+      const problem = baselineProblem(baseline, spec.checks);
+      if (problem) throw new Error(problem);
       const tddChecks = baseline.filter(r => r.tddBaseline).map(r => r.name);
       if (tddChecks.length) store.event(taskId, run.id, 'preflight.tdd_baseline', { checks: tddChecks });
     });

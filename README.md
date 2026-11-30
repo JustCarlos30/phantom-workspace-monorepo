@@ -195,6 +195,15 @@ en los runs y en registros de error reales de los transcripts (no en respuestas 
 la frase), por clase con su último visto, reinicio y si sigue activo; nunca un porcentaje. Un dato ausente se informa como `null`/`n/d`,
 no como 0, y una fuente ausente avisa por stderr y deja su sección en `null`.
 
+Estados honestos: al bloquearse, la tarea y su run guardan `cause` (la misma clasificación de
+`board`; `blockAdmission` sin causa reconocida usa `contract`) y se elimina al dejar `blocked`.
+`phantom create CONTRATO.json --supersedes ID` registra que la tarea nueva sustituye a una
+`blocked` o `cancelled` del mismo proyecto; solo cuando la nueva llega a `completed`, la anterior
+pasa a `superseded` (terminal, evento `task.superseded`) y `board` las cuenta como un objetivo.
+`phantom expire --older-than Nd [--workspace RUTA] [--dry-run]` pasa a `expired` (terminal) las
+tareas `ready` o `blocked` sin cambios hace más de N días (N >= 1), nunca con run activo o lease
+ni hijos de una card no caducada, y lista las afectadas; `--dry-run` no escribe.
+
 `ledger` consulta en solo lectura los intentos de Phantom, la base local de OpenCode
 (`~/.local/share/opencode/opencode.db`), las sesiones de Codex (`~/.codex/sessions`)
 y los transcripts de Claude Code (`~/.claude/projects`). Las rutas externas se
@@ -333,6 +342,13 @@ card sin plan de hijos, más de 10 archivos sin `budget` explícito, tests
 (`node --test`, `npm test`, `npm run test*`) sin `timeoutMs` explícito (default 30 s),
 y `maxRepairs: 0` con más de 5 archivos. Las mismas reglas se aplican a cada hijo
 con su `key` como prefijo. Una card sin plan conserva su condición de borrador.
+
+`phantom create CONTRATO.json --validate` ejecuta además los checks base del contrato
+(tras el lint y antes de registrar) con las mismas reglas del preflight de un run:
+si el contrato no sería admitido, falla con `Validación de contrato: <mensaje>` más una
+línea por check y no registra ninguna tarea. También falla si los checks modifican el
+workspace. Los checks TDD (`minNewPassedTests` sobre pruebas aún inexistentes) se admiten.
+Sin `--validate`, `create` no ejecuta ningún check. `--validate` solo vale con `create`.
 
 Para exigir crecimiento de una suite, un check directo `node --test` admite
 `minNewPassedTests` (entero positivo), además de `minPassedTests`. La base solo
