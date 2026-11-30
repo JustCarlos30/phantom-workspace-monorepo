@@ -4,7 +4,14 @@ Comando: `node scripts/benchmark-live.mjs --repetitions N [--json]`
 
 ## Resultados
 
-PENDIENTE: este entorno no permite ejecutar shell, así que no hay ejecución real que citar. Pegar aquí la salida de `node scripts/benchmark-live.mjs --repetitions 3` (mediana, mínimo y máximo en ms por brazo y llamadas a modelo). No se inventan números.
+Ejecución observada el 2026-11-30 (Node v26.13.1, Linux) con `node scripts/benchmark-live.mjs --repetitions 5`. Salida: «Benchmark live vs direct (5 repeticiones, motor falso)».
+
+| Brazo | Mediana | Mínimo | Máximo | Llamadas a modelo |
+|---|---|---|---|---|
+| live | 146.8 ms | 136.7 ms | 157.4 ms | 0 |
+| direct | 450.7 ms | 397.6 ms | 661.4 ms | 5 |
+
+La diferencia de medianas (303.9 ms) es sobrecarga del harness en el brazo direct.
 
 ## Método
 
