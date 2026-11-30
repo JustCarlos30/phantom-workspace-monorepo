@@ -53,6 +53,11 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
        [--codex-dir RUTA] [--claude-dir RUTA]                fases, objetivos y avisos de límite
+  create CONTRATO.json --supersedes ID  Sustituir una tarea blocked/cancelled del mismo proyecto; al completar
+                                       la nueva, la anterior pasa a superseded (terminal)
+  expire --older-than Nd [--workspace RUTA] [--dry-run]
+                                       Pasar a expired (terminal) tareas ready/blocked sin cambios hace más de N días
+                                       (N >= 1); nunca con intento activo o lease, ni hijos de una card vigente
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
   amend ID [--max-tokens N] [--max-turns N] [--max-tools N] --reason T [--contract-revision R]
                                        Ampliar (solo crecer, atómico) límites de una tarea ready/blocked
@@ -147,6 +152,7 @@ try {
     abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
+    supersedes: { type: 'string' }, 'older-than': { type: 'string' },
     execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
   } });
   const [command, argument] = positionals;
@@ -355,12 +361,14 @@ try {
         if (values.json) output(result); else console.log(result.text);
       } else {
         store = new Store(path.join(data, 'phantom.sqlite'), { readOnly: command === 'migrate-projects' && values['dry-run'] === true });
-        const admit = async input => {
+        if (values.supersedes !== undefined && command !== 'create') throw new Error('--supersedes solo se utiliza con create');
+        if (values['older-than'] !== undefined && command !== 'expire') throw new Error('--older-than solo se utiliza con expire');
+        const admit = async (input, options) => {
           const normalized = contract(input);
           const { errors, warnings } = await lintContract(input, normalized);
           for (const warning of warnings) console.error(`Phantom: aviso: ${warning}`);
           if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
-          const task = store.create(normalized);
+          const task = store.create(normalized, options);
           if (warnings.length) {
             task.admissionWarnings = warnings;
             store.saveTask(task);
@@ -398,7 +406,13 @@ try {
           if (!result.ok) process.exitCode = 1;
         } else if (command === 'create') {
           if (!argument) throw new Error('Falta el archivo del contrato');
-          output(await admit(JSON.parse(await readFile(argument, 'utf8'))));
+          output(await admit(JSON.parse(await readFile(argument, 'utf8')), values.supersedes === undefined ? undefined : { supersedes: values.supersedes }));
+        } else if (command === 'expire') {
+          const days = /^[1-9]\d*d$/.test(values['older-than'] ?? '') ? Number(values['older-than'].slice(0, -1)) : NaN;
+          if (!Number.isSafeInteger(days)) throw new Error('expire requiere --older-than Nd con N entero >= 1');
+          const dryRun = values['dry-run'] === true;
+          const filter = values.workspace ? await store.taskScope(path.resolve(values.workspace)) : undefined;
+          output(store.expire({ olderThanDays: days, dryRun, filter }));
         } else if (command === 'list') {
           if (values.scope && (values.scope.length !== 1 || !['project', 'worktree'].includes(values.scope[0]))) throw new Error('list --scope debe ser project o worktree');
           const inScope = values.workspace ? await store.taskScope(path.resolve(values.workspace), values.scope?.[0]) : () => true;

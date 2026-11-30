@@ -85,7 +85,7 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
     const causes = {};
     for (const run of selected) {
       if (run.status !== 'failed' && run.status !== 'blocked') continue;
-      const cause = classifyBlock(run.reason);
+      const cause = typeof run.cause === 'string' && run.cause ? run.cause : classifyBlock(run.reason);
       const entry = causes[cause] ??= { runs: 0, tokens: null, unknownTokens: 0, runIds: [] };
       entry.runs++; entry.runIds.push(run.id);
       if (known(run.tokensSpent)) entry.tokens = (entry.tokens ?? 0) + run.tokensSpent; else entry.unknownTokens++;
@@ -105,11 +105,21 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
     result.phases = { runsWithTimings: withTimings, runsWithoutTimings: selected.length - withTimings,
       byName: Object.fromEntries(Object.entries(phases).map(([name, values]) => [name, { count: values.length, totalMs: sum(values), medianMs: median(values) }])) };
 
-    const objectives = perTask.map(item => {
-      const taskRuns = grouped.get(item.taskId);
-      return { taskId: item.taskId, attempts: taskRuns.length, tokens: item.spent,
-        unknownTokenRuns: taskRuns.filter(run => !known(run.tokensSpent)).length, completed: byTask.get(item.taskId)?.status === 'completed' };
-    });
+    // Una tarea superseded y su sucesora son un solo objetivo, identificado por la sucesora final.
+    const finalOf = taskId => {
+      const seen = new Set();
+      let task = byTask.get(taskId);
+      while (task?.status === 'superseded' && task.supersededBy && byTask.has(task.supersededBy) && !seen.has(task.id)) { seen.add(task.id); task = byTask.get(task.supersededBy); }
+      return task?.id ?? taskId;
+    };
+    const merged = new Map();
+    for (const [taskId, taskRuns] of grouped) {
+      const key = finalOf(taskId);
+      if (!merged.has(key)) merged.set(key, []);
+      merged.get(key).push(...taskRuns);
+    }
+    const objectives = [...merged].map(([taskId, taskRuns]) => ({ taskId, attempts: taskRuns.length, tokens: spentOf(taskRuns),
+      unknownTokenRuns: taskRuns.filter(run => !known(run.tokensSpent)).length, completed: byTask.get(taskId)?.status === 'completed' }));
     const achieved = objectives.filter(item => item.completed);
     const achievedTokens = achieved.map(item => item.tokens).filter(known);
     const neverTokens = objectives.filter(item => !item.completed).map(item => item.tokens).filter(known);

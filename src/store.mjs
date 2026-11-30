@@ -6,6 +6,7 @@ import { contract, lintContract, budgetCeiling } from './contract.mjs';
 import { processIdentity, processStatus } from './process-identity.mjs';
 import { projectIdentity, workspaceRoot } from './workspace.mjs';
 import { enginePolicy } from './policy.mjs';
+import { classifyBlock } from './board.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}_${randomUUID()}`;
@@ -35,9 +36,39 @@ export class Store {
   event(taskId, runId, type, data = {}) {
     this.db.prepare('INSERT INTO events(task_id,run_id,at,type,data) VALUES (?,?,?,?,?)').run(taskId, runId, now(), type, JSON.stringify(data));
   }
-  create(input) {
+  create(input, { supersedes } = {}) {
     const spec = contract(input);
-    return this.transaction(() => this.insertTask(spec));
+    return this.transaction(() => {
+      if (supersedes === undefined) return this.insertTask(spec);
+      const old = this.task(supersedes);
+      if (!['blocked', 'cancelled'].includes(old.status)) throw new Error(`--supersedes requiere una tarea blocked o cancelled, no ${old.status}`);
+      const task = this.insertTask(spec, { supersedes });
+      if (!old.project?.id || old.project.id !== task.project.id) throw new Error('--supersedes requiere una tarea del mismo proyecto');
+      return task;
+    });
+  }
+  // Caducidad: solo tareas ready/blocked sin intento activo ni lease; un hijo solo caduca con su card.
+  expire({ olderThanDays, dryRun = false, filter = () => true, at = Date.now() } = {}) {
+    if (!Number.isSafeInteger(olderThanDays) || olderThanDays < 1) throw new Error('--older-than debe ser un entero de días >= 1');
+    const limit = at - olderThanDays * 86400000;
+    const run = () => {
+      const expired = new Set(), affected = [];
+      const active = taskId => this.db.prepare('SELECT document FROM runs WHERE task_id=?').all(taskId).map(parse)
+        .some(r => ['running', 'verifying', 'recovering'].includes(r.status) || this.db.prepare('SELECT 1 FROM leases WHERE run_id=?').get(r.id));
+      for (const task of this.list()) {
+        if (task.status === 'expired') { expired.add(task.id); continue; }
+        if (!['ready', 'blocked'].includes(task.status) || !(Date.parse(task.updatedAt) < limit) || !filter(task) || active(task.id)) continue;
+        if (task.parentTaskId && !expired.has(task.parentTaskId)) continue;
+        expired.add(task.id);
+        const reason = `Caducada: sin cambios desde hace más de ${olderThanDays} días`;
+        affected.push({ id: task.id, kind: task.kind, from: task.status, updatedAt: task.updatedAt });
+        if (dryRun) continue;
+        task.status = 'expired'; task.reason = reason; this.saveTask(task);
+        this.event(task.id, null, 'task.expired', { reason, olderThanDays });
+      }
+      return affected;
+    };
+    return dryRun ? run() : this.transaction(run);
   }
   insertTask(spec, relation = {}) {
     for (const dep of spec.dependencies) this.task(dep);
@@ -269,6 +300,7 @@ export class Store {
   }
   saveTask(task) {
     task.updatedAt = now();
+    if (task.status !== 'blocked') delete task.cause;
     this.db.prepare('UPDATE tasks SET document=? WHERE id=?').run(JSON.stringify(task), task.id);
   }
   saveRun(run) { this.db.prepare('UPDATE runs SET document=? WHERE id=?').run(JSON.stringify(run), run.id); }
@@ -276,8 +308,9 @@ export class Store {
     return this.transaction(() => {
       const task = this.task(taskId);
       if (!['ready', 'blocked'].includes(task.status)) throw new Error(`No se puede cambiar la admisión de una tarea ${task.status}`);
-      task.status = 'blocked'; task.reason = reason; task.admission = { status: 'blocked', at: now(), reason };
-      this.saveTask(task); this.event(taskId, null, 'task.admission_blocked', task.admission);
+      const found = classifyBlock(reason), cause = found === 'unknown' ? 'contract' : found;
+      task.status = 'blocked'; task.reason = reason; task.cause = cause; task.admission = { status: 'blocked', at: now(), reason };
+      this.saveTask(task); this.event(taskId, null, 'task.admission_blocked', { ...task.admission, cause });
       return task;
     });
   }
@@ -434,9 +467,18 @@ export class Store {
       run.status = status === 'blocked' ? 'failed' : status;
       run.endedAt = now(); run.reason = reason; Object.assign(run, { result });
       task.status = status; task.reason = reason;
+      const cause = status === 'blocked' ? classifyBlock(reason) : undefined;
+      if (cause) { task.cause = cause; run.cause = cause; }
       this.saveRun(run); this.saveTask(task);
       this.db.prepare('DELETE FROM leases WHERE run_id=?').run(runId);
-      this.event(task.id, runId, `task.${status}`, { reason, result });
+      this.event(task.id, runId, `task.${status}`, { reason, result, ...(cause ? { cause } : {}) });
+      if (status === 'completed' && task.supersedes) {
+        const old = this.task(task.supersedes);
+        if (['blocked', 'cancelled'].includes(old.status)) {
+          old.status = 'superseded'; old.supersededBy = task.id; this.saveTask(old);
+          this.event(old.id, null, 'task.superseded', { supersededBy: task.id });
+        }
+      }
       return task;
     });
   }
