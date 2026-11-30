@@ -13,7 +13,8 @@ import { projectIdentity } from '../src/workspace.mjs';
 import { defaultVariant, renderOutcome } from '../src/communication.mjs';
 import { packageInfo } from '../src/package-info.mjs';
 import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
-import { openCodeRecords, codexRecords, codexQuota, claudeRecords } from '../src/ledger-sources.mjs';
+import { openCodeRecords, codexRecords, codexQuota, claudeRecords, claudeLimitHits } from '../src/ledger-sources.mjs';
+import { board, renderBoard } from '../src/board.mjs';
 
 const metadata = await packageInfo();
 const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode o Claude Code
@@ -50,6 +51,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   ledger [--source LISTA] [--by CAMPO]  Consumo local (default: all, day, últimos 30 días)
        [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
+  board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
+       [--codex-dir RUTA] [--claude-dir RUTA]                fases, objetivos y avisos de límite
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
   amend ID [--max-tokens N] [--max-turns N] [--max-tools N] --reason T [--contract-revision R]
                                        Ampliar (solo crecer, atómico) límites de una tarea ready/blocked
@@ -118,7 +121,7 @@ Opciones:
   --json               Salida estructurada
   --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
   --by CAMPO           ledger: day|source|model|project|session|status|kind (default day)
-  --since YYYY-MM-DD   ledger: fecha inicial inclusiva (default hace 30 días)
+  --since YYYY-MM-DD   ledger, board: fecha inicial inclusiva (default hace 30 días)
   --alerts             ledger: listar alertas en lugar de agregados
   --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db
   --codex-dir RUTA     ledger: default ~/.codex/sessions
@@ -313,6 +316,33 @@ try {
           }
           if (quota) console.log(`Cuota semanal Codex/OpenAI: ${quota.usedPercent}% usado; ventana reportada: ${quota.windowMinutes} min; reinicio: ${quota.resetsAt ?? 'desconocido'}. La cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.`);
         }
+      } else if (command === 'board') {
+        if (argument) throw new Error('board no recibe argumentos posicionales');
+        const start = new Date();
+        start.setDate(start.getDate() - 30);
+        const since = values.since ?? `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('--since debe ser YYYY-MM-DD');
+        const exists = async (name, file) => {
+          try { await stat(file); return true; }
+          catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            console.error(`Phantom: aviso: fuente ${name} ausente: ${file}`);
+            return false;
+          }
+        };
+        const dbFile = path.join(data, 'phantom.sqlite');
+        const codexDir = path.resolve(values['codex-dir'] ?? path.join(homedir(), '.codex/sessions'));
+        const claudeDir = path.resolve(values['claude-dir'] ?? path.join(homedir(), '.claude/projects'));
+        let tasks = null, runs = null;
+        if (await exists('phantom', dbFile)) {
+          store = new Store(dbFile, { readOnly: true });
+          tasks = store.list();
+          runs = store.db.prepare('SELECT document FROM runs ORDER BY rowid').all().map(row => JSON.parse(row.document));
+        }
+        const quota = await exists('codex', codexDir) ? await codexQuota(codexDir) : null;
+        const claudeHits = await exists('claude', claudeDir) ? await claudeLimitHits(claudeDir, { since }) : null;
+        const result = board({ tasks, runs, since, workspace: values.workspace, claudeHits, codexQuota: quota });
+        if (values.json) output(result); else console.log(renderBoard(result));
       } else if (command === 'lane') {
         if (!values.workspace || positionals.length < 2) throw new Error('lane requiere ARCHIVO... y --workspace');
         const { judgePolicy, laneFor } = await import('../src/policy.mjs');

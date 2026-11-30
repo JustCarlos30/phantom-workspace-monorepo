@@ -186,6 +186,14 @@ phantom ledger --source phantom,opencode,codex,claude --by source --json
 phantom ledger --since 2026-11-01 --workspace /ruta/al/repo --alerts
 ```
 
+`phantom board [--since YYYY-MM-DD] [--workspace RUTA] [--json]` es un tablero de solo
+lectura sobre lo que `ledger` no dice: gasto frente a `maxTokens` por tarea, runs
+fallidos/bloqueados por causa (provider, budget, judge, contract, work, interrupted),
+tiempo por fase, costo por objetivo (intentos y tokens hasta lograrlo) y límites. De
+Codex muestra su cuota; de Claude solo **avisos observados** ("You've hit your … limit")
+en los runs y transcripts, nunca un porcentaje. Un dato ausente se informa como `null`/`n/d`,
+no como 0, y una fuente ausente avisa por stderr y deja su sección en `null`.
+
 `ledger` consulta en solo lectura los intentos de Phantom, la base local de OpenCode
 (`~/.local/share/opencode/opencode.db`), las sesiones de Codex (`~/.codex/sessions`)
 y los transcripts de Claude Code (`~/.claude/projects`). Las rutas externas se
