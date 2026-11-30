@@ -331,6 +331,10 @@ check, `name`, `argv`, `passed`, `exitCode` y conteos de tests si existen), nunc
 absolutas de artefactos. Sirve para acreditar que el check declarado corrió; no prueba calidad semántica.
 Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a runs anteriores.
 
+## Precarga del alcance
+
+Al arrancar, `context()` añade a `sources` los archivos de `scope` que existan (kind `scope_file`, con `path`, `hash` y `text`), en el orden del contrato, para que el ejecutor no gaste turnos leyéndolos. Límites (`SCOPE_PRELOAD` en `src/workspace.mjs`): 16000 bytes por archivo y 40000 en total. Se omiten los binarios (byte NUL), los demasiado grandes y los que harían pasar el total; estos se listan en `profile.scopeSkipped` como `{ path, bytes, reason: 'too_large'|'binary'|'budget' }` y el ejecutor debe leerlos él mismo (los inexistentes no se listan). Los archivos de `scope` que ya figuran como instrucciones (`AGENTS.md`, `package.json`) no se duplican, el límite de 48 KB de instrucciones no cuenta la precarga y un archivo problemático se omite sin fallar el arranque. El contrato no admite hoy un interruptor `preloadScope` (rechaza campos desconocidos), así que no se añadió.
+
 ## Admisión de contratos
 
 Antes de registrar con `create`, `do` o `card`, Phantom valida el contrato y ejecuta

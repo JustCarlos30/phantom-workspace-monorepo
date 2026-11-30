@@ -124,6 +124,8 @@ export function changes(before, after) {
 
 export function diff(root) { return { unstaged: git(root, ['diff', '--no-ext-diff', '--binary']), staged: git(root, ['diff', '--cached', '--no-ext-diff', '--binary']) }; }
 
+export const SCOPE_PRELOAD = { fileBytes: 16000, totalBytes: 40000 };
+
 export async function context(root, spec) {
   const names = new Set(['AGENTS.md', 'package.json']);
   for (const file of spec.scope) {
@@ -139,5 +141,25 @@ export async function context(root, spec) {
   }
   if (sources.reduce((n, s) => n + Buffer.byteLength(s.text), 0) > 48000) throw new Error('Las instrucciones exceden el contexto inicial de 48 KB; hay que seleccionar el alcance');
   const entries = (await readdir(root)).filter(n => n !== '.git').slice(0, 100);
-  return { sources, entries };
+  const scopeSkipped = [];
+  const delivered = new Set(sources.map(s => path.normalize(s.path)));
+  let total = 0, full = false;
+  for (const file of spec.scope) {
+    try {
+      const { absolute, relative } = await boundedPath(root, file);
+      if (delivered.has(relative)) continue;
+      const info = await lstat(absolute);
+      if (!info.isFile()) continue;
+      delivered.add(relative);
+      if (info.size > SCOPE_PRELOAD.fileBytes) { scopeSkipped.push({ path: file, bytes: info.size, reason: 'too_large' }); continue; }
+      if (full || total + info.size > SCOPE_PRELOAD.totalBytes) { full = true; scopeSkipped.push({ path: file, bytes: info.size, reason: 'budget' }); continue; }
+      const buffer = await readFile(absolute);
+      if (buffer.includes(0)) { scopeSkipped.push({ path: file, bytes: buffer.length, reason: 'binary' }); continue; }
+      if (total + buffer.length > SCOPE_PRELOAD.totalBytes) { full = true; scopeSkipped.push({ path: file, bytes: buffer.length, reason: 'budget' }); continue; }
+      total += buffer.length;
+      const text = buffer.toString('utf8');
+      sources.push({ path: file, hash: hash(text), kind: 'scope_file', text });
+    } catch { /* la precarga nunca hace fallar el arranque */ }
+  }
+  return scopeSkipped.length ? { sources, entries, scopeSkipped } : { sources, entries };
 }
