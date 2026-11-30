@@ -204,6 +204,33 @@ export async function codexQuota(directory) {
   return latest;
 }
 
+/** Limit notices ("You've hit your ... limit") in Claude transcripts, once per message. */
+export async function claudeLimitHits(directory, { since } = {}) {
+  const hits = [];
+  const seen = new Set();
+  for await (const filename of jsonFiles(directory)) {
+    for await (const line of jsonLines(filename)) {
+      const content = line.message?.content;
+      const text = typeof content === 'string' ? content
+        : Array.isArray(content) ? content.map(block => typeof block?.text === 'string' ? block.text : '').join('\n') : '';
+      if (line.isApiErrorMessage !== true && line.error !== 'rate_limit') continue;
+      if (!text.includes("You've hit your") || !/limit/i.test(text)) continue;
+      const at = iso(line.timestamp);
+      if (!at || (since && localDay(at) < since)) continue;
+      const key = line.message?.id ?? line.uuid ?? `${filename}:${at}:${text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const type = line.quotaLimits?.rateLimitType;
+      const fromType = typeof type !== 'string' || !type ? null : type === 'five_hour' ? '5-hour' : /week|seven_day/i.test(type) ? 'weekly' : type;
+      const epoch = line.quotaLimits?.resetsAt;
+      const resetsAt = typeof epoch === 'number' && Number.isFinite(epoch) ? iso(epoch * 1000) : null;
+      hits.push({ class: fromType ?? (/5-hour/i.test(text) ? '5-hour' : /weekly/i.test(text) ? 'weekly' : /session/i.test(text) ? 'session' : 'other'),
+        at, text: text.trim().split('\n')[0].slice(0, 160), resetsAt, sessionId: line.sessionId ?? path.basename(filename, '.jsonl') });
+    }
+  }
+  return hits;
+}
+
 /** Claude transcripts are one session per file, including sidechain files. */
 export async function claudeRecords(directory, { since, excludeSessionIds = new Set() } = {}) {
   const records = [];

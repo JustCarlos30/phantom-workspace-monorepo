@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openCodeRecords, codexRecords, codexQuota, claudeRecords } from '../src/ledger-sources.mjs';
+import { openCodeRecords, codexRecords, codexQuota, claudeRecords, claudeLimitHits } from '../src/ledger-sources.mjs';
 
 const timestamp = '2026-05-12T12:00:00.000Z';
 const day = (() => {
@@ -354,6 +354,41 @@ test('Claude recognizes subagent paths and sidechains and filters records by loc
   assert.ok(records.every(item => item.kind === 'subagent'));
   assert.equal(records.find(item => item.sessionId === 'sidechain').parentId, 'parent');
   assert.deepEqual(await claudeRecords(directory, { since: '2099-01-01' }), []);
+});
+
+test('claudeLimitHits counts limit notices once per message and filters by day', async t => {
+  const directory = await fixture(t);
+  const notice = (uuid, text, ts = timestamp, extra = { isApiErrorMessage: true }) => ({ type: 'assistant', uuid, sessionId: 's', timestamp: ts, ...extra, message: { content: [{ type: 'text', text }] } });
+  await jsonl(directory, 'a.jsonl', [
+    notice('1', "You've hit your 5-hour limit · resets 3pm"), notice('1', "You've hit your 5-hour limit · resets 3pm"),
+    notice('2', "You've hit your weekly limit · resets Mon"), notice('3', 'unrelated limit text'),
+    notice('4', "You've hit your session limit", '2020-01-01T12:00:00.000Z'), '{broken',
+    notice('5', "You've hit your 5-hour limit (talking about it)", timestamp, {}),
+    notice('6', "You've hit your limit\nsecond line", timestamp, { error: 'rate_limit', quotaLimits: { rateLimitType: 'seven_day_opus', resetsAt: 1800000000 } }),
+    notice('7', "You've hit your limit", timestamp, { error: 'rate_limit', quotaLimits: { rateLimitType: 'five_hour' } }),
+  ]);
+  const hits = await claudeLimitHits(directory, { since: day });
+  assert.deepEqual(hits.map(hit => hit.class), ['5-hour', 'weekly', 'weekly', '5-hour']);
+  assert.equal(hits[0].text, "You've hit your 5-hour limit · resets 3pm");
+  assert.equal(hits[0].resetsAt, null);
+  assert.equal(hits[2].text, "You've hit your limit");
+  assert.equal(hits[2].resetsAt, '2027-01-15T08:00:00.000Z');
+  assert.equal((await claudeLimitHits(directory)).length, 5);
+  assert.deepEqual(await claudeLimitHits(path.join(directory, 'absent')), []);
+});
+
+test('claudeLimitHits ignores assistant prose and truncates the first line to 160 characters', async t => {
+  const directory = await fixture(t);
+  const line = (uuid, text, extra) => ({ type: 'assistant', uuid, sessionId: 's', timestamp, ...extra, message: { content: [{ type: 'text', text }] } });
+  await jsonl(directory, 'b.jsonl', [
+    line('1', "You've hit your 5-hour limit, explained by the assistant", {}),
+    line('2', `You've hit your limit ${'x'.repeat(300)}\nsegunda`, { error: 'rate_limit', quotaLimits: { rateLimitType: 'custom_kind' } }),
+  ]);
+  const hits = await claudeLimitHits(directory);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].class, 'custom_kind');
+  assert.equal(hits[0].text.length, 160);
+  assert.ok(!hits[0].text.includes('\n'));
 });
 
 test('Claude metadata preambles do not hide the session identity or start date', async t => {
