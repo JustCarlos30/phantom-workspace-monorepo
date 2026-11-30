@@ -195,6 +195,13 @@ en los runs y en registros de error reales de los transcripts (no en respuestas 
 la frase), por clase con su último visto, reinicio y si sigue activo; nunca un porcentaje. Un dato ausente se informa como `null`/`n/d`,
 no como 0, y una fuente ausente avisa por stderr y deja su sección en `null`.
 
+En espera por límite: una tarea bloqueada por un aviso de límite del proveedor ("You've hit your
+5-hour limit · resets 2pm (America/Mexico_City)") guarda `task.waiting = { kind, resetsText,
+resetsAt, since }` (se elimina al dejar `blocked`); `resetsAt` es la próxima ocurrencia de esa hora
+en esa zona IANA, o `null` si no hay hora o la zona no es válida (nunca se inventa).
+`phantom waiting [--workspace RUTA] [--json]` (solo lectura) las lista ordenadas por `resetsAt` con
+`due` (`true` si ya pasó, `null` sin hora) y no relanza nada; `board` añade `limits.waiting`.
+
 Estados honestos: al bloquearse, la tarea y su run guardan `cause` (la misma clasificación de
 `board`; `blockAdmission` sin causa reconocida usa `contract`) y se elimina al dejar `blocked`.
 `phantom create CONTRATO.json --supersedes ID` registra que la tarea nueva sustituye a una

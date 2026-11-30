@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { waitingTasks } from './waiting.mjs';
 
 const localDay = value => {
   const date = new Date(value);
@@ -155,6 +156,11 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
     }
     result.limits = { codex: codexQuota ?? null, claude };
   }
+  if (tasks) {
+    const list = waitingTasks(root ? tasks.filter(task => inside(root, typeof task.project === 'string' ? task.project : task.contract?.workspace)) : tasks, now);
+    result.limits ??= { codex: null, claude: null };
+    result.limits.waiting = { tasks: list, due: list.filter(item => item.due === true).length, nextResetAt: list.find(item => item.resetsAt)?.resetsAt ?? null };
+  }
   return result;
 }
 
@@ -176,7 +182,8 @@ export function renderBoard(data) {
   });
   section('Objetivos', data.objectives, ({ aggregate: a }) => lines.push(
     `  objetivos ${a.objectives}; logrados ${a.achieved}; tras más de un intento ${a.achievedAfterRetry}; tokens por logrado ${short(a.tokensPerAchieved)}; tokens en nunca logrados ${short(a.tokensInNeverAchieved)}`));
-  section('Límites', data.limits, ({ codex, claude }) => {
+  section('Límites', data.limits, ({ codex, claude, waiting }) => {
+    if (waiting) lines.push(`  En espera por límite: ${waiting.tasks.length}; vencidas ${waiting.due}; próximo reinicio ${waiting.nextResetAt ?? 'n/d'}`);
     lines.push(codex ? `  Codex: ${codex.usedPercent}% usado; ventana ${codex.windowMinutes} min; reinicio ${codex.resetsAt ?? 'desconocido'}` : '  Codex: sin dato');
     if (!claude) lines.push('  Claude: sin dato');
     else {
