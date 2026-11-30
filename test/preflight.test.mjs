@@ -61,6 +61,22 @@ test('un check TDD sobre un test inexistente sí registra', { timeout: 120000 },
   assert.ok(count(r.tasks) > 0);
 });
 
+test('la ayuda documenta create --validate y --supersedes en la columna de create', () => {
+  const r = spawnSync(process.execPath, [cli, '--help'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.split('\n');
+  const createLines = lines.filter(l => l.startsWith('  create '));
+  assert.equal(createLines.length, 1);
+  assert.ok(!lines.some(l => l.includes('IDSustituir')));
+  const col = createLines[0].indexOf('Registrar');
+  assert.ok(col > 0);
+  const validate = lines.find(l => l.startsWith('       [--validate]'));
+  const supersedes = lines.find(l => l.startsWith('       [--supersedes ID]'));
+  assert.ok(validate && supersedes);
+  assert.equal(validate.indexOf('Correr'), col);
+  assert.equal(supersedes.indexOf('Sustituir'), col);
+});
+
 test('baselineProblem reproduce los cuatro mensajes en orden', () => {
   const checks = [{ kind: 'regression' }];
   assert.match(baselineProblem([{ name: 'a', passed: false, error: 'process_guard: x' }], checks), /^El verificador no terminó de forma controlada: process_guard: x$/);

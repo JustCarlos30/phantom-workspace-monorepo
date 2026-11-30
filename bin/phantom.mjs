@@ -28,6 +28,9 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   version                             Versión del paquete
 
   create CONTRATO.json                 Registrar tarea o card según su carril
+       [--validate]                    Correr los checks base; no registra si un run no lo admitiría
+       [--supersedes ID]               Sustituir una tarea blocked/cancelled del mismo proyecto;
+                                       al completar la nueva, la anterior pasa a superseded
   do "objetivo" --workspace RUTA        Crear un encargo acotado y ejecutarlo
        --scope archivo --check '["node","test.mjs"]' --model proveedor/modelo
   inspect "consulta" --workspace RUTA   Inspeccionar con herramientas de lectura
@@ -53,9 +56,6 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
        [--codex-dir RUTA] [--claude-dir RUTA]                fases, objetivos y avisos de límite
-  create CONTRATO.json --validate       Correr los checks base y no registrar si un run no lo admitiría
-  create CONTRATO.json --supersedes IDSustituir una tarea blocked/cancelled del mismo proyecto; al completar
-                                       la nueva, la anterior pasa a superseded (terminal)
   expire --older-than Nd [--workspace RUTA] [--dry-run]
                                        Pasar a expired (terminal) tareas ready/blocked sin cambios hace más de N días
                                        (N >= 1); nunca con intento activo o lease, ni hijos de una card vigente
