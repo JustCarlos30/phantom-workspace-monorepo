@@ -56,6 +56,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
        [--codex-dir RUTA] [--claude-dir RUTA]                fases, objetivos y avisos de límite
+  waiting [--workspace RUTA] [--json]  Tareas bloqueadas por límite del proveedor y cuándo se libera
+                                       (solo lectura; no relanza nada)
   expire --older-than Nd [--workspace RUTA] [--dry-run]
                                        Pasar a expired (terminal) tareas ready/blocked sin cambios hace más de N días
                                        (N >= 1); nunca con intento activo o lease, ni hijos de una card vigente
@@ -322,6 +324,22 @@ try {
             console.log('Aviso: cobertura parcial de desenlaces: "wasted" solo cuenta registros con desenlace conocido (n/d = ninguno conocido); "unknown" son registros sin desenlace, no éxitos ni fallos.');
           }
           if (quota) console.log(`Cuota semanal Codex/OpenAI: ${quota.usedPercent}% usado; ventana reportada: ${quota.windowMinutes} min; reinicio: ${quota.resetsAt ?? 'desconocido'}. La cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.`);
+        }
+      } else if (command === 'waiting') {
+        if (argument) throw new Error('waiting no recibe argumentos posicionales');
+        const dbFile = path.join(data, 'phantom.sqlite');
+        let tasks = [];
+        try { await stat(dbFile); store = new Store(dbFile, { readOnly: true }); tasks = store.list(); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; console.error(`Phantom: aviso: fuente phantom ausente: ${dbFile}`); }
+        if (store && values.workspace) { const inScope = await store.taskScope(path.resolve(values.workspace)); tasks = tasks.filter(inScope); }
+        const { waitingTasks } = await import('../src/waiting.mjs');
+        const rows = waitingTasks(tasks);
+        if (values.json) output(rows);
+        else if (!rows.length) console.log('Sin tareas en espera por límite.');
+        else {
+          const table = [['id', 'kind', 'resetsAt', 'due', 'goal'], ...rows.map(row => [row.id, row.kind, row.resetsAt ?? 'n/d', row.due === null ? 'n/d' : row.due ? 'sí' : 'no', row.goal])];
+          const widths = table[0].map((_, index) => table.reduce((width, row) => Math.max(width, String(row[index]).length), 0));
+          for (const row of table) console.log(row.map((cell, index) => String(cell).padEnd(widths[index])).join('  ').trimEnd());
         }
       } else if (command === 'board') {
         if (argument) throw new Error('board no recibe argumentos posicionales');

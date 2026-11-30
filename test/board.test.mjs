@@ -135,6 +135,18 @@ test('limits: claude shows observed notices only, never a percentage; absent sou
   assert.match(renderBoard(empty), /fuente ausente/);
 });
 
+test('limits.waiting: cuenta tareas en espera, vencidas y próximo reinicio (null sin horas)', () => {
+  const waiting = (resetsAt, kind = '5-hour') => ({ kind, resetsText: 'x', resetsAt, since: at });
+  const tasks = [task('a', 1, 'blocked', { waiting: waiting('2026-11-20T00:00:00.000Z') }), task('b', 1, 'blocked', { waiting: waiting('2026-11-12T00:00:00.000Z') }),
+    task('c', 1, 'blocked', { waiting: waiting(null, 'weekly') }), task('d', 1, 'blocked')];
+  const now = Date.parse('2026-11-15T00:00:00.000Z');
+  const { limits } = board({ tasks, since: '2026-11-01', now });
+  assert.deepEqual(limits.waiting.tasks.map(item => [item.id, item.due]), [['b', true], ['a', false], ['c', null]]);
+  assert.equal(limits.waiting.due, 1);
+  assert.equal(limits.waiting.nextResetAt, '2026-11-12T00:00:00.000Z');
+  assert.equal(board({ tasks: [tasks[2]], since: '2026-11-01', now }).limits.waiting.nextResetAt, null);
+});
+
 test('CLI board reads a temporary store without writing and warns about absent sources', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'board-cli-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
