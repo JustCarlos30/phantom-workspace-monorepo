@@ -53,7 +53,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
        [--codex-dir RUTA] [--claude-dir RUTA]                fases, objetivos y avisos de límite
-  create CONTRATO.json --supersedes ID  Sustituir una tarea blocked/cancelled del mismo proyecto; al completar
+  create CONTRATO.json --validate       Correr los checks base y no registrar si un run no lo admitiría
+  create CONTRATO.json --supersedes IDSustituir una tarea blocked/cancelled del mismo proyecto; al completar
                                        la nueva, la anterior pasa a superseded (terminal)
   expire --older-than Nd [--workspace RUTA] [--dry-run]
                                        Pasar a expired (terminal) tareas ready/blocked sin cambios hace más de N días
@@ -152,7 +153,7 @@ try {
     abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
-    supersedes: { type: 'string' }, 'older-than': { type: 'string' },
+    validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
     execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
   } });
   const [command, argument] = positionals;
@@ -363,11 +364,20 @@ try {
         store = new Store(path.join(data, 'phantom.sqlite'), { readOnly: command === 'migrate-projects' && values['dry-run'] === true });
         if (values.supersedes !== undefined && command !== 'create') throw new Error('--supersedes solo se utiliza con create');
         if (values['older-than'] !== undefined && command !== 'expire') throw new Error('--older-than solo se utiliza con expire');
+        if (values.validate !== undefined && command !== 'create') throw new Error('--validate solo se utiliza con create');
         const admit = async (input, options) => {
           const normalized = contract(input);
           const { errors, warnings } = await lintContract(input, normalized);
           for (const warning of warnings) console.error(`Phantom: aviso: ${warning}`);
           if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
+          if (values.validate) {
+            const { validateContract } = await import('../src/preflight.mjs');
+            const result = await validateContract(normalized, { signal: abort.signal });
+            if (!result.ok) {
+              const lines = result.baseline.map(r => `- ${r.name}: ${r.passed ? 'aprobado' : 'falla'}${r.error ? ` (${r.error})` : ''}${r.tests === null ? '' : `, ${r.tests} tests`}`);
+              throw new Error(`Validación de contrato: ${result.error}\n${lines.join('\n')}`);
+            }
+          }
           const task = store.create(normalized, options);
           if (warnings.length) {
             task.admissionWarnings = warnings;

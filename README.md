@@ -343,6 +343,13 @@ card sin plan de hijos, más de 10 archivos sin `budget` explícito, tests
 y `maxRepairs: 0` con más de 5 archivos. Las mismas reglas se aplican a cada hijo
 con su `key` como prefijo. Una card sin plan conserva su condición de borrador.
 
+`phantom create CONTRATO.json --validate` ejecuta además los checks base del contrato
+(tras el lint y antes de registrar) con las mismas reglas del preflight de un run:
+si el contrato no sería admitido, falla con `Validación de contrato: <mensaje>` más una
+línea por check y no registra ninguna tarea. También falla si los checks modifican el
+workspace. Los checks TDD (`minNewPassedTests` sobre pruebas aún inexistentes) se admiten.
+Sin `--validate`, `create` no ejecuta ningún check. `--validate` solo vale con `create`.
+
 Para exigir crecimiento de una suite, un check directo `node --test` admite
 `minNewPassedTests` (entero positivo), además de `minPassedTests`. La base solo
 debe satisfacer `minPassedTests`; la verificación final exige al menos
