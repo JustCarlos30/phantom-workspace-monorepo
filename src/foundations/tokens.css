@@ -65,6 +65,7 @@
   --ph-on-sys: oklch(0.14 0.004 265);
 
   --ph-ambient-near: 9%;
+  --ph-satin-tint: 10%;
   --ph-ambient-far: 5%;
 
   --ph-glass-bg: oklch(1 0 0 / 0.46);
@@ -139,6 +140,7 @@
   --ph-on-sys: oklch(0.14 0.004 265);
 
   --ph-ambient-near: 20%;
+  --ph-satin-tint: 16%;
   --ph-ambient-far: 11%;
 
   --ph-glass-bg: oklch(0.24 0.006 265 / 0.34);
@@ -275,6 +277,11 @@
     radial-gradient(90% 70% at 12% 0%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-near), transparent), transparent 62%),
     radial-gradient(70% 60% at 100% 100%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-far), transparent), transparent 60%);
   --ph-glass-tinted-bg: color-mix(in oklab, var(--ph-ambient) 15%, var(--ph-glass-bg));
+  /* Satín: el sólido de lo que flota y se queda (barra, dock). Opaco; recoge el ambiente en un brillo arriba
+     en lugar de dejarlo ver a través. */
+  --ph-satin-bg:
+    linear-gradient(to bottom, color-mix(in oklab, var(--ph-ambient) var(--ph-satin-tint), transparent), transparent 70%),
+    var(--ph-bg-elevated);
 }
 
 /* ---------- Tipografía ---------- */

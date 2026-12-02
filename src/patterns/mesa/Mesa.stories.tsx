@@ -12,7 +12,7 @@ import { SessionRail } from './SessionRail';
 import { TopBar } from './TopBar';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
-type Material = 'glass' | 'solid';
+type Material = 'glass' | 'solid' | 'satin';
 
 interface MesaProps {
   scene: Scene;
@@ -86,7 +86,7 @@ const meta = {
   args: { scene: 'trabajando', material: 'glass' },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
-    material: { control: 'inline-radio', options: ['glass', 'solid'] },
+    material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
   },
 } satisfies Meta<typeof Mesa>;
 
@@ -100,5 +100,7 @@ export const Playground: Story = { args: { scene: 'cargada' } };
 export const Vacia: Story = { args: { scene: 'vacia' } };
 /** Los mismos instrumentos en sólido, para comparar con el vidrio. */
 export const Solido: Story = { args: { material: 'solid' } };
+/** Satín: opaco, con el color del proyecto en el brillo de arriba y un canto de luz. Para lo que se queda en pantalla. */
+export const Satin: Story = { args: { material: 'satin' } };
 /** Más de veinte sesiones: la barra no hace scroll, resume lo que reposa y cuenta lo que sobra. */
 export const Cargada: Story = { args: { scene: 'cargada' } };

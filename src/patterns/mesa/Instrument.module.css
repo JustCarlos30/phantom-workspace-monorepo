@@ -28,3 +28,25 @@
 .pill {
   border-radius: var(--ph-radius-pill);
 }
+
+/* Satín: sólido con luz. Opaco como el sólido, pero el brillo de arriba recoge el color del proyecto y el
+   canto es una línea de luz (clara arriba, apagada abajo), como el borde del vidrio. */
+[data-material="satin"] .instrument {
+  --instrument-shadow: var(--ph-control-highlight), var(--ph-shadow-float);
+
+  background: var(--ph-satin-bg);
+  backdrop-filter: none;
+}
+
+[data-material="satin"] .instrument::before {
+  position: absolute;
+  inset: 0;
+  padding: var(--ph-line);
+  border-radius: inherit;
+  background: var(--ph-glass-edge);
+  content: "";
+  pointer-events: none;
+  mask:
+    linear-gradient(var(--ph-ink) 0 0) content-box exclude,
+    linear-gradient(var(--ph-ink) 0 0);
+}

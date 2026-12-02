@@ -116,6 +116,11 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 - **Barra lateral** (`Patterns/Sidebar`): flota sobre el lienzo como vidrio. De V3 conserva la agrupación por estado o por proyecto, la bandeja, el riel contraído, los límites de uso y la conexión; los monogramas de sesión los sustituye Titi. Todo sale de las primitivas.
 - Tokens nuevos: `--ph-width-sidebar`, `--ph-width-rail`, `--ph-size-titi-*`, `--ph-titi-body|eyes|shadow|drift`, `--ph-duration-drift|blink`.
 
+## Propuesta: la mesa y los materiales (2026-12-02, en evaluación)
+
+- **La mesa:** el lienzo ocupa la ventana; encima flotan tres instrumentos con una sola pregunta cada uno: sesiones (¿quién me necesita?), barra superior (¿dónde estoy?) y dock (¿qué hago?, con el único Titi). Ver `Examples/Mesa`.
+- **Vidrio para lo pasajero** (menús, popovers, avisos, bandeja abierta); **satín para lo que se queda** (barra, dock): opaco, con el color del proyecto en un brillo arriba (`--ph-satin-bg`, `--ph-satin-tint`) y un canto de luz (`--ph-glass-edge`). Motivo: en Linux el desenfoque es poco fiable y ninguna herramienta de agentes revisada usa translucidez en su estructura.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
