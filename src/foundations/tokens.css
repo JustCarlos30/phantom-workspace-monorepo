@@ -71,6 +71,13 @@
   --ph-glass-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.9), oklch(0 0 0 / 0.08));
   --ph-glass-highlight: inset 0 1px 0 oklch(1 0 0 / 0.7);
   --ph-glass-shadow: 0 10px 36px oklch(0 0 0 / 0.14);
+
+  /* Relieve de control: brillo superior, canto y sombra de contacto. */
+  --ph-control-highlight: inset 0 1px 0 oklch(1 0 0 / 0.6);
+  --ph-control-edge: inset 0 0 0 1px oklch(0 0 0 / 0.06);
+  --ph-control-shadow: 0 1px 2px oklch(0 0 0 / 0.14);
+  --ph-action-highlight: inset 0 1px 0 oklch(1 0 0 / 0.2);
+  --ph-control-on-amount: 100%;
 }
 
 /* ---------- Tema oscuro ---------- */
@@ -129,6 +136,12 @@
   --ph-glass-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.24), oklch(1 0 0 / 0.06));
   --ph-glass-highlight: inset 0 1px 0 oklch(1 0 0 / 0.14);
   --ph-glass-shadow: 0 10px 36px oklch(0 0 0 / 0.38);
+
+  --ph-control-highlight: inset 0 1px 0 oklch(1 0 0 / 0.09);
+  --ph-control-edge: inset 0 0 0 1px oklch(1 0 0 / 0.05);
+  --ph-control-shadow: 0 1px 2px oklch(0 0 0 / 0.45);
+  --ph-action-highlight: inset 0 -1px 0 oklch(0 0 0 / 0.12);
+  --ph-control-on-amount: 76%;
 }
 
 /* ---------- Roles ----------
@@ -163,6 +176,18 @@
   --ph-tint-soft: var(--ph-sys-blue-soft);
   --ph-cursor: var(--ph-sys-green);
   --ph-disabled-opacity: 0.45;
+
+  /* Acción destructiva: rojo profundo con texto blanco, igual en los dos temas. */
+  --ph-danger-fill: oklch(0.55 0.21 25);
+  --ph-danger-fill-hover: oklch(0.51 0.21 25);
+  --ph-on-danger: oklch(1 0 0);
+
+  /* Brillo vertical de los rellenos con peso (primario, destructivo). */
+  --ph-control-sheen: linear-gradient(to bottom, oklch(1 0 0 / 0.1), oklch(1 0 0 / 0) 60%);
+
+  /* Pulgar de interruptor: siempre blanco, con sombra propia. */
+  --ph-thumb: oklch(1 0 0);
+  --ph-thumb-shadow: 0 1px 3px oklch(0 0 0 / 0.32), 0 0 0 0.5px oklch(0 0 0 / 0.1);
 
   --ph-alert-info-bg: var(--ph-bg-elevated);
   --ph-alert-info-border: var(--ph-border);
@@ -225,6 +250,7 @@
   --ph-focus: var(--ph-tint);
   --ph-selection: var(--ph-tint-soft);
   --ph-link: var(--ph-tint);
+  --ph-control-on: color-mix(in oklab, var(--ph-tint) var(--ph-control-on-amount), black);
   --ph-canvas-ambient:
     radial-gradient(90% 70% at 12% 0%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-near), transparent), transparent 62%),
     radial-gradient(70% 60% at 100% 100%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-far), transparent), transparent 60%);

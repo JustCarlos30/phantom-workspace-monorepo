@@ -6,7 +6,11 @@ import type { IconName } from '../Icon/icons';
 import { StatusDot, type StatusKey } from '../Status/Status';
 import styles from './Chip.module.css';
 
+export type ChipVariant = 'fill' | 'outline' | 'tinted' | 'glass';
+
 export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
+  /** `fill`: por defecto. `outline`: dato secundario. `tinted`: filtro activo. `glass`: sobre lo que flota. */
+  variant?: ChipVariant;
   /** Icono antes del texto. */
   icon?: IconName;
   /** Punto de estado antes del texto. El color va en el punto, nunca en el fondo. */
@@ -24,9 +28,9 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
  *
  * @status alpha
  */
-export function Chip({ icon, status, onRemove, removeLabel = 'Quitar', className, children, ...rest }: ChipProps) {
+export function Chip({ variant = 'fill', icon, status, onRemove, removeLabel = 'Quitar', className, children, ...rest }: ChipProps) {
   return (
-    <span {...rest} className={cx(styles.root, className)} data-removable={onRemove ? '' : undefined}>
+    <span {...rest} className={cx(styles.root, className)} data-variant={variant} data-removable={onRemove ? '' : undefined}>
       {status && <StatusDot status={status} />}
       {icon && <Icon name={icon} size="sm" />}
       <span className={styles.label}>{children}</span>

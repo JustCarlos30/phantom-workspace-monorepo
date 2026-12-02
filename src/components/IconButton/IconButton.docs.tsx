@@ -1,4 +1,4 @@
-import { Case, Cases, Rows, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
+import { Backdrop, Case, Cases, Rows, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
 import { Button } from '../Button/Button';
 import { IconButton } from './IconButton';
 
@@ -21,6 +21,17 @@ export function IconButtonSpecimen() {
               <Case name="isDisabled"><IconButton variant="secondary" icon="x" aria-label="Cerrar" isDisabled /></Case>
             </Cases>
           </Rows>
+        </ThemePair>
+      </Section>
+
+      <Section id="ibtn-vidrio" title="Vidrio y círculo" lede="Sobre el lienzo o en una barra flotante, el botón de icono es un círculo de vidrio.">
+        <ThemePair>
+          <Backdrop>
+            <IconButton variant="glass" shape="pill" icon="sidebar" aria-label="Mostrar barra lateral" />
+            <IconButton variant="glass" shape="pill" icon="search" aria-label="Buscar" />
+            <IconButton variant="glass" shape="pill" size="lg" icon="plus" aria-label="Nueva sesión" />
+            <IconButton variant="tinted" shape="pill" icon="sparkles" aria-label="Preguntar" />
+          </Backdrop>
         </ThemePair>
       </Section>
     </Specimen>

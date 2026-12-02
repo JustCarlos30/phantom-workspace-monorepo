@@ -13,23 +13,32 @@
 }
 
 .dot {
+  --dot: var(--ph-ink-3);
+
   flex: none;
   width: var(--ph-space-8);
   height: var(--ph-space-8);
   border-radius: var(--ph-radius-pill);
-  background: var(--ph-ink-3);
+  background: var(--dot);
+}
+
+/* Los puntos vivos llevan un halo suave de su color: se leen como luz, no como mancha. */
+.dot[data-status="working"],
+.dot[data-status="attention"],
+.dot[data-status="error"] {
+  box-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--dot) 28%, transparent);
 }
 
 .dot[data-status="working"] {
-  background: var(--ph-working);
+  --dot: var(--ph-working);
 }
 
 .dot[data-status="attention"] {
-  background: var(--ph-attention);
+  --dot: var(--ph-attention);
 }
 
 .dot[data-status="error"] {
-  background: var(--ph-sys-red);
+  --dot: var(--ph-sys-red);
 }
 
 .dot[data-live] {

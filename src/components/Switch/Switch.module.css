@@ -9,6 +9,7 @@
   cursor: pointer;
 }
 
+/* Pista 44×24 hundida; pulgar blanco de 20 con sombra propia. */
 .track {
   display: inline-flex;
   flex: none;
@@ -16,30 +17,32 @@
   box-sizing: border-box;
   width: calc(var(--ph-space-20) + var(--ph-space-24));
   height: var(--ph-space-24);
-  padding: 0 var(--ph-space-4);
+  padding: 0 var(--ph-space-2);
   border-radius: var(--ph-radius-pill);
-  background: var(--ph-border-strong);
+  background: var(--ph-fill-hover);
+  box-shadow: var(--ph-control-edge);
   transition-property: background-color;
   transition-duration: var(--ph-duration-control);
   transition-timing-function: var(--ph-ease-out);
 }
 
 .thumb {
-  width: var(--ph-space-16);
-  height: var(--ph-space-16);
+  width: var(--ph-space-20);
+  height: var(--ph-space-20);
   border-radius: var(--ph-radius-pill);
-  background: var(--ph-on-tint);
+  background: var(--ph-thumb);
+  box-shadow: var(--ph-thumb-shadow);
   transition-property: translate, width;
-  transition-duration: var(--ph-duration-control);
-  transition-timing-function: var(--ph-ease-out);
+  transition-duration: var(--ph-duration-float);
+  transition-timing-function: var(--ph-ease-spring);
 }
 
 .root[data-hovered] .track {
-  background: var(--ph-ink-3);
+  background: var(--ph-border-strong);
 }
 
 .root[data-selected] .track {
-  background: var(--ph-tint);
+  background: var(--ph-control-on);
 }
 
 .root[data-selected] .thumb {
@@ -48,7 +51,7 @@
 
 /* Al pulsar, el pulgar se alarga hacia donde va. */
 .root[data-pressed] .thumb {
-  width: var(--ph-space-20);
+  width: var(--ph-space-24);
 }
 
 .root[data-selected][data-pressed] .thumb {
@@ -63,4 +66,10 @@
 .root[data-disabled] {
   opacity: var(--ph-disabled-opacity);
   cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb {
+    transition: none;
+  }
 }

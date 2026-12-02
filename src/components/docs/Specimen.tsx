@@ -28,3 +28,8 @@ export function Case({ name, children }: { name: string; children: ReactNode }) 
 export function Rows({ children }: { children: ReactNode }) {
   return <div className={styles.rows}>{children}</div>;
 }
+
+/** Fondo con ambiente y color para enseñar el vidrio: sin algo detrás, el vidrio no se ve. */
+export function Backdrop({ children }: { children: ReactNode }) {
+  return <div className={styles.backdrop}>{children}</div>;
+}

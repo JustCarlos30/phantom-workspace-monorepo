@@ -33,3 +33,18 @@
   font: var(--ph-type-micro);
   letter-spacing: var(--ph-tracking-micro);
 }
+
+.backdrop {
+  --backdrop:
+    radial-gradient(60% 120% at 15% 20%, var(--ph-sys-purple), transparent 60%),
+    radial-gradient(50% 120% at 85% 80%, var(--ph-sys-cyan), transparent 60%),
+    var(--ph-sys-blue);
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-group);
+  background: var(--backdrop);
+}

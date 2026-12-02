@@ -95,6 +95,16 @@ Los fundamentos quedan como punto de partida: lo que cambie después parte de `s
 
 Primera tanda en `src/components/`: Icon, Spinner, Button, IconButton, Chip, Status y Switch. Sustituyen a las piezas `Demo*` de `FoundationKit.tsx`, que se retiran cuando las páginas de Foundations se rehagan con los componentes reales.
 
+### Relieve y material en los controles (2026-12-02)
+
+Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). Ahora:
+
+- Lo que tiene peso lleva relieve: brillo superior, canto fino y sombra de contacto (`--ph-control-highlight`, `-edge`, `-shadow`, `-sheen`), que se aplana al pulsar.
+- La acción destructiva es rojo profundo con texto blanco (`--ph-danger-fill`, `--ph-on-danger`), no rojo vivo con texto negro.
+- Botón y chip tienen variante teñida (color del proyecto) y de vidrio; el vidrio solo encima de contenido. `shape="pill"` da la cápsula de las barras flotantes.
+- El interruptor lleva pulgar blanco con sombra en los dos temas y la pista encendida usa `--ph-control-on`.
+- Los puntos de estado vivos llevan un halo suave de su color.
+
 ## Pendiente
 
 1. Tipografía: sans y mono.

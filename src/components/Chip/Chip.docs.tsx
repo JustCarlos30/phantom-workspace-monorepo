@@ -1,4 +1,4 @@
-import { Case, Cases, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
+import { Backdrop, Case, Cases, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
 import { Chip } from './Chip';
 
 export function ChipSpecimen() {
@@ -12,6 +12,17 @@ export function ChipSpecimen() {
             <Case name="status"><Chip status="working">3 sesiones</Chip></Case>
             <Case name="status"><Chip status="attention">Espera respuesta</Chip></Case>
             <Case name="onRemove"><Chip icon="folder" onRemove={() => {}}>phantom-workspace</Chip></Case>
+          </Cases>
+        </ThemePair>
+      </Section>
+
+      <Section id="chip-variantes" title="Variantes" lede="Relleno por defecto; contorno para un dato secundario; teñido para un filtro activo; vidrio solo encima de contenido.">
+        <ThemePair>
+          <Cases label="Variantes de chip">
+            <Case name="fill"><Chip icon="branch">main</Chip></Case>
+            <Case name="outline"><Chip variant="outline">v0.5.0</Chip></Case>
+            <Case name="tinted"><Chip variant="tinted" icon="check">Solo activas</Chip></Case>
+            <Case name="glass"><Backdrop><Chip variant="glass" status="working">3 sesiones</Chip></Backdrop></Case>
           </Cases>
         </ThemePair>
       </Section>
@@ -39,7 +50,9 @@ export function ChipTokens() {
     <TablaTokens
       label="Tokens de Chip"
       filas={[
-        ['fill', '.925', '.26', 'Fondo, siempre neutro.'],
+        ['fill', '.925', '.26', 'Fondo por defecto, neutro.'],
+        ['tint-soft · tint', '= color del proyecto', 'igual', 'Teñido: filtro activo.'],
+        ['control-highlight · control-edge', 'brillo · canto', 'brillo · canto', 'Relieve fino.'],
         ['ink · ink-2', '.20 · .45', '.96 · .74', 'Texto; icono de quitar.'],
         ['type-micro · tracking-micro', '500 12/16 · 0,01em', 'igual', 'Texto.'],
         ['space-24 · inset-row', '1,5 · 0,75 rem', 'igual', 'Altura y relleno lateral.'],

@@ -3,6 +3,8 @@
   --btn-hover: var(--ph-fill-hover);
   --btn-press: var(--ph-fill-press);
   --btn-ink: var(--ph-ink);
+  --btn-shadow: var(--ph-control-highlight), var(--ph-control-edge);
+  --btn-sheen: none;
 
   display: inline-flex;
   flex: none;
@@ -16,12 +18,14 @@
   border-radius: var(--ph-radius-control);
   outline: none;
   background: var(--btn-bg);
+  background-image: var(--btn-sheen);
+  box-shadow: var(--btn-shadow);
   color: var(--btn-ink);
   font: var(--ph-type-control);
   letter-spacing: var(--ph-tracking-control);
   white-space: nowrap;
   cursor: pointer;
-  transition-property: background-color, transform, filter, opacity;
+  transition-property: background-color, box-shadow, transform, opacity;
   transition-duration: var(--ph-duration-control);
   transition-timing-function: var(--ph-ease-out);
 }
@@ -31,19 +35,47 @@
   --btn-hover: var(--ph-action-hover);
   --btn-press: var(--ph-action-hover);
   --btn-ink: var(--ph-on-action);
+  --btn-shadow: var(--ph-action-highlight), var(--ph-control-shadow);
+  --btn-sheen: var(--ph-control-sheen);
+}
+
+/* Teñido: la acción propia del proyecto, sin competir con la principal. */
+.root[data-variant="tinted"] {
+  --btn-bg: var(--ph-tint-soft);
+  --btn-hover: color-mix(in oklab, var(--ph-tint) 10%, var(--ph-tint-soft));
+  --btn-press: color-mix(in oklab, var(--ph-tint) 18%, var(--ph-tint-soft));
+  --btn-ink: var(--ph-tint);
+  --btn-shadow: var(--ph-control-highlight);
 }
 
 .root[data-variant="ghost"] {
   --btn-bg: transparent;
   --btn-hover: var(--ph-fill);
   --btn-press: var(--ph-fill-hover);
+  --btn-shadow: none;
+}
+
+/* Vidrio: solo sobre lo que flota (barras, dock) o encima de contenido. */
+.root[data-variant="glass"] {
+  --btn-bg: var(--ph-glass-bg);
+  --btn-hover: color-mix(in oklab, var(--ph-ink) 8%, var(--ph-glass-bg));
+  --btn-press: color-mix(in oklab, var(--ph-ink) 14%, var(--ph-glass-bg));
+  --btn-shadow: var(--ph-glass-highlight), var(--ph-control-edge), var(--ph-control-shadow);
+
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
 }
 
 .root[data-variant="danger"] {
-  --btn-bg: var(--ph-sys-red);
-  --btn-hover: var(--ph-sys-red);
-  --btn-press: var(--ph-sys-red);
-  --btn-ink: var(--ph-on-sys);
+  --btn-bg: var(--ph-danger-fill);
+  --btn-hover: var(--ph-danger-fill-hover);
+  --btn-press: var(--ph-danger-fill-hover);
+  --btn-ink: var(--ph-on-danger);
+  --btn-shadow: var(--ph-action-highlight), var(--ph-control-shadow);
+  --btn-sheen: var(--ph-control-sheen);
+}
+
+.root[data-shape="pill"] {
+  border-radius: var(--ph-radius-pill);
 }
 
 .root[data-size="sm"] {
@@ -71,20 +103,14 @@
   background: var(--btn-hover);
 }
 
-.root[data-variant="danger"][data-hovered] {
-  filter: brightness(1.08);
-}
-
-/* Pulsar cambia el relleno. data-press en un ancestro añade atenuar o escala. */
+/* Pulsar cambia el relleno y aplana el relieve. data-press en un ancestro añade atenuar o escala. */
 .root[data-pressed] {
+  --btn-shadow: var(--ph-control-edge);
+
   background: var(--btn-press);
   opacity: var(--ph-press-opacity);
   transform: var(--ph-press-transform);
   transition: none;
-}
-
-.root[data-variant="danger"][data-pressed] {
-  filter: brightness(0.92);
 }
 
 .root[data-pending] {
@@ -94,6 +120,8 @@
 .root[data-disabled] {
   --btn-bg: var(--ph-fill);
   --btn-ink: var(--ph-ink-disabled);
+  --btn-shadow: none;
+  --btn-sheen: none;
 
   cursor: default;
 }

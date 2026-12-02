@@ -39,13 +39,13 @@ export function SwitchTokens() {
     <TablaTokens
       label="Tokens de Switch"
       filas={[
-        ['border-strong · ink-3', 'negro 20% · .56', 'blanco 18% · .60', 'Pista apagada, en reposo y hover.'],
-        ['tint', '= color del proyecto', 'igual', 'Pista encendida.'],
-        ['on-tint', '= surface', '= canvas', 'Pulgar.'],
-        ['space-24 · space-20 · space-16 · space-4', '1,5 · 1,25 · 1 · 0,25 rem', 'igual', 'Pista 44×24, recorrido, pulgar y margen.'],
+        ['fill-hover · border-strong', '.90 · negro 20%', '.30 · blanco 18%', 'Pista apagada, en reposo y hover.'],
+        ['control-on', '= tint', '= tint al 76% sobre negro', 'Pista encendida: el color del proyecto con cuerpo para el pulgar blanco.'],
+        ['thumb · thumb-shadow', 'blanco + sombra', 'igual', 'Pulgar: siempre blanco, con sombra propia.'],
+        ['space-24 · space-20 · space-16 · space-4', '1,5 · 1,25 · 1 · 0,25 rem', 'igual', 'Pista 44×24, pulgar de 20 y su recorrido.'],
         ['disabled-opacity', '.45', '.45', 'Deshabilitado.'],
         ['focus-ring', '= tint', '= tint', 'Aro de teclado sobre la pista.'],
-        ['duration-control · ease-out', '180 ms', 'igual', 'Recorrido del pulgar.'],
+        ['duration-float · ease-spring', '280 ms', 'igual', 'Recorrido del pulgar, con un rebote leve.'],
       ]}
     />
   );
