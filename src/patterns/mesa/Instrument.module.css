@@ -34,7 +34,11 @@
 [data-material="satin"] .instrument {
   --instrument-shadow: var(--ph-control-highlight), var(--ph-shadow-float);
 
-  background: var(--ph-satin-bg);
+  /* El fondo se arma aquí y no con --ph-satin-bg: así el tono de data-satin cambia la base en este elemento. */
+  --satin-base: var(--ph-satin-base);
+
+  background-color: var(--satin-base);
+  background-image: var(--ph-satin-sheen);
   backdrop-filter: none;
 }
 
@@ -49,4 +53,13 @@
   mask:
     linear-gradient(var(--ph-ink) 0 0) content-box exclude,
     linear-gradient(var(--ph-ink) 0 0);
+}
+
+/* Tono del satín (data-satin en un ancestro): neutro por defecto, teñido por el proyecto o en el índigo de Titi. */
+[data-satin="ambient"] .instrument {
+  --satin-base: var(--ph-satin-ambient);
+}
+
+[data-satin="titi"] .instrument {
+  --satin-base: var(--ph-satin-titi);
 }

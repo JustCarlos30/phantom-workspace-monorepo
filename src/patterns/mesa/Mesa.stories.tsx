@@ -13,10 +13,13 @@ import { TopBar } from './TopBar';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
 type Material = 'glass' | 'solid' | 'satin';
+type Tone = 'neutral' | 'ambient' | 'titi';
 
 interface MesaProps {
   scene: Scene;
   material: Material;
+  /** Tono del satín. */
+  tone?: Tone;
 }
 
 const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
@@ -39,7 +42,7 @@ function voiceOf(list: SidebarSession[]): string {
  * uno con una sola pregunta: sesiones (¿quién trabaja y quién me necesita?), barra superior (¿dónde
  * estoy?) y dock (¿qué hago ahora?). Un solo Titi por escena.
  */
-function Mesa({ scene, material }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral' }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
@@ -48,7 +51,7 @@ function Mesa({ scene, material }: MesaProps) {
   const workspace = scene === 'vacia' ? emptyWorkspace : defaultWorkspace;
   const empty = workspace.tasks.length === 0;
   return (
-    <div className={styles.mesa} data-ambient={project.ambient} data-material={material}>
+    <div className={styles.mesa} data-ambient={project.ambient} data-material={material} data-satin={tone}>
       <Canvas
         className={styles.table}
         chrome="none"
@@ -82,10 +85,11 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin' },
+  args: { scene: 'trabajando', material: 'satin', tone: 'neutral' },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
+    tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'titi'] },
   },
 } satisfies Meta<typeof Mesa>;
 
@@ -105,3 +109,7 @@ export const Vidrio: Story = { args: { material: 'glass' } };
 export const Satin: Story = { args: { material: 'satin' } };
 /** Más de veinte sesiones: la barra no hace scroll, resume lo que reposa y cuenta lo que sobra. */
 export const Cargada: Story = { args: { scene: 'cargada' } };
+/** Satín teñido por el color del proyecto. */
+export const TonoProyecto: Story = { args: { tone: 'ambient' } };
+/** Satín en el índigo de Titi: el color de Phantom, igual en todos los proyectos. */
+export const TonoTiti: Story = { args: { tone: 'titi' } };
