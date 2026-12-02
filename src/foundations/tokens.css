@@ -20,6 +20,8 @@
   color-scheme: light;
 
   --ph-canvas: oklch(0.955 0.004 265);
+  /* Lienzo del tono profundo: el mismo índigo que el satín profundo, para que mesa e instrumentos sean una pieza. */
+  --ph-canvas-deep: oklch(0.955 0.012 286);
   --ph-surface: oklch(1 0 265);
   --ph-well: oklch(0.975 0.003 265);
   --ph-bg-elevated: oklch(1 0 265);
@@ -65,6 +67,15 @@
   --ph-on-sys: oklch(0.14 0.004 265);
 
   --ph-ambient-near: 9%;
+  --ph-satin-tint: 6%;
+  --ph-satin-base: var(--ph-bg-elevated);
+  /* Tonos del satín: índigo de Titi (lavanda pálida en claro) y cuánto tiñe el color del proyecto. */
+  --ph-satin-titi: oklch(0.955 0.022 290);
+  --ph-satin-ambient-amount: 9%;
+  /* Profundo: en claro, lavanda que baja a blanco. */
+  --ph-satin-deep: linear-gradient(to bottom, oklch(0.95 0.025 288), oklch(0.99 0.006 288) 75%);
+  --ph-satin-deep-base: oklch(0.99 0.006 288);
+  --ph-satin-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.9), oklch(0 0 0 / 0.06));
   --ph-ambient-far: 5%;
 
   --ph-glass-bg: oklch(1 0 0 / 0.46);
@@ -84,6 +95,8 @@
   /* Pista hundida y pulgar elevado de los controles deslizantes (segmentado, pestañas en cápsula). */
   --ph-track: oklch(0.915 0.004 265);
   --ph-thumb-raised: oklch(1 0 265);
+  /* Contorno de Titi: en claro separa el cuerpo blanco del fondo; en oscuro no hace falta. */
+  --ph-titi-edge: oklch(0.2 0.006 265 / 0.28);
   --ph-tooltip-bg: oklch(0.24 0.006 265 / 0.92);
 }
 
@@ -92,6 +105,7 @@
   color-scheme: dark;
 
   --ph-canvas: oklch(0.12 0.004 265);
+  --ph-canvas-deep: oklch(0.105 0.022 284);
   --ph-surface: oklch(0.185 0.005 265);
   --ph-well: oklch(0.145 0.004 265);
   --ph-bg-elevated: oklch(0.23 0.006 265);
@@ -137,6 +151,15 @@
   --ph-on-sys: oklch(0.14 0.004 265);
 
   --ph-ambient-near: 20%;
+  --ph-satin-tint: 7%;
+  --ph-satin-base: color-mix(in oklab, var(--ph-bg-elevated) 55%, var(--ph-canvas));
+  /* Índigo profundo del fondo del icono de Titi (#1a1830). */
+  --ph-satin-titi: oklch(0.23 0.05 287);
+  --ph-satin-ambient-amount: 18%;
+  /* Profundo: índigo de Titi arriba que cae a un negro azulado. */
+  --ph-satin-deep: linear-gradient(to bottom, oklch(0.25 0.06 284), oklch(0.13 0.022 284) 78%);
+  --ph-satin-deep-base: oklch(0.13 0.022 284);
+  --ph-satin-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.11), oklch(1 0 0 / 0.02));
   --ph-ambient-far: 11%;
 
   --ph-glass-bg: oklch(0.24 0.006 265 / 0.34);
@@ -153,6 +176,7 @@
   --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.45), inset 0 0 0 1px oklch(1 0 0 / 0.06);
   --ph-track: oklch(0.155 0.004 265);
   --ph-thumb-raised: oklch(0.31 0.007 265);
+  --ph-titi-edge: transparent;
   --ph-tooltip-bg: oklch(0.3 0.007 265 / 0.92);
 }
 
@@ -160,6 +184,17 @@
    Se redeclaran en cada elemento con data-theme para resolver los valores del tema local. */
 :root,
 [data-theme] {
+  /* Hoja: hover, pulsado y selección translúcidos para lo que vive sobre satín o vidrio. Dejan ver el
+     material de debajo en lugar de tapar con un gris opaco. */
+  --ph-sheet-hover: color-mix(in oklab, var(--ph-ink) 7%, transparent);
+  --ph-sheet-press: color-mix(in oklab, var(--ph-ink) 11%, transparent);
+  --ph-sheet-selected: color-mix(in oklab, var(--ph-tint) 22%, transparent);
+  /* Relieve de la hoja: brillo arriba y canto fino, el mismo del Badge. */
+  --ph-sheet-relief: var(--ph-control-highlight), var(--ph-control-edge);
+  /* Relieve de un estado (hover, selección): ninguno por defecto; la hoja le pone el del Badge. */
+  --ph-state-relief: none;
+  /* Halo de los puntos de estado vivos: cuánto de su color lleva el anillo. */
+  --ph-dot-halo: 28%;
   --ph-sys-red-soft: color-mix(in oklab, var(--ph-sys-red) var(--ph-soft-amount), var(--ph-surface));
   --ph-sys-orange-soft: color-mix(in oklab, var(--ph-sys-orange) var(--ph-soft-amount), var(--ph-surface));
   --ph-sys-yellow-soft: color-mix(in oklab, var(--ph-sys-yellow) var(--ph-soft-amount), var(--ph-surface));
@@ -200,6 +235,10 @@
   /* Pulgar de interruptor: siempre blanco, con sombra propia. */
   --ph-thumb: oklch(1 0 0);
   --ph-thumb-shadow: 0 1px 3px oklch(0 0 0 / 0.32), 0 0 0 0.5px oklch(0 0 0 / 0.1);
+  /* Titi: cuerpo lavanda claro de la base canónica (#e4e2f7), ojos en la tinta de sobre-color, sombra de contacto como filtro. */
+  --ph-titi-body: oklch(0.92 0.03 290);
+  --ph-titi-eyes: var(--ph-on-sys);
+  --ph-titi-shadow: drop-shadow(0 1px 2px oklch(0 0 0 / 0.28)) drop-shadow(0 0 0.5px oklch(0 0 0 / 0.2));
 
   --ph-alert-info-bg: var(--ph-bg-elevated);
   --ph-alert-info-border: var(--ph-border);
@@ -268,6 +307,37 @@
     radial-gradient(90% 70% at 12% 0%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-near), transparent), transparent 62%),
     radial-gradient(70% 60% at 100% 100%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-far), transparent), transparent 60%);
   --ph-glass-tinted-bg: color-mix(in oklab, var(--ph-ambient) 15%, var(--ph-glass-bg));
+  /* Satín: el sólido de lo que flota y se queda (barra, dock). Opaco; recoge el ambiente en un brillo arriba
+     en lugar de dejarlo ver a través. */
+  --ph-satin-sheen: linear-gradient(to bottom, color-mix(in oklab, var(--ph-ambient) var(--ph-satin-tint), transparent), transparent 70%);
+  --ph-satin-ambient: color-mix(in oklab, var(--ph-ambient) var(--ph-satin-ambient-amount), var(--ph-satin-base));
+  --ph-satin-bg:
+    linear-gradient(to bottom, color-mix(in oklab, var(--ph-ambient) var(--ph-satin-tint), transparent), transparent 70%),
+    var(--ph-bg-elevated);
+}
+
+/* ---------- Ámbitos ----------
+   Atributos que cambian valores en un subárbol, como data-density. Se declaran aquí para que ningún
+   componente tenga que sobrescribir el interior de otro. */
+
+/* Hoja: lo que flota y se queda (instrumentos de la mesa). Hover, pulsado y selección son translúcidos
+   con el relieve del Badge, en lugar de un relleno opaco que tapa el material. */
+[data-sheet] {
+  --ph-fill: var(--ph-sheet-hover);
+  --ph-fill-hover: var(--ph-sheet-press);
+  --ph-fill-press: var(--ph-sheet-press);
+  --ph-selection: var(--ph-sheet-selected);
+  --ph-state-relief: var(--ph-sheet-relief);
+}
+
+/* Puntos planos: sin halo, para listas que se leen de un vistazo. */
+[data-dots="plain"] {
+  --ph-dot-halo: 0%;
+}
+
+/* Lienzo profundo: el lienzo toma el índigo del satín profundo. */
+[data-canvas="deep"] {
+  --ph-canvas: var(--ph-canvas-deep);
 }
 
 /* ---------- Tipografía ---------- */
@@ -378,6 +448,25 @@
   --ph-width-dialog: 33rem;
   --ph-measure: 26rem;
   --ph-measure-narrow: 18rem;
+
+  /* Punto de estado y de color de proyecto. */
+  --ph-size-dot: 0.5rem;
+  /* Distancia de lo que flota (instrumentos de la mesa) a la orilla de la ventana. */
+  --ph-inset-float: 0.75rem;
+  /* Ancho máximo de un dato de apoyo a la derecha de una fila (repositorio, hora). */
+  --ph-measure-meta: 4.5rem;
+
+  /* Barra lateral: ancho abierto y ancho de riel contraído. */
+  --ph-width-sidebar: 17.5rem;
+  --ph-width-rail: 3.5rem;
+
+  /* Titi, la presencia del agente: en fila, en barra, en panel y en la primera pantalla. */
+  --ph-size-titi-sm: 1.25rem;
+  --ph-size-titi-md: 2rem;
+  --ph-size-titi-lg: 4rem;
+  --ph-size-titi-xl: 7.5rem;
+  /* Separación del punto de estado de Titi respecto a su esquina, en tamaños grandes. */
+  --ph-titi-dot-inset: 0.25rem;
 }
 
 [data-density="compact"] {
@@ -451,6 +540,11 @@
   --ph-duration-spin: 840ms;
   --ph-duration-pulse: 2240ms;
   --ph-duration-sweep: 1960ms;
+  /* Flotar de Titi mientras trabaja y parpadeo de sus ojos. */
+  --ph-duration-drift: 3200ms;
+  --ph-duration-blink: 5600ms;
+  /* Recorrido vertical del flotar, en proporción a su tamaño. */
+  --ph-titi-drift: 6%;
 
   /* Escala con la que lo flotante entra y sale, y con la que crece un pulgar al arrastrar. */
   --ph-scale-in: 0.92;

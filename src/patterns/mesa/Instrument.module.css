@@ -1,0 +1,80 @@
+/* Instrumento: lo que flota sobre la mesa (el lienzo). Un solo material para los tres, elegido con
+   data-material en un ancestro: vidrio (por defecto), sólido o satín. Radio de grupo: con el relleno de
+   menú, las filas y cabeceras de dentro (radio de control) quedan concéntricas. Los estados de dentro
+   (hover, selección) los da el ámbito data-sheet de tokens.css, que el instrumento declara. */
+.instrument {
+  --instrument-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+
+  box-sizing: border-box;
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-glass-bg);
+  box-shadow: var(--instrument-shadow);
+  color: var(--ph-ink);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+}
+
+/* Ancla del canto del satín. Sin especificidad: quien coloque el instrumento (absolute, fixed) manda. */
+:where(.instrument) {
+  position: relative;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .instrument {
+    background: var(--ph-bg-elevated);
+  }
+}
+
+/* Sólido: plano elevado opaco con su canto; sin desenfoque. */
+[data-material="solid"] .instrument {
+  --instrument-shadow: var(--ph-control-highlight), 0 0 0 var(--ph-line) var(--ph-border), var(--ph-shadow-float);
+
+  background: var(--ph-bg-elevated);
+  backdrop-filter: none;
+}
+
+.pill {
+  border-radius: var(--ph-radius-pill);
+}
+
+/* Satín: sólido con luz. Opaco como el sólido, pero el brillo de arriba recoge el color del proyecto y el
+   canto es una línea de luz (clara arriba, apagada abajo), como el borde del vidrio. */
+[data-material="satin"] .instrument {
+  --instrument-shadow: var(--ph-control-highlight), var(--ph-shadow-float);
+
+  /* El fondo se arma aquí y no con --ph-satin-bg: así el tono de data-satin cambia la base en este elemento. */
+  --satin-base: var(--ph-satin-base);
+
+  background-color: var(--satin-base);
+  background-image: var(--ph-satin-sheen);
+  backdrop-filter: none;
+}
+
+[data-material="satin"] .instrument::before {
+  position: absolute;
+  inset: 0;
+  padding: var(--ph-line);
+  border-radius: inherit;
+  background: var(--ph-satin-edge);
+  content: "";
+  pointer-events: none;
+  mask:
+    linear-gradient(var(--ph-ink) 0 0) content-box exclude,
+    linear-gradient(var(--ph-ink) 0 0);
+}
+
+/* Tono del satín (data-satin en un ancestro): neutro por defecto, teñido por el proyecto o en el índigo de Titi. */
+[data-satin="ambient"] .instrument {
+  --satin-base: var(--ph-satin-ambient);
+}
+
+[data-satin="titi"] .instrument {
+  --satin-base: var(--ph-satin-titi);
+}
+
+/* Profundo: el índigo de Titi cae a un negro azulado, con el brillo y el canto finos del Badge. */
+[data-satin="deep"] .instrument {
+  --satin-base: var(--ph-satin-deep-base);
+  --instrument-shadow: var(--ph-control-highlight), var(--ph-control-edge), var(--ph-shadow-float);
+
+  background-image: var(--ph-satin-deep);
+}

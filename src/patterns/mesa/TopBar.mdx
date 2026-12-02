@@ -1,0 +1,54 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as TopBarStories from './TopBar.stories';
+
+<Meta of={TopBarStories} />
+
+<Title />
+
+## Propósito y estado
+
+La barra superior de la mesa responde **¿dónde estoy?** Es el único sitio con el proyecto activo y su rama; a la derecha, la vista del lienzo.
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Un solo lugar.** El proyecto, con su color en un punto (no en una ficha), su nombre y su rama. Pulsar abre el menú de proyectos y «Abrir carpeta…».
+- **Vista del lienzo.** Alejar, acercar y ajustar; nada más.
+- **Píldora.** Relleno de menú y radio de píldora; los controles de dentro usan los estados de la hoja (`data-sheet`).
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** el lienzo ocupa la ventana y hace falta saber en qué proyecto se está.
+- **No usar cuando:** se navega entre sesiones (eso es la barra) o se busca algo (eso es el dock).
+
+## Anatomía
+
+1. Lugar: punto del proyecto, nombre, rama con su icono y chevron. Abre un `Menu`.
+2. `Separator` vertical.
+3. Vista: `IconButton` alejar y acercar, `Button` ghost «Ajustar».
+
+## Variantes y estados
+
+`Default` y `Playground` cambian el proyecto activo; `SingleProject` cubre un solo proyecto; `Matrix`, materiales y tonos del satín.
+
+<Stories />
+
+## Accesibilidad
+
+- **Roles:** la barra es un `header`; el lugar es un botón con nombre «proyecto, rama X. Cambiar de proyecto» que abre un menú (React Aria); la vista es un `group` «Vista del lienzo».
+- **Teclado:** `Tab` entre lugar y controles; `Enter` o `Espacio` abren el menú y las flechas lo recorren.
+- **Foco:** aro de 2 px hacia dentro con los tokens de foco.
+
+## Props
+
+<ArgTypes of={TopBarStories} />
+
+## Tokens usados
+
+- Medidas: `--ph-inset-menu`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-size-control-sm`, `--ph-size-dot`, `--ph-radius-pill`.
+- Estados: `--ph-fill`, `--ph-fill-hover`, `--ph-state-relief` (translúcidos dentro de `data-sheet`), `--ph-focus-ring(-width)`.
+- Color del proyecto: `--ph-sys-*` según `data-ambient-mark`.

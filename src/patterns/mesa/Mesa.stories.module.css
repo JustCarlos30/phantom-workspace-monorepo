@@ -1,0 +1,36 @@
+/* La ventana: el lienzo es la mesa y los instrumentos flotan encima, a un margen de la orilla. */
+.mesa {
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.table {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.rail {
+  position: absolute;
+  top: var(--ph-inset-float);
+  bottom: var(--ph-inset-float);
+  left: var(--ph-inset-float);
+  z-index: var(--ph-z-float);
+}
+
+.top {
+  position: absolute;
+  top: var(--ph-inset-float);
+  left: 50%;
+  z-index: var(--ph-z-float);
+  transform: translateX(-50%);
+}
+
+.dock {
+  position: absolute;
+  bottom: var(--ph-inset-float);
+  left: 50%;
+  z-index: var(--ph-z-float);
+  transform: translateX(-50%);
+}

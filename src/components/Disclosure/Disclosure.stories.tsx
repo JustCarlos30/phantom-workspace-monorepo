@@ -49,6 +49,10 @@ export const Matrix: Story = {
         <Disclosure id="a" title="Plain, varias abiertas" meta="1">Primera.</Disclosure>
         <Disclosure id="b" title="Segunda" meta="2">Segunda.</Disclosure>
       </DisclosureGroup>
+      <DisclosureGroup variant="divided" allowsMultipleExpanded defaultExpandedKeys={['a']}>
+        <Disclosure id="a" icon="bell" title="Divided" meta="2">Separadas por una línea, sin plano.</Disclosure>
+        <Disclosure id="b" icon="activity" title="Sin sangría" inset="none" meta="1">El contenido ocupa todo el ancho.</Disclosure>
+      </DisclosureGroup>
       <DisclosureGroup defaultExpandedKeys={['a']}>
         <Disclosure id="a" icon="terminal" title="Contained, una abierta">Primera.</Disclosure>
         <Disclosure id="b" icon="bot" title="Segunda">Segunda.</Disclosure>

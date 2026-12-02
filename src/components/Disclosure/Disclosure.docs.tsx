@@ -37,7 +37,7 @@ export function DisclosureSpecimen() {
         </ThemePair>
       </Section>
 
-      <Section id="disclosure-acordeon" title="Acordeón" lede="Varias secciones hermanas en un plano con borde: la cabecera encaja en el radio del grupo. Por defecto solo una abierta; `allowsMultipleExpanded` deja varias. `plain` las apila sin plano, para dentro de un panel que ya lo tiene.">
+      <Section id="disclosure-acordeon" title="Acordeón" lede="Varias secciones hermanas en un plano con borde: la cabecera encaja en el radio del grupo. Por defecto solo una abierta; `allowsMultipleExpanded` deja varias. `plain` las apila sin plano; `divided` las separa con una línea fina, para dentro de un panel o instrumento que ya tiene plano. `inset: none` quita la sangría del contenido cuando es una lista de filas con su propio relleno.">
         <ThemePair>
           <Rows>
             <div style={ancho}>
@@ -64,6 +64,16 @@ export function DisclosureSpecimen() {
                 </Disclosure>
                 <Disclosure id="guardados" title="Cambios guardados" meta={<Badge count={2} />}>
                   2 entradas en la pila de stash.
+                </Disclosure>
+              </DisclosureGroup>
+            </div>
+            <div style={ancho}>
+              <DisclosureGroup variant="divided" allowsMultipleExpanded defaultExpandedKeys={['espera']}>
+                <Disclosure id="espera" icon="bell" title="Te necesitan" meta={<Badge tone="attention" count={2} />}>
+                  Dos sesiones esperan tu respuesta.
+                </Disclosure>
+                <Disclosure id="trabajando" icon="activity" title="Trabajando" meta="3">
+                  Tres sesiones en curso.
                 </Disclosure>
               </DisclosureGroup>
             </div>

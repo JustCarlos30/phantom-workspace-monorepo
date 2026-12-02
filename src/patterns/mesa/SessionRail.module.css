@@ -1,0 +1,76 @@
+/* Relleno de menú con radio de grupo: filas y cabeceras (radio de control) quedan concéntricas. */
+.root {
+  display: flex;
+  flex-direction: column;
+  width: var(--ph-width-sidebar);
+  max-height: 100%;
+  padding: var(--ph-inset-menu);
+  overflow: hidden;
+}
+
+.blocks {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Proveedores al fondo de la barra, como el pie de un cajón: alineación flex, no separación. */
+.providers {
+  margin-top: auto;
+}
+
+.count {
+  color: var(--ph-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lo que te necesita: su palabra en tinta; el color ya está en el punto. */
+.need {
+  color: var(--ph-ink);
+}
+
+/* El repositorio: dato de apoyo, se corta antes que el título. */
+.repo {
+  max-width: var(--ph-measure-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--ph-ink-3);
+}
+
+.none {
+  margin: 0;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+}
+
+.provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+}
+
+.provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+.provider-name {
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}

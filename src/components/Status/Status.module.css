@@ -20,8 +20,8 @@
   --dot: var(--ph-ink-3);
 
   flex: none;
-  width: var(--ph-space-8);
-  height: var(--ph-space-8);
+  width: var(--ph-size-dot);
+  height: var(--ph-size-dot);
   border-radius: var(--ph-radius-pill);
   background: var(--dot);
 }
@@ -30,7 +30,7 @@
 .dot[data-status="working"],
 .dot[data-status="attention"],
 .dot[data-status="error"] {
-  box-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--dot) 28%, transparent);
+  box-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--dot) var(--ph-dot-halo), transparent);
 }
 
 .dot[data-status="working"] {

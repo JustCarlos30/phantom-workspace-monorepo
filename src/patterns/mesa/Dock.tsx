@@ -1,0 +1,61 @@
+import type { HTMLAttributes, ReactNode, Ref } from 'react';
+import { Badge } from '../../components/Badge/Badge';
+import { Button } from '../../components/Button/Button';
+import { IconButton } from '../../components/IconButton/IconButton';
+import { Titi, type TitiMood } from '../../components/Titi/Titi';
+import { Tooltip } from '../../components/Tooltip/Tooltip';
+import { cx } from '../../components/cx';
+import instrument from './Instrument.module.css';
+import styles from './Dock.module.css';
+
+export interface DockProps extends HTMLAttributes<HTMLElement> {
+  /** Ánimo de Titi: el de lo más urgente (te necesita › trabajando › reposo). */
+  mood?: TitiMood;
+  /** Muestra a Titi. Va en falso cuando la escena ya tiene su Titi (el lienzo vacío): uno por escena. */
+  titi?: boolean;
+  /** La voz: qué pasa ahora, en una frase («Leyendo Sidebar.tsx», «Todo en orden»). */
+  voice?: ReactNode;
+  /** Sesiones que te necesitan: cuenta de la bandeja. */
+  pending?: number;
+  onInbox?: () => void;
+  onSearch?: () => void;
+  onNewSession?: () => void;
+  ref?: Ref<HTMLElement>;
+}
+
+/**
+ * Dock de la mesa: responde «¿qué hago ahora?». Lleva el único Titi de la escena y su voz, la bandeja
+ * con lo que te necesita, la búsqueda y la acción principal.
+ *
+ * @status alpha
+ */
+export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onInbox, onSearch, onNewSession, className, ref, ...rest }: DockProps) {
+  return (
+    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
+      {titi && (
+        <span className={styles.presence}>
+          <Titi size="md" mood={mood} live={mood === 'working'} />
+          {voice != null && (
+            <span className={styles.voice} role="status">
+              {voice}
+            </span>
+          )}
+        </span>
+      )}
+      <span className={styles.actions}>
+        <span className={styles.badged}>
+          <Tooltip content={pending ? `Bandeja · ${pending} te necesitan` : 'Bandeja · sin pendientes'}>
+            <IconButton icon="inbox" shape="pill" aria-label={pending ? `Bandeja: ${pending} te necesitan` : 'Bandeja: sin pendientes'} onPress={onInbox} />
+          </Tooltip>
+          {pending > 0 && <Badge tone="attention" count={pending} className={styles.badge} aria-hidden="true" />}
+        </span>
+        <Tooltip content="Buscar" shortcut="Ctrl K">
+          <IconButton icon="search" shape="pill" aria-label="Buscar" onPress={onSearch} />
+        </Tooltip>
+        <Button variant="primary" shape="pill" icon="plus" onPress={onNewSession}>
+          Nueva sesión
+        </Button>
+      </span>
+    </section>
+  );
+}

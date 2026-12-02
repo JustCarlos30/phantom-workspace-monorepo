@@ -1,0 +1,92 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-inset-menu);
+}
+
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  height: var(--ph-size-control-sm);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-pill);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  cursor: pointer;
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+/* Los mismos estados que un botón fantasma: relleno y relieve del ámbito (data-sheet en el instrumento). */
+.place[data-hovered] {
+  background: var(--ph-fill);
+  box-shadow: var(--ph-state-relief);
+}
+
+.place[data-pressed] {
+  background: var(--ph-fill-hover);
+}
+
+.place[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+/* El color del proyecto, en pequeño: un punto, no una ficha. */
+.dot {
+  --mark-color: var(--ph-tint);
+
+  flex: none;
+  width: var(--ph-size-dot);
+  height: var(--ph-size-dot);
+  border-radius: var(--ph-radius-pill);
+  background: var(--mark-color);
+}
+
+.dot[data-ambient-mark="blue"] { --mark-color: var(--ph-sys-blue); }
+.dot[data-ambient-mark="purple"] { --mark-color: var(--ph-sys-purple); }
+.dot[data-ambient-mark="pink"] { --mark-color: var(--ph-sys-pink); }
+.dot[data-ambient-mark="red"] { --mark-color: var(--ph-sys-red); }
+.dot[data-ambient-mark="orange"] { --mark-color: var(--ph-sys-orange); }
+.dot[data-ambient-mark="yellow"] { --mark-color: var(--ph-sys-yellow); }
+.dot[data-ambient-mark="green"] { --mark-color: var(--ph-sys-green); }
+.dot[data-ambient-mark="cyan"] { --mark-color: var(--ph-sys-cyan); }
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-stack);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+}
+
+.chev {
+  color: var(--ph-ink-3);
+}
+
+/* La línea mide lo que un icono, centrada en la píldora: sin margen propio. */
+.sep {
+  align-self: center;
+}
+
+.view {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-stack);
+}

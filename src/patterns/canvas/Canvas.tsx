@@ -10,11 +10,12 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ComponentProps, FocusEvent, Ref } from 'react';
+import type { ComponentProps, FocusEvent, ReactNode, Ref } from 'react';
 import { Button } from '../../components/Button/Button';
 import { Chip } from '../../components/Chip/Chip';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Status } from '../../components/Status/Status';
+import { Titi } from '../../components/Titi/Titi';
 import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators';
 import './canvas.tokens.css';
 import styles from './Canvas.module.css';
@@ -40,6 +41,8 @@ export interface CanvasHandle {
   /** Vuela a la tarea y la enfoca. */
   flyToTask(id: string): void;
   fit(): void;
+  /** Acerca (factor > 1) o aleja (factor < 1) desde el centro. */
+  zoomBy(factor: number): void;
   getCamera(): Camera;
 }
 
@@ -60,6 +63,10 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   /** Guarda y restaura la cámara por workspace (uno por repo). */
   store?: CanvasStore;
   handleRef?: Ref<CanvasHandle>;
+  /** Acciones del lienzo vacío (`Button`): una principal y, como mucho, una secundaria. */
+  emptyActions?: ReactNode;
+  /** `header` pinta la cabecera propia; `none` la quita cuando la app pone su barra superior encima. */
+  chrome?: 'header' | 'none';
 }
 
 const ZOOM_STEP = 1.2;
@@ -90,6 +97,8 @@ export function Canvas({
   reducedMotion,
   store,
   handleRef,
+  emptyActions,
+  chrome = 'header',
   className,
   ...rest
 }: CanvasProps) {
@@ -203,7 +212,11 @@ export function Canvas({
     [controller, layoutFor],
   );
 
-  useImperativeHandle(handleRef, () => ({ flyToTask, fit, getCamera: controller.get }), [flyToTask, fit, controller]);
+  useImperativeHandle(
+    handleRef,
+    () => ({ flyToTask, fit, zoomBy: (factor: number) => controller.zoomBy(factor), getCamera: controller.get }),
+    [flyToTask, fit, controller],
+  );
 
   useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask });
 
@@ -285,7 +298,7 @@ export function Canvas({
       aria-label={`Canvas de ${workspace.name}`}
       className={[styles.root, className].filter(Boolean).join(' ')}
     >
-      <div className={styles.header}>
+      <div className={styles.header} hidden={chrome === 'none'}>
         <span className={styles.name}>{workspace.name}</span>
         <Chip variant="outline" icon="branch">
           {workspace.branch}
@@ -328,7 +341,19 @@ export function Canvas({
           100 % y 1 ajusta todo.
         </span>
         <CanvasBackground controller={controller} variant={background} />
-        {layout.nodes.length === 0 ? <p className={styles.empty}>Sin trabajo en este workspace.</p> : null}
+        {layout.nodes.length === 0 ? (
+          <div className={styles.empty}>
+            <Titi size="xl" />
+            <div className={styles['empty-copy']}>
+              <h2 className={styles['empty-title']}>Nada en marcha en {workspace.name}</h2>
+              <p className={styles['empty-text']}>
+                Dale un encargo a un agente. Lo que haga aparecerá aquí, ordenado de lista a completada, con lo que
+                necesite de ti al frente.
+              </p>
+            </div>
+            {emptyActions != null ? <div className={styles['empty-actions']}>{emptyActions}</div> : null}
+          </div>
+        ) : null}
         <div ref={planeRef} className={styles.plane} data-detail={band}>
           <svg className={styles.svg} width={layout.width} height={layout.height} aria-hidden="true" focusable="false">
             <defs>

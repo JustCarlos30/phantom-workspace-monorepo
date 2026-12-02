@@ -112,7 +112,17 @@ export const Blocked: Story = {
   },
 };
 
-export const Empty: Story = { args: { workspace: emptyWorkspace } };
+export const Empty: Story = {
+  args: {
+    workspace: emptyWorkspace,
+    emptyActions: (
+      <>
+        <Button variant="primary" icon="plus">Nueva sesión</Button>
+        <Button variant="ghost" icon="folder">Abrir carpeta</Button>
+      </>
+    ),
+  },
+};
 
 export const Busy: Story = { args: { workspace: busyWorkspace, defaultZoom: 0.5 } };
 

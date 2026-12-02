@@ -39,6 +39,7 @@ Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este do
 
 - Cada componente DEBE usar CSS Modules más variables `--ph-*`. *Porqué:* aísla estilos y centraliza valores. *Verificación:* stylelint y typecheck.
 - NO DEBEN usarse hex, `px` ni otros valores literales en CSS de componentes. *Porqué:* los literales esquivan los tokens. *Verificación:* stylelint (`npm run verify`).
+- Un valor que cambia en un subárbol (densidad, hoja, puntos, lienzo) DEBE declararse como ámbito `[data-*]` en `tokens.css`. NO DEBE sobrescribirse el interior de un componente desde otro (`.padre .hijo [data-x]`, `--btn-*` ajenos). *Porqué:* el componente sigue siendo la única fuente de su forma. Ver ADR 0006. *Verificación:* revisión.
 - Los estados DEBEN estilarse con atributos `data-*` de React Aria (`[data-hovered]`, `[data-pressed]`, `[data-focus-visible]`, `[data-disabled]`…), no con clases manuales. *Porqué:* garantiza coherencia con el comportamiento real. *Verificación:* revisión; stylelint sobre selectores.
 
 ## 4. API de componentes
