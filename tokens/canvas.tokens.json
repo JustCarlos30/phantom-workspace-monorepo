@@ -1,0 +1,22 @@
+{
+  "canvas": {
+    "line": {
+      "width": { "$value": "1px", "$type": "dimension", "$description": "Grosor de línea del canvas: bordes de nodo, aristas y puntos de rejilla" }
+    },
+    "node": {
+      "width": { "$value": "280px", "$type": "dimension", "$description": "Ancho de un nodo de tarea. Debe coincidir con NODE_WIDTH de layout.ts" }
+    },
+    "grid": {
+      "size": { "$value": "{space.24}", "$type": "dimension", "$description": "Separación de la rejilla del fondo" },
+      "color": { "$value": "{color.border.hairline}", "$type": "color", "$description": "Color de los puntos de la rejilla" }
+    },
+    "edge": {
+      "width": { "$value": "{canvas.line.width}", "$type": "dimension", "$description": "Grosor de las aristas de dependencia" },
+      "color": { "$value": "{color.text.subtle}", "$type": "color", "$description": "Trazo de las aristas de dependencia" }
+    },
+    "region": {
+      "fill": { "$value": "{color.well.default}", "$type": "color", "$description": "Fondo del marco de una card coordinada" },
+      "stroke": { "$value": "{color.border.hairline}", "$type": "color", "$description": "Borde del marco de una card coordinada" }
+    }
+  }
+}
