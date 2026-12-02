@@ -55,12 +55,43 @@ Nunca: un color de estado como fondo de panel; dos vidrios teñidos a la vez; un
 - Ocho tonos de sistema: rojo, naranja, amarillo, verde, cian, azul, morado y rosa.
 - Vidrio solo en lo que flota.
 
+## Propuesta del 2026-12-02 (pendiente de ajuste visual)
+
+Valores en `src/foundations/tokens.css`; piezas de muestra provisionales en `FoundationKit.tsx`.
+
+### Espaciado
+
+Las cajas están definidas por nivel (`--ph-inset-control`, `row`, `group`, `panel`, `window`, `menu`) y la separación por relación (`--ph-gap-inline`, `related`, `group`, `section`). Nadie lleva margen propio: el contenedor separa con `gap`. Así el mismo nivel se ve igual en cualquier sitio y la densidad cambia en un solo punto (`data-density="compact"`).
+
+### Forma
+
+Radios `mark`, `control`, `group`, `panel`, `window` y `pill`. Regla concéntrica: radio interior = radio exterior − relleno (menú 14 con relleno 4 → ítem 10). Lo anidado así se ve alineado en las esquinas.
+
+### Elevación
+
+Cuatro planos: hundido (`well`), plano (`surface` + `border`), elevado (`bg-elevated` + `shadow-raised`) y flotante (vidrio + `shadow-float`). Cada plano se lee sin explicación; solo lo flotante lleva vidrio y sombra larga. Lo flotante nace de su origen: aparece a `--ph-float-offset` del control y crece desde él.
+
+### Foco y selección
+
+El aro de foco aparece solo con teclado, nunca con clic de ratón. El campo marca foco con borde fino, sin halo. Seleccionado = relleno `--ph-selection`, sin borde.
+
+### Movimiento
+
+Salir es más rápido que entrar (`exit` 140 ms frente a `float` 280 ms). Pulsar cambia el relleno sin deformar (variante final por elegir, ver «Densidad, avisos y pulsación»); el resorte tiene un solo rebote leve. Con `prefers-reduced-motion` las duraciones pasan a 0 y no hay escala.
+
+### Iconografía
+
+Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como segunda opción. `Icon` de `FoundationKit` pinta Hugeicons a 14, 16 y 20 px.
+
+### Densidad, avisos y pulsación (2026-12-02)
+
+- Densidad holgada por defecto (control 2,25 rem, fila 2 rem, relleno de fila 0,75 rem) y compacta opcional con `data-density="compact"`.
+- Los avisos entran y salen por la derecha (`--ph-toast-shift`); con movimiento reducido solo cambia la opacidad.
+- Pulsar no deforma por defecto: cambia el relleno. La variante final queda por elegir entre relleno, atenuar (`--ph-press-dim`) y escala (`--ph-press-scale`), conmutables con `data-press`.
+
 ## Pendiente
 
 1. Tipografía: sans y mono.
-2. Forma: radios y bordes.
-3. Elevación y sombras.
-4. Espaciado y densidad.
-5. Iconografía.
-6. Movimiento.
-7. Después, componentes.
+2. Ajuste visual de forma, elevación, espaciado, foco y movimiento.
+3. Elegir la variante de pulsación: relleno, atenuar o escala.
+4. Después, componentes.

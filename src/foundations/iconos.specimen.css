@@ -1,0 +1,131 @@
+/* Iconografía: solo tokens --ph-* para margen, relleno, gap, radio, sombra y duración. */
+
+/* ---------- Catálogo ---------- */
+.ico-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-section);
+  min-width: 0;
+}
+
+.ico-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.ico-group-title {
+  margin: 0;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}
+
+.ico-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: var(--ph-gap-related);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ico-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+  padding: var(--ph-inset-panel);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+  color: var(--ph-ink);
+}
+
+.ico-cell-name {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  text-align: center;
+}
+
+.ico-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+
+/* ---------- Contexto ---------- */
+.ico-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.ico-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  color: var(--ph-ink);
+}
+
+.ico-line[data-type="micro"] {
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.ico-line[data-type="support"] {
+  font: var(--ph-type-support);
+}
+
+.ico-line[data-type="body"] {
+  font: var(--ph-type-body);
+}
+
+.ico-line[data-muted] {
+  color: var(--ph-ink-3);
+}
+
+.ico-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.ico-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  min-width: 0;
+}
+
+.ico-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  width: 100%;
+  min-width: 0;
+}
+
+.ico-demo .demo-toast {
+  width: 100%;
+}
+
+/* Lo que no se hace. */
+.ico-glyph-solid {
+  display: block;
+  flex: none;
+  fill: currentColor;
+  stroke: none;
+}
+
+.ico-arrow {
+  color: var(--ph-ink-3);
+}

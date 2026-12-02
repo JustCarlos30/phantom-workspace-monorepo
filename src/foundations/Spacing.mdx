@@ -1,36 +1,26 @@
-import { Meta } from '@storybook/addon-docs/blocks';
-import { TokenTable } from '../docs-kit/TokenTable';
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { EscalaTokens, EscalaUso, EspaciadoEscala } from './EspaciadoSpecimen';
 
-<Meta title="Foundations/Espaciado" />
+<Meta title="Foundations/Espaciado/Escala" />
 
-# Espaciado
+# Escala
 
-Escala de 4 a 48 px para márgenes, relleno y separaciones, más alturas fijas para controles y filas. Las barras de la tabla muestran la medida real de cada token.
+## Regla
 
-## Escala de espaciado
+Todo espacio sale de diez pasos, de 2 a 48 px. Se elige el paso por lo que une o separa, nunca un valor suelto.
 
-<TokenTable groups={['space']} />
+<Unstyled>
+  <EspaciadoEscala />
+</Unstyled>
 
-## Alturas de control y fila
+## Uso
 
-<TokenTable groups={['size']} />
+<Unstyled>
+  <EscalaUso />
+</Unstyled>
 
-## Cuándo usar cada uno
+## Tokens
 
-- **4–8**: separación interna de controles y entre elementos relacionados.
-- **12–16**: relleno de grupos y separación entre campos.
-- **24–48**: separación entre secciones y bloques.
-- **Control**: `size.control.default` (32) y `sm` (28) para botones y campos.
-- **Fila**: `size.row.default` (32) y `comfortable` (40) para listas y tablas.
-
-## Hacer / No hacer
-
-**Hacer**
-
-- Usar solo valores de la escala con `var(--ph-space-*)`.
-- Mantener la misma altura en controles que comparten línea.
-
-**No hacer**
-
-- Escribir valores en píxeles sueltos para margen, relleno o `gap`.
-- Mezclar alturas de control y de fila en un mismo componente.
+<Unstyled>
+  <EscalaTokens />
+</Unstyled>

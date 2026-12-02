@@ -1,0 +1,121 @@
+/* Páginas de Espaciado. Margen, relleno, gap, radio, sombra y duración, siempre con tokens --ph-*. */
+
+/* ---------- Escala ---------- */
+.esp-scale,
+.esp-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.esp-scale {
+  gap: var(--ph-gap-related);
+}
+
+.esp-list {
+  gap: var(--ph-gap-group);
+}
+
+.esp-scale-row {
+  display: grid;
+  grid-template-columns: var(--ph-space-48) var(--ph-space-48) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.esp-scale-track {
+  display: flex;
+  align-items: center;
+  width: var(--ph-space-48);
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-fill);
+}
+
+.esp-scale-bar {
+  display: block;
+  height: var(--ph-space-12);
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-tint);
+}
+
+.esp-px {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  white-space: nowrap;
+}
+
+.esp-scale-use {
+  min-width: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+/* ---------- Separación y alturas ---------- */
+.esp-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.esp-demo {
+  display: flex;
+  min-width: 0;
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-well);
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}
+
+.esp-demo > * {
+  min-width: 0;
+}
+
+.esp-demo > .demo-row {
+  flex: 1;
+}
+
+.esp-measure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+.esp-flow {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.esp-flow[data-axis="x"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.esp-gap {
+  flex: none;
+  align-self: stretch;
+  background: var(--ph-selection);
+}
+
+.esp-gap[data-axis="x"] {
+  width: var(--esp-size);
+  min-height: var(--ph-size-icon);
+}
+
+.esp-gap[data-axis="y"] {
+  height: var(--esp-size);
+}
+
+.esp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-related);
+}
