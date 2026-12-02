@@ -20,7 +20,7 @@ const meta = {
   argTypes: {
     size: { control: 'inline-radio', options: SIZES },
     shape: { control: 'inline-radio', options: ['rounded', 'pill'] },
-    variant: { control: 'inline-radio', options: ['well', 'glass'] },
+    variant: { control: 'inline-radio', options: ['well', 'glass', 'fill'] },
     shortcut: { control: 'text' },
     label: { control: 'text' },
     description: { control: 'text' },

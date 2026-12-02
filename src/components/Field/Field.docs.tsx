@@ -126,6 +126,7 @@ export function FieldTokens() {
         ['ink · ink-2 · ink-3', '.20 · .45 · .56', '.96 · .74 · .60', 'Valor; etiqueta; ayuda, icono y placeholder.'],
         ['ink-disabled', '.72', '.42', 'Todo el campo deshabilitado.'],
         ['glass-bg · glass-blur · glass-highlight', 'blanco 46% · 32px', 'gris 34% · 32px', 'Marco `glass`, solo sobre lo que flota.'],
+        ['fill', 'tinta 7% en hoja', 'tinta 7% en hoja', 'Marco `fill`, para barras laterales: relleno suave sin hueco ni borde en reposo.'],
         ['selection', '= tint-soft', 'igual', 'Texto seleccionado dentro del control.'],
         ['size-control(-sm · -lg)', '2,25 · 2 · 2,75 rem', 'igual', 'Altura del marco por tamaño.'],
         ['inset-control · gap-related · gap-inline', '1 · 0,75 · 0,5 rem', 'igual', 'Relleno lateral, separación con el icono y entre etiqueta, marco y ayuda.'],

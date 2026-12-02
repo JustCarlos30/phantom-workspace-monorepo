@@ -80,6 +80,7 @@ export function SearchFieldTokens() {
         ['well-shadow', 'sombra interior 7% + canto 8%', 'sombra interior 45% + canto', 'Sombra del hueco: lo que hunde el plano.'],
         ['glass-bg · glass-blur · glass-saturate', 'blanco 46% · 32px · 1,7', 'gris 34% · 32px · 1,7', 'Fondo `glass`.'],
         ['glass-highlight · control-shadow', 'brillo 70% · sombra 14%', 'brillo 14% · sombra 45%', 'Relieve del vidrio.'],
+        ['fill · border-strong', 'tinta 7% en hoja · negro 20%', 'tinta 7% en hoja · blanco 18%', 'Fondo `fill` (barra lateral): relleno suave sin hueco; borde en hover y foco.'],
         ['border · border-strong · line', 'negro 10% · 20% · 1px', 'blanco 10% · 18% · 1px', 'Borde en reposo y al pasar, y su grosor.'],
         ['field-focus-border', '= tint', 'igual', 'Borde con foco, sin halo.'],
         ['ink · ink-2 · ink-3', '.20 · .45 · .56', '.96 · .74 · .60', 'Valor; botón de limpiar; lupa, placeholder y atajo.'],

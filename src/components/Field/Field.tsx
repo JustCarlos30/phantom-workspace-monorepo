@@ -17,7 +17,7 @@ import styles from './Field.module.css';
 
 export type FieldSize = 'sm' | 'md' | 'lg';
 export type FieldShape = 'rounded' | 'pill';
-export type FieldVariant = 'well' | 'glass';
+export type FieldVariant = 'well' | 'glass' | 'fill';
 /** Mensaje de error: texto fijo o función que recibe el resultado de la validación. */
 export type FieldErrorMessage = ReactNode | ((validation: ValidationResult) => ReactNode);
 
@@ -72,7 +72,7 @@ export interface FieldFrameProps extends Omit<GroupProps, 'className' | 'style' 
   size?: FieldSize;
   /** `pill` para búsquedas y barras flotantes; `rounded` en formularios. */
   shape?: FieldShape;
-  /** `well`: plano hundido. `glass`: solo sobre lo que flota. */
+  /** `well`: plano hundido. `glass`: solo sobre lo que flota. `fill`: relleno suave, para barras laterales. */
   variant?: FieldVariant;
   /** Tipografía mono para rutas, ramas y comandos. */
   mono?: boolean;

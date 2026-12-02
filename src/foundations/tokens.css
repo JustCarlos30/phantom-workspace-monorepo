@@ -459,6 +459,8 @@
   /* Barra lateral: ancho abierto y ancho de riel contraído. */
   --ph-width-sidebar: 17.5rem;
   --ph-width-rail: 3.5rem;
+  /* Relleno de la barra lateral: de su canto a las filas. La selección no toca la orilla (como Finder). */
+  --ph-inset-sidebar: 0.75rem;
 
   /* Titi, la presencia del agente: en fila, en barra, en panel y en la primera pantalla. */
   --ph-size-titi-sm: 1.25rem;
@@ -475,6 +477,7 @@
   --ph-size-row: 1.75rem;
   --ph-inset-row: 0.5rem;
   --ph-inset-control: 0.75rem;
+  --ph-inset-sidebar: 0.5rem;
   --ph-gap-inline: 0.375rem;
   --ph-gap-related: 0.5rem;
 }

@@ -6,7 +6,7 @@ import { Menu, type MenuItemData } from '../../components/Menu/Menu';
 import { Meter } from '../../components/ProgressBar/ProgressBar';
 import { RowItem, RowList } from '../../components/Row/Row';
 import { SearchField } from '../../components/SearchField/SearchField';
-import { Status } from '../../components/Status/Status';
+import { STATUS_LABEL } from '../../components/Status/Status';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import type { IconName } from '../../components/Icon/icons';
@@ -22,7 +22,8 @@ import { MAP_KIND, type MapItem, type Provider } from './fixtures';
 import instrument from './Instrument.module.css';
 import styles from './SessionRail.module.css';
 
-export type RailBlock = 'attention' | 'working' | 'rest' | 'map' | 'providers';
+/** Secciones plegables de la barra. */
+export type RailBlock = 'attention' | 'working' | 'rest' | 'map';
 
 /** Lo que se puede hacer con una sesión desde su fila. */
 export type SessionAction = 'open' | 'stop' | 'resume' | 'rename' | 'archive';
@@ -38,13 +39,11 @@ export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onS
   onSelect?: (id: string) => void;
   /** Acción de la fila (menú «Más»). Sin ella, las filas no llevan acciones. */
   onSessionAction?: (id: string, action: SessionAction) => void;
-  /** Bloques abiertos al montar. */
+  /** Secciones abiertas al montar. */
   defaultExpanded?: RailBlock[];
-  /** Filas por bloque antes de resumir el resto en «N más». */
+  /** Filas por sección antes de «Mostrar N más». */
   rowsPerBlock?: number;
-  /** Abre la búsqueda con todo. */
-  onShowAll?: () => void;
-  /** Contraída a riel: solo los bloques con su cuenta. Controlada si se pasa. */
+  /** Contraída a riel: solo un botón por sección. Controlada si se pasa. */
   collapsed?: boolean;
   defaultCollapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
@@ -53,50 +52,54 @@ export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onS
   ref?: Ref<HTMLElement>;
 }
 
-const MORE = ':mas';
+const SESSION_BLOCKS = ['attention', 'working', 'rest'] as const;
 
-const BLOCK: Record<'attention' | 'working' | 'rest', { label: string; icon: IconName; empty: string }> = {
-  attention: { label: 'Te necesitan', icon: 'bell', empty: 'Nada te espera.' },
-  working: { label: 'Trabajando', icon: 'activity', empty: 'Ninguna.' },
-  rest: { label: 'En reposo', icon: 'pause', empty: 'Ninguna.' },
+const BLOCK: Record<RailBlock, { label: string; icon: IconName }> = {
+  attention: { label: 'Te necesitan', icon: 'bell' },
+  working: { label: 'Trabajando', icon: 'activity' },
+  rest: { label: 'En reposo', icon: 'pause' },
+  map: { label: 'En el mapa', icon: 'layers' },
 };
 
-const MAP_BLOCK = { label: 'En el mapa', icon: 'layers' as IconName };
-const PROVIDERS_BLOCK = { label: 'Proveedores', icon: 'gauge' as IconName };
+/** Una palabra de estado más larga que esto cede su sitio a la del estado («Error»): el título manda. */
+const SHORT_WORD = 12;
+
+const MORE = ':mas';
 
 interface ListEntry {
   id: string;
+  /** Nombre completo para lectores de pantalla: lo que la fila calla a la vista. */
+  label: string;
   text: string;
   node: ReactNode;
   meta?: ReactNode;
   status?: SidebarSession['status'];
-  live?: boolean;
   icon?: IconName;
   actions?: ReactNode;
 }
 
-function List({ label, rowsPerBlock, selectedId, onSelect, onShowAll, items, size }: {
+function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect, items }: {
   label: string;
   rowsPerBlock: number;
+  showAll: boolean;
+  onToggleAll: () => void;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
-  onShowAll?: () => void;
   items: ListEntry[];
-  size?: 'default' | 'comfortable';
 }) {
-  const shown = items.slice(0, rowsPerBlock);
-  const extra = items.length - shown.length;
+  const shown = showAll ? items : items.slice(0, rowsPerBlock);
+  const hidden = items.length - shown.length;
+  const toggle = hidden > 0 ? `Mostrar ${hidden} más` : showAll && items.length > rowsPerBlock ? 'Mostrar menos' : null;
   return (
     <RowList
       aria-label={label}
-      size={size}
       selectionMode="single"
       selectedKeys={selectedId ? [selectedId] : []}
       onSelectionChange={(keys) => {
         const [key] = keys === 'all' ? [] : [...keys];
         if (key == null) return;
         const id = String(key);
-        if (id.endsWith(MORE)) onShowAll?.();
+        if (id.endsWith(MORE)) onToggleAll();
         else onSelect?.(id);
       }}
     >
@@ -104,8 +107,8 @@ function List({ label, rowsPerBlock, selectedId, onSelect, onShowAll, items, siz
         <RowItem
           key={item.id}
           id={item.id}
+          aria-label={item.label}
           status={item.status}
-          live={item.live}
           icon={item.icon}
           textValue={item.text}
           meta={item.meta}
@@ -114,9 +117,9 @@ function List({ label, rowsPerBlock, selectedId, onSelect, onShowAll, items, siz
           {item.node}
         </RowItem>
       ))}
-      {extra > 0 ? (
-        <RowItem key={`${label}${MORE}`} id={`${label}${MORE}`} icon="search" textValue={`${extra} más`} className={styles.quiet}>
-          {extra} más
+      {toggle ? (
+        <RowItem key={`${label}${MORE}`} id={`${label}${MORE}`} icon={hidden > 0 ? 'chevron-down' : 'chevron-up'} textValue={toggle}>
+          <span className={styles.quiet}>{toggle}</span>
         </RowItem>
       ) : null}
     </RowList>
@@ -133,16 +136,15 @@ function actionsFor(session: SidebarSession): MenuItemData[] {
   ];
 }
 
-/** Lo que se lee a la derecha: la palabra si te necesita, el plan si trabaja con uno, si no el tiempo. */
-function sessionMeta(session: SidebarSession) {
-  if (needsYou(session)) return <span className={styles.need}>{sessionWord(session)}</span>;
-  if (session.status === 'working' && session.plan) {
-    return (
-      <span className={styles.plan} aria-hidden="true">
-        {session.plan.done}/{session.plan.total}
-      </span>
-    );
+const since = (updated?: string) => (updated ? (updated === 'ahora' ? 'ahora' : `hace ${updated}`) : '');
+
+/** El dato de la derecha, uno solo: el motivo si te necesita, el plan si trabaja con uno, si no el tiempo. */
+function sessionMeta(session: SidebarSession): ReactNode {
+  if (needsYou(session)) {
+    const word = sessionWord(session);
+    return <span className={styles.reason}>{word.length <= SHORT_WORD ? word : STATUS_LABEL[session.status]}</span>;
   }
+  if (session.status === 'working' && session.plan) return `${session.plan.done}/${session.plan.total}`;
   return session.updated;
 }
 
@@ -150,10 +152,11 @@ const matches = (query: string, ...fields: (string | undefined)[]) =>
   fields.some((field) => field?.toLocaleLowerCase().includes(query));
 
 /**
- * Barra de la mesa: el resumen de todo lo que pasa. Un filtro arriba y bloques que se abren y se
- * cierran: lo que te necesita, lo que trabaja, lo que reposa, lo que hay en el mapa y los proveedores
- * con su uso. Agrupa por estado: sesiones de varios repositorios conviven y el repositorio, el agente y
- * el tiempo son datos de la fila. Se contrae a un riel con la cuenta de cada bloque.
+ * Barra de la mesa, con la forma de la barra lateral de Finder: secciones con título pequeño en gris
+ * (Te necesitan, Trabajando, En reposo, En el mapa), filas de una línea con un solo dato a la derecha,
+ * un filtro arriba y el uso de los proveedores al pie. Agrupa por estado: sesiones de varios
+ * repositorios conviven; el repositorio y el agente van en el nombre accesible y en el menú de la fila.
+ * Se contrae a un riel con un botón por sección.
  *
  * @status alpha
  */
@@ -167,7 +170,6 @@ export function SessionRail({
   onSessionAction,
   defaultExpanded = ['attention', 'working'],
   rowsPerBlock = 6,
-  onShowAll,
   collapsed: collapsedProp,
   defaultCollapsed = false,
   onCollapsedChange,
@@ -183,6 +185,7 @@ export function SessionRail({
     onCollapsedChange?.(next);
   };
   const [expanded, setExpanded] = useState<Set<RailBlock>>(() => new Set(defaultExpanded));
+  const [showAll, setShowAll] = useState<Set<RailBlock>>(() => new Set());
   const [filter, setFilter] = useState(defaultFilter);
   const query = filter.trim().toLocaleLowerCase();
 
@@ -194,30 +197,28 @@ export function SessionRail({
     ? mapItems.filter((item) => matches(query, item.title, repoOf.get(item.projectId), MAP_KIND[item.kind].label))
     : mapItems;
   const groups = new Map(groupByState(shownSessions).map((group) => [group.id, group.sessions]));
-  const connected = providers.filter((provider) => provider.connected);
-  const worst = connected.reduce<Provider | undefined>((top, item) => ((item.percent ?? 0) > (top?.percent ?? -1) ? item : top), undefined);
-  const attentionCount = groups.get('attention')?.length ?? 0;
+  const count = (key: RailBlock) => (key === 'map' ? shownMap.length : (groups.get(key)?.length ?? 0));
+  const attentionCount = count('attention');
+  const toggleAll = (key: RailBlock) =>
+    setShowAll((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const sessionItems = (list: SidebarSession[]): ListEntry[] =>
     list.map((session) => {
       const repo = repoOf.get(session.projectId) ?? '';
       const agent = SIDEBAR_AGENT_LABEL[session.agent];
       const plan = session.plan ? `, plan ${session.plan.done} de ${session.plan.total}` : '';
+      const when = since(session.updated);
       return {
         id: session.id,
         status: session.status,
-        live: session.status === 'working',
-        text: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${session.updated ? `, hace ${session.updated}` : ''}`,
-        node: (
-          <span className={styles.lines}>
-            <span className={styles.title}>{session.title}</span>
-            <span className={styles.detail}>
-              <span className={styles.repo}>{repo}</span>
-              <span aria-hidden="true">·</span>
-              <span className={styles.agent}>{agent}</span>
-            </span>
-          </span>
-        ),
+        label: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${when ? `, ${when}` : ''}`,
+        text: session.title,
+        node: session.title,
         meta: sessionMeta(session),
         actions: onSessionAction ? (
           <Menu
@@ -225,26 +226,26 @@ export function SessionRail({
             placement="bottom end"
             onAction={(key) => onSessionAction(session.id, String(key) as SessionAction)}
             trigger={<IconButton icon="more" size="sm" aria-label={`Más acciones de ${session.title}`} />}
-            items={actionsFor(session)}
+            items={[{ id: 'sesion', title: `${repo} · ${agent}`, items: actionsFor(session) }]}
           />
         ) : undefined,
       };
     });
 
-  /* Riel: un botón por bloque con su cuenta; al pulsarlo se abre la barra con ese bloque abierto. */
+  const mapEntries: ListEntry[] = shownMap.map((item) => ({
+    id: item.id,
+    icon: MAP_KIND[item.kind].icon,
+    label: `${MAP_KIND[item.kind].label}: ${item.title}, ${repoOf.get(item.projectId) ?? ''}`,
+    text: item.title,
+    node: item.title,
+  }));
+
+  /* Riel: un botón por sección; al pulsarlo se abre la barra con esa sección abierta. */
   if (collapsed) {
-    const openOn = (key: RailBlock) => {
-      setExpanded((prev) => new Set(prev).add(key));
+    const openOn = (key?: RailBlock) => {
+      if (key) setExpanded((prev) => new Set(prev).add(key));
       setCollapsed(false);
     };
-    const railButton = (key: RailBlock, label: string, icon: IconName, count: number, badge?: ReactNode) => (
-      <span key={key} className={styles['rail-item']}>
-        <Tooltip content={`${label} · ${count}`} placement="right">
-          <IconButton icon={icon} aria-label={`${label}: ${count}. Abrir barra`} onPress={() => openOn(key)} />
-        </Tooltip>
-        {badge}
-      </span>
-    );
     return (
       <nav
         {...rest}
@@ -255,28 +256,35 @@ export function SessionRail({
         data-dots="plain"
       >
         <Tooltip content="Expandir barra" placement="right">
-          <IconButton icon="sidebar" aria-label="Expandir barra" aria-expanded={false} onPress={() => setCollapsed(false)} />
+          <IconButton icon="sidebar" size="sm" aria-label="Expandir barra" aria-expanded={false} onPress={() => openOn()} />
         </Tooltip>
         <span className={styles['rail-blocks']}>
-          {(['attention', 'working', 'rest'] as const).map((key) =>
-            railButton(
-              key,
-              BLOCK[key].label,
-              BLOCK[key].icon,
-              groups.get(key)?.length ?? 0,
-              key === 'attention' && attentionCount > 0 ? (
-                <Badge tone="attention" count={attentionCount} className={styles['rail-badge']} aria-hidden="true" />
-              ) : undefined,
-            ),
-          )}
-          {railButton('map', MAP_BLOCK.label, MAP_BLOCK.icon, shownMap.length)}
+          {(['attention', 'working', 'rest', 'map'] as const).map((key) => (
+            <span key={key} className={styles['rail-item']}>
+              <Tooltip content={`${BLOCK[key].label} · ${count(key)}`} placement="right">
+                <IconButton icon={BLOCK[key].icon} size="sm" aria-label={`${BLOCK[key].label}: ${count(key)}. Abrir barra`} onPress={() => openOn(key)} />
+              </Tooltip>
+              {key === 'attention' && attentionCount > 0 ? (
+                <Badge tone="attention" variant="dot" className={styles['rail-badge']} aria-hidden="true" />
+              ) : null}
+            </span>
+          ))}
         </span>
-        <span className={styles['rail-foot']}>
-          {railButton('providers', PROVIDERS_BLOCK.label, PROVIDERS_BLOCK.icon, connected.length)}
-        </span>
+        {providers.length > 0 ? (
+          <span className={styles['rail-foot']}>
+            <Tooltip content="Uso de proveedores" placement="right">
+              <IconButton icon="gauge" size="sm" aria-label="Uso de proveedores. Abrir barra" onPress={() => openOn()} />
+            </Tooltip>
+          </span>
+        ) : null}
       </nav>
     );
   }
+
+  const visible = ([...SESSION_BLOCKS, 'map'] as const).filter((key) => count(key) > 0);
+  /* Al filtrar se abren todas las secciones con resultados: lo que coincide no se queda escondido. */
+  const expandedKeys = query ? new Set<RailBlock>([...expanded, ...visible]) : expanded;
+  const nothing = visible.length === 0;
 
   return (
     <nav
@@ -292,6 +300,7 @@ export function SessionRail({
           aria-label="Filtrar sesiones y mapa"
           placeholder="Filtrar"
           size="sm"
+          variant="fill"
           value={filter}
           onChange={setFilter}
           className={styles.filter}
@@ -301,99 +310,51 @@ export function SessionRail({
         </Tooltip>
       </div>
 
-      <DisclosureGroup
-        variant="divided"
-        allowsMultipleExpanded
-        expandedKeys={expanded}
-        onExpandedChange={(keys) => setExpanded(new Set([...keys].map(String) as RailBlock[]))}
-        className={styles.blocks}
-      >
-        {(['attention', 'working', 'rest'] as const).map((key) => {
-          const list = groups.get(key) ?? [];
-          return (
-            <Disclosure
-              key={key}
-              id={key}
-              icon={BLOCK[key].icon}
-              title={BLOCK[key].label}
-              headingLevel={2}
-              inset={list.length > 0 ? 'none' : 'title'}
-              meta={
-                key === 'attention' && list.length > 0 ? (
-                  <Badge tone="attention" count={list.length} label={`${list.length} te necesitan`} />
-                ) : (
-                  <span className={styles.count}>{list.length}</span>
-                )
-              }
-            >
-              {list.length === 0 ? (
-                <p className={styles.none}>{query ? 'Nada coincide.' : BLOCK[key].empty}</p>
-              ) : (
+      <div className={styles.body}>
+        {nothing ? (
+          <p className={styles.empty}>
+            {query
+              ? `Nada coincide con «${filter.trim()}».`
+              : 'Aún no hay sesiones. Las que abras aparecen aquí, primero las que te necesitan.'}
+          </p>
+        ) : (
+          <DisclosureGroup
+            variant="sidebar"
+            allowsMultipleExpanded
+            expandedKeys={expandedKeys}
+            onExpandedChange={(keys) => setExpanded(new Set([...keys].map(String) as RailBlock[]))}
+          >
+            {visible.map((key) => (
+              <Disclosure key={key} id={key} title={BLOCK[key].label} headingLevel={2} inset="none">
                 <List
                   label={BLOCK[key].label}
-                  size="comfortable"
                   rowsPerBlock={rowsPerBlock}
+                  showAll={showAll.has(key) || query !== ''}
+                  onToggleAll={() => toggleAll(key)}
                   selectedId={selectedId}
                   onSelect={onSelect}
-                  onShowAll={onShowAll}
-                  items={sessionItems(list)}
+                  items={key === 'map' ? mapEntries : sessionItems(groups.get(key) ?? [])}
                 />
-              )}
-            </Disclosure>
-          );
-        })}
-
-        <Disclosure
-          id="map"
-          icon={MAP_BLOCK.icon}
-          title={MAP_BLOCK.label}
-          headingLevel={2}
-          inset={shownMap.length > 0 ? 'none' : 'title'}
-          meta={<span className={styles.count}>{shownMap.length}</span>}
-        >
-          {shownMap.length === 0 ? (
-            <p className={styles.none}>{query ? 'Nada coincide.' : 'Solo sesiones por ahora.'}</p>
-          ) : (
-            <List
-              label={MAP_BLOCK.label}
-              rowsPerBlock={rowsPerBlock}
-              selectedId={selectedId}
-              onSelect={onSelect}
-              onShowAll={onShowAll}
-              items={shownMap.map((item) => ({
-                id: item.id,
-                icon: MAP_KIND[item.kind].icon,
-                text: `${MAP_KIND[item.kind].label}: ${item.title}`,
-                node: item.title,
-                meta: <span className={styles.repo}>{repoOf.get(item.projectId)}</span>,
-              }))}
-            />
-          )}
-        </Disclosure>
-
-        <Disclosure
-          id="providers"
-          icon={PROVIDERS_BLOCK.icon}
-          title={PROVIDERS_BLOCK.label}
-          headingLevel={2}
-          className={styles.providers}
-          meta={worst?.percent != null ? <span className={styles.count}>{worst.percent} %</span> : <span className={styles.count}>{connected.length}</span>}
-        >
-          <ul className={styles['provider-list']}>
-            {providers.map((provider) => (
-              <li key={provider.id} className={styles.provider}>
-                <span className={styles['provider-head']}>
-                  <span className={styles['provider-name']}>{provider.label}</span>
-                  <Status status={provider.connected ? 'done' : 'paused'}>{provider.connected ? 'Conectado' : 'Sin conectar'}</Status>
-                </span>
-                {provider.connected && provider.percent != null ? (
-                  <Meter size="sm" label={`Uso · ${provider.window}`} value={provider.percent} showValue />
-                ) : null}
-              </li>
+              </Disclosure>
             ))}
-          </ul>
-        </Disclosure>
-      </DisclosureGroup>
+          </DisclosureGroup>
+        )}
+      </div>
+
+      {providers.length > 0 ? (
+        <section className={styles.usage} aria-label="Uso de proveedores">
+          {providers.map((provider) =>
+            provider.connected && provider.percent != null ? (
+              <Meter key={provider.id} size="sm" label={`${provider.label} · ${provider.window}`} value={provider.percent} />
+            ) : (
+              <p key={provider.id} className={styles.offline}>
+                <span>{provider.label}</span>
+                <span>{provider.connected ? 'Conectado' : 'Sin conectar'}</span>
+              </p>
+            ),
+          )}
+        </section>
+      ) : null}
     </nav>
   );
 }

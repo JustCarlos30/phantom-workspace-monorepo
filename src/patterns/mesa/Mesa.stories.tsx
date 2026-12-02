@@ -71,7 +71,7 @@ function Mesa({ scene, material, tone = 'deep', expanded = false }: MesaProps) {
         sessions={list}
         mapItems={scene === 'vacia' ? [] : mapItems}
         providers={providers}
-        defaultExpanded={expanded ? ['attention', 'working', 'rest', 'map', 'providers'] : undefined}
+        defaultExpanded={expanded ? ['attention', 'working', 'rest', 'map'] : undefined}
         selectedId={selectedId}
         onSelect={setSelectedId}
       />

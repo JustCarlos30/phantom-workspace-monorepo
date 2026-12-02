@@ -152,6 +152,44 @@
   margin-bottom: var(--ph-gap-inline);
 }
 
+/* Barra lateral (como Finder): secciones separadas por aire, sin líneas. La cabecera es un título de sección
+   en ink-3 sin relleno de hover; el chevron va al final y solo aparece en hover, con foco o con la sección
+   cerrada, que es cuando avisa de que hay algo dentro. */
+.group[data-variant="sidebar"] {
+  gap: var(--ph-gap-related);
+}
+
+.group[data-variant="sidebar"] > .root > .heading > .trigger {
+  height: var(--ph-size-row);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  transition-property: color;
+}
+
+.group[data-variant="sidebar"] > .root > .heading > .trigger[data-hovered] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ph-ink-2);
+}
+
+.group[data-variant="sidebar"] > .root > .heading > .trigger[data-pressed] {
+  background: transparent;
+  color: var(--ph-ink);
+}
+
+.group[data-variant="sidebar"] > .root > .heading .chevron {
+  order: 1;
+  opacity: 0;
+  transition-property: rotate, opacity;
+}
+
+.group[data-variant="sidebar"] > .root:not([data-expanded]) > .heading .chevron,
+.group[data-variant="sidebar"] > .root > .heading > .trigger[data-hovered] .chevron,
+.group[data-variant="sidebar"] > .root > .heading > .trigger[data-focus-visible] .chevron {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .panel,
   .chevron {
