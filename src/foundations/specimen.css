@@ -1298,42 +1298,42 @@ pre.spec-term {
 /* ---------- Escena de profundidad ---------- */
 .spec-depth {
   position: relative;
-  height: 680px;
+  height: 640px;
   overflow: hidden;
-  padding: 76px 16px 92px;
   background-color: var(--ph-canvas);
   background-image: var(--ph-canvas-ambient);
   border: 1px solid var(--ph-border);
   border-radius: 14px;
 }
 
-.spec-depth-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas:
-    "term sess"
-    "term diff";
-  gap: 16px;
-  height: 100%;
-}
-
+/* Paneles escalonados que dejan ver el lienzo; el dock se solapa con el borde del diff. */
 .spec-depth .spec-panel {
-  display: flex;
-  flex-direction: column;
+  position: absolute;
   border-radius: 8px;
 }
 
-.spec-depth .spec-panel > .spec-mono-block,
-.spec-depth .spec-panel > .spec-sessions {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+.spec-depth .spec-panel > .spec-mono-block {
+  overflow-x: auto;
 }
 
-.spec-depth .spec-a-term { grid-area: term; }
-.spec-depth .spec-a-sess { grid-area: sess; }
-.spec-depth .spec-a-diff { grid-area: diff; }
+.spec-depth .spec-a-term {
+  top: 84px;
+  left: 24px;
+  width: max-content;
+  max-width: calc(100% - 352px);
+}
+
+.spec-depth .spec-a-sess {
+  top: 84px;
+  right: 24px;
+  width: 264px;
+}
+
+.spec-depth .spec-a-diff {
+  top: 400px;
+  left: 30%;
+  width: min(480px, 46%);
+}
 
 .spec-topbar {
   position: absolute;
@@ -1376,7 +1376,6 @@ pre.spec-term {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
   flex: none;
   font: var(--ph-type-code);
   font-variant-numeric: tabular-nums;
@@ -1438,8 +1437,8 @@ pre.spec-term {
 
 .spec-ctx {
   position: absolute;
-  top: 168px;
-  left: 30%;
+  top: 200px;
+  left: 34%;
   z-index: 3;
   width: 232px;
   padding: 6px;
@@ -1475,10 +1474,10 @@ pre.spec-term {
 }
 
 .spec-activity {
-  position: absolute;
-  top: 72px;
-  right: 28px;
-  z-index: 2;
+  margin-left: auto;
+  flex: none;
+  background: color-mix(in oklab, var(--ph-ambient) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--ph-border);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1502,15 +1501,12 @@ pre.spec-term {
     padding: 12px;
   }
 
-  .spec-depth-grid {
-    display: flex;
-    flex-direction: column;
-    height: auto;
+  .spec-depth .spec-panel {
+    position: relative;
+    inset: auto;
     order: 2;
-  }
-
-  .spec-depth .spec-panel > .spec-mono-block {
-    max-height: 280px;
+    width: auto;
+    max-width: 100%;
   }
 
   .spec-topbar,
@@ -1522,10 +1518,10 @@ pre.spec-term {
     transform: none;
   }
 
-  .spec-topbar { order: 0; padding-left: 10px; }
-  .spec-activity { order: 1; align-self: flex-start; }
+  .spec-topbar { order: 0; flex-wrap: wrap; padding-left: 10px; }
+  .spec-activity { margin-left: 0; }
   .spec-ctx { order: 3; align-self: center; width: min(232px, 100%); margin-top: -140px; }
-  .spec-dock { order: 4; align-self: center; max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  .spec-dock { order: 4; align-self: center; max-width: 100%; flex-wrap: wrap; justify-content: center; margin-top: -32px; }
   .spec-dock .spec-icon-btn { width: 32px; height: 32px; }
   .spec-dock-sep { display: none; }
   .spec-dock .spec-btn { margin-left: 0; }
@@ -1611,6 +1607,268 @@ pre.spec-term {
   .spec-icon-btn {
     transition: background-color 120ms ease-out;
   }
+}
+
+/* Anatomía: vidrio y opaco sobre la misma salida */
+.spec-anatomy-stage {
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+
+.spec-anatomy-stage .spec-anatomy-piece {
+  position: relative;
+  width: 100%;
+}
+
+.spec-anatomy-band {
+  display: inline-block;
+  width: 18ch;
+  height: 0.75rem;
+  margin-left: 1ch;
+  vertical-align: middle;
+  border-radius: 2px;
+}
+
+/* ---------- Kit: Uso y tokens ---------- */
+.spec-uso {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .spec-uso {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.spec-uso-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.spec-uso-case {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 6px;
+}
+
+.spec-uso-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  padding: 16px;
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+  border-bottom: 1px solid var(--ph-border);
+  overflow-x: auto;
+}
+
+.spec-root .spec-uso-text {
+  padding: 12px;
+  font: var(--ph-type-support);
+  color: var(--ph-ink-2);
+}
+
+.spec-uso-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+  font: var(--ph-type-control);
+  color: var(--ph-sys-green-text);
+  vertical-align: top;
+}
+
+.spec-uso-mark-no {
+  color: var(--ph-sys-red-text);
+}
+
+.spec-uso-demo .spec-panel {
+  flex: 1 1 200px;
+}
+
+.spec-tokens-table th,
+.spec-tokens-table td {
+  padding: 8px 16px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.spec-root .spec-tokens-table th {
+  font: var(--ph-type-micro);
+  color: var(--ph-ink-2);
+}
+
+.spec-root .spec-tokens-table .spec-token {
+  color: var(--ph-ink);
+}
+
+.spec-root .spec-tokens-use {
+  min-width: 240px;
+  white-space: normal;
+  color: var(--ph-ink-2);
+}
+
+/* ---------- Principios ---------- */
+.spec-principles {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spec-principle {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: center;
+  padding: 12px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 6px;
+}
+
+@media (max-width: 720px) {
+  .spec-principle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.spec-root .spec-principle h3 {
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.spec-root .spec-principle p {
+  margin-top: 4px;
+  font: var(--ph-type-support);
+  color: var(--ph-ink-2);
+}
+
+.spec-thumb {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-height: 96px;
+  padding: 16px;
+  overflow: hidden;
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+  border: 1px solid var(--ph-border);
+  border-radius: 6px;
+}
+
+.spec-thumb .spec-panel {
+  flex: 1 1 160px;
+}
+
+.spec-thumb-float {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: var(--ph-type-control);
+}
+
+/* ---------- Ambiente ---------- */
+.spec-ambient-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 220px;
+  padding: 16px;
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+}
+
+.spec-ambient-canvas > * {
+  align-self: flex-start;
+  margin-left: 0;
+}
+
+.spec-ambient-canvas > .spec-panel {
+  align-self: stretch;
+}
+
+.spec-follow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .spec-follow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.spec-root .spec-follow h3 {
+  margin-bottom: 8px;
+  font: var(--ph-type-headline);
+}
+
+.spec-root .spec-follow-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: var(--ph-surface);
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.spec-root .spec-follow-list li:first-child {
+  border-radius: 6px 6px 0 0;
+}
+
+.spec-root .spec-follow-list li:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 6px 6px;
+}
+
+.spec-follow-name {
+  font: var(--ph-type-control);
+}
+
+/* ---------- Terminal ---------- */
+.spec-map th,
+.spec-map td {
+  padding: 4px 16px 4px 0;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.spec-root .spec-map th {
+  font: var(--ph-type-micro);
+  color: var(--ph-ink-2);
+}
+
+.spec-root .spec-map td {
+  font: var(--ph-type-code);
 }
 
 /* Estados de proceso */

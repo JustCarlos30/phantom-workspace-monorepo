@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { TablaTokens, ToneIcon, Uso } from './ColorKit';
 import './specimen.css';
 
 export type Theme = 'light' | 'dark';
@@ -70,12 +71,72 @@ export const AMBIENT_OPTIONS: Option<Ambient>[] = [
 ];
 
 const PAGES: [string, string, string][] = [
-  ['foundations-color-profundidad-y-vidrio--docs', 'Profundidad y vidrio', 'El lienzo con ambiente de proyecto, el vidrio de lo que flota y las píldoras teñidas.'],
-  ['foundations-color-fondos-y-texto--docs', 'Fondos y texto', 'Las capas de fondo, las etiquetas de texto, los rellenos de control y los separadores, todos neutros.'],
-  ['foundations-color-colores-de-sistema--docs', 'Colores de sistema', 'Los ocho colores de sistema, vivo y texto, el ambiente de proyecto y la tabla completa de roles.'],
-  ['foundations-color-alertas--docs', 'Alertas', 'Información, éxito, aviso y peligro como aviso en línea, aviso flotante y diálogo.'],
-  ['foundations-color-estados--docs', 'Estados', 'Reposo, hover, pulsado, foco, seleccionado y deshabilitado, y los estados de proceso de una sesión.'],
+  ['foundations-color-neutros-y-fondos--docs', 'Neutros y fondos', 'Capas de fondo, niveles de texto, rellenos de control y separadores, todos neutros.'],
+  ['foundations-color-colores-de-sistema--docs', 'Colores de sistema', 'Los ocho tonos, vivo y texto, y la regla para añadir uno.'],
+  ['foundations-color-ambiente--docs', 'Ambiente', 'El color del proyecto: qué tiñe, qué lo sigue y qué no.'],
+  ['foundations-color-estados--docs', 'Estados', 'Estados de control y estados de proceso de una sesión.'],
+  ['foundations-color-alertas--docs', 'Alertas', 'Información, éxito, aviso y peligro en línea, flotante y en diálogo.'],
+  ['foundations-color-terminal--docs', 'Terminal', 'Los 16 ANSI, sintaxis, diff y la tabla de roles.'],
+  ['foundations-material-vidrio-y-profundidad--docs', 'Vidrio y profundidad', 'El vidrio de lo que flota y su respaldo opaco.'],
 ];
+
+function Rules() {
+  const dot = (c: string) => <span className="spec-dot" style={{ background: c }} aria-hidden="true" />;
+  const rules: [string, string, ReactNode][] = [
+    [
+      'Calma en lo grande, color fuerte en lo pequeño',
+      'Superficies neutras; el color vivo solo en puntos, iconos y piezas pequeñas.',
+      <div className="spec-panel" style={{ padding: 12 }}>
+        <span className="spec-state">{dot('var(--ph-working)')}Rediseño del color</span>
+      </div>,
+    ],
+    [
+      'Vivo y texto',
+      'Cada color tiene versión viva para puntos, iconos y rellenos, y versión texto accesible.',
+      <>
+        <span className="spec-swatch" style={{ background: 'var(--ph-sys-red)', width: 32, height: 32 }} aria-hidden="true" />
+        <span className="spec-mono" style={{ color: 'var(--ph-sys-red-text)' }}>FAIL especimen › 360 px</span>
+      </>,
+    ],
+    [
+      'El estado nunca es un fondo lavado',
+      'Punto o icono más palabra, sobre el fondo de siempre.',
+      <>
+        <span className="spec-state">{dot('var(--ph-attention)')}Necesita atención</span>
+        <span className="spec-state" style={{ color: 'var(--ph-danger)' }}><ToneIcon tone="danger" />Error</span>
+      </>,
+    ],
+    [
+      'El color del proyecto es el ambiente',
+      'Tiñe el lienzo y lo recoge el vidrio; foco, selección y enlace lo siguen.',
+      <>
+        <span className="spec-topbar-project"><span className="spec-dot" aria-hidden="true" />phantom-workspace</span>
+        <a href="#spec-c-reglas" className="spec-link">Abrir rama main</a>
+      </>,
+    ],
+    [
+      'Vidrio solo en lo que flota',
+      'Barras, dock y menús en vidrio; terminal, código y listas opacos.',
+      <>
+        <div className="spec-panel spec-mono-block spec-term">$ npm test</div>
+        <span className="spec-thumb-float ph-glass">{dot('var(--ph-working)')}Trabajando</span>
+      </>,
+    ],
+  ];
+  return (
+    <ol className="spec-principles">
+      {rules.map(([title, text, thumb], i) => (
+        <li key={title} className="spec-principle">
+          <div>
+            <h3>{i + 1}. {title}</h3>
+            <p>{text}</p>
+          </div>
+          <div className="spec-thumb">{thumb}</div>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export const DIFF:[' ' | '+' | '-', number | null, number | null, string][] = [
   [' ', 12, 12, ':root,'],
@@ -221,6 +282,12 @@ export function ColorSpecimen() {
         <Segmented label="Ambiente" options={AMBIENT_OPTIONS} value={ambient} onChange={setAmbient} />
       </div>
 
+      <section className="spec-section" aria-labelledby="spec-c-reglas">
+        <h2 className="spec-h" id="spec-c-reglas">Las cinco reglas</h2>
+        <p className="spec-lede">Cada una con una miniatura que la demuestra.</p>
+        <Rules />
+      </section>
+
       <section className="spec-section" aria-labelledby="spec-c-lienzo">
         <h2 className="spec-h" id="spec-c-lienzo">Lienzo</h2>
         <p className="spec-lede">Ejemplo con datos sintéticos.</p>
@@ -239,5 +306,56 @@ export function ColorSpecimen() {
         </ul>
       </section>
     </div>
+  );
+}
+
+export function PrincipiosUso() {
+  return (
+    <Uso
+      si={[
+        {
+          ejemplo: (
+            <span className="spec-state">
+              <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
+              Trabajando
+            </span>
+          ),
+          texto: 'Estado de sesión: punto vivo pequeño y la palabra en tinta.',
+        },
+        {
+          ejemplo: <button type="button" className="spec-btn spec-btn-primary">Nueva sesión</button>,
+          texto: 'La acción principal en tinta, igual en cualquier proyecto.',
+        },
+      ]}
+      no={[
+        {
+          ejemplo: (
+            <div className="spec-panel" style={{ flex: '1 1 200px', padding: 12, background: 'var(--ph-sys-blue)', color: 'var(--ph-on-sys)' }}>
+              Panel de sesiones
+            </div>
+          ),
+          texto: 'Un color vivo en una superficie grande: rompe la calma del lienzo.',
+        },
+        {
+          ejemplo: <span className="spec-badge" style={{ background: 'var(--ph-sys-green-soft)', color: 'var(--ph-ink)' }}>Rediseño del color</span>,
+          texto: 'Estado como fondo lavado sin palabra: no se lee qué pasa.',
+        },
+      ]}
+    />
+  );
+}
+
+export function PrincipiosTokens() {
+  return (
+    <TablaTokens
+      label="Familias de tokens"
+      filas={[
+        ['canvas · surface · ink', '.955 · 1 · .20', '.12 · .185 · .96', 'Neutros: fondos y texto.'],
+        ['sys-<tono> · sys-<tono>-text', 'L .66 · L .50', 'L .70 · L .80', 'Colores de sistema, vivo y texto.'],
+        ['ambient · tint', '= sys-<tono> · -text', '= sys-<tono> · -text', 'Color del proyecto.'],
+        ['glass-bg', 'blanco / .46', '.24 / .34', 'Vidrio de lo que flota.'],
+        ['action', '= ink', '= ink', 'Acción principal en tinta.'],
+      ]}
+    />
   );
 }

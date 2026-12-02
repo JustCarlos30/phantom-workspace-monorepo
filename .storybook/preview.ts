@@ -5,6 +5,21 @@ import '../src/foundations/tokens.css';
 const preview: Preview = {
   parameters: {
     a11y: { test: 'error' },
+    options: {
+      storySort: {
+        order: [
+          'Foundations',
+          [
+            'Introducción',
+            'Color',
+            ['Principios', 'Neutros y fondos', 'Colores de sistema', 'Ambiente', 'Estados', 'Alertas', 'Terminal'],
+            'Material',
+            ['Vidrio y profundidad'],
+            'Tipografía',
+          ],
+        ],
+      },
+    },
   },
 };
 

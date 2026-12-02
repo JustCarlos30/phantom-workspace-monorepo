@@ -1,9 +1,8 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Section } from './ColorKit';
+import { useState, type ReactNode } from 'react';
+import { Section, TablaTokens, Uso } from './ColorKit';
 import {
   AMBIENT_OPTIONS,
   DIFF,
-  HUES,
   PanelHead,
   Prompt,
   SESSIONS,
@@ -40,17 +39,6 @@ const DOCK: [string, ReactNode][] = [
   ['Más', <path d="M10 4.25v11.5M4.25 10h11.5" />],
 ];
 
-const PILLS: { hue: string; name: string; time: string }[] = [
-  { hue: 'blue', name: 'Rediseño del color', time: '00:12:40' },
-  { hue: 'purple', name: 'Radar Git', time: '00:03:05' },
-  { hue: 'pink', name: 'Dictado por voz', time: '00:00:48' },
-  { hue: 'red', name: 'Servicios Docker', time: '01:15:59' },
-  { hue: 'orange', name: 'Migración de cards', time: '00:27:12' },
-  { hue: 'yellow', name: 'Revisión de skills', time: '00:08:33' },
-  { hue: 'green', name: 'Tests de tokens', time: '00:41:07' },
-  { hue: 'cyan', name: 'Navegador interno', time: '02:03:19' },
-];
-
 function Terminal() {
   return (
     <div className="spec-panel spec-a-term">
@@ -58,17 +46,11 @@ function Terminal() {
       <div className="spec-mono-block spec-term" tabIndex={0} role="region" aria-label="Salida de terminal">
         <Prompt cmd="git status" />
         <span className="spec-line">En la rama feature/vidrio</span>
-        <span className="spec-line">Cambios a confirmar:</span>
         <span className="spec-line" style={a('green')}>{'  modificado:   src/foundations/tokens.css'}</span>
-        <span className="spec-line" style={a('green')}>{'  nuevo:        src/foundations/ColorProfundidad.tsx'}</span>
-        <span className="spec-line">Cambios no preparados:</span>
         <span className="spec-line" style={a('red')}>{'  modificado:   src/foundations/specimen.css'}</span>
         <Prompt cmd="npm test" />
-        <span className="spec-line"><span style={a('green')}>ok  </span> tokens › sys definidos         12 ms</span>
-        <span className="spec-line"><span style={a('green')}>ok  </span> tokens › contraste texto        9 ms</span>
-        <span className="spec-line"><span style={a('red')}>FAIL</span> vidrio › respaldo opaco       31 ms</span>
-        <span className="spec-line"><span style={a('blue')}>info</span> 3 sesiones en <span style={a('magenta')}>feature/vidrio</span></span>
-        <span className="spec-line">Tests: <span style={a('red')}>1 fallido</span>, <span style={a('green')}>2 correctos</span>, 3 en total</span>
+        <span className="spec-line"><span style={a('green')}>ok  </span> tokens › contraste texto   9 ms</span>
+        <span className="spec-line"><span style={a('red')}>FAIL</span> vidrio › respaldo opaco  31 ms</span>
         <span className="spec-line" style={a('yellow')}>aviso: 2 archivos sin formatear</span>
         <span className="spec-line" style={a('cyan')}>listo en 1,84 s</span>
         <Prompt cursor />
@@ -129,6 +111,10 @@ function DepthScene() {
           phantom-workspace
         </span>
         <span className="spec-topbar-branch">feature/vidrio</span>
+        <span className="spec-activity" role="status">
+          <span className="spec-dot" aria-hidden="true" />
+          Trabajando · 3 sesiones
+        </span>
         <div className="spec-zoom" role="group" aria-label="Zoom del lienzo">
           <button type="button" className="spec-icon-btn" aria-label="Alejar" onClick={() => setZoom((z) => Math.max(50, z - 10))}>
             <Icon><path d="M5 10h10" /></Icon>
@@ -140,16 +126,9 @@ function DepthScene() {
         </div>
       </header>
 
-      <span className="spec-activity ph-glass ph-glass--tinted" role="status">
-        <span className="spec-dot" aria-hidden="true" />
-        Trabajando · 3 sesiones
-      </span>
-
-      <div className="spec-depth-grid">
-        <Terminal />
-        <Sessions />
-        <Diff />
-      </div>
+      <Terminal />
+      <Sessions />
+      <Diff />
 
       <ul className="spec-ctx ph-glass" aria-label="Menú contextual de la terminal">
         <li>Copiar <kbd>Ctrl ⇧ C</kbd></li>
@@ -173,55 +152,60 @@ function DepthScene() {
 }
 
 const PARTS: [string, string, string][] = [
-  ['Relleno translúcido', 'glass-bg · glass-tinted-bg', 'Neutro con alfa; teñido, mezcla el ambiente al 22%.'],
-  ['Desenfoque + saturación', 'glass-blur · glass-saturate', '28 px y 1,7: el color de debajo se recoge sin leerse.'],
+  ['Relleno translúcido', 'glass-bg · glass-tinted-bg', 'Neutro con alfa .34 en oscuro y .46 en claro; teñido, mezcla el ambiente al 15%.'],
+  ['Desenfoque + saturación', 'glass-blur · glass-saturate', '32 px y 1,7: el color de debajo se recoge sin leerse.'],
   ['Borde de luz', 'glass-edge · glass-highlight', 'Degradado vertical de 1 px y una línea interior arriba.'],
   ['Sombra', 'glass-shadow', 'Separa la pieza del lienzo; más densa en oscuro.'],
 ];
 
-function AnatomyStage({ opaque }: { opaque?: boolean }) {
-  return (
-    <div className="spec-anatomy-stage" data-glass={opaque ? 'off' : undefined}>
-      <div className="spec-mono-block spec-term" aria-hidden="true">
-        <span className="spec-line" style={a('green')}>ok   tokens › sys definidos</span>
-        <span className="spec-line" style={a('red')}>FAIL vidrio › respaldo opaco</span>
-        <span className="spec-line" style={a('blue')}>info 3 sesiones abiertas</span>
-        <span className="spec-line" style={a('yellow')}>aviso: 2 archivos sin formatear</span>
-        <span className="spec-line" style={a('magenta')}>(feature/vidrio)</span>
-        <span className="spec-line" style={a('cyan')}>~/proyectos/phantom-workspace</span>
-        <span className="spec-line" style={a('green')}>ok   tokens › contraste texto</span>
-        <span className="spec-line" style={a('red')}>FAIL especimen › 360 px</span>
-        <span className="spec-line" style={a('blue')}>info rama al día con origin</span>
-      </div>
-      <div className="spec-anatomy-piece ph-glass">
-        <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
-        {opaque ? 'Respaldo opaco' : 'Vidrio'}
-      </div>
-    </div>
-  );
-}
+const STAGE: [string, string][] = [
+  ['bright-green', 'ok   tokens › sys definidos'],
+  ['bright-red', 'FAIL vidrio › respaldo opaco'],
+  ['bright-blue', 'info 3 sesiones abiertas'],
+  ['bright-yellow', 'aviso: 2 archivos sin formatear'],
+  ['bright-magenta', '(feature/vidrio)'],
+  ['bright-cyan', '~/proyectos/phantom-workspace'],
+  ['bright-green', 'ok   tokens › contraste texto'],
+  ['bright-red', 'FAIL especimen › 360 px'],
+  ['bright-blue', 'info rama al día con origin'],
+  ['bright-yellow', 'aviso: rama con 2 commits'],
+];
 
 function Anatomy() {
   return (
-    <div className="spec-anatomy">
-      <div>
-        <AnatomyStage />
-        <ol className="spec-anatomy-parts" aria-label="Partes del vidrio">
-          {PARTS.map(([name, tokens, text], i) => (
-            <li key={name}>
-              <span className="spec-anatomy-num" aria-hidden="true">{i + 1}</span>
-              <strong>{name}</strong>
-              <span><code className="spec-token">{tokens}</code> — {text}</span>
-            </li>
+    <div className="spec-stack">
+      <div className="spec-anatomy-stage">
+        <div className="spec-mono-block spec-term" aria-hidden="true">
+          {STAGE.map(([c, text], i) => (
+            <span key={i} className="spec-line" style={a(c)}>
+              {text}
+              <span className="spec-anatomy-band" style={{ background: `var(--ph-ansi-${c})` }} />
+            </span>
           ))}
-        </ol>
+        </div>
+        <div className="spec-anatomy-piece ph-glass">
+          <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
+          Vidrio
+        </div>
+        <div data-glass="off" style={{ position: 'relative', width: '100%' }}>
+          <div className="spec-anatomy-piece ph-glass">
+            <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
+            Respaldo opaco
+          </div>
+        </div>
       </div>
-      <div>
-        <AnatomyStage opaque />
-        <p className="spec-lede" style={{ marginTop: 12 }}>
-          Sin backdrop-filter, con transparencia reducida o con data-glass="off": relleno bg-elevated y borde neutro. Misma forma, mismo radio.
-        </p>
-      </div>
+      <ol className="spec-anatomy-parts" aria-label="Partes del vidrio">
+        {PARTS.map(([name, tokens, text], i) => (
+          <li key={name}>
+            <span className="spec-anatomy-num" aria-hidden="true">{i + 1}</span>
+            <strong>{name}</strong>
+            <span><code className="spec-token">{tokens}</code> — {text}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="spec-lede">
+        Sin backdrop-filter, con transparencia reducida o con data-glass="off": relleno bg-elevated y borde neutro. Misma forma, mismo radio.
+      </p>
     </div>
   );
 }
@@ -239,33 +223,79 @@ export function ColorProfundidad() {
         <Segmented label="Vidrio" options={GLASS_OPTIONS} value={glass} onChange={setGlass} />
       </div>
 
-      <Section id="spec-p-escena" title="Lienzo con profundidad" lede="Contenido opaco sobre el lienzo; barra, dock, menú y actividad flotan en vidrio. Datos sintéticos.">
+      <Section id="spec-p-escena" title="Lienzo con profundidad" lede="Contenido opaco sobre el lienzo; barra, dock y menú flotan en vidrio. Datos sintéticos.">
         <DepthScene />
       </Section>
 
-      <Section id="spec-p-pildoras" title="Píldoras de sesión" lede="Un negro, o un blanco, con el tono de la sesión. El texto siempre en tinta.">
-        <ul className="spec-pills" aria-label="Píldoras de sesión">
-          {PILLS.map((p) => (
-            <li key={p.hue} className="ph-pill-tinted" style={{ '--c': `var(--ph-sys-${p.hue})` } as CSSProperties}>
-              <span className="spec-dot" aria-hidden="true" />
-              <span className="spec-pill-name">{p.name}</span>
-              <span className="spec-pill-time">{p.time}</span>
-              <span className="spec-visually-hidden">, {HUES.find(([h]) => h === p.hue)?.[1]}</span>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section id="spec-p-anatomia" title="Anatomía del vidrio" lede="Cuatro partes y sus tokens, sobre salida de terminal para ver el desenfoque en el peor caso.">
+      <Section id="spec-p-anatomia" title="Anatomía del vidrio" lede="Vidrio y respaldo opaco sobre la misma salida de terminal, el peor caso para el desenfoque.">
         <Anatomy />
       </Section>
-
-      <Section id="spec-p-regla" title="Regla" lede="Dónde va el vidrio y dónde no.">
-        <div className="spec-rules">
-          <p>El vidrio es solo para lo que flota sobre el lienzo: barras, dock, menús, popovers y avisos de actividad.</p>
-          <p>Terminales, código, diff, listas y cualquier panel de contenido son siempre opacos; el color del proyecto llega a ellos solo a través del lienzo.</p>
-        </div>
-      </Section>
     </div>
+  );
+}
+
+export function ProfundidadUso() {
+  return (
+    <Uso
+      si={[
+        {
+          ejemplo: (
+            <nav className="spec-dock ph-glass" aria-label="Dock de ejemplo" style={{ position: 'relative', left: 'auto', bottom: 'auto', transform: 'none' }}>
+              <button type="button" className="spec-icon-btn" aria-label="Terminal"><Icon>{DOCK[0][1]}</Icon></button>
+              <button type="button" className="spec-icon-btn" aria-label="Nota"><Icon>{DOCK[2][1]}</Icon></button>
+            </nav>
+          ),
+          texto: 'Dock, barra superior, menús y popovers: lo que flota sobre el lienzo va en vidrio.',
+        },
+        {
+          ejemplo: (
+            <div className="spec-panel">
+              <PanelHead title="Terminal" meta="zsh" />
+              <div className="spec-mono-block spec-term"><Prompt cmd="npm test" /></div>
+            </div>
+          ),
+          texto: 'La terminal es contenido: panel opaco con terminal-bg.',
+        },
+      ]}
+      no={[
+        {
+          ejemplo: (
+            <div className="spec-panel ph-glass">
+              <PanelHead title="Diff" meta="+2 −2" />
+              <div className="spec-mono-block"><span style={{ color: 'var(--ph-diff-add)' }}>+ --ph-focus: var(--ph-tint);</span></div>
+            </div>
+          ),
+          texto: 'Diff, código o listas en vidrio: el contenido compite con lo que hay detrás.',
+        },
+        {
+          ejemplo: (
+            <header className="spec-topbar ph-glass" style={{ position: 'relative', inset: 'auto' }}>
+              <span className="spec-activity ph-glass" style={{ marginLeft: 0 }}>
+                <span className="spec-dot" aria-hidden="true" />
+                Trabajando
+              </span>
+            </header>
+          ),
+          texto: 'Vidrio dentro de vidrio: el desenfoque anidado no se ve. Dentro de una barra, relleno simple.',
+        },
+      ]}
+    />
+  );
+}
+
+export function ProfundidadTokens() {
+  return (
+    <TablaTokens
+      label="Tokens de vidrio"
+      filas={[
+        ['glass-bg', 'blanco / .46', '.24 .006 265 / .34', 'Relleno del vidrio neutro.'],
+        ['glass-tinted-bg', 'ambient 15% + glass-bg', 'ambient 15% + glass-bg', 'Vidrio que recoge el color del proyecto.'],
+        ['glass-blur', '32px', '32px', 'Desenfoque de lo que queda detrás.'],
+        ['glass-saturate', '1,7', '1,7', 'Aviva el color recogido.'],
+        ['glass-edge', 'blanco .9 → negro .08', 'blanco .24 → .06', 'Borde de luz de 1 px.'],
+        ['glass-highlight', 'blanco / .7 interior', 'blanco / .14 interior', 'Línea de luz superior.'],
+        ['glass-shadow', 'negro / .14 · 36 px', 'negro / .38 · 36 px', 'Separa la pieza del lienzo.'],
+      ]}
+    />
   );
 }

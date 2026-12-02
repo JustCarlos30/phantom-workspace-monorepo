@@ -1,4 +1,4 @@
-import { Section, ThemePair, ToneIcon, type Tone } from './ColorKit';
+import { Section, TablaTokens, ThemePair, ToneIcon, Uso, type Tone } from './ColorKit';
 import './specimen.css';
 
 const ALERTS: { tone: Tone; name: string; title: string; text: string; action: string }[] = [
@@ -118,5 +118,63 @@ export function ColorAlertas() {
         </ThemePair>
       </Section>
     </div>
+  );
+}
+
+const w = { flex: '1 1 220px' };
+
+export function AlertasUso() {
+  return (
+    <Uso
+      si={[
+        {
+          ejemplo: (
+            <div className="spec-alert" role="status" style={{ ...w, background: tv('warning', 'bg') }}>
+              <span className="spec-alert-icon" style={{ color: tv('warning', 'solid') }}><ToneIcon tone="warning" /></span>
+              <div className="spec-alert-body"><p className="spec-alert-title">Rama con conflictos</p></div>
+            </div>
+          ),
+          texto: 'Aviso sobre fondo neutro: el tono lo llevan el icono vivo y el título.',
+        },
+        {
+          ejemplo: <button type="button" className="spec-btn spec-btn-danger">Descartar</button>,
+          texto: 'Solo la acción destructiva de un diálogo va en sys-red vivo, con texto on-sys.',
+        },
+      ]}
+      no={[
+        {
+          ejemplo: (
+            <div className="spec-alert" style={{ ...w, background: 'var(--ph-sys-yellow-soft)' }}>
+              <div className="spec-alert-body"><p className="spec-alert-title">Rama con conflictos</p></div>
+            </div>
+          ),
+          texto: 'Aviso con fondo de color y sin icono: el color informa solo.',
+        },
+        {
+          ejemplo: (
+            <div className="spec-toast" style={w}>
+              <span className="spec-alert-icon" style={{ color: tv('info', 'ink') }}><ToneIcon tone="info" /></span>
+              <div className="spec-alert-body"><p className="spec-alert-title">Host desconectado</p></div>
+            </div>
+          ),
+          texto: 'Un error con el tono de información: el tono debe coincidir con la gravedad.',
+        },
+      ]}
+    />
+  );
+}
+
+export function AlertasTokens() {
+  return (
+    <TablaTokens
+      label="Tokens de alertas"
+      filas={[
+        ['alert-<tono>-bg', '= bg-elevated', '= bg-elevated', 'Fondo del aviso, neutro en los cuatro tonos.'],
+        ['alert-<tono>-border', '= border', '= border', 'Borde del aviso.'],
+        ['alert-<tono>-ink', '= sys-<color>-text', '= sys-<color>-text', 'Icono de aviso flotante y texto de tono.'],
+        ['alert-<tono>-solid', '= sys-<color>', '= sys-<color>', 'Icono vivo del aviso en línea.'],
+        ['on-sys', '.14 .004 265', '.14 .004 265', 'Texto del botón destructivo.'],
+      ]}
+    />
   );
 }

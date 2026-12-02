@@ -1,12 +1,26 @@
 import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
-import { ColorProfundidad } from './ColorProfundidad';
+import { ColorProfundidad, ProfundidadTokens, ProfundidadUso } from './ColorProfundidad';
 
-<Meta title="Foundations/Color/Profundidad y vidrio" />
+<Meta title="Foundations/Material/Vidrio y profundidad" />
 
-# Profundidad y vidrio
+# Vidrio y profundidad
 
-Neutros casi negros, colores de sistema fuertes y un ambiente por proyecto: el color del proyecto tiñe apenas el lienzo y lo recoge el vidrio de lo que flota. El contenido sigue opaco.
+## Regla
+
+El vidrio es solo para lo que flota sobre el lienzo: barras, dock, menús y popovers. Terminales, código, diff, listas y cualquier panel de contenido son opacos; el color del proyecto les llega solo a través del lienzo.
 
 <Unstyled>
   <ColorProfundidad />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ProfundidadUso />
+</Unstyled>
+
+## Tokens
+
+<Unstyled>
+  <ProfundidadTokens />
 </Unstyled>

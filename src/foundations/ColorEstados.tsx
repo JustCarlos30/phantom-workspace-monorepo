@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Section, ThemePair } from './ColorKit';
+import { Section, TablaTokens, ThemePair, Uso } from './ColorKit';
 import './specimen.css';
 
 const COLS = ['Reposo', 'Hover', 'Pulsado', 'Foco', 'Seleccionado', 'Deshabilitado'];
@@ -105,5 +105,56 @@ export function ColorEstados() {
         </ThemePair>
       </Section>
     </div>
+  );
+}
+
+export function EstadosUso() {
+  return (
+    <Uso
+      si={[
+        {
+          ejemplo: (
+            <span className="spec-state">
+              <span className="spec-dot" style={{ background: 'var(--ph-attention)' }} aria-hidden="true" />
+              Necesita atención
+            </span>
+          ),
+          texto: 'Sesión que espera respuesta: punto vivo y la palabra, sobre el fondo de la fila.',
+        },
+        {
+          ejemplo: <button type="button" className="spec-btn spec-btn-secondary is-focus">Retomar</button>,
+          texto: 'Foco de teclado: aro de 2 px en el tinte del proyecto, con separación.',
+        },
+      ]}
+      no={[
+        {
+          ejemplo: (
+            <span className="spec-list-row" style={{ background: 'var(--ph-sys-red-soft)' }}>Servicios Docker</span>
+          ),
+          texto: 'Fila con fondo rojo lavado para marcar error: sin palabra no se sabe qué pasa.',
+        },
+        {
+          ejemplo: <button type="button" className="spec-btn spec-btn-primary" style={{ opacity: 0.2 }}>Nueva sesión</button>,
+          texto: 'Opacidad propia para deshabilitar: usa disabled-opacity, igual en todo.',
+        },
+      ]}
+    />
+  );
+}
+
+export function EstadosTokens() {
+  return (
+    <TablaTokens
+      label="Tokens de estados"
+      filas={[
+        ['action · action-hover', '= ink · ink-2', '= ink · ink-2', 'Botón primario en reposo y hover.'],
+        ['fill-hover · fill-press', '.90 · .875', '.30 · .235', 'Hover y pulsado de controles secundarios.'],
+        ['focus', '= tint', '= tint', 'Aro de foco.'],
+        ['selection', '= tint-soft', '= tint-soft', 'Fila seleccionada.'],
+        ['disabled-opacity', '.45', '.45', 'Opacidad común de lo deshabilitado.'],
+        ['working · attention', '= sys-green · sys-yellow', 'igual', 'Punto de sesión trabajando o en espera.'],
+        ['danger · success', '= sys-red-text · sys-green-text', 'igual', 'Error y listo, también como texto.'],
+      ]}
+    />
   );
 }

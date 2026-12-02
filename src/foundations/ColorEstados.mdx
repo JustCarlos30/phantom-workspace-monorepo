@@ -1,12 +1,26 @@
 import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
-import { ColorEstados } from './ColorEstados';
+import { ColorEstados, EstadosTokens, EstadosUso } from './ColorEstados';
 
 <Meta title="Foundations/Color/Estados" />
 
 # Estados
 
-Hover y pulsado oscurecen o aclaran el relleno, el foco es un aro en el tinte y lo deshabilitado baja a la opacidad común. Los estados de proceso combinan siempre punto o insignia con su palabra.
+## Regla
+
+Hover y pulsado cambian el relleno, el foco es un aro en el tinte y lo deshabilitado baja a la opacidad común. Un estado de proceso nunca es un fondo lavado: punto o icono más su palabra.
 
 <Unstyled>
   <ColorEstados />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <EstadosUso />
+</Unstyled>
+
+## Tokens
+
+<Unstyled>
+  <EstadosTokens />
 </Unstyled>

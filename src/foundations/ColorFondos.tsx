@@ -1,4 +1,4 @@
-import { Section, ThemePair, TokenName } from './ColorKit';
+import { Section, TablaTokens, ThemePair, TokenName, Uso } from './ColorKit';
 import './specimen.css';
 
 const NEUTRALS: [string, string, string][] = [
@@ -171,5 +171,70 @@ export function ColorFondos() {
         </ThemePair>
       </Section>
     </div>
+  );
+}
+
+const box = (bg: string) => ({ flex: '1 1 200px', padding: 12, background: `var(--ph-${bg})`, border: '1px solid var(--ph-border)', borderRadius: 6 });
+
+export function FondosUso() {
+  return (
+    <Uso
+      si={[
+        {
+          ejemplo: (
+            <div style={box('surface')}>
+              <div className="spec-session-name">Rediseño del color</div>
+              <div style={{ color: 'var(--ph-ink-2)' }}>feature/vidrio · 3 archivos</div>
+            </div>
+          ),
+          texto: 'Nombre de sesión en ink y metadatos en ink-2: la jerarquía sale del contraste.',
+        },
+        {
+          ejemplo: (
+            <div style={box('surface')}>
+              <div className="spec-mono-block spec-term" style={{ borderRadius: 4 }}>$ git status</div>
+            </div>
+          ),
+          texto: 'well hunde la terminal dentro de su panel surface.',
+        },
+      ]}
+      no={[
+        {
+          ejemplo: (
+            <div style={box('surface')}>
+              <div style={{ color: 'var(--ph-ink-3)' }}>Rediseño del color</div>
+            </div>
+          ),
+          texto: 'ink-3 para contenido principal: se queda en marcas de tiempo y números de línea.',
+        },
+        {
+          ejemplo: (
+            <div style={{ ...box('well'), minHeight: 56 }}>
+              <span style={{ color: 'var(--ph-ink-2)' }}>Página entera sobre well</span>
+            </div>
+          ),
+          texto: 'well como fondo de página: pierde el efecto de hundido; la página va en canvas.',
+        },
+      ]}
+    />
+  );
+}
+
+export function FondosTokens() {
+  return (
+    <TablaTokens
+      label="Tokens de neutros"
+      filas={[
+        ['canvas', '.955 .004 265', '.12 .004 265', 'Lienzo: fondo de la ventana.'],
+        ['surface', '1 0', '.185 .005 265', 'Paneles de contenido.'],
+        ['well', '.975 .003 265', '.145 .004 265', 'Hundido dentro de un panel: terminal, código.'],
+        ['bg-elevated', '1 0', '.23 .006 265', 'Menús, diálogos y respaldo opaco del vidrio.'],
+        ['fill · fill-hover · fill-press', '.925 · .90 · .875', '.26 · .30 · .235', 'Controles secundarios por estado.'],
+        ['border · border-strong', 'negro / .10 · .20', 'blanco / .10 · .18', 'Separadores entre filas y entre grupos.'],
+        ['ink · ink-2 · ink-3', '.20 · .45 · .56', '.96 · .74 · .60', 'Texto primario, secundario y terciario.'],
+        ['ink-disabled', '.72 .006 265', '.42 .008 265', 'Solo controles deshabilitados.'],
+        ['bg-scrim', 'ink / .32', 'negro / .56', 'Velo tras un diálogo.'],
+      ]}
+    />
   );
 }

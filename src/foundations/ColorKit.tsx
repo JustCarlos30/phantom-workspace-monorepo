@@ -40,6 +40,75 @@ export function Section({ id, title, lede, children }: { id: string; title: stri
   );
 }
 
+export interface Caso {
+  ejemplo: ReactNode;
+  texto: string;
+}
+
+function Mark({ ok }: { ok: boolean }) {
+  return (
+    <span className={ok ? 'spec-uso-mark' : 'spec-uso-mark spec-uso-mark-no'}>
+      <svg className="spec-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+        strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {ok ? <path d="m3.5 8.4 3 3 6-6.6" /> : <path d="m4 4 8 8m0-8-8 8" />}
+      </svg>
+      {ok ? 'Sí' : 'No'}
+    </span>
+  );
+}
+
+/** Dos columnas, «Sí» y «No»: cada caso con un ejemplo real y una frase. */
+export function Uso({ si, no, theme = 'dark' }: { si: Caso[]; no: Caso[]; theme?: PairTheme }) {
+  return (
+    <div className="spec spec-root" data-theme={theme}>
+      <div className="spec-uso">
+        {([[true, si], [false, no]] as [boolean, Caso[]][]).map(([ok, casos]) => (
+          <ul key={String(ok)} className="spec-uso-col" aria-label={ok ? 'Sí' : 'No'}>
+            {casos.map((c) => (
+              <li key={c.texto} className="spec-uso-case">
+                <div className="spec-uso-demo">{c.ejemplo}</div>
+                <p className="spec-uso-text"><Mark ok={ok} /> {c.texto}</p>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** [token sin prefijo, valor claro, valor oscuro, para qué sirve] */
+export type FilaToken = [string, string, string, string];
+
+export function TablaTokens({ filas, label = 'Tokens' }: { filas: FilaToken[]; label?: string }) {
+  return (
+    <div className="spec spec-root" data-theme="dark">
+      <div className="spec-roles-scroll" tabIndex={0} role="region" aria-label={label}>
+        <table className="spec-tokens-table">
+          <thead>
+            <tr>
+              <th scope="col">Token</th>
+              <th scope="col">Claro</th>
+              <th scope="col">Oscuro</th>
+              <th scope="col">Para qué sirve</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map(([token, claro, oscuro, uso]) => (
+              <tr key={token}>
+                <td><code className="spec-token">--ph-{token}</code></td>
+                <td className="spec-mono">{claro}</td>
+                <td className="spec-mono">{oscuro}</td>
+                <td className="spec-tokens-use">{uso}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export type Tone = 'info' | 'success' | 'warning' | 'danger';
 
 export function ToneIcon({ tone }: { tone: Tone }) {

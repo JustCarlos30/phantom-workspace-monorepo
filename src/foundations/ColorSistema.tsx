@@ -1,4 +1,4 @@
-import { Section, Swatch, ThemePair, TokenName } from './ColorKit';
+import { Section, Swatch, TablaTokens, TokenName, Uso } from './ColorKit';
 import { AMBIENT_OPTIONS } from './ColorSpecimen';
 import './specimen.css';
 
@@ -14,7 +14,7 @@ const SYSTEM: [string, string, string, string, string, string, string][] = [
   ['pink', 'Rosa', '.66 .22 5', '.70 .21 5', '.50 .17 5', '.80 .14 5', 'Ambiente de proyecto y objetos del lienzo.'],
 ];
 
-const ANSI = [
+export const ANSI = [
   { name: 'black', light: '= ink', dark: '= fill', bLight: '= ink-3', bDark: '= ink-3' },
   { name: 'red', light: '= sys-red-text', dark: '= sys-red-text', bLight: '= sys-red', bDark: '= sys-red' },
   { name: 'green', light: '= sys-green-text', dark: '= sys-green-text', bLight: '= sys-green', bDark: '= sys-green' },
@@ -26,7 +26,7 @@ const ANSI = [
 ];
 
 type Sample = 'fill' | 'text' | 'ring';
-const ROLES: [string, string, Sample][] = [
+export const ROLES: [string, string, Sample][] = [
   ['action', 'ink', 'fill'],
   ['ambient', 'sys-blue (data-ambient)', 'fill'],
   ['tint', 'sys-blue-text (data-ambient)', 'fill'],
@@ -39,8 +39,8 @@ const ROLES: [string, string, Sample][] = [
   ['cursor', 'sys-green', 'fill'],
   ['bg-elevated', '1 0 / .23 .006', 'fill'],
   ['bg-scrim', 'ink 32% / negro 56%', 'fill'],
-  ['glass-bg', 'blanco 62% / .24 .006 al 52%', 'fill'],
-  ['glass-tinted-bg', 'ambient 22% + glass-bg', 'fill'],
+  ['glass-bg', 'blanco 46% / .24 .006 al 34%', 'fill'],
+  ['glass-tinted-bg', 'ambient 15% + glass-bg', 'fill'],
   ['working', 'sys-green', 'fill'],
   ['attention', 'sys-yellow', 'fill'],
   ['danger', 'sys-red-text', 'text'],
@@ -74,8 +74,6 @@ const ROLES: [string, string, Sample][] = [
   ['terminal-bg', 'well', 'fill'],
 ];
 
-const value = (v: string) => (v.startsWith('=') ? v : `oklch(${v})`);
-const tag = (theme: string) => (theme === 'light' ? 'claro' : 'oscuro');
 
 function SystemTable() {
   return (
@@ -120,13 +118,13 @@ function SystemTable() {
   );
 }
 
-function TintBlock() {
+export function TintBlock() {
   return (
     <div className="spec-tints">
       {AMBIENT_OPTIONS.filter((o) => o.value !== 'none').map((o) => (
         <div key={o.value} className="spec-tint-card" data-ambient={o.value}>
           <span className="spec-pair-label">{o.label}</span>
-          <a href="#spec-s-tinte" className="spec-link">Abrir rama main</a>
+          <a href="#spec-am-sigue" className="spec-link">Abrir rama main</a>
           <ul className="spec-tint-list" aria-label={`Sesiones, ambiente ${o.label}`}>
             <li aria-current="true">Rediseño del color</li>
             <li>Radar Git</li>
@@ -143,105 +141,64 @@ function TintBlock() {
   );
 }
 
-function AnsiCells({ index, name, val }: { index: number; name: string; val: string }) {
-  return (
-    <>
-      <td className="spec-ansi-idx">{index}</td>
-      <td>{name}</td>
-      <td>--ph-ansi-{name}</td>
-      <td>{value(val)}</td>
-      <td style={{ color: `var(--ph-ansi-${name})` }}>phantom $</td>
-      <td>
-        <span className="spec-ansi-fill" style={{ background: `var(--ph-ansi-${name})` }} aria-hidden="true" />
-      </td>
-    </>
-  );
-}
-
 export function ColorSistema() {
   return (
     <div className="spec spec-root">
-      <Section id="spec-s-sistema" title="Colores de sistema" lede="Ocho tonos fuertes, sin pasteles. Cada uno tiene un vivo para rellenos, puntos, iconos y cursor, y un texto accesible.">
-        <p className="spec-lede">
-          Regla de extensión: un tono es solo un ángulo H. El vivo va a L .66 con el croma máximo en sRGB y sube .04 en oscuro; el texto va a L .50 en claro y .80 en oscuro con C ≈ .17 / .14, y se ajusta lo justo para dar 4,5:1 sobre surface y well. Añadir un tono es elegir su H y aplicar la regla.
-        </p>
+      <Section id="spec-s-sistema" title="Ocho tonos" lede="Cada tono tiene un vivo para rellenos, puntos, iconos y cursor, y un texto accesible.">
         <SystemTable />
       </Section>
 
-      <Section id="spec-s-tinte" title="Ambiente de proyecto" lede="El ambiente del proyecto da el tinte: enlace, fila seleccionada, interruptor encendido y aro de foco. La acción sigue en tinta.">
-        <ThemePair>
-          <TintBlock />
-        </ThemePair>
-      </Section>
-
-      <Section id="spec-s-ansi" title="Los 16 ANSI" lede="Prueba de color de terminal. Normal = sys-*-text para texto sobre well y surface; bright = sys-* vivo. Magenta sale de purple.">
-        <ThemePair>
-          {(t) => (
-            <div className="spec-mono-block spec-term spec-ansi" tabIndex={0} role="region" aria-label={`Tabla de los 16 ANSI, tema ${tag(t)}`}>
-              <table>
-                <thead>
-                  <tr>
-                    {['#', 'nombre', 'token', 'valor', 'texto', ''].map((h, i) => (
-                      <th key={i} scope="col">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {ANSI.map((c, i) => (
-                    <tr key={c.name}>
-                      <AnsiCells index={i} name={c.name} val={t === 'light' ? c.light : c.dark} />
-                    </tr>
-                  ))}
-                </tbody>
-                <tbody className="spec-ansi-bright">
-                  {ANSI.map((c, i) => (
-                    <tr key={c.name}>
-                      <AnsiCells index={i + 8} name={`bright-${c.name}`} val={t === 'light' ? c.bLight : c.bDark} />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </ThemePair>
-      </Section>
-
-      <Section id="spec-s-roles" title="Roles" lede="Alias sobre neutros y colores de sistema; el mismo nombre en ambos temas.">
-        <ThemePair>
-          {(t) => (
-            <div className="spec-roles-scroll" tabIndex={0} role="region" aria-label={`Tabla de roles, tema ${tag(t)}`}>
-              <table className="spec-roles-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Rol</th>
-                    <th scope="col">Origen</th>
-                    <th scope="col">Muestra</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ROLES.map(([role, origin, kind]) => (
-                    <tr key={role}>
-                      <td>--ph-{role}</td>
-                      <td>--ph-{origin}</td>
-                      <td>
-                        {kind === 'text' ? (
-                          <span style={{ color: `var(--ph-${role})` }}>Aa</span>
-                        ) : (
-                          <span
-                            className={kind === 'ring' ? 'spec-chip spec-chip-ring' : 'spec-chip'}
-                            style={kind === 'fill' ? { background: `var(--ph-${role})` } : undefined}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </ThemePair>
+      <Section id="spec-s-extension" title="Regla de extensión" lede="Un tono es solo un ángulo H; L y C salen de la regla.">
+        <div className="spec-rules">
+          <p><strong>Vivo</strong> (sys-&lt;tono&gt;): claro L .66 con el croma máximo en sRGB; oscuro L +.04.</p>
+          <p><strong>Texto</strong> (sys-&lt;tono&gt;-text): claro L .50 y C ≈ .17; oscuro L .80 y C ≈ .14. Se ajusta lo justo para dar 4,5:1 sobre surface y well.</p>
+          <p><strong>Suave</strong> (sys-&lt;tono&gt;-soft): el vivo mezclado con surface, 16% en claro y 24% en oscuro. Solo selección y diff.</p>
+          <p>Los tonos claros por naturaleza suben L: amarillo vivo .86, naranja .75, cian .74, verde .72. Añadir un tono es elegir su H y aplicar la regla.</p>
+        </div>
       </Section>
     </div>
+  );
+}
+
+const dot = (c: string) => <span className="spec-dot" style={{ background: `var(--ph-sys-${c})` }} aria-hidden="true" />;
+
+export function SistemaUso() {
+  return (
+    <Uso
+      si={[
+        {
+          ejemplo: <span className="spec-state">{dot('green')}Tests de tokens</span>,
+          texto: 'El vivo en lo pequeño: punto, icono, cursor o relleno de una pieza pequeña.',
+        },
+        {
+          ejemplo: <span className="spec-mono" style={{ color: 'var(--ph-sys-red-text)' }}>FAIL especimen › 360 px</span>,
+          texto: 'Texto de color siempre con la variante -text, que cumple 4,5:1.',
+        },
+      ]}
+      no={[
+        {
+          ejemplo: <span className="spec-mono" style={{ color: 'var(--ph-on-sys)', background: 'var(--ph-sys-yellow)', padding: '0 4px' }}>aviso: 2 archivos sin formatear</span>,
+          texto: 'Un vivo como fondo de una línea de texto: grita y compite con el contenido.',
+        },
+        {
+          ejemplo: <span className="spec-mono" style={{ color: 'var(--ph-sys-blue)' }}>Abrir rama main</span>,
+          texto: 'El vivo como color de texto: no garantiza contraste; usa -text.',
+        },
+      ]}
+    />
+  );
+}
+
+export function SistemaTokens() {
+  return (
+    <TablaTokens
+      label="Tokens de colores de sistema"
+      filas={[
+        ['sys-<tono>', 'L .66, C máx. sRGB', 'L .70, C máx. sRGB', 'Vivo: rellenos, puntos, iconos, cursor.'],
+        ['sys-<tono>-text', 'L .50, C ≈ .17', 'L .80, C ≈ .14', 'Texto de color sobre surface y well.'],
+        ['sys-<tono>-soft', 'vivo 16% + surface', 'vivo 24% + surface', 'Solo selección y diff.'],
+        ['on-sys', '.14 .004 265', '.14 .004 265', 'Texto sobre un relleno vivo.'],
+      ]}
+    />
   );
 }
