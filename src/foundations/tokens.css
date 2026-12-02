@@ -1,194 +1,128 @@
-/* Phantom Workspace — tokens de color y tipografía. Autoría en oklch(). */
+/* Phantom Workspace — tokens de color y tipografía. Autoría en oklch().
+   Color: ANSI como sistema. Neutros sin tinte, acción en tinta, todo el color sale de los 16 ANSI. */
 
 /* ---------- Tema claro ---------- */
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  --ph-canvas: oklch(0.965 0.006 275);
-  --ph-surface: oklch(0.995 0.002 275);
-  --ph-well: oklch(0.978 0.004 275);
-  --ph-fill: oklch(0.94 0.008 275);
-  --ph-fill-hover: oklch(0.915 0.009 275);
-  --ph-fill-press: oklch(0.89 0.01 275);
-  --ph-border: oklch(0.905 0.008 275);
-  --ph-border-strong: oklch(0.8 0.012 275);
-  --ph-ink: oklch(0.22 0.02 275);
-  --ph-ink-2: oklch(0.45 0.02 275);
-  --ph-ink-3: oklch(0.53 0.018 275);
-  --ph-ink-disabled: oklch(0.72 0.012 275);
+  --ph-canvas: oklch(0.955 0.002 90);
+  --ph-surface: oklch(0.995 0 90);
+  --ph-well: oklch(0.975 0.002 90);
+  --ph-fill: oklch(0.93 0.002 90);
+  --ph-fill-hover: oklch(0.905 0.002 90);
+  --ph-fill-press: oklch(0.88 0.002 90);
+  --ph-border: oklch(0.89 0.002 90);
+  --ph-border-strong: oklch(0.75 0.003 90);
+  --ph-ink: oklch(0.18 0.004 90);
+  --ph-ink-2: oklch(0.42 0.004 90);
+  --ph-ink-3: oklch(0.53 0.004 90);
+  --ph-ink-disabled: oklch(0.7 0.003 90);
 
-  /* Marcas (valores crudos por tema) */
-  --ph-cobalto-brand: oklch(0.52 0.22 264);
-  --ph-cobalto-brand-hover: oklch(0.47 0.21 264);
-  --ph-cobalto-on-brand: var(--ph-surface);
-  --ph-cobalto-brand-ink: oklch(0.45 0.2 264);
-  --ph-cobalto-brand-soft: oklch(0.94 0.027 264);
-  --ph-cobalto-focus: var(--ph-cobalto-brand);
+  --ph-ansi-black: var(--ph-ink);
+  --ph-ansi-red: oklch(0.55 0.21 27);
+  --ph-ansi-green: oklch(0.52 0.15 148);
+  --ph-ansi-yellow: oklch(0.54 0.116 80);
+  --ph-ansi-blue: oklch(0.52 0.19 258);
+  --ph-ansi-magenta: oklch(0.52 0.21 325);
+  --ph-ansi-cyan: oklch(0.53 0.09 205);
+  --ph-ansi-white: var(--ph-border-strong);
 
-  --ph-lima-brand: oklch(0.9 0.21 125);
-  --ph-lima-brand-hover: oklch(0.86 0.2 125);
-  --ph-lima-on-brand: var(--ph-ink);
-  --ph-lima-brand-ink: oklch(0.47 0.126 130);
-  --ph-lima-brand-soft: oklch(0.93 0.05 125);
-  --ph-lima-focus: var(--ph-ink);
+  --ph-ansi-bright-black: var(--ph-ink-3);
+  --ph-ansi-bright-red: oklch(0.65 0.22 27);
+  --ph-ansi-bright-green: oklch(0.86 0.2 128);
+  --ph-ansi-bright-yellow: oklch(0.82 0.16 85);
+  --ph-ansi-bright-blue: oklch(0.65 0.17 255);
+  --ph-ansi-bright-magenta: oklch(0.68 0.2 325);
+  --ph-ansi-bright-cyan: oklch(0.75 0.12 200);
+  --ph-ansi-bright-white: var(--ph-surface);
 
-  --ph-bermellon-brand: oklch(0.62 0.21 33);
-  --ph-bermellon-brand-hover: oklch(0.57 0.2 33);
-  --ph-bermellon-on-brand: var(--ph-ink);
-  --ph-bermellon-brand-ink: oklch(0.52 0.19 33);
-  --ph-bermellon-brand-soft: oklch(0.94 0.03 33);
-  --ph-bermellon-focus: var(--ph-bermellon-brand-ink);
+  --ph-ansi-red-soft: color-mix(in oklch, var(--ph-ansi-red) 12%, var(--ph-surface));
+  --ph-ansi-green-soft: color-mix(in oklch, var(--ph-ansi-green) 12%, var(--ph-surface));
+  --ph-ansi-yellow-soft: color-mix(in oklch, var(--ph-ansi-yellow) 12%, var(--ph-surface));
+  --ph-ansi-blue-soft: color-mix(in oklch, var(--ph-ansi-blue) 12%, var(--ph-surface));
+  --ph-ansi-magenta-soft: color-mix(in oklch, var(--ph-ansi-magenta) 12%, var(--ph-surface));
+  --ph-ansi-cyan-soft: color-mix(in oklch, var(--ph-ansi-cyan) 12%, var(--ph-surface));
 
-  /* Estados */
-  --ph-working: oklch(0.86 0.2 128);
-  --ph-working-ink: oklch(0.46 0.128 132);
-  --ph-attention: oklch(0.8 0.16 80);
-  --ph-attention-ink: oklch(0.5 0.108 70);
-  --ph-danger: oklch(0.58 0.21 27);
-  --ph-danger-ink: oklch(0.5 0.19 27);
-  --ph-success: oklch(0.62 0.16 152);
-  --ph-success-ink: oklch(0.46 0.12 152);
-
-  /* Objetos */
-  --ph-obj-rojo-soft: oklch(0.93 0.05 25);
-  --ph-obj-rojo-solid: oklch(0.7 0.16 25);
-  --ph-obj-rojo-ink: oklch(0.4 0.12 25);
-  --ph-obj-naranja-soft: oklch(0.93 0.05 55);
-  --ph-obj-naranja-solid: oklch(0.7 0.16 55);
-  --ph-obj-naranja-ink: oklch(0.4 0.12 55);
-  --ph-obj-ambar-soft: oklch(0.93 0.05 85);
-  --ph-obj-ambar-solid: oklch(0.7 0.16 85);
-  --ph-obj-ambar-ink: oklch(0.4 0.12 85);
-  --ph-obj-lima-soft: oklch(0.93 0.05 125);
-  --ph-obj-lima-solid: oklch(0.7 0.16 125);
-  --ph-obj-lima-ink: oklch(0.4 0.12 125);
-  --ph-obj-verde-soft: oklch(0.93 0.05 155);
-  --ph-obj-verde-solid: oklch(0.7 0.16 155);
-  --ph-obj-verde-ink: oklch(0.4 0.12 155);
-  --ph-obj-turquesa-soft: oklch(0.93 0.05 195);
-  --ph-obj-turquesa-solid: oklch(0.7 0.16 195);
-  --ph-obj-turquesa-ink: oklch(0.4 0.12 195);
-  --ph-obj-azul-soft: oklch(0.93 0.05 250);
-  --ph-obj-azul-solid: oklch(0.7 0.16 250);
-  --ph-obj-azul-ink: oklch(0.4 0.12 250);
-  --ph-obj-violeta-soft: oklch(0.93 0.05 300);
-  --ph-obj-violeta-solid: oklch(0.7 0.16 300);
-  --ph-obj-violeta-ink: oklch(0.4 0.12 300);
-  --ph-obj-rosa-soft: oklch(0.93 0.05 350);
-  --ph-obj-rosa-solid: oklch(0.7 0.16 350);
-  --ph-obj-rosa-ink: oklch(0.4 0.12 350);
+  --ph-action-hover: var(--ph-ink-2);
+  --ph-on-action: var(--ph-surface);
 }
 
 /* ---------- Tema oscuro ---------- */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --ph-canvas: oklch(0.165 0.022 285);
-  --ph-surface: oklch(0.215 0.026 285);
-  --ph-well: oklch(0.19 0.024 285);
-  --ph-fill: oklch(0.27 0.03 285);
-  --ph-fill-hover: oklch(0.31 0.032 285);
-  --ph-fill-press: oklch(0.24 0.028 285);
-  --ph-border: oklch(0.3 0.03 285);
-  --ph-border-strong: oklch(0.42 0.035 285);
-  --ph-ink: oklch(0.94 0.015 285);
-  --ph-ink-2: oklch(0.76 0.03 285);
-  --ph-ink-3: oklch(0.64 0.035 285);
-  --ph-ink-disabled: oklch(0.48 0.03 285);
+  --ph-canvas: oklch(0.155 0.003 90);
+  --ph-surface: oklch(0.2 0.003 90);
+  --ph-well: oklch(0.135 0.003 90);
+  --ph-fill: oklch(0.255 0.003 90);
+  --ph-fill-hover: oklch(0.295 0.003 90);
+  --ph-fill-press: oklch(0.23 0.003 90);
+  --ph-border: oklch(0.285 0.003 90);
+  --ph-border-strong: oklch(0.42 0.004 90);
+  --ph-ink: oklch(0.94 0.003 90);
+  --ph-ink-2: oklch(0.74 0.004 90);
+  --ph-ink-3: oklch(0.62 0.004 90);
+  --ph-ink-disabled: oklch(0.46 0.004 90);
 
-  --ph-cobalto-brand: oklch(0.72 0.144 264);
-  --ph-cobalto-brand-hover: oklch(0.77 0.13 264);
-  --ph-cobalto-on-brand: var(--ph-canvas);
-  --ph-cobalto-brand-ink: oklch(0.78 0.12 264);
-  --ph-cobalto-brand-soft: oklch(0.3 0.07 264);
-  --ph-cobalto-focus: var(--ph-cobalto-brand);
+  --ph-ansi-black: var(--ph-fill);
+  --ph-ansi-red: oklch(0.72 0.17 25);
+  --ph-ansi-green: oklch(0.78 0.17 148);
+  --ph-ansi-yellow: oklch(0.84 0.14 88);
+  --ph-ansi-blue: oklch(0.72 0.14 255);
+  --ph-ansi-magenta: oklch(0.75 0.16 325);
+  --ph-ansi-cyan: oklch(0.8 0.11 200);
+  --ph-ansi-white: var(--ph-ink-2);
 
-  --ph-lima-brand: oklch(0.9 0.21 125);
-  --ph-lima-brand-hover: oklch(0.94 0.19 125);
-  --ph-lima-on-brand: var(--ph-canvas);
-  --ph-lima-brand-ink: oklch(0.88 0.18 125);
-  --ph-lima-brand-soft: oklch(0.3 0.06 125);
-  --ph-lima-focus: var(--ph-lima-brand);
+  --ph-ansi-bright-black: var(--ph-ink-3);
+  --ph-ansi-bright-red: oklch(0.8 0.114 25);
+  --ph-ansi-bright-green: oklch(0.9 0.21 128);
+  --ph-ansi-bright-yellow: oklch(0.9 0.14 95);
+  --ph-ansi-bright-blue: oklch(0.8 0.102 255);
+  --ph-ansi-bright-magenta: oklch(0.83 0.12 325);
+  --ph-ansi-bright-cyan: oklch(0.88 0.09 200);
+  --ph-ansi-bright-white: var(--ph-ink);
 
-  --ph-bermellon-brand: oklch(0.72 0.17 33);
-  --ph-bermellon-brand-hover: oklch(0.77 0.15 33);
-  --ph-bermellon-on-brand: var(--ph-canvas);
-  --ph-bermellon-brand-ink: oklch(0.78 0.14 33);
-  --ph-bermellon-brand-soft: oklch(0.3 0.07 33);
-  --ph-bermellon-focus: var(--ph-bermellon-brand);
+  --ph-ansi-red-soft: color-mix(in oklch, var(--ph-ansi-red) 18%, var(--ph-surface));
+  --ph-ansi-green-soft: color-mix(in oklch, var(--ph-ansi-green) 18%, var(--ph-surface));
+  --ph-ansi-yellow-soft: color-mix(in oklch, var(--ph-ansi-yellow) 18%, var(--ph-surface));
+  --ph-ansi-blue-soft: color-mix(in oklch, var(--ph-ansi-blue) 18%, var(--ph-surface));
+  --ph-ansi-magenta-soft: color-mix(in oklch, var(--ph-ansi-magenta) 18%, var(--ph-surface));
+  --ph-ansi-cyan-soft: color-mix(in oklch, var(--ph-ansi-cyan) 18%, var(--ph-surface));
 
-  /* En oscuro un solo valor sirve de punto y de texto */
-  --ph-working: oklch(0.88 0.2 128);
-  --ph-working-ink: var(--ph-working);
-  --ph-attention: oklch(0.84 0.14 82);
-  --ph-attention-ink: var(--ph-attention);
-  --ph-danger: oklch(0.72 0.17 25);
-  --ph-danger-ink: var(--ph-danger);
-  --ph-success: oklch(0.78 0.15 155);
-  --ph-success-ink: var(--ph-success);
-
-  --ph-obj-rojo-soft: oklch(0.3 0.06 25);
-  --ph-obj-rojo-solid: oklch(0.78 0.13 25);
-  --ph-obj-rojo-ink: oklch(0.88 0.08 25);
-  --ph-obj-naranja-soft: oklch(0.3 0.06 55);
-  --ph-obj-naranja-solid: oklch(0.78 0.13 55);
-  --ph-obj-naranja-ink: oklch(0.88 0.08 55);
-  --ph-obj-ambar-soft: oklch(0.3 0.06 85);
-  --ph-obj-ambar-solid: oklch(0.78 0.13 85);
-  --ph-obj-ambar-ink: oklch(0.88 0.08 85);
-  --ph-obj-lima-soft: oklch(0.3 0.06 125);
-  --ph-obj-lima-solid: oklch(0.78 0.13 125);
-  --ph-obj-lima-ink: oklch(0.88 0.08 125);
-  --ph-obj-verde-soft: oklch(0.3 0.06 155);
-  --ph-obj-verde-solid: oklch(0.78 0.13 155);
-  --ph-obj-verde-ink: oklch(0.88 0.08 155);
-  --ph-obj-turquesa-soft: oklch(0.3 0.06 195);
-  --ph-obj-turquesa-solid: oklch(0.78 0.13 195);
-  --ph-obj-turquesa-ink: oklch(0.88 0.08 195);
-  --ph-obj-azul-soft: oklch(0.3 0.06 250);
-  --ph-obj-azul-solid: oklch(0.78 0.13 250);
-  --ph-obj-azul-ink: oklch(0.88 0.08 250);
-  --ph-obj-violeta-soft: oklch(0.3 0.06 300);
-  --ph-obj-violeta-solid: oklch(0.78 0.13 300);
-  --ph-obj-violeta-ink: oklch(0.88 0.08 300);
-  --ph-obj-rosa-soft: oklch(0.3 0.06 350);
-  --ph-obj-rosa-solid: oklch(0.78 0.13 350);
-  --ph-obj-rosa-ink: oklch(0.88 0.08 350);
+  --ph-action-hover: var(--ph-ansi-bright-white);
+  --ph-on-action: var(--ph-canvas);
 }
 
-/* ---------- Marca activa (por defecto cobalto) ----------
-   Se redeclara en cada elemento con data-theme para resolver los valores del tema local. */
+/* ---------- Roles ----------
+   Se redeclaran en cada elemento con data-theme para resolver los valores del tema local. */
 :root,
-[data-theme],
-[data-brand="cobalto"],
-[data-brand="cobalto"] [data-theme] {
-  --ph-brand: var(--ph-cobalto-brand);
-  --ph-brand-hover: var(--ph-cobalto-brand-hover);
-  --ph-on-brand: var(--ph-cobalto-on-brand);
-  --ph-brand-ink: var(--ph-cobalto-brand-ink);
-  --ph-brand-soft: var(--ph-cobalto-brand-soft);
-  --ph-focus: var(--ph-cobalto-focus);
-}
+[data-theme] {
+  --ph-action: var(--ph-ink);
+  --ph-focus: var(--ph-ansi-blue);
+  --ph-selection: var(--ph-ansi-blue-soft);
+  --ph-link: var(--ph-ansi-blue);
+  --ph-cursor: var(--ph-ansi-bright-green);
 
-[data-brand="lima"],
-[data-brand="lima"] [data-theme] {
-  --ph-brand: var(--ph-lima-brand);
-  --ph-brand-hover: var(--ph-lima-brand-hover);
-  --ph-on-brand: var(--ph-lima-on-brand);
-  --ph-brand-ink: var(--ph-lima-brand-ink);
-  --ph-brand-soft: var(--ph-lima-brand-soft);
-  --ph-focus: var(--ph-lima-focus);
-}
+  --ph-working: var(--ph-ansi-bright-green);
+  --ph-attention: var(--ph-ansi-bright-yellow);
+  --ph-danger: var(--ph-ansi-red);
+  --ph-success: var(--ph-ansi-green);
 
-[data-brand="bermellon"],
-[data-brand="bermellon"] [data-theme] {
-  --ph-brand: var(--ph-bermellon-brand);
-  --ph-brand-hover: var(--ph-bermellon-brand-hover);
-  --ph-on-brand: var(--ph-bermellon-on-brand);
-  --ph-brand-ink: var(--ph-bermellon-brand-ink);
-  --ph-brand-soft: var(--ph-bermellon-brand-soft);
-  --ph-focus: var(--ph-bermellon-focus);
+  --ph-diff-add: var(--ph-ansi-green);
+  --ph-diff-add-bg: var(--ph-ansi-green-soft);
+  --ph-diff-del: var(--ph-ansi-red);
+  --ph-diff-del-bg: var(--ph-ansi-red-soft);
+
+  --ph-syntax-keyword: var(--ph-ansi-magenta);
+  --ph-syntax-string: var(--ph-ansi-green);
+  --ph-syntax-number: var(--ph-ansi-yellow);
+  --ph-syntax-function: var(--ph-ansi-blue);
+  --ph-syntax-type: var(--ph-ansi-cyan);
+  --ph-syntax-comment: var(--ph-ink-3);
+
+  --ph-terminal-bg: var(--ph-well);
+  --ph-terminal-ink: var(--ph-ink);
 }
 
 /* ---------- Tipografía ---------- */

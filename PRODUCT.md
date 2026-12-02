@@ -29,7 +29,7 @@ Espacio local que reúne terminales reales, navegador interno, sesiones de agent
 - Rechazo explícito de la estética genérica «AI slop» de la v3: negro puro, gris sin tinte, Geist, un solo acento.
 - Claro primero, con oscuro par.
 - Familia tipográfica libre y empaquetada.
-- El lima se conserva como señal de «Trabajando».
+- Color: «ANSI como sistema» (decisión de Carlos, 2026-12-02). Interfaz DX para developers: neutros sin tinte, acción en tinta, y todo el color de la interfaz sale de los 16 ANSI afinados (terminal, diff, sintaxis, estados y objetos del lienzo). El verde bright de la paleta ANSI marca «Trabajando».
 
 ## Accessibility & Inclusion
 
