@@ -68,9 +68,10 @@ export function TitiTokens() {
     <TablaTokens
       label="Tokens de Titi"
       filas={[
-        ['titi-body · titi-eyes', 'blanco · casi negro', 'igual', 'Cuerpo y ojos: los mismos en los dos temas.'],
-        ['titi-shadow', 'sombra de contacto', 'igual', 'Separa el cuerpo blanco de un fondo claro.'],
-        ['size-titi-sm · md · lg · xl', '1,25 · 2 · 4 · 7,5 rem', 'igual', 'Ancho; el alto sale de la proporción 64:72.'],
+        ['titi-body · titi-eyes', 'lavanda claro · casi negro', 'igual', 'Cuerpo y ojos de la base canónica de V3: los mismos en los dos temas.'],
+        ['titi-shadow', 'sombra de contacto', 'igual', 'Separa el cuerpo claro del fondo.'],
+        ['titi-edge', 'contorno tenue', 'sin contorno', 'Solo en claro.'],
+        ['size-titi-sm · md · lg · xl', '1,25 · 2 · 4 · 7,5 rem', 'igual', 'Lado de la caja cuadrada (9u de V3).'],
         ['duration-drift · duration-blink · titi-drift', '3,2 s · 5,6 s · 6 %', 'igual', 'Flotar, parpadeo y recorrido. Quieto con movimiento reducido.'],
         ['press-dim', '0,6', 'igual', 'Opacidad en pausa.'],
       ]}

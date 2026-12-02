@@ -5,7 +5,7 @@
   display: inline-flex;
   flex: none;
   width: var(--titi-size);
-  aspect-ratio: 64 / 72;
+  aspect-ratio: 1;
   vertical-align: middle;
 }
 
@@ -31,21 +31,13 @@
 .body {
   fill: var(--ph-titi-body);
   stroke: var(--ph-titi-edge);
-  stroke-width: 1.5;
+  stroke-width: 2;
 }
 
 .eyes {
   fill: var(--ph-titi-eyes);
   transform-box: fill-box;
   transform-origin: center;
-}
-
-.stroke {
-  fill: none;
-  stroke: var(--ph-titi-eyes);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 /* En pausa: Titi se aparta un poco, sin perder su forma. */

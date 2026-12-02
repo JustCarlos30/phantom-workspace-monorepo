@@ -203,8 +203,8 @@
   /* Pulgar de interruptor: siempre blanco, con sombra propia. */
   --ph-thumb: oklch(1 0 0);
   --ph-thumb-shadow: 0 1px 3px oklch(0 0 0 / 0.32), 0 0 0 0.5px oklch(0 0 0 / 0.1);
-  /* Titi: cuerpo blanco como el pulgar, ojos en la tinta de sobre-color, sombra de contacto como filtro. */
-  --ph-titi-body: var(--ph-thumb);
+  /* Titi: cuerpo lavanda claro de la base canónica (#e4e2f7), ojos en la tinta de sobre-color, sombra de contacto como filtro. */
+  --ph-titi-body: oklch(0.92 0.03 290);
   --ph-titi-eyes: var(--ph-on-sys);
   --ph-titi-shadow: drop-shadow(0 1px 2px oklch(0 0 0 / 0.28)) drop-shadow(0 0 0.5px oklch(0 0 0 / 0.2));
 
