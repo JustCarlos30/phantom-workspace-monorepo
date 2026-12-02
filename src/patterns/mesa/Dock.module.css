@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ph-gap-related);
-  padding: var(--ph-space-6);
+  padding: var(--ph-inset-menu);
 }
 
 .presence {
@@ -10,7 +10,7 @@
   align-items: center;
   gap: var(--ph-gap-inline);
   min-width: 0;
-  padding-left: var(--ph-space-6);
+  padding-left: var(--ph-gap-inline);
 }
 
 /* La voz de Titi: mono, en tinta suave; dice el paso en curso, no el estado. */
@@ -27,7 +27,7 @@
 .actions {
   display: inline-flex;
   align-items: center;
-  gap: var(--ph-space-4);
+  gap: var(--ph-gap-stack);
 }
 
 .badged {

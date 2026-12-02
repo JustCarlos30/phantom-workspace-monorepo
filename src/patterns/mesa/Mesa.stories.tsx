@@ -8,13 +8,12 @@ import { busySessions, projects, sessions as someSessions } from '../sidebar/fix
 import { needsYou, type SidebarSession } from '../sidebar/model';
 import { Dock } from './Dock';
 import { mapItems, providers } from './fixtures';
+import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
 import { SessionRail } from './SessionRail';
 import { TopBar } from './TopBar';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
-type Material = 'glass' | 'solid' | 'satin';
-type Tone = 'neutral' | 'ambient' | 'titi' | 'deep';
 
 interface MesaProps {
   scene: Scene;
@@ -54,7 +53,11 @@ function Mesa({ scene, material, tone = 'deep', expanded = false }: MesaProps) {
   const workspace = scene === 'vacia' ? emptyWorkspace : defaultWorkspace;
   const empty = workspace.tasks.length === 0;
   return (
-    <div className={styles.mesa} data-ambient={project.ambient} data-material={material} data-satin={tone}>
+    <div
+      className={styles.mesa}
+      data-ambient={project.ambient} data-material={material} data-satin={tone}
+      data-canvas={tone === 'deep' ? 'deep' : undefined}
+    >
       <Canvas
         className={styles.table}
         chrome="none"

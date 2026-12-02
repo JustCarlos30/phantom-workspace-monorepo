@@ -55,6 +55,10 @@
   --btn-shadow: none;
 }
 
+.root[data-variant="ghost"][data-hovered] {
+  --btn-shadow: var(--ph-state-relief);
+}
+
 /* Vidrio: solo sobre lo que flota (barras, dock) o encima de contenido. */
 .root[data-variant="glass"] {
   --btn-bg: var(--ph-glass-bg);

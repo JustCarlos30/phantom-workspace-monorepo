@@ -13,15 +13,15 @@
 
 .rail {
   position: absolute;
-  top: var(--ph-space-12);
-  bottom: var(--ph-space-12);
-  left: var(--ph-space-12);
+  top: var(--ph-inset-float);
+  bottom: var(--ph-inset-float);
+  left: var(--ph-inset-float);
   z-index: var(--ph-z-float);
 }
 
 .top {
   position: absolute;
-  top: var(--ph-space-12);
+  top: var(--ph-inset-float);
   left: 50%;
   z-index: var(--ph-z-float);
   transform: translateX(-50%);
@@ -29,13 +29,8 @@
 
 .dock {
   position: absolute;
-  bottom: var(--ph-space-12);
+  bottom: var(--ph-inset-float);
   left: 50%;
   z-index: var(--ph-z-float);
   transform: translateX(-50%);
-}
-
-/* El lienzo sigue al tono profundo de los instrumentos. */
-.mesa[data-satin="deep"] {
-  --ph-canvas: var(--ph-canvas-deep);
 }

@@ -61,7 +61,6 @@ function List({ label, rowsPerBlock, selectedId, onSelect, onShowAll, items }: {
         if (id.endsWith(MORE)) onShowAll?.();
         else onSelect?.(id);
       }}
-      className={styles.list}
     >
       {shown.map((item) => (
         <RowItem key={item.id} id={item.id} status={item.status} icon={item.icon} textValue={item.text} meta={item.meta}>
@@ -114,8 +113,15 @@ export function SessionRail({
     }));
 
   return (
-    <nav {...rest} ref={ref} className={cx(instrument.instrument, styles.root, className)} aria-label="Resumen del espacio">
-      <DisclosureGroup variant="plain" allowsMultipleExpanded defaultExpandedKeys={defaultExpanded} className={styles.blocks}>
+    <nav
+      {...rest}
+      ref={ref}
+      className={cx(instrument.instrument, styles.root, className)}
+      aria-label="Resumen del espacio"
+      data-sheet=""
+      data-dots="plain"
+    >
+      <DisclosureGroup variant="divided" allowsMultipleExpanded defaultExpandedKeys={defaultExpanded} className={styles.blocks}>
         {(['attention', 'working', 'rest'] as const).map((key) => {
           const list = groups.get(key) ?? [];
           return (
@@ -125,7 +131,7 @@ export function SessionRail({
               icon={BLOCK[key].icon}
               title={BLOCK[key].label}
               headingLevel={2}
-              className={styles.block}
+              inset={list.length > 0 ? 'none' : 'title'}
               meta={
                 key === 'attention' && list.length > 0 ? (
                   <Badge tone="attention" count={list.length} label={`${list.length} te necesitan`} />
@@ -143,7 +149,13 @@ export function SessionRail({
           );
         })}
 
-        <Disclosure id="map" icon="layers" title="En el mapa" headingLevel={2} className={styles.block} meta={<span className={styles.count}>{mapItems.length}</span>}>
+        <Disclosure
+          id="map"
+          icon="layers"
+          title="En el mapa"
+          headingLevel={2}
+          inset={mapItems.length > 0 ? 'none' : 'title'}
+          meta={<span className={styles.count}>{mapItems.length}</span>}>
           {mapItems.length === 0 ? (
             <p className={styles.none}>Solo sesiones por ahora.</p>
           ) : (
@@ -169,7 +181,7 @@ export function SessionRail({
           icon="gauge"
           title="Proveedores"
           headingLevel={2}
-          className={cx(styles.block, styles.providers)}
+          className={styles.providers}
           meta={worst?.percent != null ? <span className={styles.count}>{worst.percent} %</span> : <span className={styles.count}>{connected.length}</span>}
         >
           <ul className={styles['provider-list']}>

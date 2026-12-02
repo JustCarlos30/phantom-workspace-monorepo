@@ -88,7 +88,9 @@ function useControlled<T>(value: T | undefined, initial: T, onChange?: (next: T)
  * Barra lateral flotante de Phantom Workspace: proyecto, búsqueda, bandeja y sesiones agrupadas por
  * estado o por proyecto, con Titi como la presencia de cada agente. Contraída queda como riel.
  *
- * @status alpha
+ * @status deprecated
+ * @deprecated Usar `SessionRail` (Patterns/Mesa/SessionRail) con `TopBar` y `Dock`: la mesa reparte
+ * proyecto, sesiones y acciones en tres instrumentos. Se retira en la siguiente major. Ver ADR 0006.
  */
 export function Sidebar({
   projects,

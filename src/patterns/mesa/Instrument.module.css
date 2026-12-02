@@ -1,14 +1,21 @@
 /* Instrumento: lo que flota sobre la mesa (el lienzo). Un solo material para los tres, elegido con
-   data-material en un ancestro: vidrio (por defecto) o sólido, para comparar. */
+   data-material en un ancestro: vidrio (por defecto), sólido o satín. Radio de grupo: con el relleno de
+   menú, las filas y cabeceras de dentro (radio de control) quedan concéntricas. Los estados de dentro
+   (hover, selección) los da el ámbito data-sheet de tokens.css, que el instrumento declara. */
 .instrument {
   --instrument-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
 
   box-sizing: border-box;
-  border-radius: var(--ph-radius-window);
+  border-radius: var(--ph-radius-group);
   background: var(--ph-glass-bg);
   box-shadow: var(--instrument-shadow);
   color: var(--ph-ink);
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+}
+
+/* Ancla del canto del satín. Sin especificidad: quien coloque el instrumento (absolute, fixed) manda. */
+:where(.instrument) {
+  position: relative;
 }
 
 @supports not (backdrop-filter: blur(1px)) {
@@ -70,10 +77,4 @@
   --instrument-shadow: var(--ph-control-highlight), var(--ph-control-edge), var(--ph-shadow-float);
 
   background-image: var(--ph-satin-deep);
-}
-
-/* Dentro de un instrumento, los botones fantasma usan la hoja translúcida: el hover deja ver el material. */
-.instrument button[data-variant="ghost"] {
-  --btn-hover: var(--ph-sheet-hover);
-  --btn-press: var(--ph-sheet-press);
 }

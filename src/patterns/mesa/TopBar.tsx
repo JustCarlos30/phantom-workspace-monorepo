@@ -30,7 +30,7 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
 export function TopBar({ projects, activeProjectId, onProjectChange, onOpenFolder, onZoomIn, onZoomOut, onFit, className, ref, ...rest }: TopBarProps) {
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0];
   return (
-    <header {...rest} ref={ref} className={cx(instrument.instrument, instrument.pill, styles.root, className)}>
+    <header {...rest} ref={ref} className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
       {project && (
         <Menu
           aria-label="Proyectos"

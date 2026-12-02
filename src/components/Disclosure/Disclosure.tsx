@@ -13,6 +13,8 @@ import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import styles from './Disclosure.module.css';
 
+export type DisclosureInset = 'title' | 'none';
+
 export interface DisclosureProps extends Omit<AriaDisclosureProps, 'className' | 'style' | 'children' | 'title'> {
   /** Texto de la cabecera. */
   title: ReactNode;
@@ -22,6 +24,8 @@ export interface DisclosureProps extends Omit<AriaDisclosureProps, 'className' |
   meta?: ReactNode;
   /** Nivel del encabezado que envuelve la cabecera. */
   headingLevel?: 2 | 3 | 4 | 5 | 6;
+  /** `title`: el contenido se alinea con el título. `none`: ocupa todo el ancho, para listas de filas. */
+  inset?: DisclosureInset;
   className?: string;
   /** Contenido que se despliega. */
   children?: ReactNode;
@@ -33,9 +37,9 @@ export interface DisclosureProps extends Omit<AriaDisclosureProps, 'className' |
  *
  * @status alpha
  */
-export function Disclosure({ title, icon, meta, headingLevel = 3, className, children, ...rest }: DisclosureProps) {
+export function Disclosure({ title, icon, meta, headingLevel = 3, inset = 'title', className, children, ...rest }: DisclosureProps) {
   return (
-    <AriaDisclosure {...rest} className={cx(styles.root, className)}>
+    <AriaDisclosure {...rest} className={cx(styles.root, className)} data-inset={inset}>
       <Heading level={headingLevel} className={styles.heading}>
         <AriaButton slot="trigger" className={styles.trigger}>
           <Icon name="chevron-right" className={styles.chevron} />
@@ -51,10 +55,13 @@ export function Disclosure({ title, icon, meta, headingLevel = 3, className, chi
   );
 }
 
-export type DisclosureGroupVariant = 'plain' | 'contained';
+export type DisclosureGroupVariant = 'plain' | 'divided' | 'contained';
 
 export interface DisclosureGroupProps extends Omit<AriaDisclosureGroupProps, 'className' | 'style' | 'children'> {
-  /** `plain`: secciones sueltas apiladas. `contained`: acordeón dentro de un plano con borde. */
+  /**
+   * `plain`: secciones sueltas apiladas. `divided`: separadas por una línea fina, sin plano propio (dentro de
+   * un panel o instrumento que ya lo tiene). `contained`: acordeón dentro de un plano con borde.
+   */
   variant?: DisclosureGroupVariant;
   className?: string;
   children?: ReactNode;

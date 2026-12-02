@@ -1,4 +1,4 @@
-/* Relleno de menú con radio de ventana: filas y cabeceras quedan concéntricas con el borde. */
+/* Relleno de menú con radio de grupo: filas y cabeceras (radio de control) quedan concéntricas. */
 .root {
   display: flex;
   flex-direction: column;
@@ -9,41 +9,13 @@
 }
 
 .blocks {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-height: 0;
 }
 
-/* Cada bloque se separa del anterior con una línea fina y aire a los dos lados: el hover de una cabecera o
-   de una fila nunca la toca, así que la línea no se pierde. La línea entra con el relleno de fila. */
-.block + .block {
-  position: relative;
-  margin-top: var(--ph-space-4);
-  padding-top: var(--ph-space-4);
-}
-
-.block + .block::before {
-  position: absolute;
-  top: 0;
-  right: var(--ph-inset-row);
-  left: var(--ph-inset-row);
-  height: var(--ph-line);
-  background: var(--ph-border);
-  content: "";
-}
-
-/* Proveedores al fondo de la barra, como el pie de un cajón. */
+/* Proveedores al fondo de la barra, como el pie de un cajón: alineación flex, no separación. */
 .providers {
   margin-top: auto;
-}
-
-/* Las filas ocupan el ancho del cajón: se anula la sangría del contenido del Disclosure y el punto queda
-   en la columna del chevron. */
-.list {
-  margin:
-    calc(var(--ph-space-4) * -1) calc(var(--ph-inset-row) * -1) calc(var(--ph-space-6) * -1)
-    calc(var(--disclosure-indent) * -1);
 }
 
 .count {
@@ -58,7 +30,7 @@
 
 /* El repositorio: dato de apoyo, se corta antes que el título. */
 .repo {
-  max-width: calc(var(--ph-space-48) * 1.5);
+  max-width: var(--ph-measure-meta);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -86,7 +58,7 @@
 .provider {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-space-6);
+  gap: var(--ph-gap-inline);
 }
 
 .provider-head {
@@ -101,28 +73,4 @@
 .provider-name {
   color: var(--ph-ink);
   font: var(--ph-type-control);
-}
-
-/* Puntos planos en la barra: sin halo ni pulso. Lo vivo lo cuenta el dock. */
-.list [data-status] {
-  box-shadow: none;
-  animation: none;
-}
-
-/* Hover, pulsado y selección translúcidos con el relieve del Badge (brillo arriba y canto fino), en filas y
-   cabeceras de bloque. Sustituyen al relleno opaco de la fila. */
-.root [role="option"][data-hovered],
-.root h2 > button[data-hovered] {
-  background: var(--ph-sheet-hover);
-  box-shadow: var(--ph-sheet-relief);
-}
-
-.root [role="option"][data-pressed],
-.root h2 > button[data-pressed] {
-  background: var(--ph-sheet-press);
-}
-
-.root [role="option"][data-selected] {
-  background: var(--ph-sheet-selected);
-  box-shadow: var(--ph-sheet-relief);
 }

@@ -191,6 +191,10 @@
   --ph-sheet-selected: color-mix(in oklab, var(--ph-tint) 22%, transparent);
   /* Relieve de la hoja: brillo arriba y canto fino, el mismo del Badge. */
   --ph-sheet-relief: var(--ph-control-highlight), var(--ph-control-edge);
+  /* Relieve de un estado (hover, selección): ninguno por defecto; la hoja le pone el del Badge. */
+  --ph-state-relief: none;
+  /* Halo de los puntos de estado vivos: cuánto de su color lleva el anillo. */
+  --ph-dot-halo: 28%;
   --ph-sys-red-soft: color-mix(in oklab, var(--ph-sys-red) var(--ph-soft-amount), var(--ph-surface));
   --ph-sys-orange-soft: color-mix(in oklab, var(--ph-sys-orange) var(--ph-soft-amount), var(--ph-surface));
   --ph-sys-yellow-soft: color-mix(in oklab, var(--ph-sys-yellow) var(--ph-soft-amount), var(--ph-surface));
@@ -312,6 +316,30 @@
     var(--ph-bg-elevated);
 }
 
+/* ---------- Ámbitos ----------
+   Atributos que cambian valores en un subárbol, como data-density. Se declaran aquí para que ningún
+   componente tenga que sobrescribir el interior de otro. */
+
+/* Hoja: lo que flota y se queda (instrumentos de la mesa). Hover, pulsado y selección son translúcidos
+   con el relieve del Badge, en lugar de un relleno opaco que tapa el material. */
+[data-sheet] {
+  --ph-fill: var(--ph-sheet-hover);
+  --ph-fill-hover: var(--ph-sheet-press);
+  --ph-fill-press: var(--ph-sheet-press);
+  --ph-selection: var(--ph-sheet-selected);
+  --ph-state-relief: var(--ph-sheet-relief);
+}
+
+/* Puntos planos: sin halo, para listas que se leen de un vistazo. */
+[data-dots="plain"] {
+  --ph-dot-halo: 0%;
+}
+
+/* Lienzo profundo: el lienzo toma el índigo del satín profundo. */
+[data-canvas="deep"] {
+  --ph-canvas: var(--ph-canvas-deep);
+}
+
 /* ---------- Tipografía ---------- */
 :root,
 [data-sans="onest"] {
@@ -421,6 +449,13 @@
   --ph-measure: 26rem;
   --ph-measure-narrow: 18rem;
 
+  /* Punto de estado y de color de proyecto. */
+  --ph-size-dot: 0.5rem;
+  /* Distancia de lo que flota (instrumentos de la mesa) a la orilla de la ventana. */
+  --ph-inset-float: 0.75rem;
+  /* Ancho máximo de un dato de apoyo a la derecha de una fila (repositorio, hora). */
+  --ph-measure-meta: 4.5rem;
+
   /* Barra lateral: ancho abierto y ancho de riel contraído. */
   --ph-width-sidebar: 17.5rem;
   --ph-width-rail: 3.5rem;
@@ -430,6 +465,8 @@
   --ph-size-titi-md: 2rem;
   --ph-size-titi-lg: 4rem;
   --ph-size-titi-xl: 7.5rem;
+  /* Separación del punto de estado de Titi respecto a su esquina, en tamaños grandes. */
+  --ph-titi-dot-inset: 0.25rem;
 }
 
 [data-density="compact"] {

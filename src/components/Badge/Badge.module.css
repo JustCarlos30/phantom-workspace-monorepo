@@ -48,10 +48,10 @@
 
 .root[data-variant="dot"][data-tone="attention"] {
   --badge-bg: var(--ph-attention);
-  --badge-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--ph-attention) 28%, transparent);
+  --badge-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--ph-attention) var(--ph-dot-halo), transparent);
 }
 
 .root[data-variant="dot"][data-tone="danger"] {
   --badge-bg: var(--ph-sys-red);
-  --badge-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--ph-sys-red) 28%, transparent);
+  --badge-shadow: 0 0 0 var(--ph-space-2) color-mix(in oklab, var(--ph-sys-red) var(--ph-dot-halo), transparent);
 }

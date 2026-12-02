@@ -1,8 +1,8 @@
 .root {
   display: inline-flex;
   align-items: center;
-  gap: var(--ph-space-4);
-  padding: var(--ph-space-4);
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-inset-menu);
 }
 
 .place {
@@ -20,18 +20,19 @@
   font: var(--ph-type-control);
   letter-spacing: var(--ph-tracking-control);
   cursor: pointer;
-  transition-property: background-color;
+  transition-property: background-color, box-shadow;
   transition-duration: var(--ph-duration-control);
   transition-timing-function: var(--ph-ease-out);
 }
 
+/* Los mismos estados que un botón fantasma: relleno y relieve del ámbito (data-sheet en el instrumento). */
 .place[data-hovered] {
-  background: var(--ph-sheet-hover);
-  box-shadow: var(--ph-sheet-relief);
+  background: var(--ph-fill);
+  box-shadow: var(--ph-state-relief);
 }
 
 .place[data-pressed] {
-  background: var(--ph-sheet-press);
+  background: var(--ph-fill-hover);
 }
 
 .place[data-focus-visible] {
@@ -44,8 +45,8 @@
   --mark-color: var(--ph-tint);
 
   flex: none;
-  width: var(--ph-space-8);
-  height: var(--ph-space-8);
+  width: var(--ph-size-dot);
+  height: var(--ph-size-dot);
   border-radius: var(--ph-radius-pill);
   background: var(--mark-color);
 }
@@ -68,7 +69,7 @@
 .branch {
   display: inline-flex;
   align-items: center;
-  gap: var(--ph-space-4);
+  gap: var(--ph-gap-stack);
   color: var(--ph-ink-3);
   font: var(--ph-type-code);
   letter-spacing: var(--ph-tracking-code);
@@ -79,13 +80,13 @@
   color: var(--ph-ink-3);
 }
 
+/* La línea mide lo que un icono, centrada en la píldora: sin margen propio. */
 .sep {
-  align-self: stretch;
-  margin: var(--ph-space-6) 0;
+  align-self: center;
 }
 
 .view {
   display: inline-flex;
   align-items: center;
-  gap: var(--ph-space-2);
+  gap: var(--ph-gap-stack);
 }

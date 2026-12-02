@@ -53,22 +53,24 @@
 }
 
 .root[data-size="lg"] .dot {
-  top: var(--ph-space-4);
-  right: var(--ph-space-4);
+  top: var(--ph-titi-dot-inset);
+  right: var(--ph-titi-dot-inset);
 }
 
-/* Trabajando: flota y parpadea. Solo transform. */
-.root[data-live] .svg {
-  animation: drift var(--ph-duration-drift) var(--ph-ease-in-out) infinite;
-}
+/* Trabajando: flota y parpadea. Solo transform, y solo si el sistema no pide movimiento reducido. */
+@media (prefers-reduced-motion: no-preference) {
+  .root[data-live] .svg {
+    animation: drift var(--ph-duration-drift) var(--ph-ease-in-out) infinite;
+  }
 
-.root[data-live] .eyes {
-  animation: blink var(--ph-duration-blink) var(--ph-ease-in-out) infinite;
-}
+  .root[data-live] .eyes {
+    animation: blink var(--ph-duration-blink) var(--ph-ease-in-out) infinite;
+  }
 
-/* La primera pantalla respira aunque no haya agente: flota sin parpadear. */
-.root[data-size="xl"][data-mood="idle"] .svg {
-  animation: drift var(--ph-duration-drift) var(--ph-ease-in-out) infinite;
+  /* La primera pantalla respira aunque no haya agente: flota sin parpadear. */
+  .root[data-size="xl"][data-mood="idle"] .svg {
+    animation: drift var(--ph-duration-drift) var(--ph-ease-in-out) infinite;
+  }
 }
 
 @keyframes drift {
@@ -86,12 +88,5 @@
 
   97% {
     transform: scaleY(0.1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .root .svg,
-  .root .eyes {
-    animation: none !important;
   }
 }

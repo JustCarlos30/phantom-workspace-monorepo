@@ -1,0 +1,59 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as SessionRailStories from './SessionRail.stories';
+
+<Meta of={SessionRailStories} />
+
+<Title />
+
+## Propósito y estado
+
+La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume todo lo que pasa en el espacio, de varios repositorios a la vez, sin hacer scroll.
+
+**Estado:** `alpha` · sustituye a `Patterns/Sidebar` (deprecated)
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Por estado, no por proyecto.** Te necesitan, Trabajando y En reposo. El repositorio es un dato de la fila, no un grupo.
+- **Bloques que se abren y se cierran.** Un `DisclosureGroup variant="divided"`: una línea fina entre bloques, sin plano propio porque el instrumento ya lo es. Las listas usan `inset="none"` para que el punto quede en la columna del icono de la cabecera.
+- **Sin scroll.** Cada bloque muestra `rowsPerBlock` filas y resume el resto en «N más», que abre la búsqueda.
+- **Puntos planos.** `data-dots="plain"` quita el halo de los puntos: lo vivo lo cuenta el dock.
+- **Hoja.** `data-sheet` hace translúcidos el hover, el pulsado y la selección de filas y cabeceras, con el relieve del Badge. Ver ADR 0006.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** la ventana es la mesa (el lienzo a pantalla completa) y hace falta el resumen del espacio.
+- **No usar cuando:** se necesita una lista completa con filtros (usar la búsqueda) o el detalle de una sesión (usar su panel).
+
+## Anatomía
+
+1. Te necesitan: icono, título y Badge de atención con la cuenta.
+2. Trabajando y En reposo: icono, título y cuenta.
+3. Filas (`RowItem`): punto de estado, título y, a la derecha, la palabra de estado si te necesita o el repositorio.
+4. En el mapa: navegadores, notas, editores y terminales sueltas, con su icono.
+5. Proveedores, al pie: conexión en palabra (`Status`) y uso con `Meter`.
+
+## Variantes y estados
+
+`Default` abre lo que te necesita y lo que trabaja; `Selected` marca una sesión; `Empty` cubre el espacio vacío; `Busy`, más de veinte sesiones; `AllOpen`, todos los bloques abiertos; `Matrix`, los tres materiales.
+
+<Stories />
+
+## Accesibilidad
+
+- **Roles:** la barra es un `nav` «Resumen del espacio»; cada bloque es una cabecera de nivel 2 con un botón `aria-expanded`; cada lista es un `listbox` de selección única con su nombre.
+- **Teclado:** `Tab` recorre cabeceras y listas; dentro de una lista, flechas y `Enter`. La barra no captura atajos globales.
+- **Estado en palabras:** el nombre de cada fila incluye título, palabra de estado y repositorio; el color solo acompaña en el punto.
+- **Movimiento:** con movimiento reducido, los bloques abren sin animar la altura.
+
+## Props
+
+<ArgTypes of={SessionRailStories} />
+
+## Tokens usados
+
+- Medidas: `--ph-width-sidebar`, `--ph-inset-menu`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-related`, `--ph-gap-stack`, `--ph-measure-meta`.
+- Material: `--ph-radius-group` y los del instrumento (`--ph-satin-*`, `--ph-glass-*`); estados con `--ph-sheet-*` y `--ph-state-relief` vía `data-sheet`; halo con `--ph-dot-halo` vía `data-dots`.
+- Texto: `--ph-ink`, `--ph-ink-2`, `--ph-ink-3`, `--ph-type-control`, `--ph-type-support`.

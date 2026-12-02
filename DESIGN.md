@@ -113,13 +113,19 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 
 - **Titi es la presencia del agente**, no un adorno (decisión de Carlos). Componente `Titi`: cuerpo blanco y ojos oscuros en los dos temas; la cara sigue al estado (reposo, trabajando, atención, error, listo, en pausa) y el punto de estado va sobre el hombro. La palabra la pone quien lo contiene. Trabajando flota y parpadea; con movimiento reducido queda quieto. Dibujo provisional.
 - **Primera pantalla:** el lienzo vacío recibe con Titi grande, el nombre del proyecto y una sola acción principal («Nueva sesión»). Ejemplo en `Examples/Primera pantalla`.
-- **Barra lateral** (`Patterns/Sidebar`): flota sobre el lienzo como vidrio. De V3 conserva la agrupación por estado o por proyecto, la bandeja, el riel contraído, los límites de uso y la conexión; los monogramas de sesión los sustituye Titi. Todo sale de las primitivas.
+- **Barra lateral** (`Patterns/Sidebar`, **deprecated** desde el 2026-12-02: la sustituye la mesa): flota sobre el lienzo como vidrio. De V3 conserva la agrupación por estado o por proyecto, la bandeja, el riel contraído, los límites de uso y la conexión; los monogramas de sesión los sustituye Titi. Todo sale de las primitivas.
 - Tokens nuevos: `--ph-width-sidebar`, `--ph-width-rail`, `--ph-size-titi-*`, `--ph-titi-body|eyes|shadow|drift`, `--ph-duration-drift|blink`.
 
 ## Propuesta: la mesa y los materiales (2026-12-02, en evaluación)
 
 - **La mesa:** el lienzo ocupa la ventana; encima flotan tres instrumentos con una sola pregunta cada uno: sesiones (¿quién me necesita?), barra superior (¿dónde estoy?) y dock (¿qué hago?, con el único Titi). Ver `Examples/Mesa`.
 - **Vidrio para lo pasajero** (menús, popovers, avisos, bandeja abierta); **satín para lo que se queda** (barra, dock): opaco, con el color del proyecto en un brillo arriba (`--ph-satin-bg`, `--ph-satin-tint`) y un canto de luz (`--ph-glass-edge`). Motivo: en Linux el desenfoque es poco fiable y ninguna herramienta de agentes revisada usa translucidez en su estructura.
+
+### Materiales y ámbitos (ADR 0006)
+
+- **Satín profundo por defecto** (`data-material="satin"`, `data-satin="deep"`): el índigo de Titi cae a un negro azulado, con el brillo y el canto del Badge. El lienzo lo sigue con `data-canvas="deep"`.
+- **Ámbitos en `tokens.css`**, como `data-density`: `data-sheet` (estados translúcidos con relieve dentro de lo que flota y se queda), `data-dots="plain"` (puntos sin halo) y `data-canvas="deep"`. Ningún patrón sobrescribe el interior de un componente.
+- **Instrumentos:** `Patterns/Mesa/SessionRail`, `Patterns/Mesa/TopBar` y `Patterns/Mesa/Dock`. Radio de grupo con relleno de menú (concéntricos con las filas); a la orilla de la ventana, `--ph-inset-float`.
 
 ## Pendiente
 

@@ -31,7 +31,7 @@ export interface DockProps extends HTMLAttributes<HTMLElement> {
  */
 export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onInbox, onSearch, onNewSession, className, ref, ...rest }: DockProps) {
   return (
-    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)}>
+    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
       {titi && (
         <span className={styles.presence}>
           <Titi size="md" mood={mood} live={mood === 'working'} />

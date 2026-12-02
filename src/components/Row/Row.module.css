@@ -91,6 +91,8 @@
 /* Estados. Hover y pulsado cambian el relleno; seleccionada usa la selección, sin borde. */
 .row[data-hovered] {
   --row-bg: var(--ph-fill);
+
+  box-shadow: var(--ph-state-relief);
 }
 
 .row[data-pressed],
@@ -105,6 +107,8 @@
 .row[data-selected],
 .row:has(> .hit[data-selected]) {
   --row-bg: var(--ph-selection);
+
+  box-shadow: var(--ph-state-relief);
 }
 
 .row[data-disabled],
