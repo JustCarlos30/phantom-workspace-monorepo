@@ -1,0 +1,148 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  color: var(--ph-ink);
+}
+
+.heading {
+  margin: 0;
+  font: inherit;
+}
+
+/* Cabecera: una fila cómoda entera que se pulsa. */
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ph-size-row-comfortable);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  text-align: left;
+  cursor: pointer;
+  transition-property: background-color, opacity;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.trigger[data-hovered] {
+  background: var(--ph-fill);
+}
+
+.trigger[data-pressed] {
+  background: var(--ph-fill-press);
+  opacity: var(--ph-press-opacity);
+  transition: none;
+}
+
+/* Aro de teclado hacia dentro: dentro de un acordeón no se corta. */
+.trigger[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+.trigger[data-disabled] {
+  background: transparent;
+  color: var(--ph-ink-disabled);
+  cursor: default;
+}
+
+.chevron {
+  color: var(--ph-ink-3);
+  transition-property: rotate;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.root[data-expanded] .chevron {
+  rotate: 90deg;
+}
+
+.trigger[data-disabled] .chevron {
+  color: inherit;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+/* React Aria mide el contenido y publica --disclosure-panel-height: la altura se anima entre 0 y ese valor.
+   Abrir dura más que cerrar. */
+.panel {
+  overflow: clip;
+  height: var(--disclosure-panel-height);
+  transition-property: height;
+  transition-duration: var(--ph-duration-exit);
+  transition-timing-function: var(--ph-ease-in-out);
+}
+
+.root[data-expanded] > .panel {
+  transition-duration: var(--ph-duration-float);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+/* El contenido se alinea con el título: relleno de fila + chevron + separación. */
+.content {
+  --disclosure-indent: calc(var(--ph-inset-row) + var(--ph-size-icon) + var(--ph-gap-inline));
+
+  box-sizing: border-box;
+  padding: var(--ph-space-4) var(--ph-inset-row) var(--ph-space-12) var(--disclosure-indent);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+}
+
+/* ---------- Acordeón ---------- */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+/* Plano con borde. Radio concéntrico: grupo − relleno de menú = control (la cabecera). */
+.group[data-variant="contained"] {
+  padding: var(--ph-inset-menu);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+}
+
+/* Línea fina entre secciones, sangrada al relleno de fila. */
+.group[data-variant="contained"] > .root + .root::before {
+  height: var(--ph-line);
+  margin: 0 var(--ph-inset-row) var(--ph-gap-stack);
+  background: var(--ph-border);
+  content: "";
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel,
+  .chevron {
+    transition: none;
+  }
+}

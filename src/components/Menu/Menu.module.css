@@ -1,0 +1,121 @@
+/* La lista va dentro de la superficie flotante de Popover; aquí solo el relleno y los ítems. */
+.list {
+  --menu-item-radius: calc(var(--ph-radius-group) - var(--ph-inset-menu));
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  box-sizing: border-box;
+  min-width: var(--ph-width-menu);
+  max-height: inherit;
+  margin: 0;
+  padding: var(--ph-inset-menu);
+  overflow: auto;
+  border-radius: inherit;
+  outline: none;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--ph-size-row);
+  padding: 0 var(--ph-inset-row);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.separator {
+  flex: none;
+  height: var(--ph-line);
+  margin: var(--ph-space-2) var(--ph-inset-row);
+  border: 0;
+  background: var(--ph-border);
+}
+
+/* Ítem: radio concéntrico con el menú (grupo − relleno). */
+.item {
+  --menu-item-ink: var(--ph-ink);
+
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  height: var(--ph-size-row);
+  padding: 0 var(--ph-inset-row);
+  border-radius: var(--menu-item-radius);
+  outline: none;
+  color: var(--menu-item-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: default;
+  transition-property: background-color;
+  transition-duration: var(--ph-duration-press);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+/* El color solo señala estado: palabra e icono en rojo, el fondo sigue neutro. */
+.item[data-tone="danger"] {
+  --menu-item-ink: var(--ph-danger);
+}
+
+.item[data-hovered],
+.item[data-focused] {
+  background: var(--ph-fill);
+}
+
+.item[data-pressed] {
+  background: var(--ph-fill-press);
+  transition: none;
+}
+
+.item[data-disabled] {
+  --menu-item-ink: var(--ph-ink-disabled);
+
+  background: transparent;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Hueco del check: reservado en todos los ítems para que los textos queden alineados. */
+.check {
+  display: inline-flex;
+  flex: none;
+  width: var(--ph-size-icon);
+  height: var(--ph-size-icon);
+  color: var(--ph-tint);
+}
+
+.item[data-disabled] .check {
+  color: inherit;
+}
+
+/* El atajo es un Kbd `plain`; aquí solo su sitio en la fila. */
+.item .shortcut {
+  margin-left: var(--ph-gap-related);
+}
+
+.item[data-disabled] .shortcut {
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    transition: none;
+  }
+}

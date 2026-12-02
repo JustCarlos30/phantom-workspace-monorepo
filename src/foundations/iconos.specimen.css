@@ -1,4 +1,20 @@
-/* Iconografía: solo tokens --ph-* para margen, relleno, gap, radio, sombra y duración. */
+/* Iconografía: disposición de la página y los ejemplos «No». Los iconos son <Icon> del registro
+   y las piezas son los componentes reales; aquí solo hay tokens --ph-*. */
+
+/* ---------- Barra de controles de la página ---------- */
+.ico-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  margin-block-end: var(--ph-gap-group);
+}
+
+.ico-bar-label {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
 
 /* ---------- Catálogo ---------- */
 .ico-catalog {
@@ -15,48 +31,44 @@
   min-width: 0;
 }
 
-.ico-group-title {
-  margin: 0;
+.spec-root .ico-group-title {
   color: var(--ph-ink);
   font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
 }
 
 .ico-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
   gap: var(--ph-gap-related);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.ico-cell {
-  display: flex;
-  flex-direction: column;
+/* La celda es un Surface real; aquí solo se centra su contenido. */
+.ico-cell.ico-cell {
   align-items: center;
   justify-content: center;
-  gap: var(--ph-gap-related);
-  min-width: 0;
-  padding: var(--ph-inset-panel);
-  border: 1px solid var(--ph-border);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-surface);
-  color: var(--ph-ink);
-}
-
-.ico-cell-name {
-  color: var(--ph-ink-2);
-  font: var(--ph-type-micro);
-  letter-spacing: var(--ph-tracking-micro);
+  gap: var(--ph-space-4);
   text-align: center;
 }
 
-.ico-box {
+/* Hueco fijo del tamaño mayor: al cambiar de 14 a 20 la rejilla no salta. */
+.ico-cell-glyph {
   display: inline-flex;
-  flex: none;
   align-items: center;
   justify-content: center;
-  color: inherit;
+  height: var(--ph-size-control-sm);
+}
+
+.ico-cell-name {
+  color: var(--ph-ink);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.ico-cell .ico-cell-id {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
 }
 
 /* ---------- Contexto ---------- */
@@ -82,10 +94,12 @@
 
 .ico-line[data-type="support"] {
   font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
 .ico-line[data-type="body"] {
   font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
 }
 
 .ico-line[data-muted] {
@@ -99,33 +113,41 @@
   gap: var(--ph-gap-related);
 }
 
-.ico-list {
+.ico-pieces {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--ph-gap-group);
+  min-width: 0;
+}
+
+.ico-rows {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-stack);
   min-width: 0;
 }
 
-.ico-demo {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-related);
-  width: 100%;
-  min-width: 0;
-}
-
-.ico-demo .demo-toast {
-  width: 100%;
-}
-
-/* Lo que no se hace. */
-.ico-glyph-solid {
-  display: block;
-  flex: none;
-  fill: currentColor;
-  stroke: none;
+.ico-narrow {
+  max-width: 24rem;
 }
 
 .ico-arrow {
   color: var(--ph-ink-3);
+}
+
+/* ---------- Lo que no se hace: aplicado sobre <Icon> reales con className ---------- */
+
+/* Simula un glifo de otra familia: el mismo icono, relleno en lugar de línea. */
+.ico-bad-solid path {
+  fill: currentColor;
+}
+
+/* Trazos distintos del 1.5 de la familia. */
+.ico-bad-thin path {
+  stroke-width: 0.75;
+}
+
+.ico-bad-thick path {
+  stroke-width: 2.75;
 }

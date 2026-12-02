@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Popover.stories';
+import { PopoverSpecimen, PopoverTokens, PopoverUso } from './Popover.docs';
+
+<Meta of={Stories} />
+
+# Popover
+
+**Estado:** `alpha`
+
+## Regla
+
+Un popover es un panel de vidrio anclado al control que lo abre: enseña detalle o ajustes breves sin sacar al usuario de donde está. Nace a 6 px de su origen, crece desde él con un rebote leve y sale más rápido de lo que entra. Es la superficie que comparten `Menu` y `Select`.
+
+<Unstyled>
+  <PopoverSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <PopoverUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** `Enter` o `Espacio` sobre el control lo abren; `Esc` lo cierra y devuelve el foco al control.
+- **Foco:** al abrir, el foco entra en el panel y queda contenido en él; fuera, el resto no es alcanzable hasta cerrar.
+- **Nombre:** si no hay título visible dentro, pasa `aria-label`.
+- **Movimiento reducido:** sin escala ni rebote; aparece y desaparece.
+
+## Tokens
+
+<Unstyled>
+  <PopoverTokens />
+</Unstyled>

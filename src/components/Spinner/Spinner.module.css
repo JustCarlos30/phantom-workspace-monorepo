@@ -1,0 +1,32 @@
+.root {
+  flex: none;
+  width: var(--ph-size-icon);
+  height: var(--ph-size-icon);
+  animation: spin var(--ph-duration-spin) linear infinite;
+}
+
+.root[data-size="sm"] {
+  width: var(--ph-size-icon-sm);
+  height: var(--ph-size-icon-sm);
+}
+
+.root[data-size="lg"] {
+  width: var(--ph-size-icon-lg);
+  height: var(--ph-size-icon-lg);
+}
+
+.track {
+  opacity: 0.25;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    animation: none;
+  }
+}

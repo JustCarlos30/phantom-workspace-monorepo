@@ -1,7 +1,7 @@
 # ADR 0003: Paleta v3 dirección A, ink-3 #909090 y working lima #c6f135
 
 - **Fecha:** 2026-12-02
-- **Estado:** Aceptada
+- **Estado:** Sustituida por [ADR 0005](0005-profundidad-y-vidrio-fuente-de-tokens.md) (2026-12-02)
 
 ## Contexto
 

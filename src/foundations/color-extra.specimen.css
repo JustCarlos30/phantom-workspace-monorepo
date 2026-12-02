@@ -1,0 +1,573 @@
+/* Disposición propia de Ambiente, Estados, Alertas, Terminal y Vidrio y profundidad.
+   Solo disposición y demostración: los controles son los componentes reales. Todo valor sale de tokens. */
+
+/* ---------- Comunes ---------- */
+.cx-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+  margin-bottom: var(--ph-gap-group);
+}
+
+.cx-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+}
+
+.cx-control-label {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.cx-select {
+  width: calc(var(--ph-space-48) * 4);
+}
+
+.cx-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.cx-stack-group {
+  gap: var(--ph-gap-group);
+}
+
+.cx-row > li {
+  display: flex;
+}
+
+.cx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.cx-fill {
+  flex: 1;
+  min-width: 0;
+}
+
+.cx-note {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.cx-none {
+  color: var(--ph-ink-3);
+}
+
+.cx-muted {
+  color: var(--ph-ink-2);
+}
+
+/* Enlace: la librería aún no tiene componente; es texto en --ph-link. */
+.cx-link {
+  color: var(--ph-link);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  text-decoration: underline;
+  text-underline-offset: var(--ph-space-2);
+}
+
+/* Tablas de mapeo (rol → origen) y de roles. */
+.cx-map {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cx-map th {
+  padding: var(--ph-space-6) var(--ph-space-16) var(--ph-space-6) 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cx-map td {
+  padding: var(--ph-space-6) var(--ph-space-16) var(--ph-space-6) 0;
+  border-top: var(--ph-line) solid var(--ph-border);
+  color: var(--ph-ink);
+  font: var(--ph-type-code);
+  vertical-align: middle;
+}
+
+.cx-map td:first-child {
+  white-space: nowrap;
+}
+
+.cx-map-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.cx-map td.cx-map-text {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.cx-sample {
+  display: block;
+  width: var(--ph-space-32);
+  height: var(--ph-space-16);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-mark);
+}
+
+.cx-sample-ring {
+  border: var(--ph-focus-ring-width) solid var(--ph-focus);
+}
+
+/* ---------- Ambiente ---------- */
+.cx-ambient-canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ph-gap-related);
+  min-height: calc(var(--ph-space-48) * 4);
+  padding: var(--ph-inset-panel);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-panel);
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+}
+
+/* Punto del proyecto: muestra del color de ambiente. */
+.cx-project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+}
+
+.cx-ambient-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--ph-space-8);
+  height: var(--ph-space-8);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-ambient);
+}
+
+.cx-follow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ph-gap-group);
+}
+
+.cx-follow-title {
+  margin-bottom: var(--ph-gap-related);
+  color: var(--ph-ink);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.cx-follow-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+}
+
+.cx-follow-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ph-space-6);
+  min-width: 0;
+}
+
+.cx-follow-name {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.cx-tints {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--ph-space-48) * 4), 1fr));
+  gap: var(--ph-gap-related);
+}
+
+.cx-tint-label {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.cx-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-inline);
+}
+
+.cx-pill-time {
+  margin-left: var(--ph-space-6);
+  font: var(--ph-type-code);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Caso «No»: un botón primario real repintado con el color del proyecto. */
+.spec .cx-wrong-action {
+  background: var(--ph-ambient);
+  color: var(--ph-on-sys);
+}
+
+/* ---------- Estados ---------- */
+.cx-matrix {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cx-matrix th {
+  padding: var(--ph-space-8) var(--ph-space-8) var(--ph-space-8) 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cx-matrix tbody th {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+.cx-matrix td {
+  padding: var(--ph-space-8) var(--ph-space-8) var(--ph-space-8) 0;
+  vertical-align: middle;
+}
+
+.cx-matrix th:last-child,
+.cx-matrix td:last-child {
+  padding-right: 0;
+}
+
+.cx-matrix tbody tr {
+  border-top: var(--ph-line) solid var(--ph-border);
+}
+
+.cx-matrix-field {
+  width: calc(var(--ph-space-48) * 1.75);
+}
+
+.cx-matrix-row {
+  width: calc(var(--ph-space-48) * 1.75);
+}
+
+/* Caso «No»: opacidad propia en vez de --ph-disabled-opacity. El valor suelto es lo que se enseña. */
+.cx-wrong-dim {
+  display: inline-flex;
+  opacity: 0.2;
+}
+
+/* ---------- Alertas ---------- */
+.cx-veil {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-bg-scrim);
+}
+
+/* ---------- Terminal ---------- */
+.cx-term {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  overflow-x: auto;
+  color: var(--ph-terminal-ink);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: pre;
+}
+
+.cx-line {
+  display: block;
+  min-height: 1lh;
+}
+
+.cx-cursor {
+  display: inline-block;
+  width: 1ch;
+  height: 1lh;
+  background: var(--ph-cursor);
+  vertical-align: text-bottom;
+}
+
+.cx-ansi {
+  overflow-x: auto;
+  color: var(--ph-terminal-ink);
+}
+
+.cx-ansi table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cx-ansi th {
+  padding: 0 var(--ph-space-16) var(--ph-space-6) 0;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  text-align: left;
+}
+
+.cx-ansi td {
+  padding: var(--ph-space-2) var(--ph-space-16) var(--ph-space-2) 0;
+  font: var(--ph-type-code);
+  white-space: nowrap;
+}
+
+.cx-ansi th:last-child,
+.cx-ansi td:last-child {
+  padding-right: 0;
+}
+
+.cx-ansi .cx-ansi-idx {
+  color: var(--ph-ink-3);
+  text-align: right;
+}
+
+.cx-ansi-bright tr:first-child td {
+  padding-top: var(--ph-space-12);
+}
+
+.cx-ansi-fill {
+  display: block;
+  width: var(--ph-space-24);
+  height: var(--ph-space-12);
+  border-radius: var(--ph-radius-mark);
+}
+
+.cx-diff {
+  min-width: 0;
+  overflow-x: auto;
+  color: var(--ph-terminal-ink);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.cx-diff-row {
+  display: grid;
+  grid-template-columns: var(--ph-space-24) var(--ph-space-24) var(--ph-space-16) minmax(0, 1fr);
+  gap: var(--ph-space-8);
+  min-width: max-content;
+  padding: 0 var(--ph-space-8);
+  border-radius: var(--ph-radius-mark);
+  white-space: pre;
+}
+
+.cx-diff-row[data-sign="+"] {
+  background: var(--ph-diff-add-bg);
+}
+
+.cx-diff-row[data-sign="-"] {
+  background: var(--ph-diff-del-bg);
+}
+
+.cx-diff-row[data-sign="+"] .cx-diff-sign {
+  color: var(--ph-diff-add);
+}
+
+.cx-diff-row[data-sign="-"] .cx-diff-sign {
+  color: var(--ph-diff-del);
+}
+
+.cx-ln {
+  color: var(--ph-ink-3);
+  text-align: right;
+  user-select: none;
+}
+
+/* ---------- Vidrio y profundidad ---------- */
+
+/* Respaldo opaco: el relleno del vidrio pasa a ser el plano elevado. Los componentes flotantes
+   reales leen --ph-glass-bg, así que basta cambiarlo aquí para enseñar el respaldo. */
+.cx-opaque,
+.spec-root.cx-opaque {
+  --ph-glass-bg: var(--ph-bg-elevated);
+}
+
+.cx-depth {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  grid-template-areas:
+    "bar bar"
+    "term sess"
+    "term diff";
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-panel) var(--ph-inset-panel) var(--ph-space-48);
+  overflow: hidden;
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-panel);
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+}
+
+.cx-depth-bar {
+  grid-area: bar;
+  min-width: 0;
+}
+
+.cx-depth-term {
+  grid-area: term;
+  display: flex;
+  min-width: 0;
+}
+
+.cx-depth-sess {
+  grid-area: sess;
+  min-width: 0;
+}
+
+.cx-depth-diff {
+  grid-area: diff;
+  min-width: 0;
+}
+
+.cx-depth-term > * {
+  flex: 1;
+}
+
+.cx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.cx-bar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  margin-left: auto;
+}
+
+.cx-zoom-value {
+  min-width: 5ch;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.cx-depth-menu {
+  position: absolute;
+  top: 46%;
+  left: 34%;
+}
+
+.cx-depth-dock {
+  position: absolute;
+  bottom: var(--ph-inset-group);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.cx-dock {
+  display: flex;
+  padding: var(--ph-inset-menu);
+  align-items: center;
+  gap: var(--ph-space-4);
+}
+
+.cx-dock-sep {
+  display: flex;
+  align-self: stretch;
+  padding: var(--ph-space-4) var(--ph-space-4);
+}
+
+.cx-anatomy-stage {
+  position: relative;
+}
+
+.cx-anatomy-line {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  font: var(--ph-type-code);
+  white-space: nowrap;
+}
+
+.cx-anatomy-text {
+  flex: none;
+  width: 34ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cx-anatomy-band {
+  flex: 1;
+  height: var(--ph-space-8);
+  border-radius: var(--ph-radius-pill);
+}
+
+.cx-anatomy-pieces {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  place-items: center;
+  padding-left: 30%;
+}
+
+.cx-anatomy-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ph-gap-group);
+}
+
+.cx-anatomy-parts li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--ph-space-2) var(--ph-space-12);
+  align-items: start;
+}
+
+.cx-anatomy-num {
+  display: inline-flex;
+  grid-row: span 2;
+  align-items: center;
+  justify-content: center;
+  width: var(--ph-space-24);
+  height: var(--ph-space-24);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-fill);
+  color: var(--ph-ink);
+  font: var(--ph-type-micro);
+}
+
+.cx-anatomy-name {
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+@media (max-width: 720px) {
+  .cx-follow,
+  .cx-anatomy-parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cx-depth {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "bar"
+      "term"
+      "sess"
+      "diff";
+  }
+}

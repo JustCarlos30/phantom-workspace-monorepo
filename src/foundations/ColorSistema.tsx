@@ -1,3 +1,8 @@
+import { Button } from '../components/Button/Button';
+import { RowItem, RowList } from '../components/Row/Row';
+import { Status } from '../components/Status/Status';
+import { Surface } from '../components/Surface/Surface';
+import { Switch } from '../components/Switch/Switch';
 import { Section, Swatch, TablaTokens, TokenName, Uso } from './ColorKit';
 import { AMBIENT_OPTIONS } from './ColorSpecimen';
 import './specimen.css';
@@ -77,8 +82,8 @@ export const ROLES: [string, string, Sample][] = [
 
 function SystemTable() {
   return (
-    <div className="spec-roles-scroll" tabIndex={0} role="region" aria-label="Colores de sistema">
-      <table className="spec-sys-table">
+    <Surface inset="none" className="spec-table-wrap" tabIndex={0} role="region" aria-label="Colores de sistema">
+      <table className="spec-table spec-sys-table">
         <thead>
           <tr>
             <th scope="col">Nombre</th>
@@ -101,41 +106,44 @@ function SystemTable() {
                   </span>
                 </td>
               ))}
-              <td className="spec-sys-tokens">
-                <TokenName name={`sys-${name}`} />
-                <TokenName name={`sys-${name}-text`} />
+              <td>
+                <span className="spec-sys-tokens">
+                  <TokenName name={`sys-${name}`} />
+                  <TokenName name={`sys-${name}-text`} />
+                </span>
               </td>
-              <td className="spec-sys-tokens spec-mono">
-                <span>{vD} · {vL}</span>
-                <span>{tD} · {tL}</span>
+              <td>
+                <span className="spec-sys-tokens spec-mono">
+                  <span>{vD} · {vL}</span>
+                  <span>{tD} · {tL}</span>
+                </span>
               </td>
               <td className="spec-sys-use">{use}</td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </Surface>
   );
 }
 
+/** Una tarjeta por ambiente: enlace, selección, interruptor y foco siguen al color del proyecto. */
 export function TintBlock() {
   return (
     <div className="spec-tints">
       {AMBIENT_OPTIONS.filter((o) => o.value !== 'none').map((o) => (
-        <div key={o.value} className="spec-tint-card" data-ambient={o.value}>
-          <span className="spec-pair-label">{o.label}</span>
+        <Surface key={o.value} radius="group" inset="group" data-ambient={o.value}>
+          <span className="spec-tint-name">{o.label}</span>
           <a href="#spec-am-sigue" className="spec-link">Abrir rama main</a>
-          <ul className="spec-tint-list" aria-label={`Sesiones, ambiente ${o.label}`}>
-            <li aria-current="true">Rediseño del color</li>
-            <li>Radar Git</li>
-          </ul>
+          <RowList aria-label={`Sesiones, ambiente ${o.label}`} defaultSelectedKeys={['color']} disallowEmptySelection>
+            <RowItem id="color">Rediseño del color</RowItem>
+            <RowItem id="git">Radar Git</RowItem>
+          </RowList>
           <div className="spec-row">
-            <span className="spec-switch is-on" role="switch" aria-checked="true" aria-label="Interruptor encendido">
-              <span />
-            </span>
-            <button type="button" className="spec-btn spec-btn-secondary is-focus">Foco</button>
+            <Switch defaultSelected aria-label={`Interruptor, ambiente ${o.label}`} />
+            <Button size="sm">Foco</Button>
           </div>
-        </div>
+        </Surface>
       ))}
     </div>
   );
@@ -143,41 +151,41 @@ export function TintBlock() {
 
 export function ColorSistema() {
   return (
-    <div className="spec spec-root">
+    <div className="spec spec-root" data-theme="dark">
       <Section id="spec-s-sistema" title="Ocho tonos" lede="Cada tono tiene un vivo para rellenos, puntos, iconos y cursor, y un texto accesible.">
         <SystemTable />
       </Section>
 
       <Section id="spec-s-extension" title="Regla de extensión" lede="Un tono es solo un ángulo H; L y C salen de la regla.">
-        <div className="spec-rules">
+        <Surface>
+          <div className="spec-rules">
           <p><strong>Vivo</strong> (sys-&lt;tono&gt;): claro L .66 con el croma máximo en sRGB; oscuro L +.04.</p>
           <p><strong>Texto</strong> (sys-&lt;tono&gt;-text): claro L .50 y C ≈ .17; oscuro L .80 y C ≈ .14. Se ajusta lo justo para dar 4,5:1 sobre surface y well.</p>
           <p><strong>Suave</strong> (sys-&lt;tono&gt;-soft): el vivo mezclado con surface, 16% en claro y 24% en oscuro. Solo selección y diff.</p>
           <p>Los tonos claros por naturaleza suben L: amarillo vivo .86, naranja .75, cian .74, verde .72. Añadir un tono es elegir su H y aplicar la regla.</p>
-        </div>
+          </div>
+        </Surface>
       </Section>
     </div>
   );
 }
-
-const dot = (c: string) => <span className="spec-dot" style={{ background: `var(--ph-sys-${c})` }} aria-hidden="true" />;
 
 export function SistemaUso() {
   return (
     <Uso
       si={[
         {
-          ejemplo: <span className="spec-state">{dot('green')}Tests de tokens</span>,
+          ejemplo: <Status status="working" live>Tests de tokens</Status>,
           texto: 'El vivo en lo pequeño: punto, icono, cursor o relleno de una pieza pequeña.',
         },
         {
-          ejemplo: <span className="spec-mono" style={{ color: 'var(--ph-sys-red-text)' }}>FAIL especimen › 360 px</span>,
+          ejemplo: <span className="spec-mono spec-ink-danger">FAIL especimen › 360 px</span>,
           texto: 'Texto de color siempre con la variante -text, que cumple 4,5:1.',
         },
       ]}
       no={[
         {
-          ejemplo: <span className="spec-mono" style={{ color: 'var(--ph-on-sys)', background: 'var(--ph-sys-yellow)', padding: '0 4px' }}>aviso: 2 archivos sin formatear</span>,
+          ejemplo: <span className="spec-mono" style={{ color: 'var(--ph-on-sys)', background: 'var(--ph-sys-yellow)', padding: '0 var(--ph-space-4)' }}>aviso: 2 archivos sin formatear</span>,
           texto: 'Un vivo como fondo de una línea de texto: grita y compite con el contenido.',
         },
         {

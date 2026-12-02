@@ -1,21 +1,43 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes';
+import { createElement } from 'react';
 import type { Preview } from '@storybook/react-vite';
+import theme from './theme';
 import '../src/styles/global.css';
 import '../src/foundations/fonts.css';
 import '../src/foundations/tokens.css';
 
+// Oscuro por defecto también en páginas sin stories: lo que flota se pinta en un portal
+// sobre <body> y toma el tema del documento, no el de la columna que lo abre.
+if (!document.documentElement.hasAttribute('data-theme')) {
+  document.documentElement.setAttribute('data-theme', 'dark');
+}
+
 const preview: Preview = {
   tags: ['autodocs'],
   decorators: [
+    // Cada story se pinta sobre el lienzo del tema activo, no sobre el blanco de Storybook.
+    (Story, context) =>
+      createElement(
+        'div',
+        {
+          style: {
+            padding: context.parameters.layout === 'fullscreen' ? 0 : 'var(--ph-inset-window)',
+            background: 'var(--ph-canvas)',
+            color: 'var(--ph-ink)',
+            font: 'var(--ph-type-body)',
+          },
+        },
+        createElement(Story),
+      ),
     withThemeByDataAttribute({
-      themes: { dark: 'dark' },
+      themes: { dark: 'dark', light: 'light' },
       defaultTheme: 'dark',
       attributeName: 'data-theme',
     }),
   ],
   parameters: {
     a11y: { test: 'error' },
-    docs: { toc: true },
+    docs: { toc: true, theme },
     options: {
       storySort: {
         order: [

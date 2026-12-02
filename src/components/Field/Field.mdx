@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Field.stories';
+import { FieldSpecimen, FieldTokens, FieldUso } from './Field.docs';
+
+<Meta of={Stories} />
+
+# Field
+
+**Estado:** `alpha`
+
+## Regla
+
+Todo campo se lee igual: etiqueta arriba, control en un plano hundido con borde fino, ayuda debajo y, si falla, un icono y una frase en rojo. `Field` y sus piezas (`FieldLabel`, `FieldFrame`, `FieldDescription`, `FieldError`) son ese esqueleto; `TextField`, `SearchField`, `TextArea` y los selectores lo comparten en lugar de repetirlo.
+
+<Unstyled>
+  <FieldSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <FieldUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Nombre:** `FieldLabel` queda enlazada al control por el contexto de React Aria; sin etiqueta visible, el control necesita `aria-label`.
+- **Ayuda y error:** se anuncian como descripción del control (`aria-describedby`); el error solo existe en el DOM cuando el campo es inválido.
+- **Foco:** el marco cambia el borde al tinte del proyecto, con ratón y con teclado, sin halo. Pulsar el relleno o el icono lleva el foco al control.
+- **Color:** el error no depende del rojo: lleva icono y frase.
+
+## Tokens
+
+<Unstyled>
+  <FieldTokens />
+</Unstyled>

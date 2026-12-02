@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Menu.stories';
+import { MenuSpecimen, MenuTokens, MenuUso } from './Menu.docs';
+
+<Meta of={Stories} />
+
+# Menu
+
+**Estado:** `alpha`
+
+## Regla
+
+Un menú reúne las acciones de un objeto (una sesión, una rama, un worktree) y nace del control que lo abre. Cada ítem es un verbo; el atajo va a la derecha en mono; lo que destruye va al final, separado y con la palabra en rojo. El fondo nunca lleva color: pasar por encima solo cambia el relleno.
+
+<Unstyled>
+  <MenuSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <MenuUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** `Enter`, `Espacio` o `↓` sobre el control lo abren; flechas para moverse, `Inicio`/`Fin`, escribir para saltar a un ítem, `Enter` para elegir y `Esc` para cerrar.
+- **Roles:** `menu` con `menuitem`, `menuitemradio` o `menuitemcheckbox` según `selectionMode`; las secciones anuncian su título.
+- **Atajos:** el menú solo los enseña. No registra teclas: el teclado pertenece a la terminal.
+- **Deshabilitado:** el ítem se salta al navegar y no pierde su sitio.
+
+## Tokens
+
+<Unstyled>
+  <MenuTokens />
+</Unstyled>

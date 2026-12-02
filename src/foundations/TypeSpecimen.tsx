@@ -1,20 +1,34 @@
 import { useState } from 'react';
-import { Segmented, THEME_OPTIONS, type Theme } from './ColorSpecimen';
-import './specimen.css';
+import { Button } from '../components/Button/Button';
+import { Chip } from '../components/Chip/Chip';
+import { Kbd } from '../components/Kbd/Kbd';
+import { Row, RowItem, RowList } from '../components/Row/Row';
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl/SegmentedControl';
+import { Status } from '../components/Status/Status';
+import { Surface } from '../components/Surface/Surface';
+import { Tab, TabList, TabPanel, Tabs } from '../components/Tabs/Tabs';
+import { TextField } from '../components/TextField/TextField';
+import { Section, type PairTheme } from './ColorKit';
+import './tipografia.specimen.css';
 
 type Sans = 'onest' | 'figtree' | 'madefor';
 type Mono = 'commit' | 'maple' | 'jetbrains';
 
-const SANS: { value: Sans; label: string }[] = [
-  { value: 'onest', label: 'Onest' },
-  { value: 'figtree', label: 'Figtree' },
-  { value: 'madefor', label: 'Wix Madefor' },
+const THEMES: SegmentedOption<PairTheme>[] = [
+  { id: 'dark', label: 'Oscuro' },
+  { id: 'light', label: 'Claro' },
 ];
 
-const MONO: { value: Mono; label: string }[] = [
-  { value: 'commit', label: 'Commit Mono' },
-  { value: 'maple', label: 'Maple Mono' },
-  { value: 'jetbrains', label: 'JetBrains Mono' },
+const SANS: SegmentedOption<Sans>[] = [
+  { id: 'onest', label: 'Onest' },
+  { id: 'figtree', label: 'Figtree' },
+  { id: 'madefor', label: 'Wix Madefor' },
+];
+
+const MONO: SegmentedOption<Mono>[] = [
+  { id: 'commit', label: 'Commit Mono' },
+  { id: 'maple', label: 'Maple Mono' },
+  { id: 'jetbrains', label: 'JetBrains Mono' },
 ];
 
 const ROLES = [
@@ -31,7 +45,7 @@ const ROLES = [
 const CODE = `$ ls ~/proyectos/phantom-workspace/src
 0O 1lI | => !== <= >=
 const listo = estado !== 'error' && tokens >= 1024;
-- --ph-ink: #000000;
+- --ph-ink: oklch(0 0 0);
 + --ph-ink: oklch(0.22 0.02 275);`;
 
 const TIMES = [
@@ -41,112 +55,161 @@ const TIMES = [
   ['Dictado por voz', '00:00:48', '1.117'],
 ];
 
-function InterfaceBlock() {
+function Control<T extends string>({ id, label, options, value, onChange }: {
+  id: string;
+  label: string;
+  options: readonly SegmentedOption<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
   return (
-    <div>
-      <h3 className="spec-panel-title">Sesiones recientes</h3>
-      <ul className="spec-list" style={{ marginTop: 0 }}>
-        <li>
-          <span style={{ font: 'var(--ph-type-control)' }}>Ajustar tokens de color</span>
-          <span className="spec-meta">hace 3 min</span>
-        </li>
-      </ul>
-      <div className="spec-row" style={{ marginTop: 12 }}>
-        <button type="button" className="spec-btn spec-btn-secondary">Retomar sesión</button>
-      </div>
-      <p className="spec-meta" style={{ margin: '8px 0 0' }}>Se reabren la terminal y el navegador.</p>
-      <p className="spec-para">
-        Phantom reúne terminales reales, el navegador interno y las sesiones de agentes sobre un lienzo
-        por carpeta. Cuando vuelves a un proyecto, ¿qué necesitas primero? El contexto, los pendientes y
-        las herramientas exactamente donde los dejaste, sin reconstruir nada a mano.
-      </p>
+    <div className="tipo-control">
+      <span className="tipo-control-label" id={id}>{label}</span>
+      <SegmentedControl aria-labelledby={id} options={options} value={value} onChange={onChange} />
     </div>
   );
 }
 
+/** Escena corta con componentes reales: toman la familia de los tokens, así que cambian con los conmutadores. */
+function Escena() {
+  return (
+    <div className="tipo-scene">
+      <Surface plane="flat" radius="panel" inset="panel">
+        <Surface.Header
+          headingLevel={4}
+          title="Sesiones recientes"
+          meta="3 abiertas"
+          actions={<Button size="sm" icon="plus">Añadir terminal</Button>}
+        />
+        <RowList aria-label="Sesiones recientes" defaultSelectedKeys={['tokens']} disallowEmptySelection>
+          <RowItem id="tokens" status="working" live meta="hace 3 min">Ajustar tokens de color</RowItem>
+          <RowItem id="git" status="attention" meta="hace 12 min">Radar Git: 2 ramas sin subir</RowItem>
+          <RowItem id="docker" status="done" meta="ayer">Servicios Docker</RowItem>
+        </RowList>
+        <div className="tipo-line">
+          <Chip icon="branch">feature/vidrio</Chip>
+          <Chip variant="outline">Fable 5.2</Chip>
+          <Status status="working" live />
+          <Kbd keys={['⌘', 'K']} label="Comando K" />
+        </div>
+      </Surface>
+
+      <Surface plane="flat" radius="panel" inset="panel">
+        <Tabs defaultSelectedKey="terminal">
+          <TabList aria-label="Vistas de la sesión">
+            <Tab id="terminal" icon="terminal">Terminal</Tab>
+            <Tab id="cambios" count={14}>Cambios</Tab>
+          </TabList>
+          <TabPanel id="terminal">
+            <Surface plane="well" radius="group" inset="group">
+              <pre className="tipo-code" tabIndex={0} aria-label="Terminal de ejemplo">{'$ git status --short\n M src/foundations/tokens.css\n?? src/foundations/tipografia.specimen.css'}</pre>
+            </Surface>
+          </TabPanel>
+          <TabPanel id="cambios">
+            <p className="tipo-support">14 archivos cambiados en feature/vidrio respecto a main.</p>
+          </TabPanel>
+        </Tabs>
+        <TextField label="Carpeta del proyecto" description="Ruta absoluta en esta máquina." icon="folder" mono defaultValue="~/proyectos/phantom-workspace" />
+      </Surface>
+    </div>
+  );
+}
+
+function InterfaceBlock() {
+  return (
+    <Surface plane="flat" radius="group" inset="group">
+      <p className="tipo-block-title">Sesiones recientes</p>
+      <Row meta="hace 3 min">Ajustar tokens de color</Row>
+      <div className="tipo-line">
+        <Button>Retomar sesión</Button>
+      </div>
+      <p className="tipo-support">Se reabren la terminal y el navegador.</p>
+      <p className="tipo-para">
+        Phantom reúne terminales reales, el navegador interno y las sesiones de agentes sobre un lienzo
+        por carpeta. Cuando vuelves a un proyecto, ¿qué necesitas primero? El contexto, los pendientes y
+        las herramientas exactamente donde los dejaste, sin reconstruir nada a mano.
+      </p>
+    </Surface>
+  );
+}
+
 export function TypeSpecimen() {
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<PairTheme>('dark');
   const [sans, setSans] = useState<Sans>('onest');
   const [mono, setMono] = useState<Mono>('commit');
 
   return (
     <div className="spec spec-root" data-theme={theme} data-sans={sans} data-mono={mono}>
-      <div className="spec-controls">
-        <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
-        <Segmented label="Sans" options={SANS} value={sans} onChange={setSans} />
-        <Segmented label="Mono" options={MONO} value={mono} onChange={setMono} />
+      <div className="tipo-controls">
+        <Control id="tipo-c-tema" label="Tema" options={THEMES} value={theme} onChange={setTheme} />
+        <Control id="tipo-c-sans" label="Sans" options={SANS} value={sans} onChange={setSans} />
+        <Control id="tipo-c-mono" label="Mono" options={MONO} value={mono} onChange={setMono} />
       </div>
 
-      <section className="spec-section" aria-labelledby="spec-t-roles">
-        <h2 className="spec-h" id="spec-t-roles">Escala de roles</h2>
-        <p className="spec-lede">Tamaños fijos en rem; la jerarquía sale del tamaño y el peso.</p>
-        <div className="spec-roles">
+      <Section id="spec-t-roles" title="Escala de roles" lede="Tamaños fijos en rem; la jerarquía sale del tamaño y el peso.">
+        <div className="tipo-roles">
           {ROLES.map((r) => (
-            <div key={r.role} className="spec-role">
+            <div key={r.role} className="tipo-role">
               <div>
-                <div style={{ font: 'var(--ph-type-control)' }}>{r.role}</div>
-                <div className="spec-meta">{r.spec}</div>
+                <div className="tipo-role-name">{r.role}</div>
+                <div className="tipo-meta">{r.spec}</div>
               </div>
-              <div
-                style={{ font: `var(--ph-type-${r.role})`, letterSpacing: `var(--ph-tracking-${r.role})` }}
-              >
-                {r.text}
-              </div>
+              <div className="tipo-sample" data-role={r.role}>{r.text}</div>
             </div>
           ))}
         </div>
-      </section>
+      </Section>
 
-      <section className="spec-section" aria-labelledby="spec-t-sans">
-        <h2 className="spec-h" id="spec-t-sans">Las tres sans</h2>
-        <p className="spec-lede">Mismo bloque de interfaz con cada familia.</p>
-        <div className="spec-compare">
+      <Section id="spec-t-uso" title="En uso" lede="Componentes reales con la sans y la mono elegidas arriba: cabecera, filas, chips, pestañas, terminal y campo.">
+        <Escena />
+      </Section>
+
+      <Section id="spec-t-sans" title="Las tres sans" lede="Mismo bloque de interfaz con cada familia.">
+        <div className="tipo-compare">
           {SANS.map((s) => (
-            <div key={s.value} data-sans={s.value}>
-              <p className="spec-meta" style={{ margin: '0 0 8px' }}>{s.label}</p>
+            <div key={s.id} className="tipo-candidate" data-sans={s.id}>
+              <p className="tipo-meta">{s.label}</p>
               <InterfaceBlock />
             </div>
           ))}
         </div>
-      </section>
+      </Section>
 
-      <section className="spec-section" aria-labelledby="spec-t-mono">
-        <h2 className="spec-h" id="spec-t-mono">Las tres mono</h2>
-        <p className="spec-lede">Terminal y código: ambigüedades, ligaduras, rutas y diff.</p>
-        <div className="spec-compare">
+      <Section id="spec-t-mono" title="Las tres mono" lede="Terminal y código: ambigüedades, ligaduras, rutas y diff.">
+        <div className="tipo-compare">
           {MONO.map((m) => (
-            <div key={m.value} data-mono={m.value}>
-              <p className="spec-meta" style={{ margin: '0 0 8px' }}>{m.label}</p>
-              <pre className="spec-term" tabIndex={0} aria-label={`Ejemplo en ${m.label}`}>{CODE}</pre>
+            <div key={m.id} className="tipo-candidate" data-mono={m.id}>
+              <p className="tipo-meta">{m.label}</p>
+              <Surface plane="well" radius="group" inset="group">
+                <pre className="tipo-code" tabIndex={0} aria-label={`Ejemplo en ${m.label}`}>{CODE}</pre>
+              </Surface>
             </div>
           ))}
         </div>
-      </section>
+      </Section>
 
-      <section className="spec-section" aria-labelledby="spec-t-num">
-        <h2 className="spec-h" id="spec-t-num">Cifras tabulares</h2>
-        <p className="spec-lede">Ejemplo con datos sintéticos.</p>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="spec-num">
+      <Section id="spec-t-num" title="Cifras tabulares" lede="Ejemplo con datos sintéticos.">
+        <div className="tipo-scroll">
+          <table className="tipo-num">
             <thead>
               <tr>
                 <th scope="col">Sesión</th>
-                <th scope="col" className="spec-r">Tiempo</th>
-                <th scope="col" className="spec-r">Tokens</th>
+                <th scope="col" data-align="end">Tiempo</th>
+                <th scope="col" data-align="end">Tokens</th>
               </tr>
             </thead>
             <tbody>
               {TIMES.map(([name, time, tokens]) => (
                 <tr key={name}>
                   <td>{name}</td>
-                  <td className="spec-r">{time}</td>
-                  <td className="spec-r">{tokens}</td>
+                  <td data-align="end">{time}</td>
+                  <td data-align="end">{tokens}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
+      </Section>
     </div>
   );
 }

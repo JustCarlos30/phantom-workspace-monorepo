@@ -38,16 +38,16 @@ El canvas muestra el **trabajo** de un workspace —tareas, cards y sus contrato
 
 ## Variantes y estados
 
-La story `Matrix` cruza estado × nivel de detalle del nodo. `Default` arranca ajustado; `Playground` sobrescribe las variables `--ph-canvas-*` en línea. `Far`, `Mid` y `Near` fijan el zoom; `Blocked` enfoca la tarea bloqueada a zoom near; `Empty` y `Busy` cubren el workspace vacío y uno con más de 20 tareas. `Dots`, `Lines` y `NoBackground` cubren el fondo; `Attention`, los indicadores de borde; `FlyTo`, la transición de cámara; `ReducedMotion`, el movimiento reducido; `Stress100/500/1000`, el rendimiento con datos generados por semilla; `MultiRepo`, diez repos con un canvas montado a la vez.
+La story `Matrix` cruza estado × nivel de detalle del nodo. `Default` arranca ajustado; `Playground` sobrescribe `--ph-canvas` y las variables `--ph-canvas-*` en línea. `Far`, `Mid` y `Near` fijan el zoom; `Blocked` enfoca la tarea bloqueada a zoom near; `Empty` y `Busy` cubren el workspace vacío y uno con más de 20 tareas. `Dots`, `Lines` y `NoBackground` cubren el fondo; `Attention`, los indicadores de borde; `FlyTo`, la transición de cámara; `ReducedMotion`, el movimiento reducido; `Stress100/500/1000`, el rendimiento con datos generados por semilla; `MultiRepo`, diez repos con un canvas montado a la vez.
 
 <Stories />
 
 ## Accesibilidad
 
-- **Teclado:** el plano es enfocable; con el plano enfocado, `+`/`−` acercan y alejan, `0` vuelve al 100 %, `1` ajusta y las flechas mueven. Mantener Espacio y arrastrar mueve sobre cualquier cosa. Cada nodo montado es enfocable con Tab. Botones de zoom e indicadores son botones de React Aria. El canvas no captura atajos globales.
+- **Teclado:** el plano es enfocable; con el plano enfocado, `+`/`−` acercan y alejan, `0` vuelve al 100 %, `1` ajusta y las flechas mueven. Mantener Espacio y arrastrar mueve sobre cualquier cosa. Cada nodo montado es enfocable con Tab. Botones de zoom e indicadores son `Button` e `IconButton` del sistema (React Aria). El canvas no captura atajos globales.
 - **Roles:** el canvas es una `region`; el plano es un `group` con instrucciones en `aria-describedby`; cada nodo es un `group` con nombre accesible `título, estado, checks pasados`; el presupuesto es un `progressbar`; los indicadores se nombran como «2 bloqueadas a la derecha».
 - **Foco:** anillo con los tokens de foco. Al enfocar un nodo fuera de vista, la cámara lo trae; un indicador vuela al nodo y lo enfoca. Si el nodo enfocado se desmonta, el foco vuelve al plano.
-- **Anuncios:** el nombre del nodo incluye el estado. Los estados `blocked` y `review` muestran además la palabra de estado; el color solo acompaña como punto o palabra.
+- **Anuncios:** el nombre del nodo incluye el estado. Los estados `blocked` y `review` muestran además la palabra de estado; el color solo acompaña como punto o palabra. Una tarea completada lleva un check neutro, sin color.
 - **Movimiento:** con `prefers-reduced-motion` (o la prop `reducedMotion`) la cámara es instantánea, sin inercia, sin pulso ni fundidos.
 
 ## Props
@@ -56,8 +56,12 @@ La story `Matrix` cruza estado × nivel de detalle del nodo. `Default` arranca a
 
 ## Tokens usados
 
-- Canvas: `--ph-canvas-line-width`, `--ph-canvas-node-width`, `--ph-canvas-background`, `--ph-canvas-grid-size`, `--ph-canvas-grid-color`, `--ph-canvas-grid-dot`, `--ph-canvas-grid-line`, `--ph-canvas-edge-width`, `--ph-canvas-edge-color`, `--ph-canvas-region-fill`, `--ph-canvas-region-stroke`, `--ph-canvas-column-color`, `--ph-canvas-far-*`, `--ph-canvas-indicator-*`, `--ph-canvas-motion-*` (`scale`, `fly`, `zoom`, `inertia`, `band`).
-- Semánticos: `--ph-color-bg-default`, `--ph-color-surface-*`, `--ph-color-well-default`, `--ph-color-text-*`, `--ph-color-border-hairline`, `--ph-color-status-*` (solo punto o palabra de estado), `--ph-color-focus-edge`, `--ph-focus-ring-width`, `--ph-type-*`, `--ph-space-*`, `--ph-size-control-*`, `--ph-radius-*`, `--ph-motion-*`.
+- Propios del lienzo (`canvas.tokens.css`): `--ph-canvas-line-width`, `--ph-canvas-node-width`, `--ph-canvas-grid-size`, `--ph-canvas-grid-color`, `--ph-canvas-grid-dot`, `--ph-canvas-grid-line`, `--ph-canvas-edge-width`, `--ph-canvas-edge-color`, `--ph-canvas-region-fill`, `--ph-canvas-region-stroke`, `--ph-canvas-column-color`, `--ph-canvas-far-*`, `--ph-canvas-motion-*` (`scale`, `fly`, `zoom`, `inertia`, `band`).
+- Fondo: `--ph-canvas` más el ambiente del proyecto `--ph-canvas-ambient` (sigue a `data-ambient`).
+- Planos: el nodo es plano elevado (`--ph-bg-elevated` + `--ph-shadow-raised`); el marco de card es hundido (`--ph-well` + `--ph-border`); la cabecera, los indicadores y el panel de rendimiento son vidrio (`--ph-glass-bg`, `--ph-glass-blur`, `--ph-glass-saturate`, `--ph-glass-highlight`, `--ph-shadow-float`).
+- Tinta y estado: `--ph-ink`, `--ph-ink-2`, `--ph-ink-3`, `--ph-fill`, `--ph-border`; estado solo en punto, icono o palabra (`--ph-working`, `--ph-attention`, `--ph-danger`, `--ph-success`, `--ph-sys-yellow-text`).
+- Tipografía, medida y movimiento: `--ph-type-*` con `--ph-tracking-*`, `--ph-font-mono`, `--ph-space-*`, `--ph-gap-*`, `--ph-inset-*`, `--ph-size-control-lg`, `--ph-radius-group`, `--ph-radius-pill`, `--ph-focus-ring*`, `--ph-ease-out`.
+- Controles: `Button`, `IconButton`, `Chip`, `Status`, `StatusDot`, `Icon`, `Spinner` y `Tabs` del sistema.
 
 ## Hacer / No hacer
 

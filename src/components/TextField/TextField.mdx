@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './TextField.stories';
+import { TextFieldSpecimen, TextFieldTokens, TextFieldUso } from './TextField.docs';
+
+<Meta of={Stories} />
+
+# TextField
+
+**Estado:** `alpha`
+
+## Regla
+
+Un dato de una línea: nombre de sesión, rama, ruta. El campo es un hueco en la superficie: plano hundido, borde fino que se refuerza al pasar y toma el tinte al enfocar, sin halo. El error se dice con un icono y una frase en rojo; el fondo nunca se tiñe. Rutas, ramas y comandos van en mono.
+
+<Unstyled>
+  <TextFieldSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <TextFieldUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Nombre:** `label` visible o, sin ella, `aria-label`. El placeholder no sustituye a la etiqueta.
+- **Teclado:** el campo no captura atajos; todo lo que no es texto sigue su camino.
+- **Error:** `isInvalid` o `validate` marcan `aria-invalid` y el mensaje se anuncia como descripción.
+- **Solo lectura:** se puede enfocar y copiar; deshabilitado sale del orden de tabulación.
+
+## Tokens
+
+<Unstyled>
+  <TextFieldTokens />
+</Unstyled>

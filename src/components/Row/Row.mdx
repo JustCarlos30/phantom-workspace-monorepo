@@ -1,0 +1,42 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Row.stories';
+import { RowSpecimen, RowTokens, RowUso } from './Row.docs';
+
+<Meta of={Stories} />
+
+# Row
+
+**Estado:** `alpha`
+
+## Regla
+
+La fila es neutra: el texto la identifica, el punto dice el estado y el dato va en gris a la derecha. Seleccionar es rellenar con el color del proyecto, sin borde. Las acciones aparecen al pasar el puntero o llegar con el teclado y ocupan el sitio del dato. `Row` es una fila suelta que se queda marcada; `RowList` es la lista con flechas y selección única o múltiple.
+
+<Unstyled>
+  <RowSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <RowUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Row:** es un botón conmutador (`aria-pressed`); `Enter` y `Espacio` lo alternan. Sus acciones son botones hermanos, alcanzables con `Tab`.
+- **RowList:** es un `listbox`: un solo tabulador entra en la lista, las flechas, `Inicio` y `Fin` mueven el foco, escribir salta a la fila que empieza así, `Espacio` o `Enter` seleccionan. Necesita `aria-label`.
+- **Acciones en RowList:** dentro de una opción no se alcanzan con teclado; toda acción de fila debe existir también en un menú contextual o en un atajo.
+- **Foco:** aro de 2 px hacia dentro, solo con teclado.
+- **Estado:** el punto es decorativo; si el estado importa al lector de pantalla, inclúyelo en `textValue` o `aria-label`.
+
+## Tokens
+
+<Unstyled>
+  <RowTokens />
+</Unstyled>

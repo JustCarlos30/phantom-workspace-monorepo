@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { CheckIcon, TablaTokens, ToneIcon, Uso } from './ColorKit';
+import { Button } from '../components/Button/Button';
+import { Chip } from '../components/Chip/Chip';
+import { Row, RowItem, RowList } from '../components/Row/Row';
+import { SegmentedControl } from '../components/SegmentedControl/SegmentedControl';
+import { Select } from '../components/Select/Select';
+import { Status, type StatusKey } from '../components/Status/Status';
+import { Surface } from '../components/Surface/Surface';
+import { Section, Swatch, TablaTokens, Uso } from './ColorKit';
 import './specimen.css';
 
 export type Theme = 'light' | 'dark';
@@ -10,35 +17,38 @@ interface Option<T extends string> {
   swatch?: string;
 }
 
+/**
+ * Control de página con su rótulo. Pocas opciones de texto: `SegmentedControl`.
+ * Listas largas (los nueve ambientes): `Select`.
+ */
 export function Segmented<T extends string>(props: {
   label: string;
   options: Option<T>[];
   value: T;
   onChange: (value: T) => void;
 }) {
+  const largo = props.options.length > 5 || props.options.some((o) => o.swatch);
   return (
     <div className="spec-control">
-      <span className="spec-control-label">{props.label}</span>
-      <div className="spec-segmented" role="group" aria-label={props.label}>
-        {props.options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={o.value === props.value}
-            onClick={() => props.onChange(o.value)}
-            title={o.swatch ? o.label : undefined}
-          >
-            {o.swatch ? (
-              <>
-                <span className="spec-seg-dot" style={{ background: o.swatch }} aria-hidden="true" />
-                <span className="spec-visually-hidden">{o.label}</span>
-              </>
-            ) : (
-              o.label
-            )}
-          </button>
-        ))}
-      </div>
+      <span className="spec-control-label" aria-hidden="true">{props.label}</span>
+      {largo ? (
+        <Select
+          aria-label={props.label}
+          size="sm"
+          className="spec-control-select"
+          options={props.options.map((o) => ({ id: o.value, label: o.label }))}
+          selectedKey={props.value}
+          onSelectionChange={(key) => key != null && props.onChange(String(key) as T)}
+        />
+      ) : (
+        <SegmentedControl
+          aria-label={props.label}
+          size="sm"
+          options={props.options.map((o) => ({ id: o.value, label: o.label }))}
+          value={props.value}
+          onChange={props.onChange}
+        />
+      )}
     </div>
   );
 }
@@ -82,36 +92,37 @@ const PAGES: [string, string, string][] = [
 ];
 
 function Rules() {
-  const dot = (c: string) => <span className="spec-dot" style={{ background: c }} aria-hidden="true" />;
   const rules: [string, string, ReactNode][] = [
     [
       'Calma en lo grande, color fuerte en lo pequeño',
       'Superficies neutras; el color vivo solo en puntos, iconos y piezas pequeñas.',
-      <div className="spec-panel" style={{ padding: 12 }}>
-        <span className="spec-state">{dot('var(--ph-working)')}Rediseño del color</span>
-      </div>,
+      <Surface radius="group" inset="group" className="spec-grow">
+        <Status status="working" live>Rediseño del color</Status>
+      </Surface>,
     ],
     [
       'Vivo y texto',
       'Cada color tiene versión viva para puntos, iconos y rellenos, y versión texto accesible.',
       <>
-        <span className="spec-swatch" style={{ background: 'var(--ph-sys-red)', width: 32, height: 32 }} aria-hidden="true" />
-        <span className="spec-mono" style={{ color: 'var(--ph-sys-red-text)' }}>FAIL especimen › 360 px</span>
+        <Swatch color="var(--ph-sys-red)" />
+        <span className="spec-mono spec-ink-danger">FAIL especimen › 360 px</span>
       </>,
     ],
     [
       'El estado nunca es un fondo lavado',
       'Punto o icono más palabra, sobre el fondo de siempre.',
       <>
-        <span className="spec-state">{dot('var(--ph-attention)')}Necesita atención</span>
-        <span className="spec-state" style={{ color: 'var(--ph-danger)' }}><ToneIcon tone="danger" />Error</span>
+        <Status status="attention" />
+        <Status status="error" />
+        <Status status="done" />
       </>,
     ],
     [
       'El color del proyecto es el ambiente',
       'Tiñe el lienzo y lo recoge el vidrio; foco, selección y enlace lo siguen.',
       <>
-        <span className="spec-topbar-project"><span className="spec-dot" aria-hidden="true" />phantom-workspace</span>
+        <Chip variant="tinted" icon="folder">phantom-workspace</Chip>
+        <Row icon="branch" defaultSelected className="spec-fit">Radar Git</Row>
         <a href="#spec-c-reglas" className="spec-link">Abrir rama main</a>
       </>,
     ],
@@ -119,21 +130,25 @@ function Rules() {
       'Vidrio solo en lo que flota',
       'Barras, dock y menús en vidrio; terminal, código y listas opacos.',
       <>
-        <div className="spec-panel spec-mono-block spec-term">$ npm test</div>
-        <span className="spec-thumb-float ph-glass">{dot('var(--ph-working)')}Trabajando</span>
+        <Surface plane="well" radius="control" inset="group" className="spec-grow">
+          <span className="spec-mono">$ npm test</span>
+        </Surface>
+        <Chip variant="glass" status="working" className="spec-thumb-over">Trabajando</Chip>
       </>,
     ],
   ];
   return (
     <ol className="spec-principles">
       {rules.map(([title, text, thumb], i) => (
-        <li key={title} className="spec-principle">
-          <div>
-            <h3>{i + 1}. {title}</h3>
-            <p>{text}</p>
+        <Surface as="li" key={title} inset="group">
+          <div className="spec-principle">
+            <div className="spec-principle-copy">
+              <h3>{i + 1}. {title}</h3>
+              <p>{text}</p>
+            </div>
+            <div className="spec-thumb">{thumb}</div>
           </div>
-          <div className="spec-thumb">{thumb}</div>
-        </li>
+        </Surface>
       ))}
     </ol>
   );
@@ -156,6 +171,8 @@ export const SESSIONS = [
   { name: 'Dictado por voz', state: 'success', label: 'Listo', time: '00:00:48' },
 ];
 
+const SESSION_STATUS: Record<string, StatusKey> = { working: 'working', attention: 'attention', danger: 'error', success: 'done' };
+
 export function Prompt({ cmd, cursor }: { cmd?: string; cursor?: boolean }) {
   return (
     <span className="spec-line">
@@ -166,21 +183,12 @@ export function Prompt({ cmd, cursor }: { cmd?: string; cursor?: boolean }) {
   );
 }
 
-export function PanelHead({ title, meta }: { title: string; meta: string }) {
-  return (
-    <div className="spec-panel-head">
-      <h3 className="spec-panel-title">{title}</h3>
-      <span className="spec-panel-meta">{meta}</span>
-    </div>
-  );
-}
-
 function Scene() {
   return (
     <div className="spec-scene">
-      <div className="spec-panel spec-a-term spec-focused">
-        <PanelHead title="Terminal" meta="zsh · 120×32" />
-        <div className="spec-mono-block spec-term" tabIndex={0} role="region" aria-label="Salida de terminal">
+      <Surface as="section" inset="none" className="spec-clip spec-a-term" aria-label="Terminal">
+        <Surface.Header title="Terminal" meta="zsh · 120×32" />
+        <div className="spec-mono-block spec-term spec-fill-rest" tabIndex={0} role="region" aria-label="Salida de terminal">
           <Prompt cmd="git status" />
           <span className="spec-line">En la rama main</span>
           <span className="spec-line">Cambios a confirmar:</span>
@@ -196,56 +204,43 @@ function Scene() {
           <span className="spec-line" style={a('yellow')}>aviso: 2 archivos sin formatear</span>
           <Prompt cursor />
         </div>
-      </div>
+      </Surface>
 
-      <div className="spec-panel spec-a-sess">
-        <PanelHead title="Sesiones" meta="4 abiertas" />
-        <ul className="spec-sessions" aria-label="Sesiones">
+      <Surface as="section" inset="none" className="spec-a-sess" aria-label="Sesiones">
+        <Surface.Header title="Sesiones" meta="4 abiertas" />
+        <RowList aria-label="Sesiones" inset="menu" size="comfortable" defaultSelectedKeys={['Rediseño del color']} disallowEmptySelection>
           {SESSIONS.map((x) => (
-            <li key={x.name} aria-current={x.selected ? 'true' : undefined}>
-              <span className="spec-session-name">{x.name}</span>
-              <span className="spec-state">
-                {x.state === 'success' ? <CheckIcon /> : <span className="spec-dot" style={{ background: `var(--ph-${x.state})` }} aria-hidden="true" />}
-                {x.label}
-              </span>
-              <span className="spec-session-time">{x.time}</span>
-            </li>
+            <RowItem key={x.name} id={x.name} status={SESSION_STATUS[x.state]} live={x.state === 'working'} meta={x.label}>
+              {x.name}
+            </RowItem>
           ))}
-        </ul>
-        <div className="spec-row spec-actions">
-          <button type="button" className="spec-btn spec-btn-primary">Nueva sesión</button>
-          <button type="button" className="spec-btn spec-btn-secondary">Retomar</button>
+        </RowList>
+        <div className="spec-actions">
+          <Button variant="primary" icon="plus">Nueva sesión</Button>
+          <Button icon="play">Retomar</Button>
         </div>
-      </div>
+      </Surface>
 
-      <div className="spec-panel spec-a-diff">
-        <PanelHead title="Diff" meta="tokens.css +2 −2" />
-        <div className="spec-mono-block" tabIndex={0} role="region" aria-label="Diff de tokens.css">
+      <Surface as="section" inset="none" className="spec-clip spec-a-diff" aria-label="Diff">
+        <Surface.Header title="Diff" meta="tokens.css +2 −2" />
+        <div className="spec-mono-block spec-diff" tabIndex={0} role="region" aria-label="Diff de tokens.css">
           {DIFF.map(([sign, from, to, text], i) => (
             <span
               key={i}
               className="spec-diff-row"
-              style={{
-                background: sign === '+' ? 'var(--ph-diff-add-bg)' : sign === '-' ? 'var(--ph-diff-del-bg)' : undefined,
-              }}
+              data-sign={sign === ' ' ? undefined : sign}
             >
               <span className="spec-ln">{from ?? ''}</span>
               <span className="spec-ln">{to ?? ''}</span>
-              <span
-                style={{
-                  color: sign === '+' ? 'var(--ph-diff-add)' : sign === '-' ? 'var(--ph-diff-del)' : undefined,
-                }}
-              >
-                {sign}
-              </span>
+              <span className="spec-diff-sign">{sign}</span>
               <span>{text}</span>
             </span>
           ))}
         </div>
-      </div>
+      </Surface>
 
-      <div className="spec-panel spec-a-code">
-        <PanelHead title="sesion.ts" meta="TypeScript · 6 líneas" />
+      <Surface as="section" inset="none" className="spec-clip spec-a-code" aria-label="sesion.ts">
+        <Surface.Header title="sesion.ts" meta="TypeScript · 6 líneas" />
         <div className="spec-mono-block" tabIndex={0} role="region" aria-label="Código TypeScript">
           <span className="spec-line">
             <span style={s('keyword')}>type</span> <span style={s('type')}>Estado</span> ={' '}
@@ -267,7 +262,7 @@ function Scene() {
           </span>
           <span className="spec-line">{'}'}</span>
         </div>
-      </div>
+      </Surface>
     </div>
   );
 }
@@ -283,26 +278,26 @@ export function ColorSpecimen() {
         <Segmented label="Ambiente" options={AMBIENT_OPTIONS} value={ambient} onChange={setAmbient} />
       </div>
 
-      <section className="spec-section" aria-labelledby="spec-c-reglas">
-        <h2 className="spec-h" id="spec-c-reglas">Las cinco reglas</h2>
-        <p className="spec-lede">Cada una con una miniatura que la demuestra.</p>
+      <Section id="spec-c-reglas" title="Las cinco reglas" lede="Cada una con una miniatura que la demuestra.">
         <Rules />
-      </section>
+      </Section>
 
-      <section className="spec-section" aria-labelledby="spec-c-lienzo">
-        <h2 className="spec-h" id="spec-c-lienzo">Lienzo</h2>
-        <p className="spec-lede">Ejemplo con datos sintéticos.</p>
+      <Section id="spec-c-lienzo" title="Lienzo" lede="Ejemplo con datos sintéticos.">
         <Scene />
-      </section>
+      </Section>
 
       <section className="spec-section" aria-labelledby="spec-c-indice">
-        <h2 className="spec-h" id="spec-c-indice">En esta sección</h2>
+        <header className="spec-section-head">
+          <h2 className="spec-h" id="spec-c-indice">En esta sección</h2>
+        </header>
         <ul className="spec-index">
           {PAGES.map(([id, title, text]) => (
-            <li key={id}>
-              <a href={`./?path=/docs/${id}`} target="_top">{title}</a>
-              <p>{text}</p>
-            </li>
+            <Surface as="li" key={id} radius="group" inset="group">
+              <div className="spec-index-item">
+                <a href={`./?path=/docs/${id}`} target="_top" className="spec-link">{title}</a>
+                <p>{text}</p>
+              </div>
+            </Surface>
           ))}
         </ul>
       </section>
@@ -315,30 +310,25 @@ export function PrincipiosUso() {
     <Uso
       si={[
         {
-          ejemplo: (
-            <span className="spec-state">
-              <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
-              Trabajando
-            </span>
-          ),
+          ejemplo: <Status status="working" live />,
           texto: 'Estado de sesión: punto vivo pequeño y la palabra en tinta.',
         },
         {
-          ejemplo: <button type="button" className="spec-btn spec-btn-primary">Nueva sesión</button>,
+          ejemplo: <Button variant="primary" icon="plus">Nueva sesión</Button>,
           texto: 'La acción principal en tinta, igual en cualquier proyecto.',
         },
       ]}
       no={[
         {
           ejemplo: (
-            <div className="spec-panel" style={{ flex: '1 1 200px', padding: 12, background: 'var(--ph-sys-blue)', color: 'var(--ph-on-sys)' }}>
+            <Surface radius="group" inset="group" className="spec-grow" style={{ background: 'var(--ph-sys-blue)', color: 'var(--ph-on-sys)' }}>
               Panel de sesiones
-            </div>
+            </Surface>
           ),
           texto: 'Un color vivo en una superficie grande: rompe la calma del lienzo.',
         },
         {
-          ejemplo: <span className="spec-badge" style={{ background: 'var(--ph-sys-green-soft)', color: 'var(--ph-ink)' }}>Rediseño del color</span>,
+          ejemplo: <Chip style={{ background: 'var(--ph-sys-green-soft)' }}>Rediseño del color</Chip>,
           texto: 'Estado como fondo lavado sin palabra: no se lee qué pasa.',
         },
       ]}

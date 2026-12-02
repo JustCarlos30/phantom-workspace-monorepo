@@ -1,111 +1,97 @@
 import { useState } from 'react';
-import type { ComponentProps } from 'react';
-import { HugeiconsIcon } from '@hugeicons/react';
-import {
-  Add01Icon, AiBrain01Icon, Alert02Icon, Archive01Icon, ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon,
-  ArrowUp01Icon, Attachment01Icon, BotIcon, BrowserIcon, Bug01Icon, Cancel01Icon, CancelCircleIcon,
-  CheckListIcon, CheckmarkCircle02Icon, Clock01Icon, CodeIcon, CommandIcon, ComputerTerminal01Icon,
-  Copy01Icon, CpuIcon, DatabaseIcon, Delete02Icon, Download01Icon, Edit02Icon, File01Icon, FilterIcon,
-  Folder01Icon, FolderOpenIcon, GitBranchIcon, GitCommitIcon, GitMergeIcon, GitPullRequestIcon, Globe02Icon,
-  GridViewIcon, HelpCircleIcon, Home01Icon, Image01Icon, InformationCircleIcon, Key01Icon, KeyboardIcon,
-  Link01Icon, LockIcon, MagicWand01Icon, MaximizeScreenIcon, Menu01Icon, Message01Icon, Mic01Icon,
-  MinimizeScreenIcon, Moon01Icon, MoreHorizontalIcon, MoreVerticalIcon, Notification01Icon, PauseIcon,
-  PinIcon, PlayIcon, PlugIcon, Redo02Icon, Refresh01Icon, Remove01Icon, Search01Icon, SentIcon,
-  Settings01Icon, SidebarLeftIcon, SidebarRightIcon, SourceCodeIcon, SparklesIcon, StarIcon, StopIcon,
-  Sun01Icon, Task01Icon, Tick02Icon, Undo02Icon, Upload01Icon, UserIcon, ViewIcon, ViewOffIcon, ZapIcon,
-} from '@hugeicons/core-free-icons';
-import { DemoButton, DemoChip, DemoIconButton, DemoRow, DemoToast, Icon } from './FoundationKit';
+import { Button } from '../components/Button/Button';
+import { Chip } from '../components/Chip/Chip';
+import { Icon, type IconSize } from '../components/Icon/Icon';
+import { ICON_NAMES, type IconName } from '../components/Icon/icons';
+import { IconButton } from '../components/IconButton/IconButton';
+import { Menu, type MenuEntry } from '../components/Menu/Menu';
+import { Notice } from '../components/Notice/Notice';
+import { PopoverSurface } from '../components/Popover/Popover';
+import { Row, RowItem, RowList } from '../components/Row/Row';
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl/SegmentedControl';
+import { Surface } from '../components/Surface/Surface';
+import { Tab, TabList, TabPanel, Tabs } from '../components/Tabs/Tabs';
 import { Section, TablaTokens, ThemePair, Uso } from './ColorKit';
-import { Segmented } from './ColorSpecimen';
-import './specimen.css';
 import './iconos.specimen.css';
 
-/* ---------- Catálogo ---------- */
+/* ---------- Catálogo: sale del registro real ---------- */
 
-type HgIcon = ComponentProps<typeof HugeiconsIcon>['icon'];
+/** Nombre humano de cada icono del registro. Al añadir uno al registro, el tipo obliga a nombrarlo aquí. */
+const NOMBRES: Record<IconName, string> = {
+  folder: 'Carpeta',
+  file: 'Archivo',
+  terminal: 'Terminal',
+  branch: 'Rama',
+  play: 'Reproducir',
+  stop: 'Detener',
+  pause: 'Pausa',
+  search: 'Buscar',
+  settings: 'Ajustes',
+  plus: 'Añadir',
+  x: 'Cerrar',
+  'chevron-down': 'Flecha abajo',
+  'chevron-right': 'Flecha derecha',
+  check: 'Confirmar',
+  warning: 'Aviso',
+  bot: 'Agente',
+  sparkles: 'Destellos',
+  sidebar: 'Barra lateral',
+  bell: 'Notificaciones',
+  more: 'Más opciones',
+  info: 'Información',
+  copy: 'Copiar',
+  trash: 'Papelera',
+  user: 'Usuario',
+  lock: 'Candado',
+  download: 'Descargar',
+  'chevron-up': 'Flecha arriba',
+  'chevron-left': 'Flecha izquierda',
+  minus: 'Quitar',
+  refresh: 'Actualizar',
+  eye: 'Mostrar',
+  clock: 'Reloj',
+  inbox: 'Bandeja',
+  external: 'Abrir fuera',
+  error: 'Fallo',
+  success: 'Correcto',
+};
 
-const GROUPS: { title: string; items: [HgIcon, string][] }[] = [
+const GRUPOS: { title: string; items: IconName[] }[] = [
   {
     title: 'Navegación y archivos',
-    items: [
-      [Folder01Icon, 'Carpeta'], [FolderOpenIcon, 'Carpeta abierta'], [File01Icon, 'Archivo'], [Home01Icon, 'Inicio'],
-      [Link01Icon, 'Enlace'], [Globe02Icon, 'Web'], [BrowserIcon, 'Navegador'], [Archive01Icon, 'Archivar'],
-      [ArrowUp01Icon, 'Flecha arriba'], [ArrowDown01Icon, 'Flecha abajo'], [ArrowLeft01Icon, 'Flecha izquierda'],
-      [ArrowRight01Icon, 'Flecha derecha'], [SidebarLeftIcon, 'Barra lateral izquierda'],
-      [SidebarRightIcon, 'Barra lateral derecha'], [Menu01Icon, 'Menú'], [GridViewIcon, 'Cuadrícula'], [PinIcon, 'Fijar'],
-    ],
+    items: ['folder', 'file', 'inbox', 'external', 'sidebar', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right'],
   },
-  {
-    title: 'Git y código',
-    items: [
-      [GitBranchIcon, 'Rama'], [GitCommitIcon, 'Commit'], [GitMergeIcon, 'Fusión'], [GitPullRequestIcon, 'Pull request'],
-      [CodeIcon, 'Código'], [SourceCodeIcon, 'Código fuente'], [ComputerTerminal01Icon, 'Terminal'], [Bug01Icon, 'Error'],
-      [DatabaseIcon, 'Base de datos'], [CpuIcon, 'Procesador'], [KeyboardIcon, 'Teclado'], [CommandIcon, 'Comando'],
-      [PlugIcon, 'Conexión'],
-    ],
-  },
-  {
-    title: 'Sesiones y agentes',
-    items: [
-      [BotIcon, 'Agente'], [SparklesIcon, 'Destellos'], [AiBrain01Icon, 'Razonamiento'], [MagicWand01Icon, 'Varita'],
-      [Task01Icon, 'Tarea'], [CheckListIcon, 'Lista de tareas'], [PlayIcon, 'Reproducir'], [PauseIcon, 'Pausa'],
-      [StopIcon, 'Detener'], [Message01Icon, 'Mensaje'], [SentIcon, 'Enviar'], [Mic01Icon, 'Micrófono'],
-      [Clock01Icon, 'Reloj'], [ZapIcon, 'Rayo'],
-    ],
-  },
-  {
-    title: 'Acciones',
-    items: [
-      [Add01Icon, 'Añadir'], [Remove01Icon, 'Quitar'], [Cancel01Icon, 'Cerrar'], [Copy01Icon, 'Copiar'],
-      [Delete02Icon, 'Papelera'], [Edit02Icon, 'Editar'], [Download01Icon, 'Descargar'], [Upload01Icon, 'Subir'],
-      [Refresh01Icon, 'Actualizar'], [Undo02Icon, 'Deshacer'], [Redo02Icon, 'Rehacer'], [Search01Icon, 'Buscar'],
-      [FilterIcon, 'Filtrar'], [Attachment01Icon, 'Adjuntar'], [Image01Icon, 'Imagen'],
-    ],
-  },
-  {
-    title: 'Estado y avisos',
-    items: [
-      [Tick02Icon, 'Confirmar'], [CheckmarkCircle02Icon, 'Correcto'], [CancelCircleIcon, 'Fallo'], [Alert02Icon, 'Aviso'],
-      [InformationCircleIcon, 'Información'], [HelpCircleIcon, 'Ayuda'], [Notification01Icon, 'Notificaciones'],
-      [LockIcon, 'Candado'], [Key01Icon, 'Llave'], [ViewIcon, 'Mostrar'], [ViewOffIcon, 'Ocultar'], [StarIcon, 'Favorito'],
-    ],
-  },
-  {
-    title: 'Interfaz',
-    items: [
-      [Settings01Icon, 'Ajustes'], [MoreHorizontalIcon, 'Más opciones'], [MoreVerticalIcon, 'Más opciones (vertical)'],
-      [UserIcon, 'Usuario'], [Sun01Icon, 'Tema claro'], [Moon01Icon, 'Tema oscuro'],
-      [MaximizeScreenIcon, 'Maximizar'], [MinimizeScreenIcon, 'Minimizar'],
-    ],
-  },
+  { title: 'Git y código', items: ['branch', 'terminal'] },
+  { title: 'Sesiones y agentes', items: ['bot', 'sparkles', 'play', 'pause', 'stop', 'clock'] },
+  { title: 'Acciones', items: ['plus', 'minus', 'x', 'copy', 'trash', 'download', 'refresh', 'search'] },
+  { title: 'Estado y avisos', items: ['check', 'success', 'error', 'warning', 'info', 'bell', 'lock', 'eye'] },
+  { title: 'Interfaz', items: ['settings', 'more', 'user'] },
 ];
 
-type IconSize = 'sm' | 'md' | 'lg';
-const PX: Record<IconSize, number> = { sm: 14, md: 16, lg: 20 };
-const SIZE_OPTIONS: { value: IconSize; label: string }[] = [
-  { value: 'sm', label: '14' }, { value: 'md', label: '16' }, { value: 'lg', label: '20' },
+/** Lo que haya en el registro y aún no tenga grupo aparece al final: el catálogo nunca omite un icono. */
+const AGRUPADOS = new Set(GRUPOS.flatMap((g) => g.items));
+const SIN_GRUPO = ICON_NAMES.filter((name) => !AGRUPADOS.has(name));
+const CATALOGO = SIN_GRUPO.length > 0 ? [...GRUPOS, { title: 'Otros', items: SIN_GRUPO }] : GRUPOS;
+
+const SIZE_OPTIONS: SegmentedOption<IconSize>[] = [
+  { id: 'sm', label: '14' },
+  { id: 'md', label: '16' },
+  { id: 'lg', label: '20' },
 ];
 
-function Glyph({ icon, px }: { icon: HgIcon; px: number }) {
-  return (
-    <span className="ico-box">
-      <HugeiconsIcon icon={icon} size={px} strokeWidth={1.5} color="currentColor" aria-hidden />
-    </span>
-  );
-}
-
-function Catalogo({ px }: { px: number }) {
+function Catalogo({ size }: { size: IconSize }) {
   return (
     <div className="ico-catalog">
-      {GROUPS.map((g) => (
+      {CATALOGO.map((g) => (
         <div key={g.title} className="ico-group">
-          <h3 className="ico-group-title">{g.title}</h3>
+          <p className="ico-group-title">{g.title}</p>
           <ul className="ico-grid" aria-label={g.title}>
-            {g.items.map(([icon, name]) => (
-              <li key={name} className="ico-cell">
-                <Glyph icon={icon} px={px} />
-                <span className="ico-cell-name">{name}</span>
-              </li>
+            {g.items.map((name) => (
+              <Surface key={name} as="li" plane="flat" radius="group" inset="group" className="ico-cell">
+                <span className="ico-cell-glyph"><Icon name={name} size={size} /></span>
+                <span className="ico-cell-name">{NOMBRES[name]}</span>
+                <code className="ico-cell-id">{name}</code>
+              </Surface>
             ))}
           </ul>
         </div>
@@ -118,24 +104,20 @@ export function IconosFamilia() {
   const [size, setSize] = useState<IconSize>('lg');
   return (
     <div className="spec spec-root" data-theme="dark">
-      <div className="spec-controls">
-        <Segmented label="Tamaño (px)" options={SIZE_OPTIONS} value={size} onChange={setSize} />
+      <div className="ico-bar">
+        <span className="ico-bar-label" id="ico-size-label">Tamaño (px)</span>
+        <SegmentedControl aria-labelledby="ico-size-label" options={SIZE_OPTIONS} value={size} onChange={setSize} />
       </div>
-      <Section id="ico-catalogo" title="Los iconos de Phantom" lede="Una sola familia, agrupada por uso; el nombre humano va debajo de cada icono.">
+      <Section
+        id="ico-catalogo"
+        title="Los iconos de Phantom"
+        lede={`Una sola familia, agrupada por uso; el nombre humano va debajo de cada icono y, en mono, el que se escribe en <Icon name>. Son los ${ICON_NAMES.length} del registro.`}
+      >
         <ThemePair>
-          <Catalogo px={PX[size]} />
+          <Catalogo size={size} />
         </ThemePair>
       </Section>
     </div>
-  );
-}
-
-/** Glifo relleno que no es de la familia: el caso a evitar. */
-function GlyphRelleno() {
-  return (
-    <svg className="ico-glyph-solid" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3l1.5 2H13a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 13 13H3a1.5 1.5 0 0 1-1.5-1.5Z" />
-    </svg>
   );
 }
 
@@ -146,17 +128,17 @@ export function IconosFamiliaUso() {
         {
           ejemplo: (
             <div className="ico-wrap">
-              <Glyph icon={Folder01Icon} px={20} />
-              <Glyph icon={GitBranchIcon} px={20} />
-              <Glyph icon={ComputerTerminal01Icon} px={20} />
-              <Glyph icon={BotIcon} px={20} />
+              <Icon name="folder" size="lg" />
+              <Icon name="branch" size="lg" />
+              <Icon name="terminal" size="lg" />
+              <Icon name="bot" size="lg" />
             </div>
           ),
           texto: 'Una sola familia, Hugeicons de trazo redondeado, con el mismo trazo 1.5 en todos.',
         },
         {
           ejemplo: (
-            <div className="ico-demo">
+            <div className="ico-lines">
               <div className="ico-line" data-type="support">
                 <Icon name="folder" />
                 Carpeta del proyecto
@@ -174,9 +156,9 @@ export function IconosFamiliaUso() {
         {
           ejemplo: (
             <div className="ico-wrap">
-              <Glyph icon={Search01Icon} px={20} />
-              <GlyphRelleno />
-              <Glyph icon={Settings01Icon} px={20} />
+              <Icon name="search" size="lg" />
+              <Icon name="folder" size="lg" className="ico-bad-solid" />
+              <Icon name="settings" size="lg" />
             </div>
           ),
           texto: 'Mezclar con otra familia: un glifo relleno junto a iconos de línea rompe el conjunto.',
@@ -184,9 +166,9 @@ export function IconosFamiliaUso() {
         {
           ejemplo: (
             <div className="ico-wrap">
-              <HugeiconsIcon icon={Folder01Icon} size={20} strokeWidth={1} color="currentColor" aria-hidden />
-              <HugeiconsIcon icon={GitBranchIcon} size={20} strokeWidth={2.5} color="currentColor" aria-hidden />
-              <HugeiconsIcon icon={BotIcon} size={20} strokeWidth={1.5} color="currentColor" aria-hidden />
+              <Icon name="folder" size="lg" className="ico-bad-thin" />
+              <Icon name="branch" size="lg" className="ico-bad-thick" />
+              <Icon name="bot" size="lg" />
             </div>
           ),
           texto: 'Cambiar el trazo por icono: el grosor es 1.5 en todos, siempre.',
@@ -218,6 +200,13 @@ const ALINEACION: { size: IconSize; type: 'micro' | 'support' | 'body'; label: s
   { size: 'lg', type: 'body', label: '20 px', texto: 'Body · texto de lectura' },
 ];
 
+const ACCIONES: MenuEntry[] = [
+  { id: 'resume', label: 'Retomar', icon: 'play', shortcut: '⌘↵' },
+  { id: 'copy', label: 'Copiar ruta', icon: 'copy', shortcut: '⇧⌘C' },
+  { id: 'sep', separator: true },
+  { id: 'delete', label: 'Eliminar sesión', icon: 'trash', tone: 'danger' },
+];
+
 function Alineacion() {
   return (
     <div className="ico-lines">
@@ -233,33 +222,58 @@ function Alineacion() {
 
 function Piezas() {
   return (
-    <div className="ico-demo">
+    <div className="ico-pieces">
       <div className="ico-wrap">
-        <DemoButton variant="primary" icon="plus">Nueva sesión</DemoButton>
-        <DemoIconButton icon="settings" aria-label="Ajustes" />
-        <DemoChip><Icon name="branch" size="sm" />feature/vidrio</DemoChip>
+        <Button variant="primary" icon="plus">Nueva sesión</Button>
+        <Button iconEnd="chevron-down">main</Button>
+        <IconButton icon="settings" variant="secondary" aria-label="Ajustes" />
+        <Chip icon="branch">feature/vidrio</Chip>
       </div>
-      <div className="ico-list" role="group" aria-label="Filas">
-        <DemoRow icon="folder" meta="3 archivos">Rediseño del color</DemoRow>
-        <DemoRow icon="terminal" meta="2 activos">Servicios Docker</DemoRow>
-      </div>
-      <DemoToast tone="warning" title="Rama sin subir">3 commits locales en feature/vidrio.</DemoToast>
+
+      <Tabs defaultSelectedKey="terminal">
+        <TabList aria-label="Vistas de la sesión">
+          <Tab id="terminal" icon="terminal">Terminal</Tab>
+          <Tab id="archivos" icon="folder">Archivos</Tab>
+          <Tab id="agente" icon="bot">Agente</Tab>
+        </TabList>
+        <TabPanel id="terminal">
+          <div className="ico-rows">
+            <Row icon="folder" meta="3 archivos">Rediseño del color</Row>
+            <Row icon="terminal" meta="2 activos">Servicios Docker</Row>
+          </div>
+        </TabPanel>
+        <TabPanel id="archivos">
+          <div className="ico-rows">
+            <Row icon="file" meta="hoy">tokens.css</Row>
+            <Row icon="file" meta="ayer">DESIGN.md</Row>
+          </div>
+        </TabPanel>
+        <TabPanel id="agente">
+          <div className="ico-rows">
+            <Row icon="bot" meta="12 min">Agente de revisión</Row>
+            <Row icon="sparkles" meta="en cola">Resumen de la sesión</Row>
+          </div>
+        </TabPanel>
+      </Tabs>
+
+      <PopoverSurface>
+        <Menu aria-label="Acciones de la sesión" items={ACCIONES} />
+      </PopoverSurface>
+
+      <Notice tone="warning" title="Rama sin subir">3 commits locales en feature/vidrio.</Notice>
     </div>
   );
 }
 
 function Seleccionado() {
-  const [marcada, setMarcada] = useState('color');
   return (
-    <div className="ico-list" role="group" aria-label="Filas con selección">
-      {([['color', 'folder', 'Rediseño del color'], ['git', 'branch', 'Radar Git'], ['docker', 'terminal', 'Servicios Docker']] as const).map(
-        ([id, icon, label]) => (
-          <DemoRow key={id} icon={icon} isSelected={marcada === id} onChange={() => setMarcada(id)}>
-            {label}
-          </DemoRow>
-        ),
-      )}
-    </div>
+    <Surface plane="raised" radius="group" inset="none" className="ico-narrow">
+      <RowList aria-label="Filas con selección" inset="menu" defaultSelectedKeys={['color']} disallowEmptySelection>
+        <RowItem id="color" icon="folder">Rediseño del color</RowItem>
+        <RowItem id="git" icon="branch">Radar Git</RowItem>
+        <RowItem id="docker" icon="terminal">Servicios Docker</RowItem>
+      </RowList>
+    </Surface>
   );
 }
 
@@ -271,7 +285,7 @@ export function IconosContexto() {
           <Alineacion />
         </ThemePair>
       </Section>
-      <Section id="ico-piezas" title="En las piezas" lede="Botón, botón de icono, chip, fila y aviso, con los iconos a su tamaño real.">
+      <Section id="ico-piezas" title="En las piezas" lede="Botón, botón de icono, chip, pestañas, fila, menú y aviso, con los iconos a su tamaño real.">
         <ThemePair>
           <Piezas />
         </ThemePair>
@@ -299,11 +313,7 @@ export function IconosContextoUso() {
           texto: 'El tamaño sigue al texto: 14 con micro, 16 con support y 20 con body.',
         },
         {
-          ejemplo: (
-            <div className="ico-demo">
-              <DemoRow icon="branch" isSelected>Radar Git</DemoRow>
-            </div>
-          ),
+          ejemplo: <Row icon="branch" defaultSelected>Radar Git</Row>,
           texto: 'Seleccionado: relleno de selección y tinta plena, con el mismo icono.',
         },
       ]}
@@ -311,7 +321,7 @@ export function IconosContextoUso() {
         {
           ejemplo: (
             <div className="ico-line" data-type="micro">
-              <Glyph icon={Folder01Icon} px={20} />
+              <Icon name="folder" size="lg" />
               feature/vidrio
             </div>
           ),
@@ -320,9 +330,9 @@ export function IconosContextoUso() {
         {
           ejemplo: (
             <div className="ico-line" data-type="support">
-              <Glyph icon={Folder01Icon} px={16} />
-              <span className="ico-arrow"><Glyph icon={ArrowRight01Icon} px={16} /></span>
-              <Glyph icon={FolderOpenIcon} px={16} />
+              <Icon name="folder" />
+              <Icon name="chevron-right" className="ico-arrow" />
+              <Icon name="inbox" />
               Rediseño del color
             </div>
           ),
@@ -347,4 +357,3 @@ export function IconosContextoTokens() {
     />
   );
 }
-

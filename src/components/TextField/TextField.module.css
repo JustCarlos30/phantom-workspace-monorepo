@@ -1,0 +1,16 @@
+/* El marco y el control vienen de Field; aquí solo lo propio del campo de una línea. */
+
+/* Autorrelleno del navegador: conserva el plano hundido y la tinta en lugar del amarillo nativo. */
+.control:autofill {
+  --tf-autofill: inset 0 0 0 100vmax var(--ph-well);
+
+  box-shadow: var(--tf-autofill);
+  -webkit-text-fill-color: var(--ph-ink);
+  caret-color: var(--ph-ink);
+}
+
+/* Fuera los adornos nativos de los tipos de entrada: el campo solo lleva el icono del sistema. */
+.control::-webkit-calendar-picker-indicator,
+.control::-webkit-contacts-auto-fill-button {
+  display: none;
+}

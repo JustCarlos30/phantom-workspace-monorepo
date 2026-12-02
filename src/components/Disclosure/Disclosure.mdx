@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Disclosure.stories';
+import { DisclosureSpecimen, DisclosureTokens, DisclosureUso } from './Disclosure.docs';
+
+<Meta of={Stories} />
+
+# Disclosure
+
+**Estado:** `alpha`
+
+## Regla
+
+Una sección plegable guarda detalle que no hace falta siempre, bajo un título que dice qué hay dentro. Cerrada por defecto. Varias hermanas forman un acordeón (`DisclosureGroup`). No esconde acciones ni datos de una línea.
+
+<Unstyled>
+  <DisclosureSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <DisclosureUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** `Enter` y `Espacio` sobre la cabecera abren y cierran. `Tab` pasa a la siguiente cabecera o al contenido abierto. No captura flechas ni atajos.
+- **Semántica:** la cabecera es un botón con `aria-expanded` dentro de un encabezado (`headingLevel`, 3 por defecto); el contenido es un grupo enlazado con `aria-controls` y queda oculto al lector y a la búsqueda del navegador cuando está cerrado.
+- **Foco:** aro de 2 px hacia dentro en el tinte del proyecto, solo con teclado.
+- **Movimiento:** con movimiento reducido abre y cierra sin animar la altura ni el chevron.
+
+## Tokens
+
+<Unstyled>
+  <DisclosureTokens />
+</Unstyled>

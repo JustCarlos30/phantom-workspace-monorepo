@@ -1,0 +1,56 @@
+/* Atajo: sus teclas en fila, pegadas. */
+.group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-4);
+  font: inherit;
+  vertical-align: middle;
+}
+
+/* Tecla: plano elevado diminuto con relieve fino (brillo arriba, canto y sombra de contacto). */
+.key {
+  --kbd-shadow: var(--ph-control-highlight), var(--ph-control-edge), var(--ph-control-shadow);
+  --kbd-size: var(--ph-space-24);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  padding: 0 var(--ph-space-6);
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-bg-elevated);
+  box-shadow: var(--kbd-shadow);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.group[data-size="sm"] .key,
+.key[data-size="sm"] {
+  --kbd-size: var(--ph-space-20);
+
+  padding: 0 var(--ph-space-4);
+}
+
+.group[data-size="sm"] {
+  gap: var(--ph-space-2);
+}
+
+/* Sin relieve: solo el texto del atajo, para ir dentro de un menú, un tooltip o un campo. */
+.group[data-variant="plain"] .key,
+.key[data-variant="plain"] {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ph-ink-3);
+  line-height: inherit;
+}

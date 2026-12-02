@@ -1,0 +1,43 @@
+/* El marco y el control vienen de Field; aquí la lupa, el atajo y el botón de limpiar. */
+.frame {
+  --search-clear: var(--ph-size-control-xs);
+  --search-inset-end: calc((var(--field-height) - var(--search-clear)) / 2);
+  --search-clear-radius: calc(var(--field-radius) - var(--search-inset-end));
+
+  padding-inline-end: var(--search-inset-end);
+}
+
+/* Fuera el aspa nativa de WebKit: el botón de limpiar es el del sistema. */
+.input::-webkit-search-cancel-button,
+.input::-webkit-search-decoration {
+  appearance: none;
+}
+
+/* El atajo es un Kbd `plain`; aquí solo su sitio en el marco. */
+.frame .shortcut {
+  margin-inline-end: var(--ph-space-6);
+}
+
+/* Botón de limpiar: concéntrico con el marco (radio interior = exterior − relleno). */
+.frame .clear[data-icon-only][data-size] {
+  width: var(--search-clear);
+  height: var(--search-clear);
+  border-radius: var(--search-clear-radius);
+  color: var(--ph-ink-2);
+}
+
+/* Con texto, el botón ocupa el sitio del atajo; vacío, al revés. */
+.root:not([data-empty]) .shortcut,
+.root[data-empty] .clear,
+.root[data-disabled] .clear,
+.root[data-readonly] .clear {
+  display: none;
+}
+
+.root[data-disabled] .shortcut {
+  color: var(--ph-ink-disabled);
+}
+
+.frame[data-variant="glass"] .shortcut {
+  color: var(--ph-ink-2);
+}

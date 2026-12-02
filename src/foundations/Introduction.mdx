@@ -4,7 +4,7 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 # Sistema de diseño de Phantom Workspace
 
-Es la fuente común de fundamentos, componentes y criterios para construir Phantom Workspace de forma coherente y accesible. La dirección es profundidad y vidrio: neutros casi negros, ocho colores de sistema fuertes y el color de cada proyecto como ambiente. Cada página sigue la misma plantilla, Regla, espécimen, Uso y Tokens, y los valores viven en `src/foundations/tokens.css`.
+Es la fuente común de fundamentos, componentes y criterios para construir Phantom Workspace de forma coherente y accesible. La dirección es profundidad y vidrio: neutros casi negros, ocho colores de sistema fuertes y el color de cada proyecto como ambiente. Cada página sigue la misma plantilla, Regla, espécimen, Uso y Tokens, y los valores viven en `src/foundations/tokens.css`. Los componentes reales están en **Components**.
 
 ## Mapa
 
@@ -16,8 +16,7 @@ Es la fuente común de fundamentos, componentes y criterios para construir Phant
 - **Color › Alertas**: información, éxito, aviso y peligro.
 - **Color › Terminal**: los 16 ANSI, sintaxis, diff y roles.
 - **Material › Vidrio y profundidad**: el vidrio de lo que flota y su respaldo opaco.
-- **Tipografía**: candidatas de sans y mono y roles de texto.
-
+- **Tipografía**: candidatas de sans y mono, roles de texto y una escena con componentes.
 - **Forma › Radios**: la escala de radios.
 - **Forma › Concéntrico**: la regla concéntrica.
 - **Forma › Bordes**: cuándo hay borde y cuándo no.
@@ -30,16 +29,20 @@ Es la fuente común de fundamentos, componentes y criterios para construir Phant
 - **Foco y selección › Selección**: relleno de selección.
 - **Foco y selección › Panel activo**: cuál es el panel con foco.
 - **Movimiento › Duraciones y curvas**: tiempos y curvas, y reducción de movimiento.
-- **Movimiento › Presión**: escala al pulsar.
-- **Movimiento › Flotantes**: entrada y salida de lo que flota.
-- **Movimiento › Actividad**: indicación de trabajo en curso.
-- **Iconografía › Familia**: Hugeicons, la familia elegida.
+- **Movimiento › Presión**: tres candidatos de respuesta al pulsar: relleno, atenuar y escala.
+- **Movimiento › Flotantes**: entrada y salida de menú, selector, popover, etiqueta, diálogo y aviso.
+- **Movimiento › Actividad**: giro, pulso, barra sin valor y hueso de carga.
+- **Iconografía › Familia**: Hugeicons, la familia elegida, desde el registro de iconos.
 - **Iconografía › En contexto**: los iconos en piezas reales.
 
-Forma, elevación, espaciado, foco y movimiento son una propuesta del 2026-12-02 pendiente de ajuste visual.
+Todas las páginas de Foundations se pintan con los componentes reales de **Components** y con los tokens: no dibujan controles propios. Forma, elevación, espaciado, foco y movimiento son una propuesta del 2026-12-02 pendiente de ajuste visual.
+
+## Components
+
+Los componentes ya existen y cada uno tiene su página en la sección **Components**, con la misma plantilla: Button, IconButton, ToggleButton, SegmentedControl, Switch, Checkbox, RadioGroup, Slider, TextField, TextArea, SearchField, Select, Menu, Popover, Tooltip, Dialog, Toast, Notice, Surface, Row, Separator, Tabs, Disclosure, Chip, Badge, Status, Kbd, Icon, Spinner, ProgressBar, Skeleton y EmptyState.
 
 ## Lo que falta
 
-1. Decidir la tipografía: sans y mono.
-2. Ajuste visual de forma, elevación, espaciado, foco y movimiento.
-3. Después, componentes.
+1. Decidir la tipografía: sans y mono. Se comparan en **Tipografía**.
+2. Decidir la variante de pulsación: relleno, atenuar o escala. Se comparan en **Movimiento › Presión**.
+3. Ajuste visual de forma, elevación, espaciado, foco y movimiento.

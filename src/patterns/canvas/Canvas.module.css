@@ -1,44 +1,39 @@
+/* El lienzo ocupa el fondo: color del tema más el ambiente del proyecto. */
 .root {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 40rem;
-  background: var(--ph-color-bg-default);
-  color: var(--ph-color-text-default);
-  font-family: var(--ph-type-body-family);
-  font-size: var(--ph-type-body-size);
-  line-height: var(--ph-type-body-line-height);
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
 }
 
+/* Barra sobre el lienzo: vidrio que recoge el ambiente. */
 .header {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ph-space-16);
-  padding: var(--ph-space-8) var(--ph-space-16);
-  border-bottom: var(--ph-canvas-line-width) solid var(--ph-color-border-hairline);
-  background: var(--ph-color-surface-default);
+  gap: var(--ph-gap-group);
+  padding: var(--ph-space-8) var(--ph-inset-group);
+  border-bottom: var(--ph-canvas-line-width) solid var(--ph-border);
+  background: var(--ph-glass-bg);
+  box-shadow: var(--ph-glass-highlight);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
 }
 
 .name {
-  font-family: var(--ph-type-title-family);
-  font-size: var(--ph-type-title-size);
-  font-weight: var(--ph-type-title-weight);
-  line-height: var(--ph-type-title-line-height);
-}
-
-.branch {
-  color: var(--ph-color-text-muted);
-  font-family: var(--ph-type-code-family);
-  font-size: var(--ph-type-code-size);
-  line-height: var(--ph-type-code-line-height);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
 }
 
 .counts {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ph-space-12);
+  gap: var(--ph-gap-related);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -46,35 +41,7 @@
 
 .count {
   display: inline-flex;
-  align-items: center;
-  gap: var(--ph-space-4);
-  color: var(--ph-color-text-muted);
-  font-size: var(--ph-type-support-size);
-  line-height: var(--ph-type-support-line-height);
-}
-
-.dot {
-  flex: none;
-  width: var(--ph-space-8);
-  height: var(--ph-space-8);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-color-text-subtle);
-}
-
-.dot[data-status="running"] {
-  background: var(--ph-color-status-working);
-}
-
-.dot[data-status="review"] {
-  background: var(--ph-color-status-attention);
-}
-
-.dot[data-status="blocked"] {
-  background: var(--ph-color-status-danger);
-}
-
-.dot[data-status="completed"] {
-  background: var(--ph-color-status-success);
+  color: var(--ph-ink-2);
 }
 
 .controls {
@@ -85,63 +52,25 @@
 }
 
 .zoom {
-  min-width: var(--ph-size-control-default);
-  color: var(--ph-color-text-muted);
-  font-family: var(--ph-type-code-family);
-  font-size: var(--ph-type-code-size);
+  min-width: var(--ph-size-control-lg);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
   text-align: center;
-}
-
-.button {
-  min-width: var(--ph-size-control-sm);
-  height: var(--ph-size-control-sm);
-  padding: 0 var(--ph-space-8);
-  border: var(--ph-canvas-line-width) solid var(--ph-color-border-hairline);
-  border-radius: var(--ph-radius-control);
-  background: var(--ph-color-surface-raised);
-  color: var(--ph-color-text-default);
-  font-family: var(--ph-type-control-family);
-  font-size: var(--ph-type-control-size);
-  font-weight: var(--ph-type-control-weight);
-  line-height: var(--ph-type-control-line-height);
-  cursor: pointer;
-  transition-duration: var(--ph-motion-duration-fast);
-  transition-property: background-color;
-  transition-timing-function: var(--ph-motion-easing-standard);
-}
-
-.button[data-hovered] {
-  background: var(--ph-color-surface-overlay);
-}
-
-.button[data-pressed] {
-  background: var(--ph-color-surface-default);
-}
-
-.button[data-focus-visible] {
-  outline: var(--ph-focus-ring-width) solid var(--ph-color-focus-edge);
-  outline-offset: 0;
-}
-
-.needs {
-  color: var(--ph-color-text-default);
-  font-size: var(--ph-type-support-size);
-  font-weight: var(--ph-type-control-weight);
-  line-height: var(--ph-type-support-line-height);
 }
 
 .viewport {
   position: relative;
   flex: 1;
   overflow: hidden;
-  background-color: var(--ph-canvas-background);
+  outline: none;
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
 .viewport:focus-visible {
-  outline: var(--ph-focus-ring-width) solid var(--ph-color-focus-edge);
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
   outline-offset: calc(var(--ph-focus-ring-width) * -1);
 }
 
@@ -168,10 +97,9 @@
 .column {
   position: absolute;
   color: var(--ph-canvas-column-color);
-  font-family: var(--ph-type-headline-family);
-  font-size: var(--ph-type-headline-size);
-  font-weight: var(--ph-type-headline-weight);
-  line-height: var(--ph-type-headline-line-height);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+  white-space: nowrap;
 }
 
 .plane[data-detail="far"] .column {
@@ -181,7 +109,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .nodes {
-    animation: band-in var(--ph-canvas-motion-band) var(--ph-motion-easing-standard);
+    animation: band-in var(--ph-canvas-motion-band) var(--ph-ease-out);
   }
 }
 
@@ -230,18 +158,28 @@
   align-items: center;
   gap: var(--ph-space-8);
   padding: var(--ph-space-12) var(--ph-space-24);
+  white-space: nowrap;
 }
 
 .regiontitle {
-  font-family: var(--ph-type-headline-family);
-  font-size: var(--ph-type-headline-size);
-  font-weight: var(--ph-type-headline-weight);
-  line-height: var(--ph-type-headline-line-height);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.regionstatus {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
 .plane[data-detail="far"] .regiontitle {
   font-size: var(--ph-canvas-far-title-size);
   line-height: var(--ph-canvas-far-title-line-height);
+}
+
+.plane[data-detail="far"] .regionstatus {
+  font-size: var(--ph-canvas-far-support-size);
+  line-height: var(--ph-canvas-far-support-line-height);
 }
 
 .item {
@@ -258,6 +196,6 @@
 }
 
 .empty {
-  margin: var(--ph-space-24);
-  color: var(--ph-color-text-muted);
+  margin: var(--ph-inset-window);
+  color: var(--ph-ink-2);
 }

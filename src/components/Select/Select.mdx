@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Select.stories';
+import { SelectSpecimen, SelectTokens, SelectUso } from './Select.docs';
+
+<Meta of={Stories} />
+
+# Select
+
+**Estado:** `alpha`
+
+## Regla
+
+Un select elige una opción de una lista cerrada y corta. El disparador es un campo (plano hundido con borde fino) que enseña lo elegido; la lista es vidrio, nace del campo y marca la opción actual con un check en el tinte del proyecto. Para más de unas diez opciones o para buscar, usa un campo de búsqueda.
+
+<Unstyled>
+  <SelectSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SelectUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** `Enter`, `Espacio` o flechas sobre el campo abren la lista; flechas para moverse, escribir para saltar, `Enter` para elegir y `Esc` para cerrar. Con la lista cerrada, escribir cambia la opción.
+- **Etiqueta:** `label` se enlaza al control; sin etiqueta visible, pasa `aria-label`. `description` y `errorMessage` se anuncian con el campo.
+- **Foco:** borde fino en el tinte, sin halo, solo con teclado.
+- **Formularios:** con `name` participa en el envío nativo y admite `isRequired`.
+
+## Tokens
+
+<Unstyled>
+  <SelectTokens />
+</Unstyled>

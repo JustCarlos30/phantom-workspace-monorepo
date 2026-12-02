@@ -1,24 +1,28 @@
+/* Flota sobre el lienzo: vidrio con sombra larga. */
 .root {
+  --overlay-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+
   position: absolute;
-  bottom: var(--ph-space-8);
-  left: var(--ph-space-8);
+  bottom: var(--ph-space-12);
+  left: var(--ph-space-12);
   display: grid;
   grid-template-columns: auto auto;
-  column-gap: var(--ph-space-12);
+  column-gap: var(--ph-gap-related);
   margin: 0;
-  padding: var(--ph-space-8) var(--ph-space-12);
-  border: var(--ph-canvas-line-width) solid var(--ph-color-border-hairline);
+  padding: var(--ph-space-8) var(--ph-inset-row);
+  border: var(--ph-canvas-line-width) solid var(--ph-border);
   border-radius: var(--ph-radius-group);
-  background: var(--ph-color-surface-default);
-  color: var(--ph-color-text-muted);
-  font-family: var(--ph-type-code-family);
-  font-size: var(--ph-type-code-size);
-  line-height: var(--ph-type-code-line-height);
+  background: var(--ph-glass-bg);
+  box-shadow: var(--overlay-shadow);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
   pointer-events: none;
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
 }
 
 .root dd {
   margin: 0;
-  color: var(--ph-color-text-default);
+  color: var(--ph-ink);
   text-align: right;
 }

@@ -1,0 +1,127 @@
+/* Pista hundida con un pulgar elevado. Regla concéntrica: radio del pulgar = radio de la pista − relleno. */
+.root {
+  --seg-pad: var(--ph-space-2);
+  --seg-inner-radius: calc(var(--ph-radius-control) - var(--seg-pad));
+  --seg-thumb-shadow: var(--ph-control-highlight), var(--ph-shadow-raised);
+  --seg-inset: 0 var(--ph-inset-row);
+
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: var(--ph-size-control);
+  padding: var(--seg-pad);
+  overflow: clip;
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-track);
+  box-shadow: var(--ph-well-shadow);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.root[data-size="sm"] {
+  --seg-inset: 0 var(--ph-space-8);
+
+  height: var(--ph-size-control-sm);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.root[data-icon-only] {
+  --seg-inset: 0 var(--ph-space-8);
+}
+
+/* Un solo pulgar para todo el grupo: mide un segmento y se desplaza tantos anchos como el índice elegido. */
+.thumb {
+  position: absolute;
+  top: var(--seg-pad);
+  bottom: var(--seg-pad);
+  left: var(--seg-pad);
+  width: calc((100% - 2 * var(--seg-pad)) / var(--seg-count));
+  border-radius: var(--seg-inner-radius);
+  background: var(--ph-thumb-raised);
+  box-shadow: var(--seg-thumb-shadow);
+  translate: calc(var(--seg-index) * 100%) 0;
+  transition-property: translate, scale, opacity;
+  transition-duration: var(--ph-duration-float);
+  transition-timing-function: var(--ph-ease-spring);
+  pointer-events: none;
+}
+
+.root[data-empty] .thumb {
+  opacity: 0;
+}
+
+/* Al pulsar el segmento elegido, el pulgar cede un poco. */
+.root:has(.segment[data-selected][data-pressed]) .thumb {
+  scale: var(--ph-press-scale);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-space-6);
+  box-sizing: border-box;
+  min-width: calc(var(--ph-size-control) - 2 * var(--seg-pad));
+  height: 100%;
+  padding: var(--seg-inset);
+  border: 0;
+  border-radius: var(--seg-inner-radius);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink-2);
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: color, opacity;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.root[data-size="sm"] .segment {
+  min-width: calc(var(--ph-size-control-sm) - 2 * var(--seg-pad));
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.segment[data-hovered],
+.segment[data-selected] {
+  color: var(--ph-ink);
+}
+
+.segment[data-pressed]:not([data-selected]) {
+  opacity: var(--ph-press-dim);
+}
+
+.segment[data-disabled] {
+  color: var(--ph-ink-disabled);
+  cursor: default;
+}
+
+/* Aro de teclado por dentro del segmento: la pista recorta lo que sobresale. */
+.segment[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+/* Deshabilitado: el pulgar se aplana y sigue marcando el elegido. */
+.root[data-disabled] {
+  --seg-thumb-shadow: var(--ph-control-edge);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb,
+  .segment {
+    transition: none;
+  }
+}

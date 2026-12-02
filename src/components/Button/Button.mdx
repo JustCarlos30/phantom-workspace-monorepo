@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Button.stories';
+import { ButtonSpecimen, ButtonTokens, ButtonUso } from './Button.docs';
+
+<Meta of={Stories} />
+
+# Button
+
+**Estado:** `alpha`
+
+## Regla
+
+La acción principal va en tinta, no en color: un solo botón primario por vista. El resto son secundarios o sin relleno. El rojo queda para lo que destruye algo. Pulsar cambia el relleno sin deformar.
+
+<Unstyled>
+  <ButtonSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ButtonUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** `Enter` y `Espacio` lo activan.
+- **Foco:** aro de 2 px en el tinte del proyecto, solo con teclado.
+- **Pendiente:** `isPending` mantiene el foco, bloquea la pulsación y lo anuncia al lector de pantalla.
+
+## Tokens
+
+<Unstyled>
+  <ButtonTokens />
+</Unstyled>

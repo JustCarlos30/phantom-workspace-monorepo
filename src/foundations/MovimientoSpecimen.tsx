@@ -1,7 +1,25 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Section, TablaTokens, ThemePair, Uso } from './ColorKit';
-import { DemoButton, DemoIconButton, DemoRow, DemoSelect, DemoStatus, DemoToast } from './FoundationKit';
-import type { DemoOption, IconName } from './FoundationKit';
+import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { UNSAFE_PortalProvider } from 'react-aria';
+import { Button } from '../components/Button/Button';
+import { Chip } from '../components/Chip/Chip';
+import { ConfirmDialog } from '../components/Dialog/Dialog';
+import { IconButton } from '../components/IconButton/IconButton';
+import { Menu, type MenuEntry } from '../components/Menu/Menu';
+import { Popover } from '../components/Popover/Popover';
+import { ProgressBar } from '../components/ProgressBar/ProgressBar';
+import { Row, RowItem, RowList } from '../components/Row/Row';
+import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl/SegmentedControl';
+import { Select, type SelectOption } from '../components/Select/Select';
+import { Skeleton } from '../components/Skeleton/Skeleton';
+import { Spinner } from '../components/Spinner/Spinner';
+import { Status } from '../components/Status/Status';
+import { Surface } from '../components/Surface/Surface';
+import { Switch } from '../components/Switch/Switch';
+import { createToastQueue, Toast, type ToastOptions, ToastRegion } from '../components/Toast/Toast';
+import { Tooltip } from '../components/Tooltip/Tooltip';
+import type { IconName } from '../components/Icon/icons';
+import { Section, TablaTokens, ThemePair, Uso, type PairTheme } from './ColorKit';
 import './movimiento.specimen.css';
 
 type Dur = 'press' | 'control' | 'float' | 'exit';
@@ -15,27 +33,26 @@ function Stage({ reduced, children }: { reduced?: boolean; children: ReactNode }
   );
 }
 
-function Spinner({ live }: { live: boolean }) {
+/**
+ * Lo que flota se pinta fuera de la página, en el body. Este contenedor le da el tema de la columna
+ * que lo abre, para que menús, popovers, etiquetas y diálogos salgan en claro u oscuro según su origen.
+ */
+function TemaFlotante({ theme, children }: { theme: PairTheme; children: ReactNode }) {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
   return (
-    <svg
-      className={live ? 'mov-spinner mov-live' : 'mov-spinner'}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="8" strokeDasharray="34 17" />
-    </svg>
+    <>
+      <UNSAFE_PortalProvider getContainer={() => node}>{children}</UNSAFE_PortalProvider>
+      {typeof document !== 'undefined' && createPortal(<div ref={setNode} data-theme={theme} />, document.body)}
+    </>
   );
 }
 
-function Working({ live }: { live: boolean }) {
+/** Los indicadores reales de trabajo en curso. `quiet` anula las duraciones, como el movimiento reducido. */
+function Working({ quiet = false }: { quiet?: boolean }) {
   return (
-    <span className="mov-indicator-row">
-      <Spinner live={live} />
-      <span className={live ? 'mov-pulse mov-live' : 'mov-pulse'}><DemoStatus status="working" /></span>
+    <span className="mov-work" data-quiet={quiet ? '' : undefined}>
+      <Spinner size="lg" className="mov-tinted" />
+      <Status status="working" live />
     </span>
   );
 }
@@ -69,27 +86,38 @@ function Track({ run, dur, ease, label }: { run: number; dur: Dur; ease: Ease; l
 }
 
 export function DuracionesSpecimen() {
-  const [run, setRun] = useState(0);
+  const [durRun, setDurRun] = useState(0);
+  const [curveRun, setCurveRun] = useState(0);
   return (
     <Stage>
-      <div className="spec-controls">
-        <DemoButton icon="play" onPress={() => setRun((n) => n + 1)}>Repetir</DemoButton>
-      </div>
-
       <Section id="mov-du-duraciones" title="Cuatro duraciones" lede="Misma curva, distinto tiempo. Salir es más rápido que entrar.">
-        <ul className="mov-tracks" aria-label="Duraciones">
-          {DURATIONS.map(([dur, label]) => (
-            <Track key={dur} run={run} dur={dur} ease="ease-out" label={label} />
-          ))}
-        </ul>
+        <div className="mov-bar">
+          <Button icon="play" onPress={() => setDurRun((n) => n + 1)}>Repetir duraciones</Button>
+        </div>
+        <ThemePair>
+          <Surface plane="flat" radius="group" inset="group">
+            <ul className="mov-tracks" aria-label="Duraciones">
+              {DURATIONS.map(([dur, label]) => (
+                <Track key={dur} run={durRun} dur={dur} ease="ease-out" label={label} />
+              ))}
+            </ul>
+          </Surface>
+        </ThemePair>
       </Section>
 
       <Section id="mov-du-curvas" title="Tres curvas" lede="Mismo tiempo, distinto carácter: la última rebasa un poco y asienta.">
-        <ul className="mov-tracks" aria-label="Curvas">
-          {CURVES.map(([ease, label]) => (
-            <Track key={ease} run={run} dur="float" ease={ease} label={`${label} · 280 ms`} />
-          ))}
-        </ul>
+        <div className="mov-bar">
+          <Button icon="play" onPress={() => setCurveRun((n) => n + 1)}>Repetir curvas</Button>
+        </div>
+        <ThemePair>
+          <Surface plane="flat" radius="group" inset="group">
+            <ul className="mov-tracks" aria-label="Curvas">
+              {CURVES.map(([ease, label]) => (
+                <Track key={ease} run={curveRun} dur="float" ease={ease} label={`${label} · 280 ms`} />
+              ))}
+            </ul>
+          </Surface>
+        </ThemePair>
       </Section>
     </Stage>
   );
@@ -141,21 +169,21 @@ export function DuracionesUso() {
     <Uso
       si={[
         {
-          ejemplo: <DemoButton variant="primary">Pulsa y mantén</DemoButton>,
+          ejemplo: <Button variant="primary">Pulsa y mantén</Button>,
           texto: 'Animar solo relleno, opacidad y un desplazamiento corto: el control responde y nada se deforma.',
         },
         {
-          ejemplo: <DemoButton>Descartar</DemoButton>,
+          ejemplo: <Button>Descartar</Button>,
           texto: 'Salir más rápido que entrar: lo que se va no debe hacer esperar.',
         },
       ]}
       no={[
         {
-          ejemplo: <DemoButton className="mov-bad-width">Pasa el ratón</DemoButton>,
+          ejemplo: <Button className="mov-bad-width">Pasa el ratón</Button>,
           texto: 'Animar ancho o alto en una interacción frecuente: el contenido se recoloca en cada hover.',
         },
         {
-          ejemplo: <span className="mov-bad-bounce"><DemoStatus status="done" /></span>,
+          ejemplo: <Status status="done" className="mov-bad-bounce" />,
           texto: 'Decorar: un rebote infinito sin estado que comunicar solo distrae.',
         },
       ]}
@@ -182,76 +210,80 @@ export function DuracionesTokens() {
 
 /* ---------- Presión ---------- */
 
+type Press = 'fill' | 'dim' | 'scale';
+
 const SESSIONS: { id: string; label: string; icon: IconName; meta: string }[] = [
   { id: 'color', label: 'Rediseño del color', icon: 'folder', meta: '3 archivos' },
   { id: 'git', label: 'Radar Git', icon: 'branch', meta: '1 rama' },
   { id: 'docker', label: 'Servicios Docker', icon: 'terminal', meta: '4 activos' },
 ];
 
-const CANDIDATES: { press: 'fill' | 'dim' | 'scale'; title: string; note: string; recommended?: boolean }[] = [
-  {
-    press: 'fill',
-    title: 'Relleno',
-    note: 'Como en macOS: el control se oscurece al instante y nada se mueve. Conviene a una interfaz densa de escritorio.',
-    recommended: true,
-  },
-  {
-    press: 'dim',
-    title: 'Atenuar',
-    note: 'Como los botones clásicos de iOS: el control baja su opacidad mientras lo pulsas. Conviene a botones sueltos sobre fondos lisos.',
-  },
-  {
-    press: 'scale',
-    title: 'Escala',
-    note: 'Lo que había, propio de superficies táctiles grandes: el control se encoge un poco. En una lista densa deforma lo que rodea.',
-  },
+const PRESS_OPTIONS: SegmentedOption<Press>[] = [
+  { id: 'fill', label: 'Relleno' },
+  { id: 'dim', label: 'Atenuar' },
+  { id: 'scale', label: 'Escala' },
 ];
 
-function Candidate({ press, title, note, recommended }: (typeof CANDIDATES)[number]) {
-  return (
-    <div className="mov-cand" data-press={press}>
-      <div className="mov-cand-head">
-        <h3 className="mov-cand-title">{title}</h3>
-        {recommended && <span className="mov-cand-tag">Recomendado</span>}
-      </div>
-      <p className="mov-cand-note">{note}</p>
-      <div className="mov-cand-pieces">
-        <DemoButton variant="primary">Retomar sesión</DemoButton>
-        <DemoButton>Detener</DemoButton>
-        <DemoIconButton icon="bell" aria-label="Avisos" />
-      </div>
-      <DemoRow icon="folder" meta="3 archivos">Rediseño del color</DemoRow>
-    </div>
-  );
-}
+const CANDIDATES: Record<Press, { note: string; attr: string; recommended?: boolean }> = {
+  fill: {
+    note: 'Como en macOS: el control se oscurece al instante y nada se mueve. Conviene a una interfaz densa de escritorio.',
+    attr: 'Sin atributo: es lo que hacen los componentes por defecto.',
+    recommended: true,
+  },
+  dim: {
+    note: 'Como los botones clásicos de iOS: el control baja su opacidad mientras lo pulsas. Conviene a botones sueltos sobre fondos lisos.',
+    attr: 'data-press="dim" en un ancestro.',
+  },
+  scale: {
+    note: 'Lo que había, propio de superficies táctiles grandes: el control se encoge un poco. En una lista densa deforma lo que rodea.',
+    attr: 'data-press="scale" en un ancestro.',
+  },
+};
 
-function ListDemo() {
-  const [sel, setSel] = useState('color');
+function SessionList({ label }: { label: string }) {
   return (
-    <div className="mov-list" role="group" aria-label="Sesiones">
-      {SESSIONS.map((s) => (
-        <DemoRow key={s.id} icon={s.icon} meta={s.meta} isSelected={sel === s.id} onChange={() => setSel(s.id)}>
-          {s.label}
-        </DemoRow>
-      ))}
-    </div>
+    <Surface plane="raised" radius="group" inset="none">
+      <RowList aria-label={label} inset="menu" defaultSelectedKeys={['color']} disallowEmptySelection>
+        {SESSIONS.map((s) => (
+          <RowItem key={s.id} id={s.id} icon={s.icon} meta={s.meta}>{s.label}</RowItem>
+        ))}
+      </RowList>
+    </Surface>
   );
 }
 
 export function PresionSpecimen() {
+  const [press, setPress] = useState<Press>('fill');
+  const candidate = CANDIDATES[press];
   return (
     <Stage>
-      <Section id="mov-pr-pulsar" title="Tres candidatos" lede="Mantén pulsado para comparar: las mismas piezas, tres respuestas.">
-        <div className="mov-cands">
-          {CANDIDATES.map((c) => (
-            <Candidate key={c.press} {...c} />
-          ))}
+      <Section id="mov-pr-pulsar" title="Tres candidatos" lede="Elige uno y mantén pulsado para comparar: las mismas piezas, tres respuestas.">
+        <div className="mov-bar">
+          <SegmentedControl aria-label="Respuesta al pulsar" options={PRESS_OPTIONS} value={press} onChange={setPress} />
+          {candidate.recommended && <Chip variant="tinted" icon="check">Recomendado</Chip>}
         </div>
+        <p className="mov-note">{candidate.note}</p>
+        <p className="mov-note mov-note-code">{candidate.attr}</p>
+        <ThemePair>
+          <div className="mov-pieces" data-press={press === 'fill' ? undefined : press}>
+            <div className="mov-pieces-row">
+              <Button variant="primary">Retomar sesión</Button>
+              <Button>Detener</Button>
+              <IconButton icon="bell" variant="secondary" aria-label="Avisos" />
+            </div>
+            <Surface plane="raised" radius="group" inset="none" className="mov-rows">
+              <Row icon="folder" meta="3 archivos">Rediseño del color</Row>
+              <Row icon="branch" meta="1 rama">Radar Git</Row>
+            </Surface>
+          </div>
+        </ThemePair>
       </Section>
 
       <Section id="mov-pr-lista" title="Hover y selección" lede="Solo cambia el relleno; nada se mueve.">
         <ThemePair>
-          <ListDemo />
+          <div className="mov-narrow">
+            <SessionList label="Sesiones" />
+          </div>
         </ThemePair>
       </Section>
     </Stage>
@@ -263,21 +295,21 @@ export function PresionUso() {
     <Uso
       si={[
         {
-          ejemplo: <DemoButton variant="primary">Retomar sesión</DemoButton>,
+          ejemplo: <Button variant="primary">Retomar sesión</Button>,
           texto: 'Oscurecer el relleno al instante: confirma la pulsación sin deformar nada.',
         },
         {
-          ejemplo: <DemoRow icon="branch" meta="1 rama" isSelected>Radar Git</DemoRow>,
+          ejemplo: <Row icon="branch" meta="1 rama" defaultSelected>Radar Git</Row>,
           texto: 'Hover y selección con relleno: la fila no se desplaza.',
         },
       ]}
       no={[
         {
-          ejemplo: <DemoButton className="mov-bad-press">Retomar sesión</DemoButton>,
+          ejemplo: <Button className="mov-bad-press">Retomar sesión</Button>,
           texto: 'Encoger de más: el botón parece hundirse y distrae.',
         },
         {
-          ejemplo: <DemoRow icon="terminal" meta="4 activos" className="mov-bad-lift">Servicios Docker</DemoRow>,
+          ejemplo: <Row icon="terminal" meta="4 activos" className="mov-bad-lift">Servicios Docker</Row>,
           texto: 'Levantar la fila al pasar el ratón: la lista tiembla al recorrerla.',
         },
       ]}
@@ -293,6 +325,7 @@ export function PresionTokens() {
         ['fill-press', 'oklch(0.875 0.004 265)', 'oklch(0.235 0.006 265)', 'Relleno al pulsar (recomendado): instantáneo.'],
         ['press-dim', '0.6', '0.6', 'Opacidad al pulsar en «Atenuar».'],
         ['press-scale', '0.97', '0.97', 'Escala al pulsar en «Escala»; 1 con movimiento reducido.'],
+        ['scale-grab', '1.15', '1.15', 'Lo que crece un pulgar mientras se arrastra; 1 con movimiento reducido.'],
         ['duration-press', '100ms', '100ms', 'Encoger al pulsar en «Escala».'],
         ['duration-control', '180ms', '180ms', 'Volver al soltar y cambiar de relleno.'],
         ['ease-out', 'cubic-bezier(.22, 1, .36, 1)', 'cubic-bezier(.22, 1, .36, 1)', 'Arranque vivo, final suave.'],
@@ -304,138 +337,91 @@ export function PresionTokens() {
 
 /* ---------- Flotantes ---------- */
 
-const MENU_OPTIONS: DemoOption[] = [
-  { id: 'color', label: 'Rediseño del color', icon: 'folder' },
-  { id: 'git', label: 'Radar Git', icon: 'branch' },
-  { id: 'docker', label: 'Servicios Docker', icon: 'terminal' },
+const SESSION_OPTIONS: SelectOption[] = SESSIONS.map(({ id, label, icon }) => ({ id, label, icon }));
+
+const SESSION_ACTIONS: MenuEntry[] = [
+  { id: 'resume', label: 'Retomar', icon: 'play', shortcut: '⌘↵' },
+  { id: 'terminal', label: 'Abrir terminal', icon: 'terminal', shortcut: '⌘T' },
+  { id: 'copy', label: 'Copiar ruta', icon: 'copy', shortcut: '⇧⌘C' },
+  { id: 'sep', separator: true },
+  { id: 'delete', label: 'Eliminar sesión', icon: 'trash', tone: 'danger' },
 ];
 
-type ToastPhase = 'entering' | 'visible' | 'exiting';
-type ToastTone = 'success' | 'info' | 'warning';
-
-interface ToastItem {
-  id: number;
-  phase: ToastPhase;
-  tone: ToastTone;
-  title: string;
-  text: string;
-}
-
-const AVISOS: Pick<ToastItem, 'tone' | 'title' | 'text'>[] = [
-  { tone: 'success', title: 'Sesión guardada', text: 'Rediseño del color · 3 archivos' },
-  { tone: 'info', title: 'Rama actualizada', text: 'Radar Git · 1 rama' },
-  { tone: 'warning', title: 'Servicio detenido', text: 'Servicios Docker · 4 activos' },
+const AVISOS: ToastOptions[] = [
+  { tone: 'success', title: 'Sesión guardada', description: 'Rediseño del color · 3 archivos' },
+  { tone: 'info', title: 'Rama actualizada', description: 'Radar Git · 1 rama' },
+  { tone: 'warning', title: 'Servicio detenido', description: 'Servicios Docker · 4 activos' },
 ];
 
 const MAX_TOASTS = 3;
 const TOAST_LIFETIME = 4000;
-/* Salida (140 ms) + recolocación (180 ms) con margen. */
-const TOAST_REMOVE_AFTER = 500;
-
-interface ToastActions {
-  onClose: (id: number) => void;
-  onRemove: (id: number) => void;
-  onShown: (id: number) => void;
-}
-
-function ToastSlot({ toast, onClose, onRemove, onShown }: { toast: ToastItem } & ToastActions) {
-  const closing = toast.phase === 'exiting';
-
-  useEffect(() => {
-    if (closing) return undefined;
-    const id = window.setTimeout(() => onClose(toast.id), TOAST_LIFETIME);
-    return () => window.clearTimeout(id);
-  }, [closing, toast.id, onClose]);
-
-  useEffect(() => {
-    if (!closing) return undefined;
-    const id = window.setTimeout(() => onRemove(toast.id), TOAST_REMOVE_AFTER);
-    return () => window.clearTimeout(id);
-  }, [closing, toast.id, onRemove]);
-
-  return (
-    <li className="mov-slot" data-state={toast.phase}>
-      <div className="mov-slot-inner">
-        <DemoToast
-          tone={toast.tone}
-          title={toast.title}
-          state={toast.phase}
-          onAnimationEnd={(e) => {
-            if (e.target === e.currentTarget && toast.phase === 'entering') onShown(toast.id);
-          }}
-        >
-          <span className="mov-toast-line">
-            {toast.text}
-            <DemoIconButton icon="x" size="sm" aria-label="Cerrar aviso" onPress={() => onClose(toast.id)} />
-          </span>
-        </DemoToast>
-      </div>
-    </li>
-  );
-}
-
-function ToastCanvas({ toasts, onShow, ...actions }: { toasts: ToastItem[]; onShow: () => void } & ToastActions) {
-  return (
-    <div className="mov-canvas">
-      <div className="mov-canvas-content">
-        <DemoButton icon="bell" onPress={onShow}>Mostrar aviso</DemoButton>
-        <div className="mov-canvas-list">
-          {SESSIONS.map((s) => (
-            <DemoRow key={s.id} icon={s.icon} meta={s.meta}>{s.label}</DemoRow>
-          ))}
-        </div>
-      </div>
-      <ul className="mov-toasts" aria-label="Avisos">
-        {toasts.map((t) => (
-          <ToastSlot key={t.id} toast={t} {...actions} />
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 export function FlotantesSpecimen() {
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const counter = useRef(0);
+  const [queue] = useState(() => createToastQueue({ max: MAX_TOASTS }));
+  const [count, setCount] = useState(0);
+  const [toastTheme, setToastTheme] = useState<PairTheme>('dark');
 
-  const show = useCallback(() => {
-    counter.current += 1;
-    const id = counter.current;
-    const aviso = AVISOS[(id - 1) % AVISOS.length] ?? AVISOS[0]!;
-    setToasts((list) => {
-      const live = list.filter((t) => t.phase !== 'exiting');
-      const overflow = live.length >= MAX_TOASTS ? (live[0]?.id ?? -1) : -1;
-      return [
-        ...list.map((t) => (t.id === overflow ? { ...t, phase: 'exiting' as const } : t)),
-        { id, phase: 'entering' as const, ...aviso },
-      ];
-    });
-  }, []);
-
-  const close = useCallback((id: number) => {
-    setToasts((list) => list.map((t) => (t.id === id && t.phase !== 'exiting' ? { ...t, phase: 'exiting' as const } : t)));
-  }, []);
-
-  const remove = useCallback((id: number) => {
-    setToasts((list) => list.filter((t) => t.id !== id));
-  }, []);
-
-  const shown = useCallback((id: number) => {
-    setToasts((list) => list.map((t) => (t.id === id && t.phase === 'entering' ? { ...t, phase: 'visible' as const } : t)));
-  }, []);
+  const show = (theme: PairTheme) => {
+    const aviso = AVISOS[count % AVISOS.length] ?? AVISOS[0]!;
+    setToastTheme(theme);
+    setCount((n) => n + 1);
+    queue.add({ ...aviso, duration: TOAST_LIFETIME });
+  };
 
   return (
     <Stage>
-      <Section id="mov-fl-menu" title="Menú" lede="Crece desde su control, porque es ahí donde lo pediste, y se cierra más rápido de lo que se abrió.">
+      <Section id="mov-fl-menu" title="Menú" lede="Crece desde su control, porque es ahí donde lo pediste, y se cierra más rápido de lo que se abrió. Lo mismo hacen la lista del selector, el popover y la etiqueta: ábrelos y ciérralos.">
         <ThemePair>
-          <DemoSelect aria-label="Sesión" options={MENU_OPTIONS} defaultSelectedKey="color" className="mov-select" />
+          {(theme) => (
+            <TemaFlotante theme={theme}>
+              <div className="mov-floats">
+                <Menu
+                  aria-label="Acciones de la sesión"
+                  items={SESSION_ACTIONS}
+                  trigger={<Button iconEnd="chevron-down">Acciones</Button>}
+                />
+                <Select aria-label="Sesión" options={SESSION_OPTIONS} defaultSelectedKey="color" className="mov-select" />
+                <Popover trigger={<Button icon="info">Detalle</Button>} aria-label="Detalle de la sesión">
+                  <Status status="working" live />
+                  <span>Rediseño del color lleva 12 min en marcha, con 3 archivos cambiados.</span>
+                </Popover>
+                <Tooltip content="Avisos" shortcut="⌘B">
+                  <IconButton icon="bell" variant="secondary" aria-label="Avisos" />
+                </Tooltip>
+              </div>
+            </TemaFlotante>
+          )}
         </ThemePair>
       </Section>
 
-      <Section id="mov-fl-aviso" title="Aviso" lede="Nace desde el borde derecho, como las notificaciones del sistema, porque llega de fuera de lo que estás haciendo. Se apilan hasta tres y se retiran a los 4 s.">
+      <Section id="mov-fl-dialogo" title="Diálogo" lede="No tiene control del que nacer: crece desde el centro de la ventana sobre un velo que aparece con él, y los dos se retiran más rápido de lo que llegaron.">
         <ThemePair>
-          <ToastCanvas toasts={toasts} onShow={show} onClose={close} onRemove={remove} onShown={shown} />
+          {(theme) => (
+            <TemaFlotante theme={theme}>
+              <div className="mov-floats">
+                <ConfirmDialog
+                  trigger={<Button icon="trash">Eliminar sesión</Button>}
+                  tone="danger"
+                  title="¿Eliminar la sesión «Radar Git»?"
+                  description="Se cierra su terminal y se pierde el historial. La rama no se toca."
+                  confirmLabel="Eliminar sesión"
+                />
+              </div>
+            </TemaFlotante>
+          )}
         </ThemePair>
+      </Section>
+
+      <Section id="mov-fl-aviso" title="Aviso" lede="Nace desde el borde derecho, como las notificaciones del sistema, porque llega de fuera de lo que estás haciendo. Aparece abajo a la derecha de la ventana; se apilan hasta tres y se retiran a los 4 s.">
+        <ThemePair>
+          {(theme) => (
+            <div className="mov-floats">
+              <Button icon="bell" onPress={() => show(theme)}>Mostrar aviso</Button>
+              <Button variant="ghost" onPress={() => queue.clear()}>Cerrar todos</Button>
+            </div>
+          )}
+        </ThemePair>
+        <ToastRegion queue={queue} data-theme={toastTheme} />
       </Section>
     </Stage>
   );
@@ -446,21 +432,25 @@ export function FlotantesUso() {
     <Uso
       si={[
         {
-          ejemplo: <DemoToast tone="success" title="Sesión guardada">Rediseño del color</DemoToast>,
+          ejemplo: <Toast tone="success" title="Sesión guardada">Rediseño del color</Toast>,
           texto: 'Entrar desde el borde derecho: el aviso llega de fuera y se entiende de dónde viene.',
         },
         {
-          ejemplo: <DemoSelect aria-label="Sesión" options={MENU_OPTIONS} defaultSelectedKey="git" className="mov-select" />,
+          ejemplo: (
+            <TemaFlotante theme="dark">
+              <Select aria-label="Sesión" options={SESSION_OPTIONS} defaultSelectedKey="git" className="mov-select" />
+            </TemaFlotante>
+          ),
           texto: 'Crecer desde el control y salir más rápido que entrar: el menú se va en cuanto eliges.',
         },
       ]}
       no={[
         {
-          ejemplo: <DemoToast tone="info" title="Sesión guardada" className="mov-bad-center">Rediseño del color</DemoToast>,
+          ejemplo: <Toast tone="info" title="Sesión guardada" className="mov-bad-center">Rediseño del color</Toast>,
           texto: 'Brotar desde el centro con un salto grande: no hay origen que seguir.',
         },
         {
-          ejemplo: <DemoToast tone="warning" title="Cambios sin guardar" className="mov-bad-slow">Radar Git</DemoToast>,
+          ejemplo: <Toast tone="warning" title="Cambios sin guardar" className="mov-bad-slow">Radar Git</Toast>,
           texto: 'Retirarse despacio: el aviso estorba más tiempo del necesario.',
         },
       ]}
@@ -477,6 +467,8 @@ export function FlotantesTokens() {
         ['duration-exit', '140ms', '140ms', 'Salida: la mitad que la entrada.'],
         ['duration-control', '180ms', '180ms', 'Los avisos de abajo se recolocan.'],
         ['toast-shift', '1.5rem', '1.5rem', 'Desplazamiento del aviso desde el borde derecho.'],
+        ['scale-in', '0.92', '0.92', 'Escala desde la que entra lo que flota; 1 con movimiento reducido.'],
+        ['scale-out', '0.96', '0.96', 'Escala hasta la que sale: menos recorrido que al entrar; 1 con movimiento reducido.'],
         ['ease-spring', 'linear(0 … 1.05 … 1)', 'linear(0 … 1.05 … 1)', 'Entrada, con un leve rebasado.'],
         ['ease-in-out', 'cubic-bezier(.65, 0, .35, 1)', 'cubic-bezier(.65, 0, .35, 1)', 'Salida.'],
       ]}
@@ -486,38 +478,33 @@ export function FlotantesTokens() {
 
 /* ---------- Actividad ---------- */
 
+function Indicators({ title, quiet = false }: { title: string; quiet?: boolean }) {
+  return (
+    <Surface plane="flat" radius="group" inset="group" className="mov-indicator" data-quiet={quiet ? '' : undefined} aria-busy="true">
+      <span className="mov-indicator-title">{title}</span>
+      <Working />
+      <ProgressBar label="Indexando el repositorio" isIndeterminate />
+      <Skeleton lines={2} />
+    </Surface>
+  );
+}
+
 export function ActividadSpecimen() {
   const [reduced, setReduced] = useState(false);
 
   return (
     <Stage reduced={reduced}>
-      <div className="spec-controls">
-        <div className="spec-control">
-          <span className="spec-control-label">Movimiento reducido</span>
-          <label className="mov-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={reduced}
-              onChange={(e) => setReduced(e.target.checked)}
-            />
-            <span className="mov-switch-track" aria-hidden="true" />
-            {reduced ? 'Activado' : 'Desactivado'}
-          </label>
-        </div>
+      <div className="mov-bar">
+        <Switch isSelected={reduced} onChange={setReduced}>Movimiento reducido</Switch>
       </div>
 
-      <Section id="mov-ac-trabajando" title="Trabajando" lede="Giro y pulso lentos mientras hay actividad. Reducido, quedan quietos y la palabra dice el estado.">
-        <div className="mov-indicators">
-          <div className="mov-indicator">
-            <span className="mov-indicator-title">Con movimiento</span>
-            <Working live />
+      <Section id="mov-ac-trabajando" title="Trabajando" lede="Giro y pulso lentos mientras hay actividad; la barra sin valor barre despacio y el hueso de carga respira. Reducido, quedan quietos y la palabra dice el estado.">
+        <ThemePair>
+          <div className="mov-indicators">
+            <Indicators title="Con movimiento" />
+            <Indicators title="Estático" quiet />
           </div>
-          <div className="mov-indicator">
-            <span className="mov-indicator-title">Estático</span>
-            <Working live={false} />
-          </div>
-        </div>
+        </ThemePair>
       </Section>
     </Stage>
   );
@@ -528,25 +515,21 @@ export function ActividadUso() {
     <Uso
       si={[
         {
-          ejemplo: <Working live />,
+          ejemplo: <Working />,
           texto: 'Un giro y un pulso lentos indican actividad en curso.',
         },
         {
-          ejemplo: <Working live={false} />,
+          ejemplo: <Working quiet />,
           texto: 'Con movimiento reducido todo queda quieto; la palabra sigue diciendo el estado.',
         },
       ]}
       no={[
         {
-          ejemplo: <span className="mov-bad-bounce"><DemoStatus status="working" /></span>,
+          ejemplo: <Status status="working" className="mov-bad-bounce" />,
           texto: 'Rebotar: no comunica progreso, solo distrae.',
         },
         {
-          ejemplo: (
-            <svg className="mov-spinner mov-bad-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="8" strokeDasharray="34 17" />
-            </svg>
-          ),
+          ejemplo: <Spinner size="lg" className="mov-tinted mov-bad-spin" />,
           texto: 'Girar a toda prisa: un giro frenético transmite urgencia y cansa.',
         },
       ]}
@@ -559,7 +542,9 @@ export function ActividadTokens() {
     <TablaTokens
       label="Tokens de actividad"
       filas={[
-        ['duration-float', '280ms', '280ms', 'Base del giro (×3) y del pulso (×8): lentos.'],
+        ['duration-spin', '840ms', '840ms', 'Una vuelta del giro: lenta y lineal.'],
+        ['duration-pulse', '2240ms', '2240ms', 'Un ciclo del pulso del punto de estado.'],
+        ['duration-sweep', '1960ms', '1960ms', 'Un barrido de la barra sin valor y del hueso de carga.'],
         ['ease-in-out', 'cubic-bezier(.65, 0, .35, 1)', 'cubic-bezier(.65, 0, .35, 1)', 'Curva del pulso; el giro es lineal.'],
         ['tint', '= sys-<tono>-text', '= sys-<tono>-text', 'Color del giro.'],
       ]}

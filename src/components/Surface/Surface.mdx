@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Surface.stories';
+import { SurfaceSpecimen, SurfaceTokens, SurfaceUso } from './Surface.docs';
+
+<Meta of={Stories} />
+
+# Surface
+
+**Estado:** `alpha`
+
+## Regla
+
+Toda caja de la app está en uno de cuatro planos: hundido, plano, elevado o flotante. El plano dice qué es la caja sin explicarlo. Solo lo que flota sobre contenido lleva vidrio y sombra larga; el mismo plano no se anida dentro de sí mismo.
+
+<Unstyled>
+  <SurfaceSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SurfaceUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Elemento:** `as` elige la etiqueta (`section`, `aside`, `nav`, `article`). Una región con nombre necesita `aria-label` o `aria-labelledby`.
+- **Encabezado:** `Surface.Header` pinta un encabezado real; ajusta `headingLevel` al lugar que ocupa en la página.
+- **Contraste:** el texto en tinta cumple 4,5:1 en los cuatro planos. En `float`, el respaldo opaco entra solo cuando no hay `backdrop-filter`.
+- **Foco:** la superficie no recibe foco; lo reciben sus controles.
+
+## Tokens
+
+<Unstyled>
+  <SurfaceTokens />
+</Unstyled>

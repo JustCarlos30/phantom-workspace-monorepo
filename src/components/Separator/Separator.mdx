@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Separator.stories';
+import { SeparatorSpecimen, SeparatorTokens, SeparatorUso } from './Separator.docs';
+
+<Meta of={Stories} />
+
+# Separator
+
+**Estado:** `alpha`
+
+## Regla
+
+El aire separa primero: los grupos se distinguen con `gap`. La línea queda para cuando dos zonas comparten plano y el espacio no basta: entre grupos de una barra, entre secciones de un panel. Es fina y neutra; `strong` solo sobre rellenos donde la normal se pierde.
+
+<Unstyled>
+  <SeparatorSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SeparatorUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `separator` con su orientación; el lector de pantalla lo anuncia como división entre grupos.
+- **Decorativa:** si la línea solo adorna (ya hay encabezados o grupos con nombre), ocúltala con `aria-hidden`.
+- **Foco:** no lo recibe ni interrumpe el orden de tabulación.
+
+## Tokens
+
+<Unstyled>
+  <SeparatorTokens />
+</Unstyled>

@@ -1,0 +1,24 @@
+/* Línea de un píxel físico de la interfaz, sin margen propio: separa el gap del contenedor. */
+.root {
+  --sep-color: var(--ph-border);
+
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ph-line);
+  margin: 0;
+  border: 0;
+  background: var(--sep-color);
+}
+
+.root[data-tone="strong"] {
+  --sep-color: var(--ph-border-strong);
+}
+
+/* Vertical: se estira al alto de la fila flex o grid que la contiene. */
+.root[data-orientation="vertical"] {
+  align-self: stretch;
+  width: var(--ph-line);
+  height: auto;
+  min-height: var(--ph-size-icon);
+}

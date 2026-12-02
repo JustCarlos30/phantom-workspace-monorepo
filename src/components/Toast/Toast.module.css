@@ -1,0 +1,145 @@
+/* Aviso: plano flotante. El tono solo colorea el icono, nunca el fondo. */
+.root {
+  --toast-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+  --toast-icon: var(--ph-alert-info-solid);
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ph-gap-related);
+  box-sizing: border-box;
+  width: var(--ph-width-toast);
+  max-width: 100%;
+  padding: var(--ph-inset-group);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-glass-bg);
+  box-shadow: var(--toast-shadow);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .root {
+    background: var(--ph-bg-elevated);
+  }
+}
+
+.root[data-tone="success"] {
+  --toast-icon: var(--ph-alert-success-solid);
+}
+
+.root[data-tone="warning"] {
+  --toast-icon: var(--ph-alert-warning-ink);
+}
+
+.root[data-tone="danger"] {
+  --toast-icon: var(--ph-alert-danger-solid);
+}
+
+/* Entra y sale por la derecha; sale más rápido. */
+.root[data-state="entering"] {
+  animation: toast-in var(--ph-duration-float) var(--ph-ease-spring) both;
+}
+
+.root[data-state="exiting"] {
+  animation: toast-out var(--ph-duration-exit) var(--ph-ease-in-out) forwards;
+}
+
+/* El icono ocupa la altura de la línea del título para quedar centrado con él. */
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+  color: var(--toast-icon);
+  font: var(--ph-type-control);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  min-width: 0;
+}
+
+.title {
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.text {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-wrap: pretty;
+}
+
+.action {
+  display: flex;
+  padding-top: var(--ph-space-8);
+}
+
+/* El botón de cerrar se asoma al relleno para alinear su icono con el borde óptico. */
+.close {
+  margin: calc(var(--ph-space-6) * -1);
+  color: var(--ph-ink-2);
+}
+
+/* Región: abajo a la derecha, el más nuevo al final. No tapa los clics fuera de los avisos. */
+.region {
+  position: fixed;
+  right: var(--ph-inset-window);
+  bottom: var(--ph-inset-window);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ph-gap-related);
+  max-width: calc(100vw - var(--ph-inset-window) * 2);
+  z-index: var(--ph-z-toast);
+  pointer-events: none;
+}
+
+.region > * {
+  pointer-events: auto;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--ph-toast-shift));
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--ph-toast-shift));
+  }
+}
+
+@keyframes toast-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Con movimiento reducido solo cambia la opacidad. */
+@media (prefers-reduced-motion: reduce) {
+  .root[data-state="entering"] {
+    animation-name: toast-fade-in;
+  }
+
+  .root[data-state="exiting"] {
+    animation-name: toast-fade-out;
+  }
+}

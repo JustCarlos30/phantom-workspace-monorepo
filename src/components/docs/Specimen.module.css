@@ -1,0 +1,51 @@
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+}
+
+.cases {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ph-gap-group);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.piece {
+  display: flex;
+  align-items: center;
+  min-height: var(--ph-size-control-lg);
+}
+
+.name {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.backdrop {
+  /* Color de proyecto detrás, rebajado hacia el lienzo: suficiente para ver el vidrio sin restar lectura. */
+  --backdrop:
+    radial-gradient(60% 120% at 15% 20%, color-mix(in oklab, var(--ph-sys-purple) 70%, var(--ph-canvas)), transparent 60%),
+    radial-gradient(50% 120% at 85% 80%, color-mix(in oklab, var(--ph-sys-cyan) 60%, var(--ph-canvas)), transparent 60%),
+    color-mix(in oklab, var(--ph-sys-blue) 45%, var(--ph-canvas));
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-group);
+  background: var(--backdrop);
+}

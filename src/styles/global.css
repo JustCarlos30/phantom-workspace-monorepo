@@ -1,7 +1,3 @@
-@import url("@fontsource-variable/geist/index.css");
-@import url("@fontsource-variable/geist-mono/index.css");
-@import url("../tokens/tokens.css");
-
 *,
 *::before,
 *::after {
@@ -10,20 +6,8 @@
 
 body {
   margin: 0;
-  background-color: var(--ph-color-bg-default);
-  color: var(--ph-color-text-default);
-  font-family: var(--ph-type-body-family);
-  font-size: var(--ph-type-body-size);
-  font-weight: var(--ph-type-body-weight);
-  line-height: var(--ph-type-body-line-height);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root,
-  [data-theme="dark"] {
-    --ph-motion-duration-fast: 0ms;
-    --ph-motion-duration-base: 0ms;
-    --ph-motion-duration-spin: 0ms;
-    --ph-motion-duration-pulse: 0ms;
-  }
+  background-color: var(--ph-canvas);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
 }

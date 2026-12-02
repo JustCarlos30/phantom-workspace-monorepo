@@ -2,7 +2,7 @@
 
 Estado: alpha. Alcance: **comportamiento del canvas** (cámara, entrada, animación, fondo, atención, rendimiento, varios canvas). Los nodos (`TaskNode`) se tratan como contenido; aquí solo se ajusta lo necesario para el nivel de detalle. Datos: **fixtures**, sin gestores ni backend reales.
 
-Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la paleta, el movimiento y la densidad siguen sin decidirse. Todo lo visual del canvas sale de tokens `--ph-canvas-*` y se puede sobrescribir desde los controles de la story `Playground`.
+Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la paleta, el movimiento y la densidad siguen sin decidirse. Todo lo visual del canvas sale de los tokens `--ph-canvas-*` de `canvas.tokens.css` (derivados de `src/foundations/tokens.css`) y se puede sobrescribir desde los controles de la story `Playground`.
 
 ## 1. Cámara
 
@@ -34,7 +34,7 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 - Pan con **inercia** al soltar (velocidad muestreada de los últimos ~80 ms, decaimiento exponencial).
 - Zoom suavizado con amortiguador crítico hacia la cámara objetivo.
 - `flyTo(rect)`: transición de cámara; si el destino está lejos, aleja y luego acerca (estilo van Wijk). Duración desde tokens de motion.
-- Cambio de banda de detalle: fundido de `opacity` corto (token `motion.duration.fast`).
+- Cambio de banda de detalle: fundido de `opacity` corto (token `--ph-canvas-motion-band`).
 - Pulso del estado `running` solo con `transform`/`opacity`; se pausa fuera de pantalla y con `document.hidden`.
 - `prefers-reduced-motion`: cámara instantánea, sin inercia, sin pulso.
 - Solo se animan `transform` y `opacity`. Nunca `top/left/width/height`, nunca CSS `zoom`.

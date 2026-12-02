@@ -1,0 +1,169 @@
+.root {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.legend {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.root[data-orientation="horizontal"] .options {
+  flex-flow: row wrap;
+  gap: var(--ph-gap-group);
+}
+
+.radio {
+  --radio-size: var(--ph-size-mark);
+  --radio-pad: calc((var(--ph-size-row) - 1lh) / 2) 0;
+  --radio-bg: var(--ph-well);
+  --radio-shadow: var(--ph-well-shadow), inset 0 0 0 var(--ph-line) var(--ph-border-strong);
+  --radio-sheen: none;
+
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--ph-gap-related);
+  box-sizing: border-box;
+  min-height: var(--ph-size-row);
+  padding: var(--radio-pad);
+  cursor: pointer;
+}
+
+/* El círculo se centra con la primera línea de la etiqueta, aunque haya descripción debajo. */
+.slot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+}
+
+/* Sin elegir: hueco hundido con canto. Elegido: relleno con relieve y punto blanco. */
+.circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--radio-size);
+  height: var(--radio-size);
+  border-radius: var(--ph-radius-pill);
+  background: var(--radio-bg);
+  background-image: var(--radio-sheen);
+  box-shadow: var(--radio-shadow);
+  transition-property: background-color, box-shadow, transform;
+  transition-duration: var(--ph-duration-exit);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+/* El punto sale rápido y entra creciendo desde el centro con un rebote leve. */
+.dot {
+  width: var(--ph-space-8);
+  height: var(--ph-space-8);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-thumb);
+  box-shadow: var(--ph-thumb-shadow);
+  opacity: 0;
+  scale: 0.3;
+  transition-property: opacity, scale;
+  transition-duration: var(--ph-duration-exit);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  min-width: 0;
+}
+
+.description {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.radio[data-hovered] {
+  --radio-bg: var(--ph-fill);
+}
+
+.radio[data-pressed] {
+  --radio-bg: var(--ph-fill-press);
+}
+
+.radio[data-pressed] .circle {
+  transform: var(--ph-press-transform);
+}
+
+/* Al pulsar una opción sin elegir, el punto se asoma: anticipa a dónde va. */
+.radio[data-pressed] .dot {
+  opacity: var(--ph-press-dim);
+  scale: 0.6;
+}
+
+.radio[data-selected] {
+  --radio-bg: var(--ph-control-on);
+  --radio-shadow: var(--ph-action-highlight), var(--ph-control-shadow);
+  --radio-sheen: var(--ph-control-sheen);
+}
+
+.radio[data-selected][data-hovered] {
+  --radio-bg: var(--ph-control-on-hover);
+}
+
+.radio[data-selected] .circle {
+  transition-duration: var(--ph-duration-control);
+}
+
+.radio[data-selected] .dot {
+  opacity: 1;
+  scale: 1;
+  transition-duration: var(--ph-duration-float);
+  transition-timing-function: ease, var(--ph-ease-spring);
+}
+
+.radio[data-selected][data-pressed] .dot {
+  scale: 0.8;
+}
+
+/* Inválido: el rojo va solo en el canto del círculo. */
+.radio[data-invalid] {
+  --radio-shadow: inset 0 0 0 var(--ph-line) var(--ph-danger);
+}
+
+.radio[data-invalid][data-selected] {
+  --radio-shadow: var(--ph-action-highlight), 0 0 0 var(--ph-line) var(--ph-surface), 0 0 0 calc(var(--ph-line) * 2) var(--ph-danger);
+}
+
+.radio[data-focus-visible] .circle {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.radio[data-disabled] {
+  opacity: var(--ph-disabled-opacity);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circle,
+  .dot {
+    transition: none;
+  }
+}

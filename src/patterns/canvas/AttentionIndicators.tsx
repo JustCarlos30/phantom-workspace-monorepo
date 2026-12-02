@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 import { useCallback, useSyncExternalStore } from 'react';
-import { Button } from 'react-aria-components';
+import { Button } from '../../components/Button/Button';
+import type { IconName } from '../../components/Icon/icons';
+import { StatusDot } from '../../components/Status/Status';
 import styles from './AttentionIndicators.module.css';
 import type { Camera, Rect } from './engine/camera';
 import type { CameraController } from './engine/useCamera';
@@ -36,6 +38,13 @@ const SIDE_LABEL: Record<Side, string> = {
   right: 'a la derecha',
   top: 'arriba',
   bottom: 'abajo',
+};
+
+const SIDE_ICON: Record<Side, IconName> = {
+  left: 'chevron-left',
+  right: 'chevron-right',
+  top: 'chevron-up',
+  bottom: 'chevron-down',
 };
 
 function groupsFor(camera: Camera, width: number, height: number, targets: readonly AttentionTarget[]): Group[] {
@@ -98,25 +107,29 @@ export function AttentionIndicators({ controller, targets, onActivate }: Attenti
         const along = `${((group.slot + 0.5) / SLOTS) * 100}%`;
         const vertical = group.side === 'left' || group.side === 'right';
         return (
-          <Button
+          <div
             key={`${group.side}:${group.slot}`}
-            className={`${styles.indicator} ${styles[group.side]}`}
+            className={`${styles.slot} ${styles[group.side]}`}
             style={vertical ? { top: along } : { left: along }}
-            aria-label={labelOf(group)}
-            onPress={() => {
-              const first = group.ids[0];
-              if (first) onActivate(first);
-            }}
           >
-            <span className={styles.arrow} aria-hidden="true">
-              {group.side === 'left' ? '←' : group.side === 'right' ? '→' : group.side === 'top' ? '↑' : '↓'}
-            </span>
-            {group.blocked > 0 ? <span className={styles.dot} data-status="blocked" aria-hidden="true" /> : null}
-            {group.review > 0 ? <span className={styles.dot} data-status="review" aria-hidden="true" /> : null}
-            <span className={styles.count} aria-hidden="true">
-              {group.ids.length}
-            </span>
-          </Button>
+            <Button
+              variant="glass"
+              shape="pill"
+              size="sm"
+              icon={SIDE_ICON[group.side]}
+              aria-label={labelOf(group)}
+              onPress={() => {
+                const first = group.ids[0];
+                if (first) onActivate(first);
+              }}
+            >
+              {group.blocked > 0 ? <StatusDot status="error" /> : null}
+              {group.review > 0 ? <StatusDot status="attention" /> : null}
+              <span className={styles.count} aria-hidden="true">
+                {group.ids.length}
+              </span>
+            </Button>
+          </div>
         );
       })}
     </div>

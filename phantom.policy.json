@@ -1,0 +1,7 @@
+{
+  "judgeRequired": [],
+  "live": {
+    "paths": ["src", ".storybook", "docs", "tokens", "DESIGN.md", "PRODUCT.md", "README.md"],
+    "checks": []
+  }
+}
