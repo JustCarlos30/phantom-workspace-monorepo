@@ -1,0 +1,66 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-height: var(--ph-size-row);
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  cursor: pointer;
+}
+
+.track {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(var(--ph-space-20) + var(--ph-space-24));
+  height: var(--ph-space-24);
+  padding: 0 var(--ph-space-4);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-border-strong);
+  transition-property: background-color;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.thumb {
+  width: var(--ph-space-16);
+  height: var(--ph-space-16);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-on-tint);
+  transition-property: translate, width;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.root[data-hovered] .track {
+  background: var(--ph-ink-3);
+}
+
+.root[data-selected] .track {
+  background: var(--ph-tint);
+}
+
+.root[data-selected] .thumb {
+  translate: var(--ph-space-20);
+}
+
+/* Al pulsar, el pulgar se alarga hacia donde va. */
+.root[data-pressed] .thumb {
+  width: var(--ph-space-20);
+}
+
+.root[data-selected][data-pressed] .thumb {
+  translate: var(--ph-space-16);
+}
+
+.root[data-focus-visible] .track {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.root[data-disabled] {
+  opacity: var(--ph-disabled-opacity);
+  cursor: default;
+}

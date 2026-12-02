@@ -1,4 +1,5 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes';
+import { createElement } from 'react';
 import type { Preview } from '@storybook/react-vite';
 import '../src/styles/global.css';
 import '../src/foundations/fonts.css';
@@ -7,8 +8,22 @@ import '../src/foundations/tokens.css';
 const preview: Preview = {
   tags: ['autodocs'],
   decorators: [
+    // Cada story se pinta sobre el lienzo del tema activo, no sobre el blanco de Storybook.
+    (Story, context) =>
+      createElement(
+        'div',
+        {
+          style: {
+            padding: context.parameters.layout === 'fullscreen' ? 0 : 'var(--ph-inset-window)',
+            background: 'var(--ph-canvas)',
+            color: 'var(--ph-ink)',
+            font: 'var(--ph-type-body)',
+          },
+        },
+        createElement(Story),
+      ),
     withThemeByDataAttribute({
-      themes: { dark: 'dark' },
+      themes: { dark: 'dark', light: 'light' },
       defaultTheme: 'dark',
       attributeName: 'data-theme',
     }),

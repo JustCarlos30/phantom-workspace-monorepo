@@ -19,7 +19,7 @@ Espacio local que reúne terminales reales, navegador interno, sesiones de agent
 
 - Terminales reales, lienzo por carpeta, navegador interno.
 - Cards, decisiones y skills Phantom; radar Git; servicios Docker; dictado por voz.
-- Storybook 10 + React 19 + Vite 7, ejecutado en Docker.
+- Storybook 11 + React 19 + Vite 8, ejecutado en Docker.
 - Datos reales, sin simular procesos.
 
 ## Brand Commitments

@@ -1,34 +1,7 @@
 import { useState } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import {
-  Add01Icon,
-  Alert02Icon,
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  BotIcon,
-  Cancel01Icon,
-  ComputerTerminal01Icon,
-  Copy01Icon,
-  Delete02Icon,
-  Download01Icon,
-  File01Icon,
-  Folder01Icon,
-  GitBranchIcon,
-  InformationCircleIcon,
-  LockIcon,
-  MoreHorizontalIcon,
-  Notification01Icon,
-  PauseIcon,
-  PlayIcon,
-  Search01Icon,
-  Settings01Icon,
-  SidebarLeftIcon,
-  SparklesIcon,
-  StopIcon,
-  Tick02Icon,
-  UserIcon,
-} from '@hugeicons/core-free-icons';
+import { ICONS, type IconName } from '../components/Icon/icons';
 import {
   Button,
   Input,
@@ -51,36 +24,7 @@ const FLOAT_OFFSET = 6;
 
 /* ---------- Icon ---------- */
 
-const ICONS = {
-  folder: Folder01Icon,
-  file: File01Icon,
-  terminal: ComputerTerminal01Icon,
-  branch: GitBranchIcon,
-  play: PlayIcon,
-  stop: StopIcon,
-  pause: PauseIcon,
-  search: Search01Icon,
-  settings: Settings01Icon,
-  plus: Add01Icon,
-  x: Cancel01Icon,
-  'chevron-down': ArrowDown01Icon,
-  'chevron-right': ArrowRight01Icon,
-  check: Tick02Icon,
-  warning: Alert02Icon,
-  bot: BotIcon,
-  sparkles: SparklesIcon,
-  sidebar: SidebarLeftIcon,
-  bell: Notification01Icon,
-  more: MoreHorizontalIcon,
-  info: InformationCircleIcon,
-  copy: Copy01Icon,
-  trash: Delete02Icon,
-  user: UserIcon,
-  lock: LockIcon,
-  download: Download01Icon,
-} as const;
-
-export type IconName = keyof typeof ICONS;
+export type { IconName };
 
 export interface IconProps {
   name: IconName;

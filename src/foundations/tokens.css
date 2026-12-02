@@ -389,6 +389,18 @@
   --ph-press-scale: 0.97;
   --ph-press-dim: 0.6;
   --ph-toast-shift: 1.5rem;
+
+  /* Lo que aplica un control al pulsarse; lo cambia data-press en un ancestro. */
+  --ph-press-opacity: 1;
+  --ph-press-transform: none;
+}
+
+[data-press="dim"] {
+  --ph-press-opacity: var(--ph-press-dim);
+}
+
+[data-press="scale"] {
+  --ph-press-transform: scale(var(--ph-press-scale));
 }
 
 @media (prefers-reduced-motion: reduce) {

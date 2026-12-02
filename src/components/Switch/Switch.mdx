@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Switch.stories';
+import { SwitchSpecimen, SwitchTokens, SwitchUso } from './Switch.docs';
+
+<Meta of={Stories} />
+
+# Switch
+
+**Estado:** `alpha`
+
+## Regla
+
+Activa o desactiva algo con efecto inmediato, sin botón de guardar. Encendido toma el tinte del proyecto. Al pulsar, el pulgar se alarga hacia donde va.
+
+<Unstyled>
+  <SwitchSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SwitchUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `switch`, con su estado anunciado.
+- **Teclado:** `Espacio` lo cambia.
+- **Nombre:** la etiqueta visible o, sin ella, `aria-label`.
+- **Foco:** aro de 2 px sobre la pista, solo con teclado.
+
+## Tokens
+
+<Unstyled>
+  <SwitchTokens />
+</Unstyled>

@@ -89,9 +89,15 @@ Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como s
 - Los avisos entran y salen por la derecha (`--ph-toast-shift`); con movimiento reducido solo cambia la opacidad.
 - Pulsar no deforma por defecto: cambia el relleno. La variante final queda por elegir entre relleno, atenuar (`--ph-press-dim`) y escala (`--ph-press-scale`), conmutables con `data-press`.
 
+## Componentes (desde 2026-12-02)
+
+Los fundamentos quedan como punto de partida: lo que cambie después parte de `src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
+
+Primera tanda en `src/components/`: Icon, Spinner, Button, IconButton, Chip, Status y Switch. Sustituyen a las piezas `Demo*` de `FoundationKit.tsx`, que se retiran cuando las páginas de Foundations se rehagan con los componentes reales.
+
 ## Pendiente
 
 1. Tipografía: sans y mono.
-2. Ajuste visual de forma, elevación, espaciado, foco y movimiento.
-3. Elegir la variante de pulsación: relleno, atenuar o escala.
-4. Después, componentes.
+2. Elegir la variante de pulsación: relleno, atenuar o escala.
+3. Resto de primitivas y, después, moléculas.
+4. Rehacer las páginas de Storybook con los componentes reales y retirar `FoundationKit`, `specimen.css` duplicado y los tokens legado.

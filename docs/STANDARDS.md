@@ -2,20 +2,38 @@
 
 Normas del sistema de diseño de Phantom Workspace. Palabras clave: **DEBE** (obligatorio), **DEBERÍA** (salvo razón documentada), **NO DEBE** (prohibido). Cada regla indica su porqué y cómo se verifica.
 
+## 0. Dónde vive cada cosa
+
+Cada dato tiene un solo sitio. Si dos documentos se contradicen, manda el de esta tabla.
+
+| Qué | Dónde |
+| --- | --- |
+| Valores (color, tipo, espacio, radio, sombra, movimiento) | `src/foundations/tokens.css` |
+| Porqué de cada decisión visual | `DESIGN.md` |
+| Normas de construcción | este documento |
+| Decisiones transversales y su historia | `docs/adr/` |
+| Producto, usuarios y compromisos de marca | `PRODUCT.md` |
+| Registro de iconos | `src/components/Icon/icons.ts` |
+| Componentes | `src/components/<Nombre>/` |
+
+Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este documento en el mismo commit.
+
 ## 1. Principios
 
-- **Densa y oscura.** La interfaz es una app de escritorio para terminales y agentes. *Porqué:* se usa durante horas con mucha información en pantalla. *Verificación:* revisión de diseño y stories en tema oscuro.
-- **El teclado pertenece a la terminal.** Los componentes NO DEBEN capturar atajos globales ni robar teclas que la terminal necesite. *Porqué:* una tecla interceptada rompe el flujo del usuario. *Verificación:* `play()` de teclado y revisión de API.
-- **El color solo señala estado.** El color DEBE limitarse a un punto, un ícono o una palabra de estado; NO DEBE pintar frases ni bloques de texto. *Porqué:* el color es escaso y, si se usa de forma general, deja de significar algo. *Verificación:* revisión de diseño; tokens de estado usados solo en esos elementos.
-- **Sombra solo en flotantes.** Solo menús, popovers y diálogos DEBEN tener sombra. *Porqué:* en un fondo oscuro denso, la sombra indica elevación real. *Verificación:* revisión; el token de sombra aparece solo en componentes flotantes.
+- **Profundidad y vidrio.** Calma en lo grande y color fuerte en lo pequeño; oscuro por defecto con claro como par completo. *Porqué:* ver `DESIGN.md`. *Verificación:* cada página muestra oscuro y claro lado a lado.
+- **Holgada por defecto, compacta opcional.** La densidad se cambia en un solo punto con `data-density="compact"`. *Porqué:* la app se usa durante horas; el aire reduce fatiga y la densidad queda a elección. *Verificación:* los componentes toman alturas y rellenos de tokens de tamaño, nunca fijos.
+- **El teclado pertenece a la terminal.** Los componentes NO DEBEN capturar atajos globales ni robar teclas que la terminal necesite. *Porqué:* una tecla interceptada rompe el flujo del usuario. *Verificación:* revisión de API.
+- **El color solo señala estado.** El color DEBE limitarse a un punto, un icono o una palabra de estado; NO DEBE pintar fondos de estado ni frases. La acción principal va en tinta. *Porqué:* el color es escaso y, si se usa de forma general, deja de significar algo. *Verificación:* revisión de diseño.
+- **Cuatro planos.** Hundido, plano, elevado (sombra corta) y flotante (vidrio y sombra larga). Solo lo que flota lleva vidrio. *Porqué:* cada plano se lee sin explicación. *Verificación:* `--ph-shadow-float` y `--ph-glass-*` aparecen solo en menús, popovers, diálogos y avisos.
 
 ## 2. Tokens
 
-- La fuente única DEBE ser DTCG en `tokens/*.tokens.json`, y los artefactos DEBEN generarse con Style Dictionary. *Porqué:* evita duplicar valores a mano. *Verificación:* `npm run tokens:build` sin cambios sin commitear en la salida.
-- Los tokens DEBEN tener tres niveles: primitivo → semántico → componente. *Porqué:* separa la paleta del significado y del uso. *Verificación:* revisión de referencias `{...}` en los JSON.
-- Los componentes DEBEN consumir solo tokens semánticos o de componente, con prefijo `--ph-`. NO DEBEN usar primitivos. *Porqué:* permite cambiar de tema sin tocar componentes. *Verificación:* stylelint (patrón de variables permitidas).
-- Los temas DEBEN cambiar valores, nunca nombres. *Porqué:* un nombre estable es contrato de API. *Verificación:* build de tokens falla si un tema define nombres ausentes en la base.
-- Un token retirado DEBE marcarse con `$deprecated` y mantenerse hasta la siguiente major. *Porqué:* da tiempo a migrar. *Verificación:* revisión de PR y CHANGELOG.
+- La fuente única vigente DEBE ser `src/foundations/tokens.css` (ADR 0005). *Porqué:* evita duplicar valores. *Verificación:* ningún otro archivo define `--ph-*` de fundamento.
+- Los tokens de `tokens/*.tokens.json` son legado: NO DEBEN usarse en archivos nuevos. *Porqué:* traen la paleta descartada con otros nombres. *Verificación:* revisión; solo Canvas, `global.css` y `TokenTable` los usan hasta su migración.
+- Los componentes DEBEN consumir solo tokens con prefijo `--ph-`, y DEBERÍAN preferir el de rol (`--ph-action`, `--ph-focus-ring`, `--ph-inset-control`) al de escala (`--ph-space-16`). *Porqué:* el rol sobrevive a un cambio de valor. *Verificación:* stylelint y revisión.
+- Si a un componente le falta un token, DEBE añadirse a `tokens.css`, no escribirse el valor en el componente. *Porqué:* el valor suelto no sigue al tema. *Verificación:* stylelint.
+- Los temas DEBEN cambiar valores, nunca nombres. *Porqué:* un nombre estable es contrato de API. *Verificación:* revisión.
+- Un token retirado DEBE mantenerse hasta migrar todos sus usos. *Porqué:* da tiempo a migrar. *Verificación:* búsqueda del nombre.
 
 ## 3. Estilos
 
@@ -34,15 +52,27 @@ Normas del sistema de diseño de Phantom Workspace. Palabras clave: **DEBE** (ob
 
 ## 5. Storybook
 
-- La taxonomía DEBE ser Introducción / Foundations / Components / Patterns / Examples, con máximo dos subniveles. *Porqué:* navegación predecible. *Verificación:* build de Storybook y revisión de `title`.
-- Las stories DEBEN ir en este orden: `Default`, `Playground`, una story fija por estado o variante en PascalCase (`Loading`, `Disabled`, `Danger`…) y una `Matrix` variante×estado. *Porqué:* cada estado queda documentado y listo para regresión visual. *Verificación:* revisión.
+- La taxonomía DEBE ser Foundations / Components / Patterns / Examples, con máximo dos subniveles. *Porqué:* navegación predecible. *Verificación:* revisión de `title`.
+- El selector de tema DEBE ofrecer oscuro y claro, y toda story se pinta sobre `--ph-canvas`. *Porqué:* el claro es par completo. *Verificación:* `.storybook/preview.ts`.
+- Las stories DEBEN ir en este orden: `Default`, `Playground`, una story fija por estado o variante en PascalCase (`Pending`, `Disabled`, `Danger`…) y una `Matrix`. *Porqué:* cada estado queda documentado y listo para regresión visual. *Verificación:* revisión.
 - Los args compartidos DEBEN ir en `meta`. *Porqué:* evita repetición. *Verificación:* revisión.
-- `play()` DEBE usarse solo para comportamiento (teclado, foco, menús) y consultar por rol (`getByRole`). *Porqué:* las pruebas por rol validan lo que percibe el usuario. *Verificación:* revisión; Storybook ejecuta los `play`.
-- La regla de a11y DEBE ser `'error'` global. `'todo'` solo se admite con una issue enlazada en un comentario. *Porqué:* evita deuda silenciosa. *Verificación:* `.storybook/preview` y revisión.
+- La regla de a11y es `'error'` global, pero hoy no la ejecuta ningún runner: por decisión del 2026-12-02 no se añaden pruebas todavía. Las violaciones se ven en el panel Accessibility de cada story.
 
-## 6. Página de componente
+## 6. Carpeta y página de componente
 
-Toda página de componente DEBE seguir el orden de `docs/templates/ComponentPage.mdx`: propósito y estado; Default con controles; cuándo usar y cuándo no; anatomía; variantes y estados (Matrix); accesibilidad; props; tokens usados; hacer / no hacer. *Porqué:* documentación uniforme. *Verificación:* revisión de PR.
+Cada componente vive en `src/components/<Nombre>/` con cinco archivos:
+
+| Archivo | Contenido |
+| --- | --- |
+| `<Nombre>.tsx` | El componente, con JSDoc y `@status`. |
+| `<Nombre>.module.css` | Estilos, solo tokens. |
+| `<Nombre>.stories.tsx` | Stories con controles. `title: 'Components/<Nombre>'` y `tags: ['!autodocs']`. |
+| `<Nombre>.docs.tsx` | Espécimen, Uso y Tokens de la página. |
+| `<Nombre>.mdx` | La página. |
+
+La página DEBE seguir el mismo orden que las de Foundations, según `docs/templates/ComponentPage.mdx`: estado; **Regla** (un párrafo); espécimen con oscuro y claro lado a lado; **Uso** (Sí / No con ejemplos reales); **Pruébalo** (story con controles); **Accesibilidad**; **Tokens**. *Porqué:* una sola forma de leer todo el sistema. *Verificación:* revisión.
+
+Las piezas de página (`Section`, `ThemePair`, `Uso`, `TablaTokens`, `Cases`) se importan de `src/components/docs/Specimen`. Una página NO DEBE recrear un componente con clases propias: importa el real. *Porqué:* lo que se documenta es lo que se usa. *Verificación:* revisión de imports.
 
 ## 7. Accesibilidad
 
@@ -60,7 +90,8 @@ Toda página de componente DEBE seguir el orden de `docs/templates/ComponentPage
 
 ## 9. Enforcement
 
-- `npm run verify` DEBE ejecutar `tokens:build`, stylelint y typecheck, y DEBE pasar antes de integrar. *Verificación:* CI y local.
+- `npm run verify` DEBE ejecutar `tokens:build`, stylelint y typecheck, y DEBE pasar antes de integrar. *Verificación:* local, dentro del contenedor de Storybook.
+- La iteración de diseño va por el carril live de Phantom (`phantom.policy.json`): se edita contra el Storybook dev y se registra después, sin build de Docker por ronda.
 - El build de Storybook DEBE pasar en Docker. *Verificación:* `docker compose` con el Dockerfile del repositorio.
 - La regresión visual con Playwright queda como **siguiente paso**; aún no se aplica.
 

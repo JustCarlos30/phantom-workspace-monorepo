@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Status.stories';
+import { StatusSpecimen, StatusTokens, StatusUso } from './Status.docs';
+
+<Meta of={Stories} />
+
+# Status
+
+**Estado:** `alpha`
+
+## Regla
+
+Un estado de proceso es un punto vivo más su palabra, nunca un fondo lavado. «Listo» no lleva color: es un check neutro, para que el verde signifique solo «Trabajando».
+
+<Unstyled>
+  <StatusSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <StatusUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **La palabra manda:** el punto y el check son decorativos; el texto dice el estado.
+- **Movimiento:** el pulso de `live` se detiene con movimiento reducido.
+- **Contraste:** el punto no transmite información por sí solo, así que no depende del color.
+
+## Tokens
+
+<Unstyled>
+  <StatusTokens />
+</Unstyled>

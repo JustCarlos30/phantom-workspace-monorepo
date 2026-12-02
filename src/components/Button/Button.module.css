@@ -1,0 +1,109 @@
+.root {
+  --btn-bg: var(--ph-fill);
+  --btn-hover: var(--ph-fill-hover);
+  --btn-press: var(--ph-fill-press);
+  --btn-ink: var(--ph-ink);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  height: var(--ph-size-control);
+  padding: 0 var(--ph-inset-control);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  outline: none;
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: background-color, transform, filter, opacity;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.root[data-variant="primary"] {
+  --btn-bg: var(--ph-action);
+  --btn-hover: var(--ph-action-hover);
+  --btn-press: var(--ph-action-hover);
+  --btn-ink: var(--ph-on-action);
+}
+
+.root[data-variant="ghost"] {
+  --btn-bg: transparent;
+  --btn-hover: var(--ph-fill);
+  --btn-press: var(--ph-fill-hover);
+}
+
+.root[data-variant="danger"] {
+  --btn-bg: var(--ph-sys-red);
+  --btn-hover: var(--ph-sys-red);
+  --btn-press: var(--ph-sys-red);
+  --btn-ink: var(--ph-on-sys);
+}
+
+.root[data-size="sm"] {
+  height: var(--ph-size-control-sm);
+}
+
+.root[data-size="lg"] {
+  height: var(--ph-size-control-lg);
+}
+
+.root[data-icon-only] {
+  width: var(--ph-size-control);
+  padding: 0;
+}
+
+.root[data-icon-only][data-size="sm"] {
+  width: var(--ph-size-control-sm);
+}
+
+.root[data-icon-only][data-size="lg"] {
+  width: var(--ph-size-control-lg);
+}
+
+.root[data-hovered] {
+  background: var(--btn-hover);
+}
+
+.root[data-variant="danger"][data-hovered] {
+  filter: brightness(1.08);
+}
+
+/* Pulsar cambia el relleno. data-press en un ancestro añade atenuar o escala. */
+.root[data-pressed] {
+  background: var(--btn-press);
+  opacity: var(--ph-press-opacity);
+  transform: var(--ph-press-transform);
+  transition: none;
+}
+
+.root[data-variant="danger"][data-pressed] {
+  filter: brightness(0.92);
+}
+
+.root[data-pending] {
+  cursor: progress;
+}
+
+.root[data-disabled] {
+  --btn-bg: var(--ph-fill);
+  --btn-ink: var(--ph-ink-disabled);
+
+  cursor: default;
+}
+
+.root[data-variant="ghost"][data-disabled] {
+  --btn-bg: transparent;
+}
+
+/* Aro solo con teclado, nunca con ratón. */
+.root[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}

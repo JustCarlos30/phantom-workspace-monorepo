@@ -1,0 +1,39 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Spinner.stories';
+import { SpinnerSpecimen, SpinnerTokens, SpinnerUso } from './Spinner.docs';
+
+<Meta of={Stories} />
+
+# Spinner
+
+**Estado:** `alpha`
+
+## Regla
+
+Un giro lento dice que algo sigue en curso. Nunca va solo: lo acompaña la palabra que dice qué pasa. Con movimiento reducido queda quieto.
+
+<Unstyled>
+  <SpinnerSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SpinnerUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Decorativo por defecto:** la palabra de al lado dice el estado. Si va solo, pásale `label`.
+- **Movimiento reducido:** no gira.
+
+## Tokens
+
+<Unstyled>
+  <SpinnerTokens />
+</Unstyled>

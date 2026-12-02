@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './IconButton.stories';
+import { IconButtonSpecimen, IconButtonTokens, IconButtonUso } from './IconButton.docs';
+
+<Meta of={Stories} />
+
+# IconButton
+
+**Estado:** `alpha`
+
+## Regla
+
+Un botón cuadrado para acciones que se reconocen por su icono: cerrar, más opciones, copiar. Sin relleno por defecto, para no competir con el contenido. Siempre lleva nombre accesible.
+
+<Unstyled>
+  <IconButtonSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <IconButtonUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Nombre:** `aria-label` es obligatorio; el tipo no compila sin él.
+- **Teclado:** `Enter` y `Espacio` lo activan.
+- **Foco:** aro de 2 px en el tinte del proyecto, solo con teclado.
+
+## Tokens
+
+<Unstyled>
+  <IconButtonTokens />
+</Unstyled>
