@@ -6,7 +6,7 @@
   flex-direction: column;
   gap: var(--ph-gap-stack);
   box-sizing: border-box;
-  min-width: calc(var(--ph-space-48) * 4);
+  min-width: var(--ph-width-menu);
   max-height: inherit;
   margin: 0;
   padding: var(--ph-inset-menu);
@@ -34,7 +34,7 @@
 
 .separator {
   flex: none;
-  height: 1px;
+  height: var(--ph-line);
   margin: var(--ph-space-2) var(--ph-inset-row);
   border: 0;
   background: var(--ph-border);
@@ -105,12 +105,9 @@
   color: inherit;
 }
 
-.shortcut {
-  flex: none;
+/* El atajo es un Kbd `plain`; aquí solo su sitio en la fila. */
+.item .shortcut {
   margin-left: var(--ph-gap-related);
-  color: var(--ph-ink-3);
-  font: var(--ph-type-code);
-  letter-spacing: var(--ph-tracking-code);
 }
 
 .item[data-disabled] .shortcut {

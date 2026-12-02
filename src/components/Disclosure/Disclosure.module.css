@@ -127,14 +127,14 @@
 /* Plano con borde. Radio concéntrico: grupo − relleno de menú = control (la cabecera). */
 .group[data-variant="contained"] {
   padding: var(--ph-inset-menu);
-  border: 1px solid var(--ph-border);
+  border: var(--ph-line) solid var(--ph-border);
   border-radius: var(--ph-radius-group);
   background: var(--ph-surface);
 }
 
 /* Línea fina entre secciones, sangrada al relleno de fila. */
 .group[data-variant="contained"] > .root + .root::before {
-  height: 1px;
+  height: var(--ph-line);
   margin: 0 var(--ph-inset-row) var(--ph-gap-stack);
   background: var(--ph-border);
   content: "";

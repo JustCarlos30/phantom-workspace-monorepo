@@ -2,7 +2,6 @@
 .root {
   --seg-pad: var(--ph-space-2);
   --seg-inner-radius: calc(var(--ph-radius-control) - var(--seg-pad));
-  --seg-track-shadow: inset 0 0 0 1px var(--ph-border);
   --seg-thumb-shadow: var(--ph-control-highlight), var(--ph-shadow-raised);
   --seg-inset: 0 var(--ph-inset-row);
 
@@ -17,8 +16,8 @@
   padding: var(--seg-pad);
   overflow: clip;
   border-radius: var(--ph-radius-control);
-  background: var(--ph-well);
-  box-shadow: var(--seg-track-shadow);
+  background: var(--ph-track);
+  box-shadow: var(--ph-well-shadow);
   font: var(--ph-type-control);
   letter-spacing: var(--ph-tracking-control);
 }
@@ -43,7 +42,7 @@
   left: var(--seg-pad);
   width: calc((100% - 2 * var(--seg-pad)) / var(--seg-count));
   border-radius: var(--seg-inner-radius);
-  background: var(--ph-bg-elevated);
+  background: var(--ph-thumb-raised);
   box-shadow: var(--seg-thumb-shadow);
   translate: calc(var(--seg-index) * 100%) 0;
   transition-property: translate, scale, opacity;

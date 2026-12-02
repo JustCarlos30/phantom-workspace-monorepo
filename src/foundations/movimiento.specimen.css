@@ -1,90 +1,69 @@
-/* Simulación de movimiento reducido: las mismas anulaciones del media query de tokens.css. */
-.mov-root[data-reduced] {
+/* Movimiento: disposición de la página y lo propio de la demostración (pistas, corredores y los
+   ejemplos «No»). Los controles son los componentes reales; aquí solo hay tokens --ph-*. */
+
+/* Simulación de movimiento reducido: las mismas anulaciones del media query de tokens.css.
+   Con duración 0 los indicadores reales (giro, pulso, barrido, hueso) quedan quietos. */
+.mov-root[data-reduced],
+.mov-work[data-quiet],
+.mov-indicator[data-quiet] {
   --ph-duration-press: 0ms;
   --ph-duration-control: 0ms;
   --ph-duration-float: 0ms;
   --ph-duration-exit: 0ms;
+  --ph-duration-spin: 0ms;
+  --ph-duration-pulse: 0ms;
+  --ph-duration-sweep: 0ms;
   --ph-press-scale: 1;
+  --ph-scale-in: 1;
+  --ph-scale-out: 1;
+  --ph-scale-grab: 1;
 }
 
-/* ---------- Interruptor ---------- */
-.mov-switch {
-  position: relative;
-  display: inline-flex;
+/* ---------- Barra de controles de la página ---------- */
+.mov-bar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--ph-gap-related);
-  min-height: var(--ph-size-control);
-  font: var(--ph-type-control);
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+  margin-block-end: var(--ph-gap-group);
 }
 
-.mov-switch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
+.mov-note {
+  max-width: 68ch;
+  margin-block-end: var(--ph-space-4);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
 }
 
-.mov-switch-track {
-  position: relative;
-  flex: none;
-  width: var(--ph-space-32);
-  height: var(--ph-size-icon-lg);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-fill-hover);
-  transition: background-color var(--ph-duration-control) var(--ph-ease-out);
+.mov-note-code {
+  margin-block-end: var(--ph-gap-group);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
 }
 
-.mov-switch-track::after {
-  position: absolute;
-  inset-block-start: var(--ph-space-2);
-  inset-inline-start: var(--ph-space-2);
-  width: var(--ph-size-icon);
-  height: var(--ph-size-icon);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-surface);
-  box-shadow: var(--ph-shadow-raised);
-  content: "";
-  transition: transform var(--ph-duration-control) var(--ph-ease-out);
-}
-
-.mov-switch input:checked + .mov-switch-track {
-  background: var(--ph-tint);
-}
-
-.mov-switch input:checked + .mov-switch-track::after {
-  transform: translateX(var(--ph-size-icon));
-}
-
-.mov-switch input:focus-visible + .mov-switch-track {
-  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
-  outline-offset: var(--ph-focus-ring-offset);
-}
-
-/* ---------- Banco ---------- */
+/* ---------- Pistas y corredores ---------- */
 .mov-tracks {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-gap-group);
-  overflow: clip;
+  gap: var(--ph-gap-related);
+  min-width: 0;
 }
 
 .mov-track {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ph-gap-related) var(--ph-gap-group);
-  padding: var(--ph-inset-panel);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-surface);
+  gap: var(--ph-gap-inline) var(--ph-gap-group);
+  min-width: 0;
 }
 
 .mov-track-name {
   flex: 0 0 11rem;
   min-width: 0;
   font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
 }
 
 .mov-lane {
@@ -92,10 +71,13 @@
   flex: 1 1 10rem;
   min-width: 0;
   height: var(--ph-size-control-sm);
+  overflow: clip;
   border-radius: var(--ph-radius-pill);
   background: var(--ph-well);
+  box-shadow: var(--ph-control-edge);
 }
 
+/* El corredor mide la pista menos el punto: al trasladarse el 100 % el punto llega al final. */
 .mov-runner {
   position: absolute;
   inset-block: 0;
@@ -130,265 +112,105 @@
   to { transform: translateX(0); }
 }
 
-/* ---------- Celdas de la pareja: relleno de panel ---------- */
-.mov-root .spec-pair {
-  gap: var(--ph-gap-group);
-}
-
-.mov-root .spec-pair-col {
+/* ---------- Presión ---------- */
+.mov-pieces {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-gap-related);
-  padding: var(--ph-inset-panel);
-}
-
-.mov-root .spec-pair-label {
-  margin-block-end: 0;
-}
-
-/* ---------- Candidatos de presión ---------- */
-.mov-cands {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
   gap: var(--ph-gap-group);
-}
-
-.mov-cand {
-  display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: var(--ph-gap-related);
-  padding: var(--ph-inset-panel);
-  border: 1px solid var(--ph-border);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-canvas);
-}
-
-.mov-cand-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ph-gap-inline);
-}
-
-.mov-cand-title {
-  margin: 0;
-  font: var(--ph-type-control);
-}
-
-.mov-cand-tag {
-  padding: var(--ph-space-2) var(--ph-space-8);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-selection);
-  color: var(--ph-ink);
-  font: var(--ph-type-micro);
-}
-
-.mov-cand-note {
-  margin: 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-body);
-}
-
-.mov-cand-pieces {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ph-gap-related);
-}
-
-.mov-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-stack);
   max-width: 24rem;
+}
+
+.mov-pieces-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+/* Filas sueltas dentro del plano elevado: relleno de menú para que queden concéntricas. */
+.mov-rows.mov-rows {
+  gap: var(--ph-gap-stack);
   padding: var(--ph-inset-menu);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-surface);
-  box-shadow: var(--ph-shadow-raised);
+}
+
+.mov-narrow {
+  max-width: 24rem;
 }
 
 /* ---------- Flotantes ---------- */
-.mov-select {
-  max-width: 16rem;
-}
-
-/* Lienzo con ambiente: los avisos nacen en su esquina superior derecha. */
-.mov-canvas {
-  position: relative;
-  min-height: 20rem;
-  overflow: clip;
-  padding: var(--ph-inset-panel);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-well);
-}
-
-.mov-canvas-content {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ph-gap-group);
-  max-width: 14rem;
-}
-
-.mov-canvas-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-stack);
-  align-self: stretch;
-}
-
-.mov-toasts {
-  position: absolute;
-  inset-block-start: var(--ph-inset-panel);
-  inset-inline-end: var(--ph-inset-panel);
-  display: flex;
-  width: min(18rem, calc(100% - 2 * var(--ph-inset-panel)));
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* La separación vive dentro del hueco: al irse un aviso, el hueco se pliega y los de abajo suben. */
-.mov-slot {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows var(--ph-duration-control) var(--ph-ease-out);
-}
-
-.mov-slot[data-state="exiting"] {
-  grid-template-rows: 0fr;
-  transition-delay: var(--ph-duration-exit);
-}
-
-.mov-slot-inner {
-  min-height: 0;
-  padding-block-end: var(--ph-gap-related);
-}
-
-.mov-toast-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ph-gap-related);
-}
-
-/* ---------- Indicadores continuos ---------- */
-.mov-indicators {
+.mov-floats {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ph-gap-group);
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-width: 0;
 }
 
-.mov-indicator {
-  display: flex;
-  flex: 1 1 12rem;
-  flex-direction: column;
+.mov-select {
+  width: 14rem;
+  max-width: 100%;
+}
+
+/* ---------- Actividad ---------- */
+.mov-indicators {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: var(--ph-gap-related);
-  padding: var(--ph-inset-panel);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-surface);
+}
+
+.mov-indicator.mov-indicator {
+  gap: var(--ph-gap-group);
 }
 
 .mov-indicator-title {
   color: var(--ph-ink-2);
   font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
 }
 
-.mov-indicator-row {
-  display: flex;
+.mov-work {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ph-gap-group);
+  gap: var(--ph-gap-related);
 }
 
-.mov-spinner {
-  width: var(--ph-size-icon-lg);
-  height: var(--ph-size-icon-lg);
+/* El giro hereda la tinta; junto a un estado de trabajo toma el tinte del proyecto. */
+.mov-tinted {
   color: var(--ph-tint);
 }
 
-.mov-spinner.mov-live {
-  animation: mov-spin calc(var(--ph-duration-float) * 3) linear infinite;
-}
-
-.mov-pulse.mov-live .demo-dot {
-  animation: mov-pulse calc(var(--ph-duration-float) * 8) var(--ph-ease-in-out) infinite;
-}
-
-@keyframes mov-spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes mov-pulse {
-  50% { opacity: 0.35; }
-}
-
-.mov-root[data-reduced] .mov-live,
-.mov-root[data-reduced] .mov-live .demo-dot {
-  animation: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mov-live,
-  .mov-live .demo-dot,
-  .mov-bad-bounce,
-  .mov-bad-spin,
-  .mov-bad-center,
-  .mov-bad-slow {
-    animation: none;
-  }
-  .mov-bad-width {
-    transition-duration: 0ms;
-  }
-}
-
-/* ---------- Ejemplos «No» ---------- */
-.mov-bad-width {
+/* ---------- Ejemplos «No»: aplicados sobre componentes reales con className ----------
+   La clase va doblada para ganar a la del componente sin depender del orden de carga. */
+.mov-bad-width.mov-bad-width {
   width: 8rem;
-  transition-property: width, background-color, transform;
+  transition-property: width, background-color;
 }
 
-.mov-bad-width:hover {
+.mov-bad-width.mov-bad-width[data-hovered] {
   width: 12rem;
 }
 
 .mov-bad-bounce {
-  display: inline-flex;
-  animation: mov-bounce calc(var(--ph-duration-float) * 4) var(--ph-ease-in-out) infinite;
+  animation: mov-bounce var(--ph-duration-spin) var(--ph-ease-in-out) infinite;
 }
 
 @keyframes mov-bounce {
   50% { transform: translateY(calc(var(--ph-space-8) * -1)); }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .mov-bad-press.mov-bad-press:active,
-  .mov-bad-press.mov-bad-press[data-pressed] {
-    transform: scale(0.8);
-  }
-
-  .mov-bad-lift {
-    transition: transform var(--ph-duration-control) var(--ph-ease-out);
-  }
-
-  .mov-bad-lift:hover {
-    transform: translateY(calc(var(--ph-space-8) * -1));
-  }
-}
-
-.mov-bad-spin {
-  animation: mov-spin var(--ph-duration-press) linear infinite;
+.mov-bad-spin.mov-bad-spin {
+  animation-duration: var(--ph-duration-control);
 }
 
 .mov-bad-center {
   transform-origin: center;
-  animation: mov-bad-pop calc(var(--ph-duration-float) * 5) var(--ph-ease-spring) infinite;
+  animation: mov-bad-pop var(--ph-duration-sweep) var(--ph-ease-spring) infinite;
 }
 
 .mov-bad-slow {
-  animation: mov-bad-fade calc(var(--ph-duration-float) * 8) var(--ph-ease-in-out) infinite;
+  animation: mov-bad-fade var(--ph-duration-pulse) var(--ph-ease-in-out) infinite;
 }
 
 @keyframes mov-bad-pop {
@@ -399,4 +221,28 @@
 @keyframes mov-bad-fade {
   0%, 50% { opacity: 1; }
   100% { opacity: 0.2; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Mucho más que --ph-press-scale: el doble de lo que encoge lo flotante al entrar. */
+  .mov-bad-press.mov-bad-press[data-pressed] {
+    transform: scale(calc(var(--ph-scale-in) * var(--ph-scale-in)));
+  }
+
+  .mov-bad-lift.mov-bad-lift[data-hovered] {
+    transform: translateY(calc(var(--ph-space-8) * -1));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mov-bad-bounce,
+  .mov-bad-spin.mov-bad-spin,
+  .mov-bad-center,
+  .mov-bad-slow {
+    animation: none;
+  }
+
+  .mov-bad-width.mov-bad-width {
+    transition-duration: 0ms;
+  }
 }

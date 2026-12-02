@@ -1,7 +1,7 @@
-/* Vidrio oscuro en los dos temas: el elemento lleva data-theme="dark" y los tokens salen de ahí.
-   Más opaco que el vidrio de un menú para que el texto micro se lea sobre cualquier fondo. */
+/* Vidrio oscuro en los dos temas: el fondo es el suyo propio y el elemento lleva data-theme="dark"
+   para que tinta, borde y brillo salgan del oscuro. Más opaco que el vidrio de un menú: el texto
+   micro se lee sobre cualquier fondo. */
 .root {
-  --tooltip-bg: color-mix(in oklab, var(--ph-bg-elevated) 82%, transparent);
   --tooltip-shadow: var(--ph-glass-highlight), var(--ph-shadow-raised);
   --tooltip-origin: center;
 
@@ -9,12 +9,12 @@
   align-items: center;
   gap: var(--ph-gap-related);
   box-sizing: border-box;
-  max-width: calc(var(--ph-space-48) * 5);
+  max-width: var(--ph-width-tooltip);
   padding: var(--ph-space-4) var(--ph-space-8);
-  border: 1px solid var(--ph-border);
+  border: var(--ph-line) solid var(--ph-border);
   border-radius: var(--ph-radius-mark);
   outline: none;
-  background: var(--tooltip-bg);
+  background: var(--ph-tooltip-bg);
   box-shadow: var(--tooltip-shadow);
   color: var(--ph-ink);
   font: var(--ph-type-micro);
@@ -25,7 +25,7 @@
 
 @supports not (backdrop-filter: blur(1px)) {
   .root {
-    --tooltip-bg: var(--ph-bg-elevated);
+    background: var(--ph-bg-elevated);
   }
 }
 
@@ -57,25 +57,17 @@
   min-width: 0;
 }
 
-.shortcut {
-  flex: none;
-  color: var(--ph-ink-3);
-  font: var(--ph-type-code);
-  line-height: inherit;
-  letter-spacing: var(--ph-tracking-code);
-}
-
 @keyframes tooltip-in {
   from {
     opacity: 0;
-    transform: scale(0.92);
+    transform: scale(var(--ph-scale-in));
   }
 }
 
 @keyframes tooltip-out {
   to {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(var(--ph-scale-out));
   }
 }
 

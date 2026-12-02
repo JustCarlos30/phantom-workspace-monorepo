@@ -93,7 +93,8 @@ export function SelectTokens() {
     <TablaTokens
       label="Tokens de Select"
       filas={[
-        ['well · border · border-strong', '.975 · negro 10% · 20%', '.145 · blanco 10% · 18%', 'Campo: plano hundido, borde y borde al pasar el cursor.'],
+        ['well · well-shadow', '.975 · sombra interior 7%', '.145 · sombra interior 45%', 'Campo: plano hundido y la sombra de su hueco.'],
+        ['border · border-strong · line', 'negro 10% · 20% · 1px', 'blanco 10% · 18% · 1px', 'Borde del campo, en reposo y al pasar el cursor.'],
         ['active-border', '= border-strong', 'igual', 'Borde del campo con la lista abierta.'],
         ['field-focus-border', '= tint', 'igual', 'Borde del campo con foco de teclado.'],
         ['danger', '= sys-red-text', 'igual', 'Borde y mensaje del campo inválido.'],

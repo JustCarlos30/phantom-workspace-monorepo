@@ -57,7 +57,7 @@ export function SliderTokens() {
     <TablaTokens
       label="Tokens de Slider"
       filas={[
-        ['fill-hover · border-strong · control-edge', '.90 · negro 20% · canto 6%', '.30 · blanco 18% · canto 5%', 'Raíl hundido, en reposo y hover: igual que la pista del interruptor.'],
+        ['track · well-shadow · border-strong', '.915 · sombra interior 7% · negro 20%', '.155 · sombra interior 45% · blanco 18%', 'Raíl hundido, en reposo y hover: la misma pista que el segmentado.'],
         ['control-on · control-sheen · action-highlight', '= tint', '= tint al 76% sobre negro', 'Tramo lleno, con su brillo.'],
         ['thumb · thumb-shadow', 'blanco + sombra', 'igual', 'Pulgar: siempre blanco, con sombra propia.'],
         ['space-20 · space-6 · space-24', '1,25 · 0,375 · 1,5 rem', 'igual', 'Pulgar, grosor del raíl y alto de la zona de arrastre.'],
@@ -65,7 +65,7 @@ export function SliderTokens() {
         ['gap-stack · gap-related', '0,125 · 0,75 rem', '0,125 · 0,5 rem en compacta', 'Entre cabecera y raíl; entre etiqueta y valor.'],
         ['disabled-opacity', '.45', '.45', 'Deshabilitado.'],
         ['focus-ring(-width · -offset)', '= tint · 2px · 2px', 'igual', 'Aro de teclado sobre el pulgar.'],
-        ['duration-float · ease-spring', '280 ms', 'igual', 'El pulgar crece al arrastrar, con un rebote leve.'],
+        ['scale-grab · duration-float · ease-spring', '1,15 · 280 ms', 'igual', 'El pulgar crece al arrastrar, con un rebote leve.'],
       ]}
     />
   );

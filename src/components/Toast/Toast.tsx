@@ -17,9 +17,9 @@ export interface ToastAction {
 
 const TONE_ICON: Record<ToastTone, IconName> = {
   info: 'info',
-  success: 'check',
+  success: 'success',
   warning: 'warning',
-  danger: 'warning',
+  danger: 'error',
 };
 
 export interface ToastProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {

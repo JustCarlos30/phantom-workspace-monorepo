@@ -124,6 +124,7 @@ export function SeparatorTokens() {
       filas={[
         ['border', 'negro 10%', 'blanco 10%', 'Línea por defecto.'],
         ['border-strong', 'negro 20%', 'blanco 18%', 'Línea fuerte, sobre rellenos y vidrio.'],
+        ['line', '1px', 'igual', 'Grosor de la línea.'],
         ['size-icon', '1 rem', 'igual', 'Alto mínimo de la línea vertical.'],
         ['gap-inline · gap-related', '0,5 · 0,75 rem', 'igual', 'Aire a cada lado: lo pone el contenedor, no la línea.'],
       ]}

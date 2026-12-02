@@ -95,6 +95,7 @@ export function EmptyStateTokens() {
         ['type-control · type-support', '500 14/20 · 400 13/18', 'igual', 'Título y texto en compacto.'],
         ['space-48 · inset-window', '3 · 1,5 rem', 'igual', 'Ficha del icono; relleno vertical y lateral en panel.'],
         ['inset-panel · inset-group', '1,25 · 1 rem', 'igual', 'Relleno en compacto.'],
+        ['measure · measure-narrow', '26 · 18 rem', 'igual', 'Ancho máximo del texto en panel y en compacto.'],
         ['gap-group · gap-related · gap-inline', '1,25 · 0,75 · 0,5 rem', 'igual', 'Entre bloques (panel, compacto) y entre acciones.'],
         ['radius-group', '0,875 rem', 'igual', 'Ficha del icono.'],
       ]}

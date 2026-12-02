@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode, Ref } from 'react';
 import {
   Header,
-  Keyboard,
+  KeyboardContext,
   Menu as AriaMenu,
   MenuItem as AriaMenuItem,
   type MenuItemProps as AriaMenuItemProps,
@@ -13,10 +13,12 @@ import {
   type PopoverProps as AriaPopoverProps,
   Separator,
   type SeparatorProps,
+  useContextProps,
 } from 'react-aria-components';
 import { cx } from '../cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
+import { Kbd } from '../Kbd/Kbd';
 import { PopoverPanel } from '../Popover/Popover';
 import styles from './Menu.module.css';
 
@@ -32,6 +34,12 @@ export interface MenuItemProps extends Omit<AriaMenuItemProps, 'className' | 'st
   className?: string;
   children?: ReactNode;
   ref?: Ref<HTMLDivElement>;
+}
+
+/** El atajo es un `Kbd` sin relieve; recoge del ítem el id con el que React Aria lo anuncia. */
+function Shortcut({ children }: { children: string }) {
+  const [props, ref] = useContextProps({}, null, KeyboardContext);
+  return <Kbd {...props} ref={ref} variant="plain" size="sm" className={styles.shortcut}>{children}</Kbd>;
 }
 
 /** Ítem de menú: icono, texto y atajo. En menús con selección, el elegido lleva un check delante. */
@@ -50,7 +58,7 @@ export function MenuItem({ icon, shortcut, tone = 'default', className, children
           )}
           {icon && <Icon name={icon} />}
           <span className={styles.label}>{children}</span>
-          {shortcut && <Keyboard className={styles.shortcut}>{shortcut}</Keyboard>}
+          {shortcut && <Shortcut>{shortcut}</Shortcut>}
         </>
       )}
     </AriaMenuItem>

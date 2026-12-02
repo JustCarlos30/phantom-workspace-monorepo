@@ -9,9 +9,9 @@ export type NoticeTone = 'info' | 'success' | 'warning' | 'danger';
 
 const TONE_ICON: Record<NoticeTone, IconName> = {
   info: 'info',
-  success: 'check',
+  success: 'success',
   warning: 'warning',
-  danger: 'warning',
+  danger: 'error',
 };
 
 export interface NoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {

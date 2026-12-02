@@ -38,7 +38,7 @@
   cursor: pointer;
 }
 
-/* Raíl hundido, como la pista del interruptor. */
+/* Raíl hundido: la misma pista que el segmentado y la barra de progreso. */
 .track::before,
 .fill {
   position: absolute;
@@ -51,8 +51,8 @@
 
 .track::before {
   right: calc(var(--slider-thumb) / -2);
-  background: var(--ph-fill-hover);
-  box-shadow: var(--ph-control-edge);
+  background: var(--ph-track);
+  box-shadow: var(--ph-well-shadow);
   content: "";
   transition-property: background-color;
   transition-duration: var(--ph-duration-control);
@@ -86,7 +86,7 @@
 }
 
 .thumb[data-dragging] {
-  scale: 1.15;
+  scale: var(--ph-scale-grab);
   cursor: grabbing;
 }
 

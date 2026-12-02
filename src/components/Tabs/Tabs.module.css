@@ -17,21 +17,19 @@
 /* Subrayado: la lista descansa sobre una línea fina y el indicador se desliza encima. */
 .list[data-variant="underline"] {
   gap: var(--ph-space-4);
-  border-bottom: 1px solid var(--ph-border);
+  border-bottom: var(--ph-line) solid var(--ph-border);
 }
 
 /* Cápsula: pista hundida con un pulgar elevado, como un control segmentado.
    Radio concéntrico: control − relleno de menú = mark. */
 .list[data-variant="pill"] {
-  --tabs-track-shadow: var(--ph-control-edge);
-
   align-self: flex-start;
   gap: var(--ph-gap-stack);
   max-width: 100%;
   padding: var(--ph-inset-menu);
   border-radius: var(--ph-radius-control);
-  background: var(--ph-well);
-  box-shadow: var(--tabs-track-shadow);
+  background: var(--ph-track);
+  box-shadow: var(--ph-well-shadow);
 }
 
 .tab {
@@ -113,7 +111,7 @@
 
   inset: 0;
   border-radius: var(--ph-radius-mark);
-  background: var(--ph-bg-elevated);
+  background: var(--ph-thumb-raised);
   box-shadow: var(--tabs-thumb-shadow);
   transition-timing-function: var(--ph-ease-spring);
 }

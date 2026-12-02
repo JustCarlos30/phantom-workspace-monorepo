@@ -106,8 +106,8 @@ export function SegmentedControlTokens() {
     <TablaTokens
       label="Tokens de SegmentedControl"
       filas={[
-        ['well · border', '.975 · negro 10%', '.145 · blanco 10%', 'Pista hundida y su canto.'],
-        ['bg-elevated · shadow-raised · control-highlight · control-edge', 'blanco + sombra corta · brillo 60%', '.23 + sombra corta · brillo 9%', 'Pulgar elevado; deshabilitado se queda solo con el canto.'],
+        ['track · well-shadow', '.915 · sombra interior 7%', '.155 · sombra interior 45%', 'Pista hundida y la sombra de su hueco.'],
+        ['thumb-raised · shadow-raised · control-highlight · control-edge', 'blanco + sombra corta · brillo 60%', '.31 + sombra corta · brillo 9%', 'Pulgar elevado, con contraste sobre la pista en los dos temas; deshabilitado se queda solo con el canto.'],
         ['ink-2 · ink · ink-disabled', '.45 · .20 · .72', '.74 · .96 · .42', 'Texto del segmento: reposo, elegido u hover, deshabilitado.'],
         ['radius-control − space-2', '0,625 − 0,125 rem', 'igual', 'Regla concéntrica: radio de la pista menos su relleno da el del pulgar.'],
         ['size-control(-sm)', '2,25 · 2 rem', '2 · 1,75 rem en compacta', 'Altura por tamaño.'],

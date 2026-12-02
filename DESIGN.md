@@ -93,21 +93,26 @@ Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como s
 
 Los fundamentos quedan como punto de partida: lo que cambie después parte de `src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
 
-Primera tanda en `src/components/`: Icon, Spinner, Button, IconButton, Chip, Status y Switch. Sustituyen a las piezas `Demo*` de `FoundationKit.tsx`, que se retiran cuando las páginas de Foundations se rehagan con los componentes reales.
+La librería vive en `src/components/` (33 piezas): Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice y Disclosure.
+
+Todo lo que muestra Storybook sale de ahí (decisión de Carlos, 2026-12-02): las páginas de Foundations y el patrón Canvas usan los componentes reales y solo tokens vigentes. Se retiraron `FoundationKit`, las clases de control de `specimen.css` y `docs-kit/TokenTable`. El marco de Storybook lleva tema propio (`.storybook/theme.ts`, traducción a hex del tema oscuro).
 
 ### Relieve y material en los controles (2026-12-02)
 
 Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). Ahora:
 
 - Lo que tiene peso lleva relieve: brillo superior, canto fino y sombra de contacto (`--ph-control-highlight`, `-edge`, `-shadow`, `-sheen`), que se aplana al pulsar.
+- Lo hundido lleva sombra interior (`--ph-well-shadow`); pistas y pulgares deslizantes usan `--ph-track` y `--ph-thumb-raised`.
 - La acción destructiva es rojo profundo con texto blanco (`--ph-danger-fill`, `--ph-on-danger`), no rojo vivo con texto negro.
 - Botón y chip tienen variante teñida (color del proyecto) y de vidrio; el vidrio solo encima de contenido. `shape="pill"` da la cápsula de las barras flotantes.
 - El interruptor lleva pulgar blanco con sombra en los dos temas y la pista encendida usa `--ph-control-on`.
-- Los puntos de estado vivos llevan un halo suave de su color.
+- Los puntos de estado vivos llevan un halo suave de su color; «Error» es icono más palabra.
+- Anchos de lo que flota, grosor de línea, duraciones de actividad, escalas de entrada y el orden de apilado son tokens (`--ph-width-*`, `--ph-line`, `--ph-duration-spin|pulse|sweep`, `--ph-scale-*`, `--ph-z-*`).
 
 ## Pendiente
 
-1. Tipografía: sans y mono.
+1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
 2. Elegir la variante de pulsación: relleno, atenuar o escala.
-3. Resto de primitivas y, después, moléculas.
-4. Rehacer las páginas de Storybook con los componentes reales y retirar `FoundationKit`, `specimen.css` duplicado y los tokens legado.
+3. Retirar la tubería legado (`tokens/*.json`, Style Dictionary, `tokens:build`) y declarar `react-aria` en `package.json`.
+4. Componente `Link`; nivel de apilado para flotantes dentro de un diálogo; línea de datos del nodo del Canvas, que se corta.
+5. Después, moléculas y vistas.

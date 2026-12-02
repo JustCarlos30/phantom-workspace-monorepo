@@ -1,112 +1,150 @@
-/* Foco, selección y panel activo. Margen, relleno, gap, radio, sombra y duración, siempre con tokens --ph-*. */
+/* Foco, selección y panel activo. Solo disposición y lo propio de la demostración: los controles son los de
+   la librería y su foco es el real. Todo valor sale de tokens --ph-*. */
+
+/* ---------- Disposición ---------- */
+.foco-controles {
+  width: var(--ph-width-menu);
+  max-width: 100%;
+  margin-bottom: var(--ph-gap-section);
+}
 
 .foco-bench {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-group);
   min-width: 0;
-  padding: var(--ph-inset-panel);
 }
 
 .foco-wrap {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--ph-gap-related);
+  min-width: 0;
 }
 
-.foco-list {
+.foco-wrap[data-holgado] {
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+}
+
+.foco-pila {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-stack);
   min-width: 0;
-  padding: var(--ph-inset-panel);
+}
+
+.foco-campos {
+  display: grid;
+  gap: var(--ph-gap-related);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--ph-space-48) * 3)), 1fr));
+  align-items: start;
 }
 
 .foco-grid {
   display: grid;
-  padding: var(--ph-inset-panel);
   gap: var(--ph-gap-related);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--ph-space-48) * 3)), 1fr));
+  width: 100%;
+  min-width: 0;
 }
 
+/* Ejemplo de «Uso»: ocupa todo el ancho de su caja. */
 .foco-demo {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-stack);
   width: 100%;
   min-width: 0;
-  padding: var(--ph-inset-panel);
 }
 
-/* Foco forzado: refleja las reglas reales para verlo sin teclado. */
-.foco-forced .demo-btn,
-.foco-forced .demo-row {
+.foco-rotulo {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.foco-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+/* Lista dentro de un contenedor de radio group: el relleno de menú deja las filas concéntricas. */
+.foco-lista {
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+}
+
+/* ---------- Lo que no se hace (demostración propia sobre la pieza real) ---------- */
+
+/* Aro permanente, también sin teclado. */
+.foco-mal-aro.foco-mal-aro {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: 0;
+}
+
+/* Aro alrededor de un campo, que ya marca su borde. */
+.foco-mal-halo {
+  border-radius: var(--ph-radius-control);
   outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
   outline-offset: var(--ph-focus-ring-offset);
 }
 
-.foco-forced .demo-input {
-  border-color: var(--ph-field-focus-border);
+/* Fila seleccionada con borde de color además del relleno. */
+.foco-mal-borde.foco-mal-borde {
+  outline: var(--ph-focus-ring-width) solid var(--ph-tint);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
 }
 
-/* Lo que no se hace. */
-.foco-mal .demo-btn,
-.foco-mal .demo-input {
-  outline: var(--ph-focus-ring-width) solid var(--ph-sys-orange);
-  outline-offset: 0;
-}
-
-.foco-mal-borde .demo-row {
-  outline: var(--ph-focus-ring-width) solid var(--ph-sys-orange);
-  outline-offset: 0;
-}
-
-.foco-mal-solido .demo-row {
+/* Fila seleccionada con relleno pleno del color del proyecto. */
+.foco-mal-solido.foco-mal-solido.foco-mal-solido {
   background: var(--ph-ambient);
   color: var(--ph-on-sys);
 }
 
-/* Panel activo. */
+.foco-mal-solido.foco-mal-solido.foco-mal-solido.foco-mal-solido.foco-mal-solido :is(svg, span) {
+  color: inherit;
+}
+
+/* ---------- Panel activo ----------
+   El borde --ph-active-border y la tinta atenuada son demostración propia sobre el Surface real. */
 .foco-panel {
-  cursor: pointer;
   transition-property: border-color;
   transition-duration: var(--ph-duration-control);
   transition-timing-function: var(--ph-ease-out);
 }
 
-.foco-panel .demo-panel-head,
-.foco-panel-body {
-  color: var(--ph-ink-3);
+.foco-panel[data-active].foco-panel {
+  border-color: var(--ph-active-border);
+}
+
+.foco-panel :is(h4, p) {
   transition-property: color;
   transition-duration: var(--ph-duration-control);
   transition-timing-function: var(--ph-ease-out);
 }
 
-.foco-panel[data-active] {
-  border-color: var(--ph-active-border);
+.foco-panel:not([data-active]) :is(h4, p) {
+  color: var(--ph-ink-3);
 }
 
-.foco-panel[data-active] .demo-panel-head {
-  color: var(--ph-ink);
-}
-
-.foco-panel[data-active] .foco-panel-body {
-  color: var(--ph-ink-2);
-}
-
-.foco-panel-mal[data-active] {
+.foco-panel-mal[data-active].foco-panel {
   border-color: var(--ph-ambient);
 }
 
-.foco-panel-body {
+.foco-panel-texto {
   margin: 0;
+  color: var(--ph-ink-2);
   font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .foco-panel,
-  .foco-panel .demo-panel-head,
-  .foco-panel-body {
+  .foco-panel :is(h4, p) {
     transition-duration: 0s;
   }
 }

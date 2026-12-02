@@ -20,7 +20,7 @@
 
 /* Contorno: dato secundario sobre una superficie ya rellena. */
 .root[data-variant="outline"] {
-  --chip-shadow: inset 0 0 0 1px var(--ph-border-strong);
+  --chip-shadow: inset 0 0 0 var(--ph-line) var(--ph-border-strong);
 
   background: transparent;
   color: var(--ph-ink-2);

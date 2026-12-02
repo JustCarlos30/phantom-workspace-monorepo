@@ -1,0 +1,140 @@
+/* Tipografía: disposición de la página y las muestras de texto. Los controles y las piezas de la
+   escena son los componentes reales; aquí solo hay tokens --ph-*. */
+
+/* ---------- Conmutadores de la página ---------- */
+.tipo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+  margin-block-end: var(--ph-gap-section);
+}
+
+.tipo-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ph-space-4);
+  min-width: 0;
+}
+
+.tipo-control-label {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+/* ---------- Escala de roles ---------- */
+.tipo-roles {
+  display: grid;
+  gap: var(--ph-gap-group);
+}
+
+.tipo-role {
+  display: grid;
+  grid-template-columns: minmax(0, 12.5rem) minmax(0, 1fr);
+  gap: var(--ph-gap-inline) var(--ph-space-24);
+  align-items: baseline;
+}
+
+@media (max-width: 40rem) {
+  .tipo-role {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tipo-role-name {
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.spec-root .tipo-meta,
+.spec-root .tipo-support {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.tipo-sample[data-role="display"] { font: var(--ph-type-display); letter-spacing: var(--ph-tracking-display); }
+.tipo-sample[data-role="title"] { font: var(--ph-type-title); letter-spacing: var(--ph-tracking-title); }
+.tipo-sample[data-role="headline"] { font: var(--ph-type-headline); letter-spacing: var(--ph-tracking-headline); }
+.tipo-sample[data-role="body"] { font: var(--ph-type-body); letter-spacing: var(--ph-tracking-body); }
+.tipo-sample[data-role="control"] { font: var(--ph-type-control); letter-spacing: var(--ph-tracking-control); }
+.tipo-sample[data-role="support"] { font: var(--ph-type-support); letter-spacing: var(--ph-tracking-support); }
+.tipo-sample[data-role="micro"] { font: var(--ph-type-micro); letter-spacing: var(--ph-tracking-micro); }
+.tipo-sample[data-role="code"] { font: var(--ph-type-code); letter-spacing: var(--ph-tracking-code); }
+
+/* ---------- Escena y comparativas ---------- */
+.tipo-scene {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  align-items: start;
+  gap: var(--ph-gap-group);
+}
+
+.tipo-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  align-items: start;
+  gap: var(--ph-gap-group);
+}
+
+.tipo-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.tipo-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.spec-root .tipo-block-title {
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.spec-root .tipo-para {
+  max-width: 68ch;
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+}
+
+.spec-root .tipo-code {
+  overflow-x: auto;
+  color: var(--ph-terminal-ink);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+/* ---------- Cifras tabulares ---------- */
+.tipo-scroll {
+  overflow-x: auto;
+}
+
+.tipo-num {
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.tipo-num th,
+.tipo-num td {
+  padding: var(--ph-space-4) var(--ph-space-24) var(--ph-space-4) 0;
+  text-align: start;
+}
+
+.tipo-num [data-align="end"] {
+  text-align: end;
+}
+
+.spec-root .tipo-num th {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}

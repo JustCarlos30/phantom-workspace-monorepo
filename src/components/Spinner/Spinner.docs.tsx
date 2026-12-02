@@ -38,7 +38,7 @@ export function SpinnerTokens() {
       label="Tokens de Spinner"
       filas={[
         ['size-icon(-sm · -lg)', '1 · 0,875 · 1,25 rem', 'igual', 'Tamaño.'],
-        ['duration-float', '280 ms', 'igual', 'Una vuelta dura tres veces este valor; con movimiento reducido no gira.'],
+        ['duration-spin', '840 ms', 'igual', 'Una vuelta; con movimiento reducido no gira.'],
       ]}
     />
   );

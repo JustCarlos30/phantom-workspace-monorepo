@@ -1,0 +1,17 @@
+/* Clases de las stories del lienzo; el componente no las usa. */
+
+/* Un canvas por repo bajo pestañas: las pestañas ocupan el alto y el panel activo se queda con el resto. */
+.repos {
+  height: 100%;
+}
+
+.repolist {
+  align-self: flex-start;
+  max-width: 100%;
+  margin: var(--ph-space-8) var(--ph-inset-group) 0;
+}
+
+.repopanel {
+  flex: 1;
+  min-height: 0;
+}

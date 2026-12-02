@@ -116,8 +116,8 @@ export function SurfaceTokens() {
     <TablaTokens
       label="Tokens de Surface"
       filas={[
-        ['well · control-edge', '.975 · canto 6%', '.145 · canto 5%', 'Hundido: fondo y canto interior.'],
-        ['surface · border', 'blanco · negro 10%', '.185 · blanco 10%', 'Plano: fondo y borde fino.'],
+        ['well · well-shadow', '.975 · sombra interior 7%', '.145 · sombra interior 45%', 'Hundido: fondo y sombra del hueco.'],
+        ['surface · border · line', 'blanco · negro 10% · 1px', '.185 · blanco 10% · 1px', 'Plano: fondo y borde fino.'],
         ['bg-elevated · shadow-raised · control-highlight', 'blanco · sombra corta', '.23 · sombra corta', 'Elevado: fondo, sombra de contacto y brillo superior.'],
         ['glass-bg · glass-blur · glass-saturate', 'blanco 46% · 32px · 1,7', 'gris 34% · 32px · 1,7', 'Flotante: material de vidrio.'],
         ['glass-highlight · shadow-float', 'brillo 70% · sombra larga', 'brillo 14% · sombra larga', 'Flotante: brillo y sombra. Respaldo opaco en bg-elevated.'],

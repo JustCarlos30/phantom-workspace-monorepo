@@ -2,7 +2,7 @@
   flex: none;
   width: var(--ph-size-icon);
   height: var(--ph-size-icon);
-  animation: spin calc(var(--ph-duration-float) * 3) linear infinite;
+  animation: spin var(--ph-duration-spin) linear infinite;
 }
 
 .root[data-size="sm"] {

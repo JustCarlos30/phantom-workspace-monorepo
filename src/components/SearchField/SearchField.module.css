@@ -1,6 +1,6 @@
 /* El marco y el control vienen de Field; aquí la lupa, el atajo y el botón de limpiar. */
 .frame {
-  --search-clear: var(--ph-space-24);
+  --search-clear: var(--ph-size-control-xs);
   --search-inset-end: calc((var(--field-height) - var(--search-clear)) / 2);
   --search-clear-radius: calc(var(--field-radius) - var(--search-inset-end));
 
@@ -13,12 +13,9 @@
   appearance: none;
 }
 
-.shortcut {
-  flex: none;
+/* El atajo es un Kbd `plain`; aquí solo su sitio en el marco. */
+.frame .shortcut {
   margin-inline-end: var(--ph-space-6);
-  color: var(--ph-ink-3);
-  font: var(--ph-type-code);
-  letter-spacing: var(--ph-tracking-code);
 }
 
 /* Botón de limpiar: concéntrico con el marco (radio interior = exterior − relleno). */

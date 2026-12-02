@@ -5,7 +5,7 @@
 /* Medidas y tiempos: no dependen del tema. */
 :root {
   /* Grosor de línea: borde de nodo, marco de región y líneas de rejilla. */
-  --ph-canvas-line-width: 1px;
+  --ph-canvas-line-width: var(--ph-line);
 
   /* Ancho de un nodo de tarea. Debe coincidir con NODE_WIDTH de layout.ts. */
   --ph-canvas-node-width: 280px;

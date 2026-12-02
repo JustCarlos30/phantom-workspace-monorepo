@@ -77,14 +77,15 @@ export function SearchFieldTokens() {
       label="Tokens de SearchField"
       filas={[
         ['well', '.975', '.145', 'Fondo `well`: plano hundido.'],
+        ['well-shadow', 'sombra interior 7% + canto 8%', 'sombra interior 45% + canto', 'Sombra del hueco: lo que hunde el plano.'],
         ['glass-bg · glass-blur · glass-saturate', 'blanco 46% · 32px · 1,7', 'gris 34% · 32px · 1,7', 'Fondo `glass`.'],
         ['glass-highlight · control-shadow', 'brillo 70% · sombra 14%', 'brillo 14% · sombra 45%', 'Relieve del vidrio.'],
-        ['border · border-strong', 'negro 10% · 20%', 'blanco 10% · 18%', 'Borde en reposo y al pasar.'],
+        ['border · border-strong · line', 'negro 10% · 20% · 1px', 'blanco 10% · 18% · 1px', 'Borde en reposo y al pasar, y su grosor.'],
         ['field-focus-border', '= tint', 'igual', 'Borde con foco, sin halo.'],
         ['ink · ink-2 · ink-3', '.20 · .45 · .56', '.96 · .74 · .60', 'Valor; botón de limpiar; lupa, placeholder y atajo.'],
         ['fill · fill-hover', '.925 · .90', '.26 · .30', 'Hover y pulsado del botón de limpiar.'],
         ['size-control(-sm · -lg)', '2,25 · 2 · 2,75 rem', 'igual', 'Altura por tamaño.'],
-        ['space-24 · space-6', '1,5 · 0,375 rem', 'igual', 'Lado del botón de limpiar y aire del atajo.'],
+        ['size-control-xs · space-6', '1,5 · 0,375 rem', 'igual', 'Lado del botón de limpiar y aire del atajo.'],
         ['radius-control · radius-pill', '0,625 rem · cápsula', 'igual', 'Radio según `shape`; el del botón es el del marco menos su relleno.'],
         ['type-body · type-code', '14 · 13 mono', 'igual', 'Valor y atajo.'],
       ]}

@@ -41,3 +41,16 @@
 .group[data-size="sm"] {
   gap: var(--ph-space-2);
 }
+
+/* Sin relieve: solo el texto del atajo, para ir dentro de un menú, un tooltip o un campo. */
+.group[data-variant="plain"] .key,
+.key[data-variant="plain"] {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ph-ink-3);
+  line-height: inherit;
+}

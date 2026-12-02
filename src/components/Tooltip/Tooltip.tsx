@@ -1,20 +1,23 @@
 import type { HTMLAttributes, ReactElement, ReactNode, Ref } from 'react';
 import {
-  Keyboard,
   Tooltip as AriaTooltip,
   type TooltipProps as AriaTooltipProps,
   TooltipTrigger,
   type TooltipTriggerComponentProps,
 } from 'react-aria-components';
 import { cx } from '../cx';
+import { Kbd } from '../Kbd/Kbd';
 import { FLOAT_OFFSET } from '../Popover/Popover';
 import styles from './Tooltip.module.css';
+
+/* React Aria fija un z-index en línea al colocar lo flotante; el del sistema entra por la misma vía. */
+const STACK = { zIndex: 'var(--ph-z-tooltip)' };
 
 function Content({ content, shortcut }: { content: ReactNode; shortcut?: string }) {
   return (
     <>
       <span className={styles.text}>{content}</span>
-      {shortcut && <Keyboard className={styles.shortcut}>{shortcut}</Keyboard>}
+      {shortcut && <Kbd variant="plain" size="sm">{shortcut}</Kbd>}
     </>
   );
 }
@@ -64,8 +67,8 @@ export function Tooltip({
       trigger={trigger}
     >
       {children}
-      {/* Oscuro en los dos temas: fija el tema local para que tinta y borde salgan del oscuro. */}
-      <AriaTooltip {...rest} placement={placement} offset={offset} className={cx(styles.root, className)} data-theme="dark">
+      {/* Oscuro en los dos temas: el fondo es `--ph-tooltip-bg` y el tema local hace que tinta y borde salgan del oscuro. */}
+      <AriaTooltip {...rest} placement={placement} offset={offset} className={cx(styles.root, className)} style={STACK} data-theme="dark">
         <Content content={content} shortcut={shortcut} />
       </AriaTooltip>
     </TooltipTrigger>

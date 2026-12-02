@@ -121,9 +121,9 @@ export function TabsTokens() {
       filas={[
         ['ink-2 · ink · ink-disabled', '.45 · .20 · .72', '.74 · .96 · .42', 'Pestaña en reposo, seleccionada o con hover, y deshabilitada.'],
         ['tint', '= color del proyecto', 'igual', 'Indicador del subrayado.'],
-        ['border', 'negro 10%', 'blanco 10%', 'Línea bajo la lista del subrayado.'],
-        ['well · control-edge', '.975 · canto 6%', '.145 · canto 5%', 'Pista hundida de la cápsula.'],
-        ['bg-elevated · shadow-raised · control-highlight', 'blanco · sombra corta · brillo', '.23 · sombra corta · brillo', 'Pulgar elevado de la cápsula.'],
+        ['border · line', 'negro 10% · 1px', 'blanco 10% · 1px', 'Línea bajo la lista del subrayado.'],
+        ['track · well-shadow', '.915 · sombra interior 7%', '.155 · sombra interior 45%', 'Pista hundida de la cápsula.'],
+        ['thumb-raised · shadow-raised · control-highlight', 'blanco · sombra corta · brillo', '.31 · sombra corta · brillo', 'Pulgar elevado de la cápsula.'],
         ['fill · fill-press', '.925 · .875', '.26 · .235', 'Hover y pulsado de una pestaña sin seleccionar (cápsula).'],
         ['size-control · inset-menu', '2,25 · 0,25 rem', 'igual (2 rem en compacta)', 'Altura; relleno de la pista.'],
         ['radius-control · radius-mark', '0,625 · 0,375 rem', 'igual', 'Pista y pulgar, concéntricos.'],

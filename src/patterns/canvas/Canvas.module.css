@@ -199,19 +199,3 @@
   margin: var(--ph-inset-window);
   color: var(--ph-ink-2);
 }
-
-/* Un canvas por repo bajo pestañas: las pestañas ocupan el alto y el panel activo se queda con el resto. */
-.repos {
-  height: 100%;
-}
-
-.repolist {
-  align-self: flex-start;
-  max-width: 100%;
-  margin: var(--ph-space-8) var(--ph-inset-group) 0;
-}
-
-.repopanel {
-  flex: 1;
-  min-height: 0;
-}

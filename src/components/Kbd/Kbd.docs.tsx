@@ -74,7 +74,7 @@ export function KbdTokens() {
       filas={[
         ['bg-elevated', 'blanco', '.23', 'Cara de la tecla: plano elevado.'],
         ['control-highlight · control-edge · control-shadow', 'brillo 60% · canto 6% · sombra 14%', 'brillo 9% · canto 5% · sombra 45%', 'Relieve fino.'],
-        ['ink-2', '.45', '.74', 'Leyenda de la tecla.'],
+        ['ink-2 · ink-3', '.45 · .56', '.74 · .60', 'Leyenda de la tecla; atajo `plain`, sin relieve.'],
         ['type-code · tracking-code', '400 13/20 mono', 'igual', 'Tipografía.'],
         ['space-24 · space-20', '1,5 · 1,25 rem', 'igual', 'Alto y ancho mínimo en md y sm.'],
         ['space-6 · space-4 · space-2', '0,375 · 0,25 · 0,125 rem', 'igual', 'Relleno lateral y separación entre teclas.'],

@@ -12,6 +12,7 @@ import {
   type FieldVariant,
 } from '../Field/Field';
 import { IconButton } from '../IconButton/IconButton';
+import { Kbd } from '../Kbd/Kbd';
 import styles from './SearchField.module.css';
 
 export type SearchFieldSize = FieldSize;
@@ -65,7 +66,7 @@ export function SearchField({
         <FieldFrame size={size} shape={shape} variant={variant} isDisabled={rest.isDisabled} className={styles.frame}>
           <FieldIcon name="search" />
           <Input ref={inputRef} className={cx(fieldStyles.input, styles.input)} placeholder={placeholder} />
-          {shortcut && <kbd className={styles.shortcut}>{shortcut}</kbd>}
+          {shortcut && <Kbd variant="plain" className={styles.shortcut}>{shortcut}</Kbd>}
           <IconButton icon="x" size="sm" aria-label="Limpiar búsqueda" className={styles.clear} />
         </FieldFrame>
       </Field>

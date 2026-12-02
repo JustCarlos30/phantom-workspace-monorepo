@@ -79,7 +79,7 @@ export function SkeletonTokens() {
         ['space-12 · space-8', '0,75 · 0,5 rem', 'igual', 'Alto de línea y separación entre líneas.'],
         ['space-48 · size-control', '3 · 2,25 rem', 'igual', 'Alto por defecto del bloque y diámetro del círculo.'],
         ['radius-mark · radius-control · radius-pill', '0,375 · 0,625 rem · cápsula', 'igual', 'Línea, bloque y círculo.'],
-        ['duration-float · ease-in-out', '280 ms ×7', 'igual', 'Ciclo del brillo; 0 con movimiento reducido.'],
+        ['duration-sweep · ease-in-out', '1960 ms', 'igual', 'Ciclo del brillo; quieto con movimiento reducido.'],
       ]}
     />
   );

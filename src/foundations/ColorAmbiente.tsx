@@ -1,10 +1,49 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Button } from '../components/Button/Button';
+import { Chip } from '../components/Chip/Chip';
+import { Row } from '../components/Row/Row';
+import { Select, type SelectOption } from '../components/Select/Select';
+import { Status } from '../components/Status/Status';
+import { Surface } from '../components/Surface/Surface';
+import { Switch } from '../components/Switch/Switch';
 import { Section, TablaTokens, ThemePair, Uso } from './ColorKit';
-import { TintBlock } from './ColorSistema';
-import { AMBIENT_OPTIONS, HUES, Segmented, type Ambient } from './ColorSpecimen';
 import './specimen.css';
+import './color-extra.specimen.css';
 
-const PILLS: { hue: string; name: string; time: string }[] = [
+export type Hue = 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'cyan';
+export type Ambient = Hue | 'none';
+
+export const HUES: [Hue, string][] = [
+  ['blue', 'Azul'],
+  ['purple', 'Morado'],
+  ['pink', 'Rosa'],
+  ['red', 'Rojo'],
+  ['orange', 'Naranja'],
+  ['yellow', 'Amarillo'],
+  ['green', 'Verde'],
+  ['cyan', 'Cian'],
+];
+
+const AMBIENT_OPTIONS: SelectOption[] = [
+  ...HUES.map(([id, label]) => ({ id, label })),
+  { id: 'none', label: 'Ninguno' },
+];
+
+/** Selector de ambiente de la página: los ocho tonos y «Ninguno». */
+export function AmbientSelect({ value, onChange }: { value: Ambient; onChange: (value: Ambient) => void }) {
+  return (
+    <Select
+      className="cx-select"
+      label="Ambiente"
+      size="sm"
+      options={AMBIENT_OPTIONS}
+      selectedKey={value}
+      onSelectionChange={(key) => { if (key != null) onChange(String(key) as Ambient); }}
+    />
+  );
+}
+
+const PILLS: { hue: Hue; name: string; time: string }[] = [
   { hue: 'blue', name: 'Rediseño del color', time: '00:12:40' },
   { hue: 'purple', name: 'Radar Git', time: '00:03:05' },
   { hue: 'pink', name: 'Dictado por voz', time: '00:00:48' },
@@ -15,50 +54,72 @@ const PILLS: { hue: string; name: string; time: string }[] = [
   { hue: 'cyan', name: 'Navegador interno', time: '02:03:19' },
 ];
 
+/** Píldora de actividad: chip teñido, sigue al ambiente. */
 function Activity() {
-  return (
-    <span className="spec-activity">
-      <span className="spec-dot" aria-hidden="true" />
-      Trabajando · 3 sesiones
-    </span>
-  );
+  return <Chip variant="tinted" status="working">Trabajando · 3 sesiones</Chip>;
 }
 
+/** Punto del proyecto: el color de ambiente en pequeño, junto al nombre. */
 function ProjectDot() {
   return (
-    <span className="spec-topbar-project">
-      <span className="spec-dot" aria-hidden="true" />
-      phantom-workspace
-    </span>
+    <Chip variant="outline">
+      <span className="cx-project">
+        <span className="cx-ambient-dot" aria-hidden="true" />
+        phantom-workspace
+      </span>
+    </Chip>
   );
 }
 
 const FOLLOWS: [string, ReactNode][] = [
-  ['Foco', <button key="f" type="button" className="spec-btn spec-btn-secondary is-focus">Retomar</button>],
-  ['Selección', <span key="s" className="spec-list-row" aria-current="true">Rediseño del color</span>],
-  ['Enlace', <a key="l" href="#spec-am-sigue" className="spec-link">Abrir rama main</a>],
+  ['Foco · recorre con Tab para ver el aro', <Button key="f">Retomar</Button>],
+  ['Selección', <Row key="s" defaultSelected>Rediseño del color</Row>],
+  ['Interruptor encendido', <Switch key="i" defaultSelected aria-label="Seguir la salida" />],
+  ['Enlace', <a key="l" href="#spec-am-sigue" className="cx-link">Abrir rama main</a>],
   ['Píldora de actividad', <Activity key="a" />],
   ['Punto del proyecto', <ProjectDot key="p" />],
 ];
 
 const STAYS: [string, ReactNode][] = [
-  ['Botón primario, en tinta', <button key="b" type="button" className="spec-btn spec-btn-primary">Nueva sesión</button>],
-  ['Estados de proceso', <span key="e" className="spec-state"><span className="spec-dot" style={{ background: 'var(--ph-attention)' }} aria-hidden="true" />Necesita atención</span>],
-  ['Texto', <span key="t" style={{ color: 'var(--ph-ink-2)' }}>Metadatos en ink-2</span>],
+  ['Botón primario, en tinta', <Button key="b" variant="primary">Nueva sesión</Button>],
+  ['Estados de proceso', <Status key="e" status="attention" />],
+  ['Texto', <span key="t" className="cx-muted">Metadatos en ink-2</span>],
 ];
 
 function FollowList({ title, id, items }: { title: string; id: string; items: [string, ReactNode][] }) {
   return (
     <div>
-      <h3 id={id}>{title}</h3>
-      <ul className="spec-follow-list" aria-labelledby={id}>
+      <h3 id={id} className="cx-follow-title">{title}</h3>
+      <ul className="cx-follow-list" aria-labelledby={id}>
         {items.map(([name, node]) => (
           <li key={name}>
-            <span className="spec-follow-name">{name}</span>
+            <span className="cx-follow-name">{name}</span>
             {node}
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Los ocho ambientes, cada uno con lo que lo sigue: enlace, fila seleccionada, interruptor y foco. */
+function TintBlock() {
+  return (
+    <div className="cx-tints">
+      {HUES.map(([hue, label]) => (
+        <Surface key={hue} radius="group" inset="group" data-ambient={hue}>
+          <span className="cx-tint-label">{label}</span>
+          <a href="#spec-am-tonos" className="cx-link">Abrir rama main</a>
+          <div className="cx-stack">
+            <Row defaultSelected>Rediseño del color</Row>
+            <Row>Radar Git</Row>
+          </div>
+          <div className="cx-row">
+            <Switch defaultSelected aria-label={`Interruptor encendido, ambiente ${label}`} />
+            <Button size="sm">Foco</Button>
+          </div>
+        </Surface>
+      ))}
     </div>
   );
 }
@@ -68,44 +129,45 @@ export function ColorAmbiente() {
 
   return (
     <div className="spec spec-root" data-theme="dark" data-ambient={ambient}>
-      <div className="spec-controls">
-        <Segmented label="Ambiente" options={AMBIENT_OPTIONS} value={ambient} onChange={setAmbient} />
+      <div className="cx-controls">
+        <AmbientSelect value={ambient} onChange={setAmbient} />
       </div>
 
       <Section id="spec-am-lienzo" title="El lienzo" lede="canvas-ambient: dos degradados del color del proyecto sobre canvas, más presentes en oscuro. «Ninguno» deja el lienzo neutro.">
         <ThemePair>
-          <div className="spec-ambient-canvas">
+          <div className="cx-ambient-canvas">
             <ProjectDot />
             <Activity />
-            <div className="spec-panel" style={{ padding: 12 }}>Panel opaco: el contenido no se tiñe.</div>
+            <Surface radius="group" inset="group">Panel opaco: el contenido no se tiñe.</Surface>
           </div>
         </ThemePair>
       </Section>
 
       <Section id="spec-am-sigue" title="Qué lo sigue y qué no" lede="El ambiente da el tinte a las señales de interacción y de proyecto; la acción, los estados y el texto no cambian.">
         <ThemePair>
-          <div className="spec-follow">
+          <div className="cx-follow">
             <FollowList title="Lo sigue" id="spec-am-si" items={FOLLOWS} />
             <FollowList title="No lo sigue" id="spec-am-no" items={STAYS} />
           </div>
         </ThemePair>
       </Section>
 
-      <Section id="spec-am-tonos" title="Los ocho tonos" lede="Enlace, fila seleccionada, interruptor encendido y aro de foco en cada ambiente.">
+      <Section id="spec-am-tonos" title="Los ocho tonos" lede="Enlace, fila seleccionada, interruptor encendido y aro de foco en cada ambiente. El aro aparece al llegar al botón con Tab.">
         <ThemePair>
           <TintBlock />
         </ThemePair>
       </Section>
 
-      <Section id="spec-am-pildoras" title="Píldoras de sesión" lede="Un negro, o un blanco, con el tono de la sesión. El texto siempre en tinta.">
+      <Section id="spec-am-pildoras" title="Píldoras de sesión" lede="Cada sesión lleva su tono: chip teñido con el relleno suave y el texto en la versión texto de ese tono.">
         <ThemePair>
-          <ul className="spec-pills" aria-label="Píldoras de sesión">
+          <ul className="cx-pills" aria-label="Píldoras de sesión">
             {PILLS.map((p) => (
-              <li key={p.hue} className="ph-pill-tinted" style={{ '--c': `var(--ph-sys-${p.hue})` } as CSSProperties}>
-                <span className="spec-dot" aria-hidden="true" />
-                <span className="spec-pill-name">{p.name}</span>
-                <span className="spec-pill-time">{p.time}</span>
-                <span className="spec-visually-hidden">, {HUES.find(([h]) => h === p.hue)?.[1]}</span>
+              <li key={p.hue} data-ambient={p.hue}>
+                <Chip variant="tinted">
+                  {p.name}
+                  <span className="cx-pill-time">{p.time}</span>
+                  <span className="spec-visually-hidden">, {HUES.find(([h]) => h === p.hue)?.[1]}</span>
+                </Chip>
               </li>
             ))}
           </ul>
@@ -120,7 +182,7 @@ export function AmbienteUso() {
     <Uso
       si={[
         {
-          ejemplo: <span className="spec-list-row" aria-current="true">Rediseño del color</span>,
+          ejemplo: <Row defaultSelected>Rediseño del color</Row>,
           texto: 'La fila seleccionada toma tint-soft del proyecto: sabes dónde estás.',
         },
         {
@@ -130,15 +192,17 @@ export function AmbienteUso() {
       ]}
       no={[
         {
-          ejemplo: <button type="button" className="spec-btn" style={{ background: 'var(--ph-ambient)', color: 'var(--ph-on-sys)' }}>Nueva sesión</button>,
+          ejemplo: <Button variant="primary" className="cx-wrong-action">Nueva sesión</Button>,
           texto: 'Botón primario en el color del proyecto: la acción va siempre en tinta.',
         },
         {
           ejemplo: (
-            <span className="spec-state">
-              <span className="spec-dot" style={{ background: 'var(--ph-ambient)' }} aria-hidden="true" />
-              Trabajando
-            </span>
+            <Chip variant="outline">
+              <span className="cx-project">
+                <span className="cx-ambient-dot" aria-hidden="true" />
+                Trabajando
+              </span>
+            </Chip>
           ),
           texto: 'Estado en el color del proyecto: con ambiente rojo parecería un error.',
         },

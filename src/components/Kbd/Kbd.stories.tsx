@@ -8,6 +8,7 @@ const meta = {
   args: { keys: ['⌘', 'K'], size: 'md', label: 'Comando K' },
   argTypes: {
     size: { control: 'inline-radio', options: ['sm', 'md'] },
+    variant: { control: 'inline-radio', options: ['key', 'plain'] },
     keys: { control: 'object' },
   },
 } satisfies Meta<typeof Kbd>;
@@ -19,6 +20,9 @@ export const Default: Story = {};
 export const Playground: Story = { args: { keys: ['⌘', '⇧', 'P'], label: 'Comando Mayúsculas P' } };
 export const SingleKey: Story = { args: { keys: undefined, children: 'Esc', label: undefined } };
 export const Small: Story = { args: { size: 'sm' } };
+
+/** Sin relieve: como va dentro de un menú, un tooltip o un campo de búsqueda. */
+export const Plain: Story = { args: { variant: 'plain', keys: undefined, children: '⌘K' } };
 export const Words: Story = { args: { keys: ['Ctrl', 'Alt', 'T'], label: 'Control Alt T' } };
 
 export const Matrix: Story = {

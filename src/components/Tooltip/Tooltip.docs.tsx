@@ -81,15 +81,18 @@ export function TooltipTokens() {
     <TablaTokens
       label="Tokens de Tooltip"
       filas={[
-        ['bg-elevated (tema oscuro) al 82%', '.23 al 82%', 'igual', 'Vidrio oscuro: el elemento fija data-theme="dark".'],
+        ['tooltip-bg', '.24 al 92%', '.30 al 92%', 'Vidrio oscuro en los dos temas; el elemento fija data-theme="dark" para tinta y borde.'],
         ['glass-blur · glass-saturate', '32px · 1,7', 'igual', 'Desenfoque de lo de detrás.'],
-        ['glass-highlight · border', 'brillo 14% · blanco 10%', 'igual', 'Canto superior y borde, del tema oscuro.'],
+        ['glass-highlight · border · line', 'brillo 14% · blanco 10% · 1px', 'igual', 'Canto superior y borde, del tema oscuro.'],
         ['shadow-raised', 'contacto 50%', 'igual', 'Sombra corta: es pequeño y va pegado al control.'],
-        ['ink · ink-3', '.96 · .6', 'igual', 'Texto y atajo, del tema oscuro.'],
+        ['ink · ink-3', '.96 · .6', 'igual', 'Texto y atajo (un `Kbd` sin relieve), del tema oscuro.'],
         ['type-micro · type-code', '12/500 · mono 13', 'igual', 'Texto y atajo.'],
         ['space-4 · space-8 · gap-related', '0,25 · 0,5 · 0,75 rem', 'igual', 'Relleno y separación con el atajo.'],
         ['radius-mark', '0,375 rem', 'igual', 'Radio.'],
+        ['width-tooltip', '15 rem', 'igual', 'Ancho máximo: a partir de ahí el texto parte línea.'],
+        ['z-tooltip', '400', 'igual', 'Apilado: por encima de todo lo demás.'],
         ['float-offset', '6px', 'igual', 'Distancia al control.'],
+        ['scale-in · scale-out', '.92 · .96', 'igual', 'Escala desde la que entra y hasta la que sale.'],
         ['duration-float · duration-exit', '280 · 140 ms', 'igual', 'Entrada desde el control y salida.'],
       ]}
     />

@@ -1,3 +1,9 @@
+import { Button } from '../components/Button/Button';
+import { Dialog, DialogSurface } from '../components/Dialog/Dialog';
+import { Menu } from '../components/Menu/Menu';
+import { Separator } from '../components/Separator/Separator';
+import { Skeleton } from '../components/Skeleton/Skeleton';
+import { Surface } from '../components/Surface/Surface';
 import { Section, TablaTokens, ThemePair, TokenName, Uso } from './ColorKit';
 import './specimen.css';
 
@@ -36,35 +42,40 @@ function LayerLabel({ token, use }: { token: string; use: string }) {
 function Layers() {
   return (
     <div className="spec-stack">
-      <div className="spec-layer spec-layer-canvas">
+      <div className="spec-layer-canvas">
         <LayerLabel token="canvas" use="El lienzo: fondo de la ventana." />
-        <div className="spec-layer spec-layer-surface">
+        <Surface radius="group" inset="group">
           <LayerLabel token="surface" use="Paneles: terminal, sesiones, diff." />
-          <div className="spec-layer spec-layer-well">
+          <Surface plane="well" radius="control" inset="group">
             <LayerLabel token="well" use="Hundido dentro de un panel: terminal, código." />
-          </div>
-        </div>
-        <div className="spec-layer spec-layer-elevated">
-          <LayerLabel token="bg-elevated" use="Menús y popovers, encima de todo." />
-          <ul className="spec-menu" aria-label="Menú de ejemplo">
-            <li>Renombrar sesión</li>
-            <li>Duplicar</li>
-            <li>Cerrar</li>
-          </ul>
-        </div>
+          </Surface>
+        </Surface>
+        <Surface plane="raised" radius="group" inset="group" className="spec-layer-elevated">
+          <LayerLabel token="bg-elevated" use="Lo elevado; respaldo opaco de menús y popovers." />
+          <Menu aria-label="Menú de ejemplo" className="spec-layer-menu">
+            <Menu.Item id="renombrar" icon="file">Renombrar sesión</Menu.Item>
+            <Menu.Item id="duplicar" icon="copy">Duplicar</Menu.Item>
+            <Menu.Item id="cerrar" icon="x">Cerrar</Menu.Item>
+          </Menu>
+        </Surface>
       </div>
 
       <div className="spec-scrim-demo">
-        <div className="spec-scrim-content" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
+        <Surface radius="group" inset="group" aria-hidden="true">
+          <Skeleton lines={8} />
+        </Surface>
         <div className="spec-scrim">
-          <div className="spec-dialog" role="group" aria-label="Diálogo de ejemplo">
-            <LayerLabel token="bg-scrim" use="Velo tras un diálogo." />
-            <LayerLabel token="bg-elevated" use="El diálogo, sobre el velo." />
-          </div>
+          <DialogSurface size="sm" role="group" aria-label="Diálogo de ejemplo">
+            <Dialog.Header title="¿Cerrar la sesión?" description="El velo atenúa lo de detrás; el diálogo va encima." />
+            <Dialog.Body>
+              <LayerLabel token="bg-scrim" use="Velo tras un diálogo." />
+              <LayerLabel token="bg-elevated" use="Respaldo opaco del diálogo, sobre el velo." />
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button variant="ghost">Cancelar</Button>
+              <Button variant="primary">Cerrar sesión</Button>
+            </Dialog.Footer>
+          </DialogSurface>
         </div>
       </div>
     </div>
@@ -91,46 +102,56 @@ function Labels() {
   );
 }
 
+const FILLS: [string, string][] = [
+  ['fill', 'Reposo'],
+  ['fill-hover', 'Hover'],
+  ['fill-press', 'Pulsado'],
+];
+
 function Fills() {
   return (
-    <div className="spec-row">
-      {(['fill', 'fill-hover', 'fill-press'] as const).map((f) => (
-        <div key={f} className="spec-fill-sample">
-          <button type="button" className="spec-btn spec-btn-secondary" style={{ background: `var(--ph-${f})` }}>
-            Retomar
-          </button>
-          <TokenName name={f} />
+    <div className="spec-fills">
+      <div className="spec-fill-sample">
+        <Button>Retomar</Button>
+        <span className="spec-note">Pasa el cursor y pulsa.</span>
+      </div>
+      {FILLS.map(([token, estado]) => (
+        <div key={token} className="spec-fill-sample">
+          <span className="spec-fill-chip" style={{ background: `var(--ph-${token})` }} aria-hidden="true" />
+          <span className="spec-note">{estado}</span>
+          <TokenName name={token} />
         </div>
       ))}
     </div>
   );
 }
 
+const SEPARADAS: [string, string | null, 'default' | 'strong' | null][] = [
+  ['Rediseño del color', 'border', 'default'],
+  ['Radar Git', 'border', 'default'],
+  ['Servicios Docker', 'border-strong', 'strong'],
+  ['Dictado por voz', null, null],
+];
+
 function Separators() {
   return (
-    <ul className="spec-sep-list" aria-label="Filas separadas">
-      <li>
-        <span>Rediseño del color</span>
-        <TokenName name="border" />
-      </li>
-      <li>
-        <span>Radar Git</span>
-        <TokenName name="border" />
-      </li>
-      <li className="spec-sep-strong">
-        <span>Servicios Docker</span>
-        <TokenName name="border-strong" />
-      </li>
-      <li>
-        <span>Dictado por voz</span>
-      </li>
-    </ul>
+    <Surface inset="none" radius="group" role="list" aria-label="Filas separadas">
+      {SEPARADAS.map(([nombre, token, tono]) => (
+        <div key={nombre} role="listitem">
+          <div className="spec-sep-row">
+            <span>{nombre}</span>
+            {token && <TokenName name={token} />}
+          </div>
+          {tono && <Separator tone={tono} />}
+        </div>
+      ))}
+    </Surface>
   );
 }
 
 export function ColorFondos() {
   return (
-    <div className="spec spec-root">
+    <div className="spec spec-root" data-theme="dark">
       <Section id="spec-f-capas" title="Fondos" lede="Cuatro capas reales: cada una se apoya sobre la anterior.">
         <ThemePair>
           <Layers />
@@ -174,7 +195,7 @@ export function ColorFondos() {
   );
 }
 
-const box = (bg: string) => ({ flex: '1 1 200px', padding: 12, background: `var(--ph-${bg})`, border: '1px solid var(--ph-border)', borderRadius: 6 });
+const nota = { color: 'var(--ph-ink-2)' } as const;
 
 export function FondosUso() {
   return (
@@ -182,18 +203,20 @@ export function FondosUso() {
       si={[
         {
           ejemplo: (
-            <div style={box('surface')}>
-              <div className="spec-session-name">Rediseño del color</div>
-              <div style={{ color: 'var(--ph-ink-2)' }}>feature/vidrio · 3 archivos</div>
-            </div>
+            <Surface radius="group" inset="group" className="spec-grow spec-tight">
+              <span className="spec-ink-sample">Rediseño del color</span>
+              <span style={nota}>feature/vidrio · 3 archivos</span>
+            </Surface>
           ),
           texto: 'Nombre de sesión en ink y metadatos en ink-2: la jerarquía sale del contraste.',
         },
         {
           ejemplo: (
-            <div style={box('surface')}>
-              <div className="spec-mono-block spec-term" style={{ borderRadius: 4 }}>$ git status</div>
-            </div>
+            <Surface radius="group" inset="group" className="spec-grow">
+              <Surface plane="well" radius="control" inset="group">
+                <span className="spec-mono">$ git status</span>
+              </Surface>
+            </Surface>
           ),
           texto: 'well hunde la terminal dentro de su panel surface.',
         },
@@ -201,17 +224,17 @@ export function FondosUso() {
       no={[
         {
           ejemplo: (
-            <div style={box('surface')}>
-              <div style={{ color: 'var(--ph-ink-3)' }}>Rediseño del color</div>
-            </div>
+            <Surface radius="group" inset="group" className="spec-grow">
+              <span style={{ color: 'var(--ph-ink-3)' }}>Rediseño del color</span>
+            </Surface>
           ),
           texto: 'ink-3 para contenido principal: se queda en marcas de tiempo y números de línea.',
         },
         {
           ejemplo: (
-            <div style={{ ...box('well'), minHeight: 56 }}>
-              <span style={{ color: 'var(--ph-ink-2)' }}>Página entera sobre well</span>
-            </div>
+            <Surface plane="well" radius="group" inset="panel" className="spec-grow">
+              <span style={nota}>Página entera sobre well</span>
+            </Surface>
           ),
           texto: 'well como fondo de página: pierde el efecto de hundido; la página va en canvas.',
         },

@@ -11,7 +11,7 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--ph-inset-group);
-  border: 1px solid var(--notice-border);
+  border: var(--ph-line) solid var(--notice-border);
   border-radius: var(--ph-radius-group);
   background: var(--notice-bg);
   box-shadow: var(--notice-shadow);
@@ -27,7 +27,7 @@
 .root[data-tone="warning"] {
   --notice-bg: var(--ph-alert-warning-bg);
   --notice-border: var(--ph-alert-warning-border);
-  --notice-icon: var(--ph-alert-warning-solid);
+  --notice-icon: var(--ph-alert-warning-ink);
 }
 
 .root[data-tone="danger"] {

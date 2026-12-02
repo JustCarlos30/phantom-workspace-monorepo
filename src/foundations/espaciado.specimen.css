@@ -1,6 +1,15 @@
-/* Páginas de Espaciado. Margen, relleno, gap, radio, sombra y duración, siempre con tokens --ph-*. */
+/* Páginas de Espaciado. Solo disposición y anotaciones de medida: los controles son los de la librería.
+   Todo valor sale de tokens --ph-*; los únicos px son los de los contraejemplos «fuera de escala». */
 
-/* ---------- Escala ---------- */
+.esp,
+.esp-gap,
+.esp-cota-relleno,
+.esp-cota-hueco {
+  /* Tinta de las cotas: el color del proyecto, translúcido para no tapar la pieza que mide. */
+  --esp-cota: color-mix(in oklab, var(--ph-ambient) 42%, transparent);
+}
+
+/* ---------- Listas de piezas ---------- */
 .esp-scale,
 .esp-list {
   display: flex;
@@ -18,6 +27,7 @@
   gap: var(--ph-gap-group);
 }
 
+/* ---------- Escala ---------- */
 .esp-scale-row {
   display: grid;
   grid-template-columns: var(--ph-space-48) var(--ph-space-48) minmax(0, 1fr);
@@ -43,6 +53,7 @@
 .esp-px {
   color: var(--ph-ink-2);
   font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
   white-space: nowrap;
 }
 
@@ -50,47 +61,56 @@
   min-width: 0;
   color: var(--ph-ink-2);
   font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
-/* ---------- Separación y alturas ---------- */
+/* ---------- Pieza: demostración sobre plano hundido y su leyenda ---------- */
 .esp-item {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-gap-related);
+  gap: var(--ph-gap-inline);
   min-width: 0;
 }
 
 .esp-demo {
   display: flex;
+  align-items: center;
   min-width: 0;
   padding: var(--ph-inset-panel);
   border-radius: var(--ph-radius-group);
   background: var(--ph-well);
   color: var(--ph-ink);
   font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
 }
 
 .esp-demo > * {
   min-width: 0;
 }
 
-.esp-demo > .demo-row {
-  flex: 1;
-}
-
 .esp-measure {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ph-gap-related);
+  align-items: baseline;
+  gap: var(--ph-space-4) var(--ph-gap-related);
   color: var(--ph-ink-2);
   font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
+/* Ocupa todo el ancho disponible (filas, listas, superficies). */
+.esp-ancho {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---------- Flujo con separadores medidos ---------- */
 .esp-flow {
   display: flex;
   flex-direction: column;
   flex: 1;
+  min-width: 0;
 }
 
 .esp-flow[data-axis="x"] {
@@ -99,10 +119,12 @@
   align-items: center;
 }
 
+/* El hueco medido: mide exactamente su token y se pinta para verlo. */
 .esp-gap {
+  position: relative;
   flex: none;
   align-self: stretch;
-  background: var(--ph-selection);
+  background: var(--esp-cota);
 }
 
 .esp-gap[data-axis="x"] {
@@ -114,8 +136,196 @@
   height: var(--esp-size);
 }
 
+/* Cota con rótulo a la derecha, fuera de la superficie que anota. */
+.esp-gap[data-label]::after {
+  content: attr(data-label);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + var(--ph-inset-panel) + var(--ph-gap-related));
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+  translate: 0 -50%;
+}
+
 .esp-actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ph-gap-related);
+}
+
+.esp-actions[data-fin] {
+  justify-content: flex-end;
+}
+
+/* ---------- Cota sobre la pieza real ---------- */
+.esp-cota {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.esp-cota[data-ancho] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* Relleno: un marco del grosor del token, encima de la pieza. */
+.esp-cota-relleno {
+  position: absolute;
+  inset: 0;
+  border: var(--esp-size) solid var(--esp-cota);
+  border-radius: var(--esp-radius, 0);
+  pointer-events: none;
+}
+
+.esp-cota-relleno[data-lados="x"] {
+  border-block-width: 0;
+}
+
+/* La pieza ya trae su borde fino: el marco empieza dentro de él. */
+.esp-cota-relleno[data-borde] {
+  inset: var(--ph-line);
+  border-radius: calc(var(--esp-radius, 0) - var(--ph-line));
+}
+
+/* Hueco interior: una franja colocada con los mismos tokens que usa la pieza. */
+.esp-cota-hueco {
+  position: absolute;
+  background: var(--esp-cota);
+  pointer-events: none;
+}
+
+.esp-cota-hueco[data-axis="x"] {
+  top: 0;
+  bottom: 0;
+  left: var(--esp-inicio);
+  width: var(--esp-size);
+}
+
+.esp-cota-hueco[data-axis="y"] {
+  top: var(--esp-inicio);
+  right: 0;
+  left: 0;
+  height: var(--esp-size);
+}
+
+/* ---------- Formulario anotado ---------- */
+.esp-form {
+  width: 100%;
+  min-width: 0;
+  /* Sitio para los rótulos de las cotas, a la derecha de la superficie. */
+  padding-right: calc(var(--ph-space-48) * 3);
+}
+
+/* Las cotas ocupan el sitio del gap real: mismo token, ahora visible. */
+.esp-sin-gap.esp-sin-gap.esp-sin-gap {
+  gap: 0;
+}
+
+/* ---------- Alturas ---------- */
+.esp-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  margin-bottom: var(--ph-gap-section);
+}
+
+.esp-rotulo {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.esp-alturas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--ph-gap-group);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.esp-alturas + .esp-alturas {
+  margin-top: var(--ph-gap-group);
+}
+
+.esp-alturas[data-pila] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.esp-altura {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.esp-altura[data-ancho] {
+  flex: 1 1 calc(var(--ph-space-48) * 2.5);
+}
+
+.esp-alturas[data-pila] > .esp-altura {
+  flex: none;
+}
+
+.esp-altura-pieza {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.esp-altura-pieza > :not(.esp-regla) {
+  flex: 1;
+  min-width: 0;
+}
+
+.esp-altura:not([data-ancho]) .esp-altura-pieza > :not(.esp-regla) {
+  flex: none;
+}
+
+/* Regla: un corchete que mide exactamente el token de altura, dentro del mismo contenedor de densidad. */
+.esp-regla {
+  flex: none;
+  width: var(--ph-space-6);
+  height: var(--esp-size);
+  border: var(--ph-line) solid var(--ph-tint);
+  border-right: 0;
+  transition: height var(--ph-duration-control) var(--ph-ease-out);
+}
+
+/* ---------- Contraejemplos: valores fuera de la escala, a propósito ---------- */
+.esp-mal-margen-a {
+  margin-left: 14px;
+}
+
+.esp-mal-margen-b {
+  margin-left: 3px;
+}
+
+.esp-mal-relleno.esp-mal-relleno.esp-mal-relleno {
+  gap: 11px;
+  padding: 13px;
+}
+
+.esp-mal-altura.esp-mal-altura.esp-mal-altura {
+  height: 30px;
+}
+
+.esp-mal-lejos.esp-mal-lejos.esp-mal-lejos {
+  gap: var(--ph-gap-section);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esp-regla {
+    transition-duration: 0s;
+  }
 }

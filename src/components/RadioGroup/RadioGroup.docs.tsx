@@ -97,13 +97,13 @@ export function RadioGroupTokens() {
     <TablaTokens
       label="Tokens de RadioGroup"
       filas={[
-        ['well · border-strong', '.975 · negro 20%', '.145 · blanco 18%', 'Círculo sin elegir: hueco hundido con canto.'],
+        ['well · well-shadow · border-strong · line', '.975 · sombra interior · negro 20% · 1px', '.145 · sombra interior · blanco 18% · 1px', 'Círculo sin elegir: hueco hundido con canto.'],
         ['fill · fill-press', '.925 · .875', '.26 · .235', 'Hover y pulsado del círculo sin elegir.'],
-        ['control-on', '= tint', '= tint al 76% sobre negro', 'Círculo elegido.'],
+        ['control-on · control-on-hover', '= tint · tint 88% + tinta', '= tint al 76% sobre negro · 88% + tinta', 'Círculo elegido, en reposo y al pasar.'],
         ['thumb · thumb-shadow', 'blanco + sombra', 'igual', 'El punto: siempre blanco.'],
         ['action-highlight · control-shadow · control-sheen', 'brillo 20% · sombra 14%', 'canto inferior · sombra 45%', 'Relieve del círculo elegido.'],
         ['danger', '= sys-red-text', 'igual', 'Canto del círculo inválido.'],
-        ['space-16 + space-2 · space-8', '1,125 · 0,5 rem', 'igual', 'Diámetro del círculo y del punto.'],
+        ['size-mark · space-8', '1,125 · 0,5 rem', 'igual', 'Diámetro del círculo y del punto.'],
         ['size-row · gap-related · gap-stack · gap-group', '2 · 0,75 · 0,125 · 1,25 rem', '1,75 · 0,5 rem en compacta', 'Alto de opción, separación con la etiqueta, entre filas y entre opciones en horizontal.'],
         ['type-micro · type-control · type-support · ink-2', '—', '—', 'Etiqueta de grupo, de opción y descripción.'],
         ['disabled-opacity', '.45', '.45', 'Grupo u opción deshabilitados.'],

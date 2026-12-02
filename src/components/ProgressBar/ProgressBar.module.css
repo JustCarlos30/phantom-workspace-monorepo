@@ -45,17 +45,15 @@
   color: var(--ph-danger);
 }
 
-/* Pista hundida con canto fino. */
+/* Pista hundida: el tramo va dentro del hueco. */
 .track {
-  --progress-track-shadow: var(--ph-control-edge);
-
   position: relative;
   display: block;
   overflow: hidden;
   height: var(--ph-space-6);
   border-radius: var(--ph-radius-pill);
-  background: var(--ph-fill);
-  box-shadow: var(--progress-track-shadow);
+  background: var(--ph-track);
+  box-shadow: var(--ph-well-shadow);
 }
 
 .root[data-size="sm"] .track {
@@ -93,7 +91,7 @@
 /* Indeterminado: un tramo corto que barre la pista despacio. */
 .fill[data-indeterminate] {
   width: 36%;
-  animation: sweep calc(var(--ph-duration-float) * 7) var(--ph-ease-in-out) infinite;
+  animation: sweep var(--ph-duration-sweep) var(--ph-ease-in-out) infinite;
 }
 
 @keyframes sweep {

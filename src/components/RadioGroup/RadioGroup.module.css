@@ -32,10 +32,10 @@
 }
 
 .radio {
-  --radio-size: calc(var(--ph-space-16) + var(--ph-space-2));
+  --radio-size: var(--ph-size-mark);
   --radio-pad: calc((var(--ph-size-row) - 1lh) / 2) 0;
   --radio-bg: var(--ph-well);
-  --radio-shadow: inset 0 0 0 1px var(--ph-border-strong);
+  --radio-shadow: var(--ph-well-shadow), inset 0 0 0 var(--ph-line) var(--ph-border-strong);
   --radio-sheen: none;
 
   display: inline-flex;
@@ -124,7 +124,7 @@
 }
 
 .radio[data-selected][data-hovered] {
-  --radio-bg: color-mix(in oklab, var(--ph-control-on) 90%, var(--ph-ink));
+  --radio-bg: var(--ph-control-on-hover);
 }
 
 .radio[data-selected] .circle {
@@ -144,11 +144,11 @@
 
 /* Inválido: el rojo va solo en el canto del círculo. */
 .radio[data-invalid] {
-  --radio-shadow: inset 0 0 0 1px var(--ph-danger);
+  --radio-shadow: inset 0 0 0 var(--ph-line) var(--ph-danger);
 }
 
 .radio[data-invalid][data-selected] {
-  --radio-shadow: var(--ph-action-highlight), 0 0 0 1px var(--ph-surface), 0 0 0 2px var(--ph-danger);
+  --radio-shadow: var(--ph-action-highlight), 0 0 0 var(--ph-line) var(--ph-surface), 0 0 0 calc(var(--ph-line) * 2) var(--ph-danger);
 }
 
 .radio[data-focus-visible] .circle {

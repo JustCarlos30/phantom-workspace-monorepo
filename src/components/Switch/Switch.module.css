@@ -63,6 +63,10 @@
   outline-offset: var(--ph-focus-ring-offset);
 }
 
+.root[data-selected][data-hovered] .track {
+  background: var(--ph-control-on-hover);
+}
+
 .root[data-disabled] {
   opacity: var(--ph-disabled-opacity);
   cursor: default;

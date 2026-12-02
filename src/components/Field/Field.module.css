@@ -28,14 +28,16 @@
   letter-spacing: var(--ph-tracking-micro);
 }
 
-/* Marco: plano hundido con borde fino. El borde es una sombra interior para no mover la caja. */
+/* Marco: plano hundido con borde fino. El borde es una sombra interior para no mover la caja;
+   debajo va la sombra del hueco, que es lo que lo hunde. */
 .frame {
   --field-height: var(--ph-size-control);
   --field-radius: var(--ph-radius-control);
   --field-bg: var(--ph-well);
   --field-border: var(--ph-border);
   --field-ink: var(--ph-ink);
-  --field-shadow: inset 0 0 0 1px var(--field-border);
+  --field-well: var(--ph-well-shadow);
+  --field-shadow: var(--field-well), inset 0 0 0 var(--ph-line) var(--field-border);
   --field-pad-block: calc((var(--field-height) - 1lh) / 2);
 
   display: flex;
@@ -72,7 +74,7 @@
 /* Vidrio: solo sobre lo que flota. El material lo pone el marco; el borde sigue marcando estado. */
 .frame[data-variant="glass"] {
   --field-bg: var(--ph-glass-bg);
-  --field-shadow: var(--ph-glass-highlight), inset 0 0 0 1px var(--field-border), var(--ph-control-shadow);
+  --field-shadow: var(--ph-glass-highlight), inset 0 0 0 var(--ph-line) var(--field-border), var(--ph-control-shadow);
 
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
 }
@@ -108,6 +110,7 @@
 .root[data-readonly] .frame,
 .frame[data-readonly] {
   --field-bg: transparent;
+  --field-well: 0 0 transparent;
 
   cursor: default;
 }

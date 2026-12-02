@@ -64,7 +64,7 @@ export function ProgressBarTokens() {
     <TablaTokens
       label="Tokens de ProgressBar"
       filas={[
-        ['fill · control-edge', '.925 · canto 6%', '.26 · canto 5%', 'Pista hundida.'],
+        ['track · well-shadow', '.915 · sombra interior 7%', '.155 · sombra interior 45%', 'Pista hundida.'],
         ['control-on · control-sheen', 'tinte 100% · brillo', 'tinte 76% · brillo', 'Tramo de avance.'],
         ['attention · sys-red', 'amarillo · rojo vivos', 'igual', 'Tramo del Meter al pasar los umbrales.'],
         ['sys-yellow-text · danger', 'texto ≥ 4,5:1', 'igual', 'Icono y cifra del Meter con tono.'],
@@ -73,7 +73,8 @@ export function ProgressBarTokens() {
         ['space-6 · space-4', '0,375 · 0,25 rem', 'igual', 'Grosor md y sm.'],
         ['gap-inline · gap-related', '0,5 · 0,75 rem', 'igual', 'Entre cabecera y pista; entre etiqueta y valor.'],
         ['radius-pill', '9999px', 'igual', 'Pista y tramo.'],
-        ['duration-float · ease-out · ease-in-out', '280 ms (barrido ×7)', 'igual', 'Cambio de valor y barrido indeterminado.'],
+        ['duration-float · ease-out', '280 ms', 'igual', 'Cambio de valor.'],
+        ['duration-sweep · ease-in-out', '1960 ms', 'igual', 'Barrido indeterminado; quieto con movimiento reducido.'],
       ]}
     />
   );

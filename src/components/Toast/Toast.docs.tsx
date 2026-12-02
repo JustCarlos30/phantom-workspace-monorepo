@@ -19,10 +19,10 @@ export function ToastQueueDemo() {
   const [queue] = useState(() => createToastQueue());
   return (
     <>
-      <Button variant="glass" shape="pill" icon="check" onPress={() => queue.add(SAMPLES.success)}>Rama publicada</Button>
+      <Button variant="glass" shape="pill" icon="success" onPress={() => queue.add(SAMPLES.success)}>Rama publicada</Button>
       <Button variant="glass" shape="pill" icon="info" onPress={() => queue.add(SAMPLES.info)}>Sesión retomada</Button>
       <Button variant="glass" shape="pill" icon="warning" onPress={() => queue.add(SAMPLES.warning)}>Espera respuesta</Button>
-      <Button variant="glass" shape="pill" icon="warning" onPress={() => queue.add({ ...SAMPLES.danger, duration: 0 })}>Fallo que no se va solo</Button>
+      <Button variant="glass" shape="pill" icon="error" onPress={() => queue.add({ ...SAMPLES.danger, duration: 0 })}>Fallo que no se va solo</Button>
       <Button variant="glass" shape="pill" icon="x" onPress={() => queue.clear()}>Cerrar todos</Button>
       <ToastRegion queue={queue} />
     </>
@@ -86,10 +86,13 @@ export function ToastTokens() {
       label="Tokens de Toast"
       filas={[
         ['glass-bg · glass-blur · glass-saturate', 'blanco 46% · 32px · 1,7', 'gris 34% · 32px · 1,7', 'Material del aviso.'],
-        ['glass-highlight · border · shadow-float', 'brillo 70% · negro 10%', 'brillo 14% · blanco 10%', 'Canto, borde y sombra del plano flotante.'],
+        ['glass-highlight · border · line · shadow-float', 'brillo 70% · negro 10% · 1px', 'brillo 14% · blanco 10% · 1px', 'Canto, borde y sombra del plano flotante.'],
         ['bg-elevated', '1', '.23', 'Respaldo opaco si no hay backdrop-filter.'],
-        ['alert-info-solid · -success- · -warning- · -danger-', '= sys-blue · green · yellow · red', 'igual', 'Color del icono según el tono.'],
+        ['alert-info-solid · -success- · -danger-', '= sys-blue · green · red', 'igual', 'Color del icono de info, éxito y error.'],
+        ['alert-warning-ink', '= amarillo de texto', '= amarillo de texto', 'Icono de aviso: el amarillo vivo no llega a 3:1 sobre vidrio claro.'],
         ['radius-group · inset-group', '0,875 · 1 rem', 'igual', 'Radio y relleno.'],
+        ['width-toast', '22,5 rem', 'igual', 'Ancho del aviso.'],
+        ['z-toast', '300', 'igual', 'Apilado de la región: sobre las ventanas, bajo los tooltips.'],
         ['gap-related · gap-stack', '0,75 · 0,125 rem', 'igual', 'Entre icono, texto y cerrar; entre título y texto; entre avisos.'],
         ['type-control · type-support', '14/500 · 13/400', 'igual', 'Título y texto.'],
         ['ink · ink-2', '.2 · .45', '.96 · .74', 'Título y texto.'],

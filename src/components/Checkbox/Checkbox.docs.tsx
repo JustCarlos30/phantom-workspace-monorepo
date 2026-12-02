@@ -55,14 +55,14 @@ export function CheckboxTokens() {
     <TablaTokens
       label="Tokens de Checkbox"
       filas={[
-        ['well · border-strong', '.975 · negro 20%', '.145 · blanco 18%', 'Caja sin marcar: hueco hundido con canto.'],
+        ['well · well-shadow · border-strong · line', '.975 · sombra interior · negro 20% · 1px', '.145 · sombra interior · blanco 18% · 1px', 'Caja sin marcar: hueco hundido con canto.'],
         ['fill · fill-press', '.925 · .875', '.26 · .235', 'Hover y pulsado de la caja sin marcar.'],
-        ['control-on', '= tint', '= tint al 76% sobre negro', 'Caja marcada o indeterminada.'],
+        ['control-on · control-on-hover', '= tint · tint 88% + tinta', '= tint al 76% sobre negro · 88% + tinta', 'Caja marcada o indeterminada, en reposo y al pasar.'],
         ['thumb', 'blanco', 'igual', 'La marca: siempre blanca.'],
         ['action-highlight · control-shadow · control-sheen', 'brillo 20% · sombra 14%', 'canto inferior · sombra 45%', 'Relieve de la caja marcada; se aplana al pulsar.'],
         ['danger', '= sys-red-text', 'igual', 'Canto de la caja inválida.'],
         ['radius-mark', '0,375 rem', 'igual', 'Radio de la caja.'],
-        ['space-16 + space-2', '1,125 rem', 'igual', 'Lado de la caja.'],
+        ['size-mark', '1,125 rem', 'igual', 'Lado de la caja.'],
         ['size-row · gap-related · gap-stack', '2 · 0,75 · 0,125 rem', '1,75 · 0,5 rem en compacta', 'Alto mínimo, separación con la etiqueta y entre etiqueta y descripción.'],
         ['type-control · type-support · ink-2', '—', '—', 'Etiqueta y descripción.'],
         ['disabled-opacity', '.45', '.45', 'Deshabilitada.'],

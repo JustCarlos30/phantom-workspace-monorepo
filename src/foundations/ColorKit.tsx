@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { Icon } from '../components/Icon/Icon';
+import type { IconName } from '../components/Icon/icons';
+import { Surface } from '../components/Surface/Surface';
 import './specimen.css';
 
 export type PairTheme = 'light' | 'dark';
@@ -22,8 +25,10 @@ export function ThemePair({ children }: { children: ReactNode | ((theme: PairThe
   );
 }
 
+/** Muestra de color. `size` en px de diseño (1rem = 16). */
 export function Swatch({ color, size = 32 }: { color: string; size?: number }) {
-  return <span className="spec-swatch" style={{ background: color, width: size, height: size }} aria-hidden="true" />;
+  const lado = `${size / 16}rem`;
+  return <span className="spec-swatch" style={{ background: color, width: lado, height: lado }} aria-hidden="true" />;
 }
 
 export function TokenName({ name }: { name: string }) {
@@ -33,8 +38,10 @@ export function TokenName({ name }: { name: string }) {
 export function Section({ id, title, lede, children }: { id: string; title: string; lede: string; children: ReactNode }) {
   return (
     <section className="spec-section" aria-labelledby={id}>
-      <h2 className="spec-h" id={id}>{title}</h2>
-      <p className="spec-lede">{lede}</p>
+      <header className="spec-section-head">
+        <h2 className="spec-h" id={id}>{title}</h2>
+        <p className="spec-lede">{lede}</p>
+      </header>
       {children}
     </section>
   );
@@ -45,15 +52,23 @@ export interface Caso {
   texto: string;
 }
 
-function Mark({ ok }: { ok: boolean }) {
+/** Marca «Sí» o «No» que encabeza la frase de un caso. */
+export function Mark({ ok }: { ok: boolean }) {
   return (
     <span className={ok ? 'spec-uso-mark' : 'spec-uso-mark spec-uso-mark-no'}>
-      <svg className="spec-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-        strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {ok ? <path d="m3.5 8.4 3 3 6-6.6" /> : <path d="m4 4 8 8m0-8-8 8" />}
-      </svg>
+      <Icon name={ok ? 'check' : 'x'} size="sm" />
       {ok ? 'Sí' : 'No'}
     </span>
+  );
+}
+
+/** Un caso: el ejemplo real sobre el lienzo y, debajo, la frase con su marca. */
+export function CasoUso({ ok, caso }: { ok: boolean; caso: Caso }) {
+  return (
+    <li className="spec-uso-case">
+      <div className="spec-uso-demo">{caso.ejemplo}</div>
+      <p className="spec-uso-text"><Mark ok={ok} /> {caso.texto}</p>
+    </li>
   );
 }
 
@@ -64,12 +79,7 @@ export function Uso({ si, no, theme = 'dark' }: { si: Caso[]; no: Caso[]; theme?
       <div className="spec-uso">
         {([[true, si], [false, no]] as [boolean, Caso[]][]).map(([ok, casos]) => (
           <ul key={String(ok)} className="spec-uso-col" aria-label={ok ? 'Sí' : 'No'}>
-            {casos.map((c) => (
-              <li key={c.texto} className="spec-uso-case">
-                <div className="spec-uso-demo">{c.ejemplo}</div>
-                <p className="spec-uso-text"><Mark ok={ok} /> {c.texto}</p>
-              </li>
-            ))}
+            {casos.map((c) => <CasoUso key={c.texto} ok={ok} caso={c} />)}
           </ul>
         ))}
       </div>
@@ -83,8 +93,8 @@ export type FilaToken = [string, string, string, string];
 export function TablaTokens({ filas, label = 'Tokens' }: { filas: FilaToken[]; label?: string }) {
   return (
     <div className="spec spec-root" data-theme="dark">
-      <div className="spec-roles-scroll" tabIndex={0} role="region" aria-label={label}>
-        <table className="spec-tokens-table">
+      <Surface inset="none" className="spec-table-wrap" tabIndex={0} role="region" aria-label={label}>
+        <table className="spec-table spec-tokens-table">
           <thead>
             <tr>
               <th scope="col">Token</th>
@@ -104,31 +114,26 @@ export function TablaTokens({ filas, label = 'Tokens' }: { filas: FilaToken[]; l
             ))}
           </tbody>
         </table>
-      </div>
+      </Surface>
     </div>
   );
 }
 
 /** Check neutro del estado «Listo»: ink-2, trazo 1.5. */
 export function CheckIcon() {
-  return (
-    <svg className="spec-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--ph-ink-2)"
-      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="m3.5 8.4 3 3 6-6.6" />
-    </svg>
-  );
+  return <Icon name="check" className="spec-check" />;
 }
 
-export type Tone ='info' | 'success' | 'warning' | 'danger';
+export type Tone = 'info' | 'success' | 'warning' | 'danger';
 
+const TONE_ICON: Record<Tone, IconName> = {
+  info: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'error',
+};
+
+/** Icono del tono de una alerta. Hereda el color del texto. */
 export function ToneIcon({ tone }: { tone: Tone }) {
-  return (
-    <svg className="spec-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {tone === 'info' && (<><circle cx="8" cy="8" r="6.25" /><path d="M8 7.25v3.5M8 5.1v.01" /></>)}
-      {tone === 'success' && (<><circle cx="8" cy="8" r="6.25" /><path d="m5.5 8.2 1.7 1.7 3.3-3.6" /></>)}
-      {tone === 'warning' && (<><path d="M8 2.25 14.25 13.5H1.75Z" /><path d="M8 6.5v3M8 11.6v.01" /></>)}
-      {tone === 'danger' && (<><circle cx="8" cy="8" r="6.25" /><path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" /></>)}
-    </svg>
-  );
+  return <Icon name={TONE_ICON[tone]} />;
 }

@@ -41,16 +41,16 @@ export interface StatusProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'chil
 }
 
 /**
- * Estado de proceso: punto vivo más su palabra. «Listo» es un check neutro, sin color.
+ * Estado de proceso: punto vivo más su palabra. «Listo» es un check neutro, sin color; «Error» es un icono rojo, como pide el contrato de color.
  *
  * @status alpha
  */
 export function Status({ status, live = false, className, children, ...rest }: StatusProps) {
   return (
     <span {...rest} className={cx(styles.root, className)} data-status={status}>
-      {status === 'done'
-        ? <Icon name="check" size="sm" className={styles.check} />
-        : <StatusDot status={status} live={live} />}
+      {status === 'done' && <Icon name="check" size="sm" className={styles.check} />}
+      {status === 'error' && <Icon name="error" size="sm" className={styles.error} />}
+      {status !== 'done' && status !== 'error' && <StatusDot status={status} live={live} />}
       {children ?? STATUS_LABEL[status]}
     </span>
   );

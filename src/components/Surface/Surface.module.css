@@ -11,7 +11,7 @@
   box-sizing: border-box;
   min-width: 0;
   padding: var(--surface-inset);
-  border: 1px solid var(--surface-line);
+  border: var(--ph-line) solid var(--surface-line);
   border-radius: var(--ph-radius-panel);
   background: var(--surface-bg);
   box-shadow: var(--surface-shadow);
@@ -24,7 +24,7 @@
 .root[data-plane="well"] {
   --surface-bg: var(--ph-well);
   --surface-line: transparent;
-  --surface-shadow: var(--ph-control-edge);
+  --surface-shadow: var(--ph-well-shadow);
 }
 
 /* Elevado: sombra corta de contacto y brillo superior. */
@@ -132,5 +132,5 @@
 
 .root[data-inset="none"] > .header {
   padding: var(--ph-inset-row) var(--ph-inset-group);
-  border-bottom: 1px solid var(--ph-border);
+  border-bottom: var(--ph-line) solid var(--ph-border);
 }

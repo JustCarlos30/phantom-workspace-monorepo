@@ -141,14 +141,15 @@ export function MenuTokens() {
       filas={[
         ['glass-bg · glass-blur · shadow-float', 'blanco 46% · 32px', 'gris 34% · 32px', 'La superficie es la de Popover.'],
         ['radius-group · inset-menu', '0,875 · 0,25 rem', 'igual', 'Radio y relleno del menú; el ítem sale de restarlos (0,625 rem).'],
+        ['width-menu', '12 rem', 'igual', 'Ancho mínimo del menú.'],
         ['size-row', '2 rem (compacta 1,75)', 'igual', 'Altura de ítem y de título de sección.'],
         ['inset-row · gap-inline', '0,75 · 0,5 rem', 'igual', 'Relleno lateral del ítem y separación con el icono.'],
         ['gap-stack', '0,125 rem', 'igual', 'Separación entre ítems.'],
         ['fill · fill-press', '.925 · .875', '.26 · .235', 'Ítem bajo el cursor o con foco; pulsado.'],
-        ['ink · ink-3 · ink-disabled', '.2 · .56 · .72', '.96 · .6 · .42', 'Texto, atajo y título de sección, deshabilitado.'],
+        ['ink · ink-3 · ink-disabled', '.2 · .56 · .72', '.96 · .6 · .42', 'Texto, atajo (un `Kbd` sin relieve) y título de sección, deshabilitado.'],
         ['danger', '= sys-red-text', 'igual', 'Palabra e icono del ítem destructivo.'],
         ['tint', '= color del proyecto', 'igual', 'Check del ítem elegido.'],
-        ['border', 'negro 10%', 'blanco 10%', 'Separador.'],
+        ['border · line', 'negro 10% · 1px', 'blanco 10% · 1px', 'Separador.'],
         ['type-control · type-code · type-micro', '14/500 · mono 13 · 12/500', 'igual', 'Ítem, atajo y título de sección.'],
         ['float-offset · duration-float · duration-exit', '6px · 280 · 140 ms', 'igual', 'Distancia al control, entrada y salida.'],
       ]}

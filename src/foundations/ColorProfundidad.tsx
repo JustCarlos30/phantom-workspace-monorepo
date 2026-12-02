@@ -1,152 +1,147 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
+import { Button } from '../components/Button/Button';
+import { Chip } from '../components/Chip/Chip';
+import type { IconName } from '../components/Icon/icons';
+import { IconButton } from '../components/IconButton/IconButton';
+import { Menu, type MenuEntry } from '../components/Menu/Menu';
+import { PopoverSurface } from '../components/Popover/Popover';
+import { RowItem, RowList } from '../components/Row/Row';
+import { SegmentedControl } from '../components/SegmentedControl/SegmentedControl';
+import { Separator } from '../components/Separator/Separator';
+import { Status, type StatusKey } from '../components/Status/Status';
+import { Surface } from '../components/Surface/Surface';
+import { AmbientSelect, type Ambient } from './ColorAmbiente';
 import { Section, TablaTokens, Uso } from './ColorKit';
-import {
-  AMBIENT_OPTIONS,
-  DIFF,
-  PanelHead,
-  Prompt,
-  SESSIONS,
-  Segmented,
-  THEME_OPTIONS,
-  type Ambient,
-  type Theme,
-} from './ColorSpecimen';
+import { DiffLines, Prompt, ansi } from './ColorTerminal';
 import './specimen.css';
+import './color-extra.specimen.css';
 
+type Theme = 'dark' | 'light';
 type Glass = 'on' | 'off';
 
-const GLASS_OPTIONS: { value: Glass; label: string }[] = [
-  { value: 'on', label: 'Vidrio' },
-  { value: 'off', label: 'Opaco' },
+const THEME_OPTIONS = [
+  { id: 'dark', label: 'Oscuro' },
+  { id: 'light', label: 'Claro' },
+] as const;
+
+const GLASS_OPTIONS = [
+  { id: 'on', label: 'Vidrio' },
+  { id: 'off', label: 'Opaco' },
+] as const;
+
+/* «Navegador» usa `external`: el registro no tiene un icono de navegador. */
+const DOCK: [string, IconName][] = [
+  ['Terminal', 'terminal'],
+  ['Navegador', 'external'],
+  ['Nota', 'file'],
+  ['Agente', 'bot'],
+  ['Más', 'plus'],
 ];
 
-const a = (name: string) => ({ color: `var(--ph-ansi-${name})` });
+const SESSIONS: { id: string; name: string; status: StatusKey; time: string }[] = [
+  { id: 'color', name: 'Rediseño del color', status: 'working', time: '00:12:40' },
+  { id: 'radar', name: 'Radar Git', status: 'attention', time: '00:03:05' },
+  { id: 'docker', name: 'Servicios Docker', status: 'error', time: '01:15:59' },
+  { id: 'voz', name: 'Dictado por voz', status: 'done', time: '00:00:48' },
+];
 
-function Icon({ children }: { children: ReactNode }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-
-const DOCK: [string, ReactNode][] = [
-  ['Terminal', <><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2" /><path d="m6 8 2.5 2L6 12M10.5 12.5h3.5" /></>],
-  ['Navegador', <><circle cx="10" cy="10" r="7.25" /><path d="M2.75 10h14.5M10 2.75c2 2 3 4.5 3 7.25s-1 5.25-3 7.25c-2-2-3-4.5-3-7.25s1-5.25 3-7.25Z" /></>],
-  ['Nota', <><path d="M5 2.75h7l3.25 3.25v11.25H5Z" /><path d="M11.75 2.75V6.25h3.5M7.75 10.25h4.5M7.75 13.25h4.5" /></>],
-  ['Agente', <><path d="M10 2.75c3.2 0 5.25 2.3 5.25 5.5v8.5l-1.75-1.25-1.75 1.25L10 15.5l-1.75 1.25-1.75-1.25-1.75 1.25v-8.5c0-3.2 2.05-5.5 5.25-5.5Z" /><path d="M8 8.5v.5M12 8.5v.5" /></>],
-  ['Más', <path d="M10 4.25v11.5M4.25 10h11.5" />],
+const CONTEXT: MenuEntry[] = [
+  { id: 'copy', label: 'Copiar', icon: 'copy', shortcut: 'Ctrl ⇧ C' },
+  { id: 'paste', label: 'Pegar', icon: 'file', shortcut: 'Ctrl ⇧ V' },
+  { id: 'sep', separator: true },
+  { id: 'split', label: 'Dividir panel', icon: 'sidebar' },
+  { id: 'agent', label: 'Enviar al agente', icon: 'bot' },
 ];
 
 function Terminal() {
   return (
-    <div className="spec-panel spec-a-term">
-      <PanelHead title="Terminal" meta="zsh · 120×32" />
-      <div className="spec-mono-block spec-term" tabIndex={0} role="region" aria-label="Salida de terminal">
-        <Prompt cmd="git status" />
-        <span className="spec-line">En la rama feature/vidrio</span>
-        <span className="spec-line" style={a('green')}>{'  modificado:   src/foundations/tokens.css'}</span>
-        <span className="spec-line" style={a('red')}>{'  modificado:   src/foundations/specimen.css'}</span>
-        <Prompt cmd="npm test" />
-        <span className="spec-line"><span style={a('green')}>ok  </span> tokens › contraste texto   9 ms</span>
-        <span className="spec-line"><span style={a('red')}>FAIL</span> vidrio › respaldo opaco  31 ms</span>
-        <span className="spec-line" style={a('yellow')}>aviso: 2 archivos sin formatear</span>
-        <span className="spec-line" style={a('cyan')}>listo en 1,84 s</span>
-        <Prompt cursor />
-      </div>
-    </div>
+    <Surface radius="group" inset="group">
+      <Surface.Header title="Terminal" meta="zsh · 120×32" />
+      <Surface className="cx-fill" plane="well" radius="control" inset="group">
+        <pre className="cx-term" tabIndex={0} role="region" aria-label="Salida de terminal">
+          <Prompt cmd="git status" />
+          <span className="cx-line">En la rama feature/vidrio</span>
+          <span className="cx-line" style={ansi('green')}>{'  modificado:   src/foundations/tokens.css'}</span>
+          <span className="cx-line" style={ansi('red')}>{'  modificado:   src/foundations/specimen.css'}</span>
+          <Prompt cmd="npm test" />
+          <span className="cx-line"><span style={ansi('green')}>ok  </span> tokens › contraste texto   9 ms</span>
+          <span className="cx-line"><span style={ansi('red')}>FAIL</span> vidrio › respaldo opaco  31 ms</span>
+          <span className="cx-line" style={ansi('yellow')}>aviso: 2 archivos sin formatear</span>
+          <span className="cx-line" style={ansi('cyan')}>listo en 1,84 s</span>
+          <Prompt cursor />
+        </pre>
+      </Surface>
+    </Surface>
   );
 }
 
 function Sessions() {
   return (
-    <div className="spec-panel spec-a-sess">
-      <PanelHead title="Sesiones" meta="4 abiertas" />
-      <ul className="spec-sessions" aria-label="Sesiones">
+    <Surface radius="group" inset="group">
+      <Surface.Header title="Sesiones" meta="4 abiertas" />
+      <RowList aria-label="Sesiones" defaultSelectedKeys={['color']}>
         {SESSIONS.map((x) => (
-          <li key={x.name} aria-current={x.selected ? 'true' : undefined}>
-            <span className="spec-session-name">{x.name}</span>
-            <span className="spec-state">
-              <span className="spec-dot" style={{ background: `var(--ph-${x.state})` }} aria-hidden="true" />
-              {x.label}
-            </span>
-            <span className="spec-session-time">{x.time}</span>
-          </li>
+          <RowItem key={x.id} id={x.id} status={x.status} meta={x.time} textValue={x.name}>{x.name}</RowItem>
         ))}
-      </ul>
-    </div>
+      </RowList>
+    </Surface>
   );
 }
 
 function Diff() {
   return (
-    <div className="spec-panel spec-a-diff">
-      <PanelHead title="Diff" meta="tokens.css +2 −2" />
-      <div className="spec-mono-block" tabIndex={0} role="region" aria-label="Diff de tokens.css">
-        {DIFF.map(([sign, from, to, text], i) => (
-          <span
-            key={i}
-            className="spec-diff-row"
-            style={{ background: sign === '+' ? 'var(--ph-diff-add-bg)' : sign === '-' ? 'var(--ph-diff-del-bg)' : undefined }}
-          >
-            <span className="spec-ln">{from ?? ''}</span>
-            <span className="spec-ln">{to ?? ''}</span>
-            <span style={{ color: sign === '+' ? 'var(--ph-diff-add)' : sign === '-' ? 'var(--ph-diff-del)' : undefined }}>{sign}</span>
-            <span>{text}</span>
-          </span>
-        ))}
-      </div>
-    </div>
+    <Surface radius="group" inset="group">
+      <Surface.Header title="Diff" meta="tokens.css +2 −2" />
+      <Surface plane="well" radius="control" inset="group">
+        <DiffLines />
+      </Surface>
+    </Surface>
   );
 }
 
 function DepthScene() {
   const [zoom, setZoom] = useState(100);
   return (
-    <div className="spec-depth">
-      <header className="spec-topbar ph-glass">
-        <span className="spec-topbar-project">
-          <span className="spec-dot" aria-hidden="true" />
-          phantom-workspace
-        </span>
-        <span className="spec-topbar-branch">feature/vidrio</span>
-        <span className="spec-activity" role="status">
-          <span className="spec-dot" aria-hidden="true" />
-          Trabajando · 3 sesiones
-        </span>
-        <div className="spec-zoom" role="group" aria-label="Zoom del lienzo">
-          <button type="button" className="spec-icon-btn" aria-label="Alejar" onClick={() => setZoom((z) => Math.max(50, z - 10))}>
-            <Icon><path d="M5 10h10" /></Icon>
-          </button>
-          <output aria-live="polite">{zoom}%</output>
-          <button type="button" className="spec-icon-btn" aria-label="Acercar" onClick={() => setZoom((z) => Math.min(200, z + 10))}>
-            <Icon><path d="M10 5v10M5 10h10" /></Icon>
-          </button>
-        </div>
-      </header>
+    <div className="cx-depth">
+      <div className="cx-depth-bar">
+        <Surface as="header" plane="float" radius="group" inset="group">
+          <div className="cx-bar">
+            <span className="cx-project">
+              <span className="cx-ambient-dot" aria-hidden="true" />
+              phantom-workspace
+            </span>
+            <Chip variant="outline" icon="branch">feature/vidrio</Chip>
+            <Status status="working" live role="status">Trabajando · 3 sesiones</Status>
+            <div className="cx-bar-end" role="group" aria-label="Zoom del lienzo">
+              <IconButton size="sm" icon="minus" aria-label="Alejar" onPress={() => setZoom((z) => Math.max(50, z - 10))} />
+              <output className="cx-zoom-value" aria-live="polite">{zoom}%</output>
+              <IconButton size="sm" icon="plus" aria-label="Acercar" onPress={() => setZoom((z) => Math.min(200, z + 10))} />
+            </div>
+          </div>
+        </Surface>
+      </div>
 
-      <Terminal />
-      <Sessions />
-      <Diff />
+      <div className="cx-depth-term"><Terminal /></div>
+      <div className="cx-depth-sess"><Sessions /></div>
+      <div className="cx-depth-diff"><Diff /></div>
 
-      <ul className="spec-ctx ph-glass" aria-label="Menú contextual de la terminal">
-        <li>Copiar <kbd>Ctrl ⇧ C</kbd></li>
-        <li>Pegar <kbd>Ctrl ⇧ V</kbd></li>
-        <li aria-hidden="true" className="spec-ctx-sep" />
-        <li>Dividir panel</li>
-        <li>Enviar al agente</li>
-      </ul>
+      <div className="cx-depth-menu">
+        <PopoverSurface>
+          <Menu aria-label="Menú contextual de la terminal" items={CONTEXT} />
+        </PopoverSurface>
+      </div>
 
-      <nav className="spec-dock ph-glass" aria-label="Dock">
-        {DOCK.map(([label, icon]) => (
-          <button key={label} type="button" className="spec-icon-btn" aria-label={label} title={label}>
-            <Icon>{icon}</Icon>
-          </button>
-        ))}
-        <span className="spec-dock-sep" aria-hidden="true" />
-        <button type="button" className="spec-btn spec-btn-primary">Nueva sesión</button>
-      </nav>
+      <div className="cx-depth-dock">
+        <Surface as="nav" aria-label="Dock" plane="float" radius="group" inset="none">
+          <div className="cx-dock">
+            {DOCK.map(([label, icon]) => (
+              <IconButton key={label} icon={icon} aria-label={label} />
+            ))}
+            <span className="cx-dock-sep"><Separator orientation="vertical" /></span>
+            <Button variant="primary" shape="pill">Nueva sesión</Button>
+          </div>
+        </Surface>
+      </div>
     </div>
   );
 }
@@ -173,38 +168,40 @@ const STAGE: [string, string][] = [
 
 function Anatomy() {
   return (
-    <div className="spec-stack">
-      <div className="spec-anatomy-stage">
-        <div className="spec-mono-block spec-term" aria-hidden="true">
-          {STAGE.map(([c, text], i) => (
-            <span key={i} className="spec-line" style={a(c)}>
-              {text}
-              <span className="spec-anatomy-band" style={{ background: `var(--ph-ansi-${c})` }} />
-            </span>
-          ))}
-        </div>
-        <div className="spec-anatomy-piece ph-glass">
-          <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
-          Vidrio
-        </div>
-        <div data-glass="off" style={{ position: 'relative', width: '100%' }}>
-          <div className="spec-anatomy-piece ph-glass">
-            <span className="spec-dot" style={{ background: 'var(--ph-working)' }} aria-hidden="true" />
-            Respaldo opaco
+    <div className="cx-stack cx-stack-group">
+      <div className="cx-anatomy-stage">
+        <Surface plane="well" radius="group" inset="group" aria-hidden="true">
+          <div>
+            {STAGE.map(([c, text], i) => (
+              <span key={i} className="cx-anatomy-line" style={ansi(c)}>
+                <span className="cx-anatomy-text">{text}</span>
+                <span className="cx-anatomy-band" style={{ background: `var(--ph-ansi-${c})` }} />
+              </span>
+            ))}
+          </div>
+        </Surface>
+        <div className="cx-anatomy-pieces">
+          <Surface plane="float" radius="group" inset="group">
+            <Status status="working">Vidrio</Status>
+          </Surface>
+          <div className="cx-opaque">
+            <Surface plane="float" radius="group" inset="group">
+              <Status status="working">Respaldo opaco</Status>
+            </Surface>
           </div>
         </div>
       </div>
-      <ol className="spec-anatomy-parts" aria-label="Partes del vidrio">
+      <ol className="cx-anatomy-parts" aria-label="Partes del vidrio">
         {PARTS.map(([name, tokens, text], i) => (
           <li key={name}>
-            <span className="spec-anatomy-num" aria-hidden="true">{i + 1}</span>
-            <strong>{name}</strong>
-            <span><code className="spec-token">{tokens}</code> — {text}</span>
+            <span className="cx-anatomy-num" aria-hidden="true">{i + 1}</span>
+            <strong className="cx-anatomy-name">{name}</strong>
+            <span className="cx-note"><code className="spec-token">{tokens}</code> — {text}</span>
           </li>
         ))}
       </ol>
       <p className="spec-lede">
-        Sin backdrop-filter, con transparencia reducida o con data-glass="off": relleno bg-elevated y borde neutro. Misma forma, mismo radio.
+        Sin backdrop-filter, con transparencia reducida o con el vidrio apagado: relleno bg-elevated y borde neutro. Misma forma, mismo radio.
       </p>
     </div>
   );
@@ -216,20 +213,26 @@ export function ColorProfundidad() {
   const [glass, setGlass] = useState<Glass>('on');
 
   return (
-    <div className="spec spec-root" data-theme={theme} data-ambient={ambient} data-glass={glass}>
-      <div className="spec-controls">
-        <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
-        <Segmented label="Ambiente" options={AMBIENT_OPTIONS} value={ambient} onChange={setAmbient} />
-        <Segmented label="Vidrio" options={GLASS_OPTIONS} value={glass} onChange={setGlass} />
+    <div className={glass === 'off' ? 'spec spec-root cx-opaque' : 'spec spec-root'} data-theme={theme} data-ambient={ambient}>
+      <div className="cx-controls">
+        <div className="cx-control">
+          <span className="cx-control-label" id="spec-p-tema">Tema</span>
+          <SegmentedControl size="sm" aria-labelledby="spec-p-tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
+        </div>
+        <AmbientSelect value={ambient} onChange={setAmbient} />
+        <div className="cx-control">
+          <span className="cx-control-label" id="spec-p-vidrio">Vidrio</span>
+          <SegmentedControl size="sm" aria-labelledby="spec-p-vidrio" options={GLASS_OPTIONS} value={glass} onChange={setGlass} />
+        </div>
       </div>
 
       <Section id="spec-p-escena" title="Lienzo con profundidad" lede="Contenido opaco sobre el lienzo; barra, dock y menú flotan en vidrio. Datos sintéticos.">
-        <DepthScene />
-      </Section>
+          <DepthScene />
+        </Section>
 
       <Section id="spec-p-anatomia" title="Anatomía del vidrio" lede="Vidrio y respaldo opaco sobre la misma salida de terminal, el peor caso para el desenfoque.">
-        <Anatomy />
-      </Section>
+          <Anatomy />
+        </Section>
     </div>
   );
 }
@@ -240,19 +243,23 @@ export function ProfundidadUso() {
       si={[
         {
           ejemplo: (
-            <nav className="spec-dock ph-glass" aria-label="Dock de ejemplo" style={{ position: 'relative', left: 'auto', bottom: 'auto', transform: 'none' }}>
-              <button type="button" className="spec-icon-btn" aria-label="Terminal"><Icon>{DOCK[0]?.[1]}</Icon></button>
-              <button type="button" className="spec-icon-btn" aria-label="Nota"><Icon>{DOCK[2]?.[1]}</Icon></button>
-            </nav>
+            <Surface as="nav" aria-label="Dock de ejemplo" plane="float" radius="group" inset="none">
+              <div className="cx-dock">
+                <IconButton icon="terminal" aria-label="Terminal" />
+                <IconButton icon="file" aria-label="Nota" />
+              </div>
+            </Surface>
           ),
           texto: 'Dock, barra superior, menús y popovers: lo que flota sobre el lienzo va en vidrio.',
         },
         {
           ejemplo: (
-            <div className="spec-panel">
-              <PanelHead title="Terminal" meta="zsh" />
-              <div className="spec-mono-block spec-term"><Prompt cmd="npm test" /></div>
-            </div>
+            <Surface className="cx-fill" radius="group" inset="group">
+              <Surface.Header title="Terminal" meta="zsh" />
+              <Surface plane="well" radius="control" inset="group">
+                <pre className="cx-term"><span className="cx-line">$ npm test</span></pre>
+              </Surface>
+            </Surface>
           ),
           texto: 'La terminal es contenido: panel opaco con terminal-bg.',
         },
@@ -260,21 +267,18 @@ export function ProfundidadUso() {
       no={[
         {
           ejemplo: (
-            <div className="spec-panel ph-glass">
-              <PanelHead title="Diff" meta="+2 −2" />
-              <div className="spec-mono-block"><span style={{ color: 'var(--ph-diff-add)' }}>+ --ph-focus: var(--ph-tint);</span></div>
-            </div>
+            <Surface className="cx-fill" plane="float" radius="group" inset="group">
+              <Surface.Header title="Diff" meta="+2 −2" />
+              <pre className="cx-term"><span style={{ color: 'var(--ph-diff-add)' }}>+ --ph-focus: var(--ph-tint);</span></pre>
+            </Surface>
           ),
           texto: 'Diff, código o listas en vidrio: el contenido compite con lo que hay detrás.',
         },
         {
           ejemplo: (
-            <header className="spec-topbar ph-glass" style={{ position: 'relative', inset: 'auto' }}>
-              <span className="spec-activity ph-glass" style={{ marginLeft: 0 }}>
-                <span className="spec-dot" aria-hidden="true" />
-                Trabajando
-              </span>
-            </header>
+            <Surface as="header" plane="float" radius="group" inset="group">
+              <Chip variant="glass" status="working">Trabajando</Chip>
+            </Surface>
           ),
           texto: 'Vidrio dentro de vidrio: el desenfoque anidado no se ve. Dentro de una barra, relleno simple.',
         },

@@ -6,6 +6,12 @@ import '../src/styles/global.css';
 import '../src/foundations/fonts.css';
 import '../src/foundations/tokens.css';
 
+// Oscuro por defecto también en páginas sin stories: lo que flota se pinta en un portal
+// sobre <body> y toma el tema del documento, no el de la columna que lo abre.
+if (!document.documentElement.hasAttribute('data-theme')) {
+  document.documentElement.setAttribute('data-theme', 'dark');
+}
+
 const preview: Preview = {
   tags: ['autodocs'],
   decorators: [

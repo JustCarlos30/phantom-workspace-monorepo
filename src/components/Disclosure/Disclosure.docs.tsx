@@ -96,7 +96,7 @@ export function DisclosureTokens() {
       filas={[
         ['fill · fill-press', '.925 · .875', '.26 · .235', 'Hover y pulsado de la cabecera.'],
         ['ink · ink-2 · ink-3 · ink-disabled', '.20 · .45 · .56 · .72', '.96 · .74 · .60 · .42', 'Título; contenido; chevron y dato; deshabilitada.'],
-        ['surface · border', 'blanco · negro 10%', '.185 · blanco 10%', 'Plano del acordeón y línea entre secciones.'],
+        ['surface · border · line', 'blanco · negro 10% · 1px', '.185 · blanco 10% · 1px', 'Plano del acordeón y línea entre secciones.'],
         ['size-row-comfortable · inset-row · gap-inline', '2,5 · 0,75 · 0,5 rem', 'igual (relleno 0,5 en compacta)', 'Altura, relleno y separación de la cabecera.'],
         ['radius-group · inset-menu · radius-control', '0,875 · 0,25 · 0,625 rem', 'igual', 'Acordeón, su relleno y la cabecera: concéntricos.'],
         ['type-control · type-body · type-support', '500 14/20 · 400 14/20 · 400 13/18', 'igual', 'Título, contenido y dato.'],

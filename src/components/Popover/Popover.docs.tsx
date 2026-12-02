@@ -104,13 +104,14 @@ export function PopoverTokens() {
         ['glass-blur · glass-saturate', '32px · 1,7', 'igual', 'Desenfoque y saturación de lo de detrás.'],
         ['glass-highlight', 'brillo 70%', 'brillo 14%', 'Línea de luz en el canto superior.'],
         ['shadow-float', 'larga 16% + contacto 10%', 'larga 50% + contacto 40%', 'Sombra del plano flotante.'],
-        ['border', 'negro 10%', 'blanco 10%', 'Borde fino del vidrio.'],
+        ['border · line', 'negro 10% · 1px', 'blanco 10% · 1px', 'Borde fino del vidrio.'],
         ['bg-elevated', '1', '.23', 'Respaldo opaco si no hay backdrop-filter.'],
         ['radius-group', '0,875 rem', 'igual', 'Radio de la superficie.'],
         ['inset-group · gap-related', '1 · 0,75 rem', 'igual', 'Relleno y separación del contenido.'],
+        ['width-popover', '21 rem', 'igual', 'Ancho máximo del contenido.'],
         ['float-offset', '6px', 'igual', 'Distancia al control del que nace.'],
-        ['duration-float · ease-spring', '280 ms · un rebote', 'igual', 'Entrada desde el origen.'],
-        ['duration-exit · ease-in-out', '140 ms', 'igual', 'Salida, más rápida.'],
+        ['duration-float · ease-spring · scale-in', '280 ms · un rebote · .92', 'igual', 'Entrada desde el origen.'],
+        ['duration-exit · ease-in-out · scale-out', '140 ms · .96', 'igual', 'Salida, más rápida.'],
       ]}
     />
   );

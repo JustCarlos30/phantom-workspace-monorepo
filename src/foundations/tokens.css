@@ -78,6 +78,13 @@
   --ph-control-shadow: 0 1px 2px oklch(0 0 0 / 0.14);
   --ph-action-highlight: inset 0 1px 0 oklch(1 0 0 / 0.2);
   --ph-control-on-amount: 100%;
+
+  /* Hundido: sombra interior de lo que queda bajo la superficie (campos, pistas, pozos). */
+  --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.07), inset 0 0 0 1px oklch(0 0 0 / 0.08);
+  /* Pista hundida y pulgar elevado de los controles deslizantes (segmentado, pestañas en cápsula). */
+  --ph-track: oklch(0.915 0.004 265);
+  --ph-thumb-raised: oklch(1 0 265);
+  --ph-tooltip-bg: oklch(0.24 0.006 265 / 0.92);
 }
 
 /* ---------- Tema oscuro ---------- */
@@ -142,6 +149,11 @@
   --ph-control-shadow: 0 1px 2px oklch(0 0 0 / 0.45);
   --ph-action-highlight: inset 0 -1px 0 oklch(0 0 0 / 0.12);
   --ph-control-on-amount: 76%;
+
+  --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.45), inset 0 0 0 1px oklch(1 0 0 / 0.06);
+  --ph-track: oklch(0.155 0.004 265);
+  --ph-thumb-raised: oklch(0.31 0.007 265);
+  --ph-tooltip-bg: oklch(0.3 0.007 265 / 0.92);
 }
 
 /* ---------- Roles ----------
@@ -251,6 +263,7 @@
   --ph-selection: var(--ph-tint-soft);
   --ph-link: var(--ph-tint);
   --ph-control-on: color-mix(in oklab, var(--ph-tint) var(--ph-control-on-amount), black);
+  --ph-control-on-hover: color-mix(in oklab, var(--ph-control-on) 88%, var(--ph-ink));
   --ph-canvas-ambient:
     radial-gradient(90% 70% at 12% 0%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-near), transparent), transparent 62%),
     radial-gradient(70% 60% at 100% 100%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-far), transparent), transparent 60%);
@@ -347,6 +360,24 @@
   --ph-size-icon-sm: 0.875rem;
   --ph-size-icon: 1rem;
   --ph-size-icon-lg: 1.25rem;
+
+  /* Control extra pequeño: botones dentro de un campo o de una fila. */
+  --ph-size-control-xs: 1.5rem;
+  /* Lado de casilla y radio. */
+  --ph-size-mark: 1.125rem;
+
+  /* Grosor de línea de bordes y separadores. */
+  --ph-line: 1px;
+
+  /* Anchos de lo que flota y medida máxima de un texto. */
+  --ph-width-menu: 12rem;
+  --ph-width-tooltip: 15rem;
+  --ph-width-popover: 21rem;
+  --ph-width-toast: 22.5rem;
+  --ph-width-dialog-sm: 24rem;
+  --ph-width-dialog: 33rem;
+  --ph-measure: 26rem;
+  --ph-measure-narrow: 18rem;
 }
 
 [data-density="compact"] {
@@ -416,6 +447,16 @@
   --ph-press-dim: 0.6;
   --ph-toast-shift: 1.5rem;
 
+  /* Actividad: giro, pulso y barrido lentos. */
+  --ph-duration-spin: 840ms;
+  --ph-duration-pulse: 2240ms;
+  --ph-duration-sweep: 1960ms;
+
+  /* Escala con la que lo flotante entra y sale, y con la que crece un pulgar al arrastrar. */
+  --ph-scale-in: 0.92;
+  --ph-scale-out: 0.96;
+  --ph-scale-grab: 1.15;
+
   /* Lo que aplica un control al pulsarse; lo cambia data-press en un ancestro. */
   --ph-press-opacity: 1;
   --ph-press-transform: none;
@@ -435,6 +476,20 @@
     --ph-duration-control: 0ms;
     --ph-duration-float: 0ms;
     --ph-duration-exit: 0ms;
+    --ph-scale-in: 1;
+    --ph-scale-out: 1;
+    --ph-scale-grab: 1;
     --ph-press-scale: 1;
   }
+}
+
+/* Apilado. Un solo orden para toda la app: nada usa un z-index fuera de esta escala. */
+:root {
+  --ph-z-raised: 1;
+  --ph-z-sticky: 10;
+  --ph-z-float: 100;
+  --ph-z-scrim: 200;
+  --ph-z-modal: 210;
+  --ph-z-toast: 300;
+  --ph-z-tooltip: 400;
 }

@@ -62,7 +62,8 @@ export function TextFieldTokens() {
       label="Tokens de TextField"
       filas={[
         ['well', '.975', '.145', 'Fondo: plano hundido.'],
-        ['border · border-strong', 'negro 10% · 20%', 'blanco 10% · 18%', 'Borde en reposo y al pasar.'],
+        ['well-shadow', 'sombra interior 7% + canto 8%', 'sombra interior 45% + canto', 'Sombra del hueco: lo que hunde el plano.'],
+        ['border · border-strong · line', 'negro 10% · 20% · 1px', 'blanco 10% · 18% · 1px', 'Borde en reposo y al pasar, y su grosor.'],
         ['field-focus-border', '= tint', 'igual', 'Borde con foco, sin halo.'],
         ['danger', '= rojo de texto .50', '= rojo de texto .80', 'Borde inválido, icono y mensaje.'],
         ['ink · ink-2 · ink-3 · ink-disabled', '.20 · .45 · .56 · .72', '.96 · .74 · .60 · .42', 'Valor; etiqueta; ayuda, icono y placeholder; deshabilitado.'],

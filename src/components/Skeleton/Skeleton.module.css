@@ -18,7 +18,7 @@
   background-image: var(--skeleton-sheen);
   content: "";
   translate: -100%;
-  animation: sheen calc(var(--ph-duration-float) * 7) var(--ph-ease-in-out) infinite;
+  animation: sheen var(--ph-duration-sweep) var(--ph-ease-in-out) infinite;
 }
 
 .root[data-shape="line"] {

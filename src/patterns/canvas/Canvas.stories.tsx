@@ -4,7 +4,7 @@ import { expect, within } from 'storybook/test';
 import { Button } from '../../components/Button/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/Tabs/Tabs';
 import { Canvas, type CanvasHandle, type CanvasProps } from './Canvas';
-import styles from './Canvas.module.css';
+import storyStyles from './Canvas.stories.module.css';
 import { createCanvasStore } from './engine/canvasStore';
 import {
   BLOCKED_TASK_ID,
@@ -214,8 +214,8 @@ const repoStore = createCanvasStore();
 function MultiRepoDemo(props: CanvasProps) {
   const [repo, setRepo] = useState(repoWorkspaces[0]?.id ?? '');
   return (
-    <Tabs variant="pill" className={styles.repos} selectedKey={repo} onSelectionChange={(key) => setRepo(String(key))}>
-      <TabList aria-label="Repos" className={styles.repolist}>
+    <Tabs variant="pill" className={storyStyles.repos} selectedKey={repo} onSelectionChange={(key) => setRepo(String(key))}>
+      <TabList aria-label="Repos" className={storyStyles.repolist}>
         {repoWorkspaces.map((workspace) => (
           <Tab key={workspace.id} id={workspace.id}>
             {workspace.name}
@@ -223,7 +223,7 @@ function MultiRepoDemo(props: CanvasProps) {
         ))}
       </TabList>
       {repoWorkspaces.map((workspace) => (
-        <TabPanel key={workspace.id} id={workspace.id} className={styles.repopanel}>
+        <TabPanel key={workspace.id} id={workspace.id} className={storyStyles.repopanel}>
           <Canvas {...props} key={workspace.id} workspace={workspace} store={repoStore} />
         </TabPanel>
       ))}

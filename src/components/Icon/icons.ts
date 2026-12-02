@@ -12,6 +12,8 @@ import {
   ViewIcon,
   ArrowRight01Icon,
   BotIcon,
+  CancelCircleIcon,
+  CheckmarkCircle02Icon,
   Cancel01Icon,
   ComputerTerminal01Icon,
   Copy01Icon,
@@ -71,6 +73,8 @@ export const ICONS = {
   clock: Clock01Icon,
   inbox: InboxIcon,
   external: LinkSquare02Icon,
+  error: CancelCircleIcon,
+  success: CheckmarkCircle02Icon,
 } as const;
 
 export type IconName = keyof typeof ICONS;

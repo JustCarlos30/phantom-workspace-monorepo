@@ -45,6 +45,7 @@ export function StatusTokens() {
         ['ink-3 · ink-2', '.56 · .45', '.60 · .74', 'Punto de «En pausa»; check de «Listo».'],
         ['type-support', '400 13/18', 'igual', 'Palabra.'],
         ['space-8 · gap-inline', '0,5 · 0,5 rem', 'igual', 'Tamaño del punto y separación.'],
+        ['duration-pulse · ease-in-out', '2240 ms', 'igual', 'Pulso del punto vivo; quieto con movimiento reducido.'],
       ]}
     />
   );

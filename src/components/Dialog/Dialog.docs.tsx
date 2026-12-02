@@ -126,18 +126,20 @@ export function DialogTokens() {
     <TablaTokens
       label="Tokens de Dialog"
       filas={[
-        ['bg-scrim', 'tinta 32%', 'negro 56%', 'Velo sobre lo de detrás.'],
+        ['bg-scrim · z-scrim', 'tinta 32% · 200', 'negro 56% · 200', 'Velo sobre lo de detrás y su nivel de apilado.'],
         ['glass-bg · glass-blur · glass-saturate', 'blanco 46% · 32px · 1,7', 'gris 34% · 32px · 1,7', 'Material de la ventana.'],
-        ['glass-highlight · border', 'brillo 70% · negro 10%', 'brillo 14% · blanco 10%', 'Canto superior y borde fino.'],
+        ['glass-highlight · border · line', 'brillo 70% · negro 10% · 1px', 'brillo 14% · blanco 10% · 1px', 'Canto superior y borde fino.'],
         ['shadow-float', 'larga 16% + contacto 10%', 'larga 50% + contacto 40%', 'Sombra del plano flotante.'],
         ['bg-elevated', '1', '.23', 'Respaldo opaco si no hay backdrop-filter.'],
         ['radius-window · inset-window', '1,375 · 1,5 rem', 'igual', 'Radio y relleno de la ventana.'],
+        ['width-dialog · width-dialog-sm', '33 · 24 rem', 'igual', 'Ancho de la ventana en `md` y `sm`.'],
+        ['z-modal', '210', 'igual', 'Apilado de la ventana, sobre el velo.'],
         ['gap-group · gap-related · gap-inline', '1,25 · 0,75 · 0,5 rem', 'igual', 'Entre cabecera, cuerpo y pie; entre campos; entre botones.'],
         ['type-headline · type-body', '16/600 · 14/400', 'igual', 'Título y descripción.'],
         ['ink · ink-2', '.2 · .45', '.96 · .74', 'Título y descripción.'],
         ['danger-fill · on-danger', 'rojo .55 · blanco', 'igual', 'Botón de la confirmación destructiva.'],
-        ['duration-float · ease-spring', '280 ms · un rebote', 'igual', 'Entrada: escala leve y opacidad.'],
-        ['duration-exit · ease-in-out', '140 ms', 'igual', 'Salida, más rápida.'],
+        ['duration-float · ease-spring · scale-in', '280 ms · un rebote · .92', 'igual', 'Entrada: escala y opacidad.'],
+        ['duration-exit · ease-in-out · scale-out', '140 ms · .96', 'igual', 'Salida, más rápida.'],
       ]}
     />
   );

@@ -35,10 +35,11 @@
 }
 
 .backdrop {
+  /* Color de proyecto detrás, rebajado hacia el lienzo: suficiente para ver el vidrio sin restar lectura. */
   --backdrop:
-    radial-gradient(60% 120% at 15% 20%, var(--ph-sys-purple), transparent 60%),
-    radial-gradient(50% 120% at 85% 80%, var(--ph-sys-cyan), transparent 60%),
-    var(--ph-sys-blue);
+    radial-gradient(60% 120% at 15% 20%, color-mix(in oklab, var(--ph-sys-purple) 70%, var(--ph-canvas)), transparent 60%),
+    radial-gradient(50% 120% at 85% 80%, color-mix(in oklab, var(--ph-sys-cyan) 60%, var(--ph-canvas)), transparent 60%),
+    color-mix(in oklab, var(--ph-sys-blue) 45%, var(--ph-canvas));
 
   display: flex;
   flex-wrap: wrap;

@@ -12,6 +12,10 @@
   color: var(--ph-ink-2);
 }
 
+.error {
+  color: var(--ph-sys-red);
+}
+
 .dot {
   --dot: var(--ph-ink-3);
 
@@ -42,7 +46,7 @@
 }
 
 .dot[data-live] {
-  animation: pulse calc(var(--ph-duration-float) * 8) var(--ph-ease-in-out) infinite;
+  animation: pulse var(--ph-duration-pulse) var(--ph-ease-in-out) infinite;
 }
 
 @keyframes pulse {

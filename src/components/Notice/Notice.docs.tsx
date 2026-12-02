@@ -84,8 +84,9 @@ export function NoticeTokens() {
       label="Tokens de Notice"
       filas={[
         ['alert-<tono>-bg', '= bg-elevated (blanco)', '= bg-elevated (.23)', 'Fondo: elevado neutro en los cuatro tonos.'],
-        ['alert-<tono>-border', '= border', '= border', 'Borde fino.'],
-        ['alert-<tono>-solid', 'vivo del tono', 'vivo del tono', 'Icono: azul, verde, amarillo o rojo.'],
+        ['alert-<tono>-border · line', '= border · 1px', '= border · 1px', 'Borde fino.'],
+        ['alert-<tono>-solid', 'vivo del tono', 'vivo del tono', 'Icono de info, éxito y error: azul, verde o rojo.'],
+        ['alert-warning-ink', '= amarillo de texto', '= amarillo de texto', 'Icono de aviso: el amarillo vivo no llega a 3:1 sobre blanco.'],
         ['shadow-raised · control-highlight', 'sombra corta · brillo', 'sombra corta · brillo', 'Plano elevado con relieve.'],
         ['ink · ink-2', '.20 · .45', '.96 · .74', 'Título; texto y botón de cerrar.'],
         ['type-control · type-support', '500 14/20 · 400 13/18', 'igual', 'Título y texto.'],

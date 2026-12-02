@@ -1,11 +1,8 @@
-/* Página Elevación. Margen, relleno, gap, radio, sombra y duración solo con tokens --ph-*. */
+/* Página Elevación: solo disposición y escenas, siempre con tokens --ph-*.
+   Las piezas son los componentes reales; lo que aquí se ajusta de ellos va con «.spec …»
+   para ganar a su módulo sin depender del orden de carga. */
 
-.elev {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-section);
-}
-
+/* Lienzo con ambiente: lo que hay debajo de los planos. */
 .elev-canvas {
   display: flex;
   flex-direction: column;
@@ -17,10 +14,19 @@
   background: var(--ph-canvas-ambient), var(--ph-canvas);
 }
 
+.spec .elev-code {
+  margin: 0;
+  color: var(--ph-terminal-ink);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: pre-wrap;
+}
+
 /* ---------- Planos ---------- */
+
 .elev-planes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ph-gap-group);
   align-items: start;
 }
@@ -28,53 +34,55 @@
 .elev-plane {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-gap-related);
+  gap: var(--ph-gap-stack);
   min-width: 0;
 }
 
-.elev-tile {
-  min-height: 5rem;
+.spec .elev-tile {
+  justify-content: center;
+  min-height: calc(var(--ph-space-48) * 2);
+  margin-bottom: var(--ph-gap-inline);
 }
 
-.elev-plane-name {
+.spec .elev-plane-name {
   margin: 0;
   color: var(--ph-ink);
   font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
 }
 
-.elev-plane-lives {
+.spec .elev-plane-lives {
   margin: 0;
   color: var(--ph-ink-2);
   font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
-.elev-code {
-  color: var(--ph-ink-2);
-  font: var(--ph-type-code);
-}
-
+/* Apilados: cada plano pisa al anterior para leerse contra él. */
 .elev-stack {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
 }
 
-.elev-layer {
+.spec .elev-layer {
   position: relative;
-  box-sizing: border-box;
-  width: 9rem;
+  align-items: flex-start;
+  width: calc(var(--ph-space-48) * 4);
   max-width: 100%;
-  min-height: 3.5rem;
-  margin-left: calc(var(--ph-space-24) * var(--i, 0));
+  min-height: calc(var(--ph-space-48) * 1.5);
+  margin-left: calc(var(--ph-space-32) * var(--i, 0));
 }
 
-.elev-layer + .elev-layer {
-  margin-top: calc(var(--ph-space-12) * -1);
+.spec .elev-layer + .elev-layer {
+  margin-top: calc(var(--ph-space-24) * -1);
 }
 
 /* ---------- Flotantes ---------- */
-.elev-origin {
+
+.spec .elev-origin {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ph-gap-group);
 }
 
@@ -90,8 +98,9 @@
   align-items: center;
   align-self: flex-start;
   gap: var(--ph-gap-inline);
-  color: var(--ph-ink);
+  color: var(--ph-success);
   font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
 }
 
 .elev-verdict[data-ok="false"] {
@@ -102,26 +111,19 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  min-height: 11rem;
-}
-
-.elev-wide {
   width: 100%;
-  justify-content: space-between;
+  min-width: 0;
+  min-height: calc(var(--ph-space-48) * 4);
 }
 
-.elev-trigger-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ph-gap-inline);
-}
-
-.demo-menu.elev-near {
+/* Bien: a la distancia de lo flotante y con el ancho del control. */
+.spec .elev-near {
+  width: 100%;
   margin-top: var(--ph-float-offset);
 }
 
-.demo-menu.elev-alien {
-  box-sizing: border-box;
+/* Mal: desfasada, estrecha, con otro radio y la sombra de otro plano. */
+.spec .elev-alien {
   width: calc(100% - var(--ph-space-32));
   margin-top: var(--ph-space-24);
   margin-left: var(--ph-space-32);
@@ -131,46 +133,106 @@
   backdrop-filter: none;
 }
 
-.demo-menu.elev-far {
+/* Mal: lejos de su origen. */
+.spec .elev-far {
+  width: 100%;
   margin-top: var(--ph-space-48);
 }
 
-.elev-try {
-  min-height: 11rem;
+/* Escena: el panel real y, naciendo de sus controles, lo que flota encima. */
+.elev-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .elev .demo-menu,
-  .elev .demo-panel[data-plane="float"],
-  :root .demo-popover {
-    background: var(--ph-bg-elevated);
-    backdrop-filter: none;
-  }
+.spec .elev-panel {
+  position: relative;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .elev * {
-    transition-duration: 0s;
-  }
+.elev-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* Fijo bajo su control, a la distancia de lo flotante. */
+.spec .elev-drop {
+  position: absolute;
+  top: calc(100% + var(--ph-float-offset));
+  left: 0;
+  z-index: var(--ph-z-float);
+  width: max-content;
+}
+
+.spec .elev-drop-end {
+  right: 0;
+  left: auto;
+  z-index: var(--ph-z-tooltip);
+}
+
+.spec .elev-toast {
+  position: absolute;
+  right: var(--ph-inset-group);
+  bottom: var(--ph-inset-group);
+  z-index: var(--ph-z-toast);
+  max-width: calc(100% - var(--ph-inset-group) * 2);
+}
+
+/* El diálogo y su velo comparten celda con el panel que atenúan. */
+.spec .elev-scene {
+  display: grid;
+}
+
+.spec .elev-scene > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.elev-veil {
+  position: relative;
+  z-index: var(--ph-z-raised);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--ph-inset-group);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-bg-scrim);
+}
+
+/* Demostración interactiva: los controles reales en fila. */
+.spec .elev-try {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.elev-try-theme {
+  border-radius: var(--ph-radius-panel);
+  color: var(--ph-ink);
+}
+
+.elev-try-field {
+  width: calc(var(--ph-space-48) * 5);
+  max-width: 100%;
 }
 
 /* ---------- Uso ---------- */
+
 .elev-uso-stage {
   display: flex;
-  flex: 1 1 14rem;
   flex-direction: column;
-  gap: var(--ph-gap-related);
+  width: calc(var(--ph-space-48) * 6);
+  max-width: 100%;
   min-width: 0;
-  padding: var(--ph-inset-panel);
-  border-radius: var(--ph-radius-panel);
-  background: var(--ph-canvas-ambient), var(--ph-canvas);
 }
 
-.demo-panel.elev-bad-shadow {
+/* Contraejemplos: el material de lo flotante puesto en un panel plano. */
+.spec .elev-bad-shadow {
   box-shadow: var(--ph-shadow-float);
 }
 
-.demo-panel.elev-bad-glass {
+.spec .elev-bad-glass {
   background: var(--ph-glass-bg);
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
 }
