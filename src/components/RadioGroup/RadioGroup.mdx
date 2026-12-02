@@ -1,0 +1,43 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './RadioGroup.stories';
+import { RadioGroupSpecimen, RadioGroupTokens, RadioGroupUso } from './RadioGroup.docs';
+
+<Meta of={Stories} />
+
+# RadioGroup
+
+**Estado:** `alpha`
+
+## Regla
+
+Una sola elección entre opciones que se excluyen y que conviene ver todas a la vez. La elegida lleva un punto blanco sobre el tinte del proyecto. Para cambiar de vista en una barra, usa el control segmentado.
+
+<Unstyled>
+  <RadioGroupSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <RadioGroupUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `radiogroup` con opciones `radio` nativas.
+- **Teclado:** `Tab` entra en el grupo por la opción elegida; las flechas mueven la elección y saltan las deshabilitadas.
+- **Nombre:** `label` visible o, sin él, `aria-label`. Las descripciones de grupo y de opción se anuncian con `aria-describedby`.
+- **Inválido:** `isInvalid` marca `aria-invalid`; acompáñalo de una descripción que diga qué falta.
+- **Foco:** aro de 2 px sobre el círculo, solo con teclado.
+- **Movimiento reducido:** el punto aparece sin escala.
+
+## Tokens
+
+<Unstyled>
+  <RadioGroupTokens />
+</Unstyled>

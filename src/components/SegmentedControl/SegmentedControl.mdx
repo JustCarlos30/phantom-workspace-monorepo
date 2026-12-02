@@ -1,0 +1,43 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './SegmentedControl.stories';
+import { SegmentedControlSpecimen, SegmentedControlTokens, SegmentedControlUso } from './SegmentedControl.docs';
+
+<Meta of={Stories} />
+
+# SegmentedControl
+
+**Estado:** `alpha`
+
+## Regla
+
+Elige una entre pocas opciones que se excluyen y están siempre a la vista: vistas o modos del mismo contenido. La pista está hundida y un pulgar elevado se desliza hasta el segmento elegido. Siempre hay uno elegido y todos miden lo mismo.
+
+<Unstyled>
+  <SegmentedControlSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SegmentedControlUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `radiogroup` con segmentos `radio`; se anuncia cuál está elegido.
+- **Teclado:** `Tab` entra en el grupo por el elegido; las flechas mueven el foco entre segmentos y `Espacio` o `Enter` eligen.
+- **Nombre:** el grupo necesita `aria-label` o `aria-labelledby`. En `iconOnly`, la `label` de cada opción es su `aria-label`.
+- **Foco:** aro de 2 px por dentro del segmento, solo con teclado.
+- **Estado sin color:** el elegido se distingue por el pulgar elevado y la tinta, no por color.
+- **Movimiento reducido:** el pulgar cambia de sitio sin deslizarse.
+
+## Tokens
+
+<Unstyled>
+  <SegmentedControlTokens />
+</Unstyled>

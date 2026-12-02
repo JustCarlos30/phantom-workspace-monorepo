@@ -1,0 +1,151 @@
+/* El disparador reutiliza el marco de Field (plano hundido con borde fino); aquí solo lo propio. */
+.root {
+  min-width: 0;
+}
+
+.root .trigger {
+  width: 100%;
+  border: 0;
+  outline: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Abierto: borde marcado, como el panel activo. Foco de teclado: borde fino en el tinte, sin halo. */
+.root .trigger[aria-expanded="true"] {
+  --field-border: var(--ph-active-border);
+}
+
+.root .trigger[data-focus-visible]:not([data-disabled]) {
+  --field-border: var(--ph-field-focus-border);
+}
+
+.root[data-invalid] .trigger:not([data-focus-visible]) {
+  --field-border: var(--ph-danger);
+}
+
+.root .trigger[data-disabled] {
+  cursor: default;
+}
+
+.value {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.value[data-placeholder] {
+  color: var(--ph-ink-3);
+}
+
+.trigger[data-disabled] .value[data-placeholder] {
+  color: inherit;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  color: var(--ph-ink-3);
+  transition-property: transform;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.trigger[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+.trigger[data-disabled] .chevron {
+  color: inherit;
+}
+
+/* La lista mide al menos lo que el control del que nace. */
+.popover {
+  min-width: var(--trigger-width);
+}
+
+.list {
+  --select-option-radius: calc(var(--ph-radius-group) - var(--ph-inset-menu));
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  box-sizing: border-box;
+  max-height: inherit;
+  margin: 0;
+  padding: var(--ph-inset-menu);
+  overflow: auto;
+  border-radius: inherit;
+  outline: none;
+}
+
+/* Opción: radio concéntrico con la lista (grupo − relleno). */
+.option {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  height: var(--ph-size-row);
+  padding: 0 var(--ph-inset-row);
+  border-radius: var(--select-option-radius);
+  outline: none;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  white-space: nowrap;
+  cursor: default;
+  transition-property: background-color;
+  transition-duration: var(--ph-duration-press);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.option[data-hovered],
+.option[data-focused] {
+  background: var(--ph-fill);
+}
+
+.option[data-pressed] {
+  background: var(--ph-fill-press);
+  transition: none;
+}
+
+.option[data-disabled] {
+  background: transparent;
+  color: var(--ph-ink-disabled);
+}
+
+.meta {
+  flex: none;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.option[data-disabled] .meta {
+  color: inherit;
+}
+
+/* Hueco del check: reservado en todas las opciones para que los datos de la derecha queden alineados. */
+.check {
+  display: inline-flex;
+  flex: none;
+  width: var(--ph-size-icon);
+  height: var(--ph-size-icon);
+  color: var(--ph-tint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option,
+  .chevron {
+    transition: none;
+  }
+}

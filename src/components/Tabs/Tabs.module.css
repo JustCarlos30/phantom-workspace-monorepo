@@ -1,0 +1,142 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.list {
+  display: flex;
+  overflow-x: auto;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+/* Subrayado: la lista descansa sobre una línea fina y el indicador se desliza encima. */
+.list[data-variant="underline"] {
+  gap: var(--ph-space-4);
+  border-bottom: 1px solid var(--ph-border);
+}
+
+/* Cápsula: pista hundida con un pulgar elevado, como un control segmentado.
+   Radio concéntrico: control − relleno de menú = mark. */
+.list[data-variant="pill"] {
+  --tabs-track-shadow: var(--ph-control-edge);
+
+  align-self: flex-start;
+  gap: var(--ph-gap-stack);
+  max-width: 100%;
+  padding: var(--ph-inset-menu);
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-well);
+  box-shadow: var(--tabs-track-shadow);
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  height: var(--ph-size-control);
+  padding: 0 var(--ph-space-12);
+  border-radius: var(--ph-radius-mark);
+  outline: none;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: color, background-color;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.tab[data-variant="pill"] {
+  height: calc(var(--ph-size-control) - 2 * var(--ph-inset-menu));
+}
+
+.tab[data-hovered],
+.tab[data-selected] {
+  color: var(--ph-ink);
+}
+
+.tab[data-variant="pill"][data-hovered]:not([data-selected]) {
+  background: var(--ph-fill);
+}
+
+.tab[data-variant="pill"][data-pressed]:not([data-selected]) {
+  background: var(--ph-fill-press);
+  transition: none;
+}
+
+.tab[data-disabled] {
+  color: var(--ph-ink-disabled);
+  cursor: default;
+}
+
+/* Aro de teclado hacia dentro: no se corta con la línea ni con la pista. */
+.tab[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+/* El contenido va por encima del pulgar. */
+.piece {
+  position: relative;
+}
+
+.indicator {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: none;
+  transition-property: translate, width, height;
+  transition-duration: var(--ph-duration-float);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.indicator[data-variant="underline"] {
+  right: var(--ph-space-12);
+  bottom: calc(var(--ph-space-2) * -0.5);
+  left: var(--ph-space-12);
+  height: var(--ph-space-2);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-tint);
+}
+
+.indicator[data-variant="pill"] {
+  --tabs-thumb-shadow: var(--ph-control-highlight), var(--ph-shadow-raised);
+
+  inset: 0;
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-bg-elevated);
+  box-shadow: var(--tabs-thumb-shadow);
+  transition-timing-function: var(--ph-ease-spring);
+}
+
+.tab[data-disabled] .indicator {
+  opacity: var(--ph-disabled-opacity);
+}
+
+.panel {
+  min-width: 0;
+  border-radius: var(--ph-radius-mark);
+  outline: none;
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+}
+
+.panel[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator {
+    transition: none;
+  }
+}

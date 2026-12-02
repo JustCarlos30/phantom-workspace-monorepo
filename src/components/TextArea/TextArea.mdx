@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './TextArea.stories';
+import { TextAreaSpecimen, TextAreaTokens, TextAreaUso } from './TextArea.docs';
+
+<Meta of={Stories} />
+
+# TextArea
+
+**Estado:** `alpha`
+
+## Regla
+
+Texto de varias líneas: la instrucción para un agente, la descripción de un commit, una nota. Mismas reglas que `TextField` (hundido, borde fino, foco en el borde, error con icono y frase). Con `autoResize` crece con lo escrito; sin él, mantiene sus `rows` y hace scroll.
+
+<Unstyled>
+  <TextAreaSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <TextAreaUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Nombre:** `label` visible o `aria-label`.
+- **Teclado:** `Enter` añade una línea; el campo no envía ni captura atajos. Si un formulario envía con `⌘ Enter`, lo registra el formulario.
+- **Error y ayuda:** se anuncian como descripción del control.
+- **Tamaño:** sin autoajuste queda el tirador nativo para cambiar el alto.
+
+## Tokens
+
+<Unstyled>
+  <TextAreaTokens />
+</Unstyled>

@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Kbd.stories';
+import { KbdSpecimen, KbdTokens, KbdUso } from './Kbd.docs';
+
+<Meta of={Stories} />
+
+# Kbd
+
+**Estado:** `alpha`
+
+## Regla
+
+Una tecla se pinta como tecla: mono, pequeña y con relieve fino. Enseña el atajo junto a la acción que lo dispara (menú, tooltip, paleta); no lo explica en una frase. El teclado pertenece a la terminal: `Kbd` solo muestra atajos, nunca los captura.
+
+<Unstyled>
+  <KbdSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <KbdUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Semántica:** cada tecla es un `<kbd>`; un atajo es un `<kbd>` que agrupa sus teclas, como define HTML.
+- **Símbolos:** `⌘`, `⇧`, `⌥`, `⌃` y `↵` se leen mal o no se leen; pasa `label` con el atajo en palabras («Comando K»).
+- **Contraste:** la tinta de la tecla cumple 4,5:1 sobre su relleno elevado en los dos temas.
+
+## Tokens
+
+<Unstyled>
+  <KbdTokens />
+</Unstyled>

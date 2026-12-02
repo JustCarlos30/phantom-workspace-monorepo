@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Toast.stories';
+import { ToastSpecimen, ToastTokens, ToastUso } from './Toast.docs';
+
+<Meta of={Stories} />
+
+# Toast
+
+**Estado:** `alpha`
+
+## Regla
+
+Un aviso cuenta algo que ya pasó sin pedir nada a cambio: una rama publicada, una sesión que terminó, un fallo de conexión. Flota abajo a la derecha, entra y sale por ese lado y se va solo. El tono colorea únicamente el icono; como mucho lleva una acción (deshacer, ver, reintentar).
+
+<Unstyled>
+  <ToastSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ToastUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `status` (se anuncia sin interrumpir); `danger` usa `alert`. La región es un punto de referencia con nombre («Avisos»).
+- **Tiempo:** se cierra solo a los 5 s; el contador se detiene mientras el cursor o el foco están dentro. Lo que exige respuesta usa `duration: 0` o un diálogo.
+- **Teclado:** la acción y el botón de cerrar son alcanzables con `Tab`. La región no captura atajos.
+- **Movimiento reducido:** sin desplazamiento; solo opacidad.
+
+## Tokens
+
+<Unstyled>
+  <ToastTokens />
+</Unstyled>

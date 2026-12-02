@@ -1,25 +1,27 @@
+/* Nodo: plano elevado sobre el lienzo. El borde transparente conserva la caja que mide layout.ts. */
 .node {
   display: flex;
   flex-direction: column;
   gap: var(--ph-space-8);
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   padding: var(--ph-space-12);
   overflow: hidden;
-  border: var(--ph-canvas-line-width) solid var(--ph-color-border-hairline);
-  border-radius: var(--ph-radius-object);
-  background: var(--ph-color-surface-raised);
-  color: var(--ph-color-text-default);
-  font-family: var(--ph-type-body-family);
-  font-size: var(--ph-type-support-size);
-  font-weight: var(--ph-type-body-weight);
-  line-height: var(--ph-type-support-line-height);
+  border: var(--ph-canvas-line-width) solid transparent;
+  border-radius: var(--ph-radius-group);
+  outline: none;
+  background: var(--ph-bg-elevated);
+  box-shadow: var(--ph-shadow-raised);
+  color: var(--ph-ink);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
   contain: layout paint style;
 }
 
 .node:focus-visible {
-  outline: var(--ph-focus-ring-width) solid var(--ph-color-focus-edge);
-  outline-offset: var(--ph-space-4);
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
 }
 
 .head {
@@ -32,11 +34,9 @@
 .title {
   min-width: 0;
   overflow: hidden;
-  color: var(--ph-color-text-default);
-  font-family: var(--ph-type-title-family);
-  font-size: var(--ph-type-title-size);
-  font-weight: var(--ph-type-title-weight);
-  line-height: var(--ph-type-title-line-height);
+  color: var(--ph-ink);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -46,86 +46,68 @@
   white-space: normal;
 }
 
-.dot {
-  flex: none;
-  width: var(--ph-space-8);
-  height: var(--ph-space-8);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-color-text-subtle);
+/* Marca de estado: el punto del sistema o, si está completada, un check neutro. */
+.done {
+  color: var(--ph-ink-2);
 }
 
-.dot[data-status="running"] {
-  background: var(--ph-color-status-working);
-}
-
-.dot[data-status="review"] {
-  background: var(--ph-color-status-attention);
-}
-
-.dot[data-status="blocked"] {
-  background: var(--ph-color-status-danger);
-}
-
-.dot[data-status="completed"] {
-  background: var(--ph-color-status-success);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .dot[data-status="running"] {
-    animation: pulse var(--ph-motion-duration-pulse) var(--ph-motion-easing-standard) infinite;
-    animation-play-state: var(--canvas-pulse-state, running);
-  }
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.4;
-  }
+/* El pulso se detiene con movimiento reducido o con la pestaña oculta. */
+.node .mark[data-live],
+.node .spin {
+  animation-play-state: var(--canvas-pulse-state, running);
 }
 
 .line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--ph-space-8);
-  color: var(--ph-color-text-muted);
-  line-height: var(--ph-type-code-line-height);
+  min-height: var(--ph-space-20);
+  color: var(--ph-ink-2);
   white-space: nowrap;
 }
 
 .word {
-  color: var(--ph-color-text-muted);
-  font-weight: var(--ph-type-control-weight);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  font-size: inherit;
+  line-height: inherit;
 }
 
+/* El color de estado va solo en el punto y en la palabra, con el tono de texto accesible. */
 .word[data-status="review"] {
-  color: var(--ph-color-status-attention);
+  color: var(--ph-sys-yellow-text);
 }
 
 .word[data-status="blocked"] {
-  color: var(--ph-color-status-danger);
+  color: var(--ph-danger);
 }
 
 .summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
   margin-left: auto;
-  font-family: var(--ph-type-code-family);
-  font-size: var(--ph-type-code-size);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.summary[data-failed] .summaryicon {
+  color: var(--ph-danger);
 }
 
 .meta {
-  color: var(--ph-color-text-muted);
-  font-size: var(--ph-type-support-size);
+  overflow: hidden;
+  color: var(--ph-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.budget .meta {
+  flex: none;
 }
 
 .mono {
-  font-family: var(--ph-type-code-family);
-  font-size: var(--ph-type-code-size);
-  line-height: var(--ph-type-code-line-height);
-  overflow-wrap: anywhere;
+  font-family: var(--ph-font-mono);
 }
 
 .budget {
@@ -139,66 +121,63 @@
   height: var(--ph-space-4);
   overflow: hidden;
   border-radius: var(--ph-radius-pill);
-  background: var(--ph-color-well-default);
+  background: var(--ph-fill);
 }
 
 .fill {
   height: 100%;
-  background: var(--ph-color-text-muted);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-ink-3);
 }
 
 .reason {
   margin: 0;
-  color: var(--ph-color-text-default);
+  color: var(--ph-ink);
 }
 
 .label {
   margin: 0;
-  color: var(--ph-color-text-subtle);
-  font-size: var(--ph-type-micro-size);
-  font-weight: var(--ph-type-micro-weight);
-  line-height: var(--ph-type-micro-line-height);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
   text-transform: uppercase;
 }
 
 .list {
   margin: 0;
   padding: 0;
-  line-height: var(--ph-type-code-line-height);
   list-style: none;
 }
 
 .path {
   overflow: hidden;
-  font-family: var(--ph-type-code-family);
-  font-size: var(--ph-type-code-size);
-  line-height: var(--ph-type-code-line-height);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .check {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--ph-space-8);
+  min-height: var(--ph-space-20);
 }
 
 .glyph {
-  width: var(--ph-space-12);
-  color: var(--ph-color-text-subtle);
-  text-align: center;
+  color: var(--ph-ink-3);
 }
 
 .glyph[data-state="running"] {
-  color: var(--ph-color-status-working);
+  color: var(--ph-ink-2);
 }
 
 .glyph[data-state="passed"] {
-  color: var(--ph-color-status-success);
+  color: var(--ph-success);
 }
 
 .glyph[data-state="failed"] {
-  color: var(--ph-color-status-danger);
+  color: var(--ph-danger);
 }
 
 /* Detalle far: versión mínima con texto en unidades del plano (≥ micro desde z = 0.5). */
@@ -213,7 +192,8 @@
   line-height: var(--ph-canvas-far-support-line-height);
 }
 
-.node[data-detail="far"] .dot {
+/* Punto ampliado para far, también en el título de una card coordinada. */
+.mark[data-size="lg"] {
   width: var(--ph-space-16);
   height: var(--ph-space-16);
 }

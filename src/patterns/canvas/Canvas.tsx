@@ -11,8 +11,12 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ComponentProps, FocusEvent, Ref } from 'react';
-import { Button } from 'react-aria-components';
+import { Button } from '../../components/Button/Button';
+import { Chip } from '../../components/Chip/Chip';
+import { IconButton } from '../../components/IconButton/IconButton';
+import { Status } from '../../components/Status/Status';
 import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators';
+import './canvas.tokens.css';
 import styles from './Canvas.module.css';
 import { CanvasBackground } from './CanvasBackground';
 import { bandFor, clampZ, fitRect, intersects, visibleWorld, type Camera } from './engine/camera';
@@ -22,7 +26,7 @@ import { useCamera, usePrefersReducedMotion } from './engine/useCamera';
 import { useCanvasInput } from './engine/useCanvasInput';
 import { deriveLayout, type CanvasLayout, type LayoutEdge, type LayoutNode } from './layout';
 import { PerfOverlay, type PerfStats } from './PerfOverlay';
-import { TaskNode } from './TaskNode';
+import { CANVAS_STATUS_KEY, TaskMark, TaskNode } from './TaskNode';
 import {
   CANVAS_STATUS_LABEL,
   CANVAS_STATUS_ORDER,
@@ -283,27 +287,26 @@ export function Canvas({
     >
       <div className={styles.header}>
         <span className={styles.name}>{workspace.name}</span>
-        <span className={styles.branch}>{workspace.branch}</span>
+        <Chip variant="outline" icon="branch">
+          {workspace.branch}
+        </Chip>
         <ul className={styles.counts} aria-label="Tareas por estado">
           {CANVAS_STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
             <li key={status} className={styles.count}>
-              <span className={styles.dot} data-status={status} aria-hidden="true" />
-              {counts.get(status)} {CANVAS_STATUS_LABEL[status].toLowerCase()}
+              <Status status={CANVAS_STATUS_KEY[status]} live>
+                {counts.get(status)} {CANVAS_STATUS_LABEL[status].toLowerCase()}
+              </Status>
             </li>
           ))}
         </ul>
-        {needsYou > 0 ? <span className={styles.needs}>Necesita de ti: {needsYou}</span> : null}
+        {needsYou > 0 ? <Chip status="attention">Necesita de ti: {needsYou}</Chip> : null}
         <div className={styles.controls}>
-          <Button className={styles.button} aria-label="Alejar" onPress={() => controller.zoomBy(1 / ZOOM_STEP)}>
-            −
-          </Button>
+          <IconButton icon="minus" size="sm" aria-label="Alejar" onPress={() => controller.zoomBy(1 / ZOOM_STEP)} />
           <span ref={zoomLabelRef} className={styles.zoom}>
             {initialZoom}%
           </span>
-          <Button className={styles.button} aria-label="Acercar" onPress={() => controller.zoomBy(ZOOM_STEP)}>
-            +
-          </Button>
-          <Button className={styles.button} onPress={fit}>
+          <IconButton icon="plus" size="sm" aria-label="Acercar" onPress={() => controller.zoomBy(ZOOM_STEP)} />
+          <Button variant="ghost" size="sm" onPress={fit}>
             Ajustar
           </Button>
         </div>
@@ -355,9 +358,9 @@ export function Canvas({
           ))}
           {layout.regions.map((region) => (
             <div key={region.id} className={styles.regionlabel} style={{ left: region.x, top: region.y }}>
-              <span className={styles.dot} data-status={region.task.status} aria-hidden="true" />
+              <TaskMark status={region.task.status} size={band === 'far' ? 'lg' : 'md'} />
               <span className={styles.regiontitle}>{region.task.title}</span>
-              <span className={styles.count}>{CANVAS_STATUS_LABEL[region.task.status]}</span>
+              <span className={styles.regionstatus}>{CANVAS_STATUS_LABEL[region.task.status]}</span>
             </div>
           ))}
           <div key={band} className={styles.nodes}>

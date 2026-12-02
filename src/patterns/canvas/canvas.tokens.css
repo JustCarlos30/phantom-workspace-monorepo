@@ -1,0 +1,56 @@
+/* Tokens propios del lienzo (patrón Canvas). Todo deriva de src/foundations/tokens.css.
+   El fondo del lienzo es --ph-canvas y su ambiente --ph-canvas-ambient: aquí no se redefinen.
+   Las medidas en px son unidades del plano: escalan con el zoom y deben seguir a layout.ts. */
+
+/* Medidas y tiempos: no dependen del tema. */
+:root {
+  /* Grosor de línea: borde de nodo, marco de región y líneas de rejilla. */
+  --ph-canvas-line-width: 1px;
+
+  /* Ancho de un nodo de tarea. Debe coincidir con NODE_WIDTH de layout.ts. */
+  --ph-canvas-node-width: 280px;
+
+  /* Rejilla: separación a zoom 1, radio del punto y grosor de línea (en pantalla). */
+  --ph-canvas-grid-size: var(--ph-space-24);
+  --ph-canvas-grid-dot: 1px;
+  --ph-canvas-grid-line: var(--ph-canvas-line-width);
+
+  /* Aristas de dependencia: la flecha escala con el grosor. */
+  --ph-canvas-edge-width: 1.5px;
+
+  /* Detalle far: texto en unidades del plano, legible (≥ micro) desde z = 0,5. */
+  --ph-canvas-far-title-size: 28px;
+  --ph-canvas-far-title-line-height: 36px;
+  --ph-canvas-far-support-size: 22px;
+  --ph-canvas-far-support-line-height: 28px;
+
+  /* Movimiento de cámara. El motor los lee con getComputedStyle al empezar un gesto.
+     scale multiplica las duraciones; 0 = instantáneo. */
+  --ph-canvas-motion-scale: 1;
+  --ph-canvas-motion-fly: 480ms;
+  --ph-canvas-motion-zoom: 90ms;
+  --ph-canvas-motion-inertia: 325ms;
+
+  /* Fundido al cambiar de banda de detalle. */
+  --ph-canvas-motion-band: var(--ph-duration-control);
+}
+
+/* Color: se redeclara donde cambian tema o ambiente para resolver los valores locales.
+   Vale para oscuro y claro porque hereda de tinta, borde y hundido de cada tema. */
+:root,
+[data-theme],
+[data-ambient],
+[data-ambient] [data-theme] {
+  /* Puntos y líneas de la rejilla. */
+  --ph-canvas-grid-color: var(--ph-border-strong);
+
+  /* Trazo y flecha de las aristas. */
+  --ph-canvas-edge-color: var(--ph-ink-3);
+
+  /* Marco de una card coordinada: plano hundido con borde. */
+  --ph-canvas-region-fill: var(--ph-well);
+  --ph-canvas-region-stroke: var(--ph-border);
+
+  /* Títulos de columna del plano. */
+  --ph-canvas-column-color: var(--ph-ink-2);
+}

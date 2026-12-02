@@ -1,0 +1,136 @@
+/* Los cuatro planos. Cada uno se lee sin explicación: hundido, plano, elevado y flotante. */
+.root {
+  --surface-inset: var(--ph-inset-panel);
+  --surface-bg: var(--ph-surface);
+  --surface-line: var(--ph-border);
+  --surface-shadow: none;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--surface-inset);
+  border: 1px solid var(--surface-line);
+  border-radius: var(--ph-radius-panel);
+  background: var(--surface-bg);
+  box-shadow: var(--surface-shadow);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+}
+
+/* Hundido: sin borde visible, con un canto interior que lo asienta. */
+.root[data-plane="well"] {
+  --surface-bg: var(--ph-well);
+  --surface-line: transparent;
+  --surface-shadow: var(--ph-control-edge);
+}
+
+/* Elevado: sombra corta de contacto y brillo superior. */
+.root[data-plane="raised"] {
+  --surface-bg: var(--ph-bg-elevated);
+  --surface-line: transparent;
+  --surface-shadow: var(--ph-control-highlight), var(--ph-shadow-raised);
+}
+
+/* Flotante: vidrio. Solo encima de contenido; sin nada detrás no es vidrio. */
+.root[data-plane="float"] {
+  --surface-bg: var(--ph-glass-bg);
+  --surface-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .root[data-plane="float"] {
+    --surface-bg: var(--ph-bg-elevated);
+  }
+}
+
+.root[data-radius="control"] {
+  border-radius: var(--ph-radius-control);
+}
+
+.root[data-radius="group"] {
+  border-radius: var(--ph-radius-group);
+}
+
+.root[data-radius="window"] {
+  border-radius: var(--ph-radius-window);
+}
+
+/* Sin relleno, cabecera y cuerpo lo ponen ellos: la lista del cuerpo puede llegar al borde. */
+.root[data-inset="none"] {
+  --surface-inset: 0;
+
+  gap: 0;
+}
+
+.root[data-inset="group"] {
+  --surface-inset: var(--ph-inset-group);
+
+  gap: var(--ph-gap-related);
+}
+
+.root[data-inset="window"] {
+  --surface-inset: var(--ph-inset-window);
+}
+
+/* Cabecera: título a la izquierda, acciones al final. Las acciones no agrandan la cabecera. */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+  min-height: var(--ph-size-control-sm);
+}
+
+.heading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ph-ink);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-4);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.root[data-inset="none"] > .header {
+  padding: var(--ph-inset-row) var(--ph-inset-group);
+  border-bottom: 1px solid var(--ph-border);
+}

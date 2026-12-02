@@ -1,0 +1,19 @@
+/* El marco y el control vienen de Field; aquí solo lo propio de varias líneas. */
+textarea.control {
+  display: block;
+  width: 100%;
+  min-height: var(--field-height);
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+
+/* Con autoajuste el alto lo fija el contenido: sin tirador ni scroll. */
+textarea.control[data-auto-resize] {
+  overflow: hidden;
+  resize: none;
+}
+
+textarea.control[data-disabled],
+textarea.control[readonly] {
+  resize: none;
+}

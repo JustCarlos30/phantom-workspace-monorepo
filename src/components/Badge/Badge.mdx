@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Badge.stories';
+import { BadgeSpecimen, BadgeTokens, BadgeUso } from './Badge.docs';
+
+<Meta of={Stories} />
+
+# Badge
+
+**Estado:** `alpha`
+
+## Regla
+
+Un conteo va pegado a lo que cuenta y es neutro. El tono (`attention`, `danger`) es un número o un punto fuerte que pide algo al usuario; nunca un fondo lavado ni una palabra. Si no hay nada que contar, no se pinta.
+
+<Unstyled>
+  <BadgeSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <BadgeUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Conteo:** la cifra es texto y se lee junto a la etiqueta vecina («Sesiones 7»). Si necesita contexto, pasa `label` («7 sesiones abiertas»).
+- **Punto:** es decorativo salvo que lleve `label`; el estado nunca depende solo del color: acompáñalo de texto.
+- **Contraste:** la cifra cumple 4,5:1 sobre su relleno en los tres tonos.
+
+## Tokens
+
+<Unstyled>
+  <BadgeTokens />
+</Unstyled>

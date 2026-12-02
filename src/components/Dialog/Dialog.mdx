@@ -1,0 +1,42 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Dialog.stories';
+import { DialogSpecimen, DialogTokens, DialogUso } from './Dialog.docs';
+
+<Meta of={Stories} />
+
+# Dialog
+
+**Estado:** `alpha`
+
+## Regla
+
+Un diálogo interrumpe: úsalo solo cuando hace falta una decisión o un dato antes de seguir. Es una ventana de vidrio sobre un velo, con el radio y el relleno mayores del sistema. El título dice qué va a pasar, los botones llevan el verbo de la acción y, si destruye algo, el rojo va solo en el botón.
+
+<Unstyled>
+  <DialogSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <DialogUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** el foco entra en la ventana y queda contenido; `Tab` recorre sus controles y `Esc` la cierra y devuelve el foco al control de origen.
+- **Rol:** `dialog`; `ConfirmDialog` usa `alertdialog`. El título es el nombre accesible; sin título, pasa `aria-label`.
+- **Destructivo:** en `tone="danger"` el foco inicial va a «Cancelar», para que `Enter` no destruya nada por accidente.
+- **Cierre:** clic en el velo y `Esc` cierran salvo `isDismissable={false}` o `isKeyboardDismissDisabled`.
+- **Movimiento reducido:** sin escala; solo opacidad.
+
+## Tokens
+
+<Unstyled>
+  <DialogTokens />
+</Unstyled>

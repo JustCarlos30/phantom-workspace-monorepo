@@ -1,0 +1,75 @@
+import type { ReactNode, Ref } from 'react';
+import {
+  Button as AriaButton,
+  Disclosure as AriaDisclosure,
+  DisclosureGroup as AriaDisclosureGroup,
+  DisclosurePanel,
+  Heading,
+  type DisclosureGroupProps as AriaDisclosureGroupProps,
+  type DisclosureProps as AriaDisclosureProps,
+} from 'react-aria-components';
+import { cx } from '../cx';
+import { Icon } from '../Icon/Icon';
+import type { IconName } from '../Icon/icons';
+import styles from './Disclosure.module.css';
+
+export interface DisclosureProps extends Omit<AriaDisclosureProps, 'className' | 'style' | 'children' | 'title'> {
+  /** Texto de la cabecera. */
+  title: ReactNode;
+  /** Icono entre el chevron y el título. */
+  icon?: IconName;
+  /** Dato secundario al final de la cabecera: conteo, estado, hora. No interactivo. */
+  meta?: ReactNode;
+  /** Nivel del encabezado que envuelve la cabecera. */
+  headingLevel?: 2 | 3 | 4 | 5 | 6;
+  className?: string;
+  /** Contenido que se despliega. */
+  children?: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * Sección plegable: cabecera con chevron que gira y contenido que se despliega con altura animada.
+ *
+ * @status alpha
+ */
+export function Disclosure({ title, icon, meta, headingLevel = 3, className, children, ...rest }: DisclosureProps) {
+  return (
+    <AriaDisclosure {...rest} className={cx(styles.root, className)}>
+      <Heading level={headingLevel} className={styles.heading}>
+        <AriaButton slot="trigger" className={styles.trigger}>
+          <Icon name="chevron-right" className={styles.chevron} />
+          {icon && <Icon name={icon} />}
+          <span className={styles.title}>{title}</span>
+          {meta != null && <span className={styles.meta}>{meta}</span>}
+        </AriaButton>
+      </Heading>
+      <DisclosurePanel className={styles.panel}>
+        <div className={styles.content}>{children}</div>
+      </DisclosurePanel>
+    </AriaDisclosure>
+  );
+}
+
+export type DisclosureGroupVariant = 'plain' | 'contained';
+
+export interface DisclosureGroupProps extends Omit<AriaDisclosureGroupProps, 'className' | 'style' | 'children'> {
+  /** `plain`: secciones sueltas apiladas. `contained`: acordeón dentro de un plano con borde. */
+  variant?: DisclosureGroupVariant;
+  className?: string;
+  children?: ReactNode;
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * Acordeón: agrupa `Disclosure`. Por defecto solo una abierta a la vez; `allowsMultipleExpanded` permite varias.
+ *
+ * @status alpha
+ */
+export function DisclosureGroup({ variant = 'contained', className, children, ...rest }: DisclosureGroupProps) {
+  return (
+    <AriaDisclosureGroup {...rest} className={cx(styles.group, className)} data-variant={variant}>
+      {children}
+    </AriaDisclosureGroup>
+  );
+}

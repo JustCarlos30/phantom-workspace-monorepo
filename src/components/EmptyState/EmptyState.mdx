@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './EmptyState.stories';
+import { EmptyStateSpecimen, EmptyStateTokens, EmptyStateUso } from './EmptyState.docs';
+
+<Meta of={Stories} />
+
+# EmptyState
+
+**Estado:** `alpha`
+
+## Regla
+
+Un hueco vacío dice qué falta y qué hacer ahora: icono neutro, un título corto, una línea de contexto y, como mucho, una acción principal y una secundaria. Sin color y sin ilustraciones: es una pausa, no un error.
+
+<Unstyled>
+  <EmptyStateSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <EmptyStateUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Título:** es un encabezado real (`h3` por defecto; cambia `headingLevel` para respetar la jerarquía de la vista).
+- **Icono:** decorativo, oculto al lector de pantalla; el título dice lo mismo en palabras.
+- **Acciones:** son `Button` normales, en orden de tabulación; la principal va primero.
+
+## Tokens
+
+<Unstyled>
+  <EmptyStateTokens />
+</Unstyled>

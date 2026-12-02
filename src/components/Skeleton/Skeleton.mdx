@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Skeleton.stories';
+import { SkeletonSpecimen, SkeletonTokens, SkeletonUso } from './Skeleton.docs';
+
+<Meta of={Stories} />
+
+# Skeleton
+
+**Estado:** `alpha`
+
+## Regla
+
+El hueso ocupa el sitio exacto del contenido que viene, con su forma y sus medidas, para que nada salte al cargar. Es neutro y casi quieto: un brillo lento, sin color. Si la espera es corta o no se conoce la forma, usa Spinner.
+
+<Unstyled>
+  <SkeletonSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SkeletonUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Decorativo:** cada hueso lleva `aria-hidden`. Marca la región que carga con `aria-busy="true"` y dale nombre («Sesiones, cargando»).
+- **Movimiento:** con `prefers-reduced-motion` el brillo desaparece y queda el hueso quieto.
+- **Foco:** no recibe foco ni captura teclas.
+
+## Tokens
+
+<Unstyled>
+  <SkeletonTokens />
+</Unstyled>

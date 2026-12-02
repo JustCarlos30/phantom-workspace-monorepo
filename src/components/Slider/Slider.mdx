@@ -1,0 +1,44 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Slider.stories';
+import { SliderSpecimen, SliderTokens, SliderUso } from './Slider.docs';
+
+<Meta of={Stories} />
+
+# Slider
+
+**Estado:** `alpha`
+
+## Regla
+
+Ajusta un valor dentro de un rango cuando importa más la posición que la cifra exacta. El tramo lleno toma el tinte del proyecto y el pulgar es blanco en los dos temas. Ocupa el ancho de su contenedor.
+
+<Unstyled>
+  <SliderSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SliderUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `slider` nativo (`input type="range"` oculto), con mínimo, máximo y valor anunciados.
+- **Teclado:** flechas cambian un `step`; `Re Pág` y `Av Pág`, un salto mayor; `Inicio` y `Fin` van a los extremos.
+- **Nombre:** `label` visible o, sin él, `aria-label`.
+- **Valor:** `formatOptions` da formato al valor visible y al anunciado (porcentaje, unidad).
+- **Foco:** aro de 2 px sobre el pulgar, solo con teclado.
+- **Puntero:** pulsar el raíl lleva el pulgar a ese punto; la zona de arrastre mide 24 px de alto.
+- **Movimiento reducido:** el pulgar no crece al arrastrar.
+
+## Tokens
+
+<Unstyled>
+  <SliderTokens />
+</Unstyled>

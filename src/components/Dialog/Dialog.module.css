@@ -1,0 +1,148 @@
+/* Velo: atenúa lo de detrás y centra la ventana. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--ph-inset-window);
+  background: var(--ph-bg-scrim);
+}
+
+.overlay[data-entering] {
+  animation: dialog-veil-in var(--ph-duration-float) var(--ph-ease-out);
+}
+
+.overlay[data-exiting] {
+  animation: dialog-veil-out var(--ph-duration-exit) var(--ph-ease-in-out) forwards;
+}
+
+/* Ventana: plano flotante con el radio y el relleno mayores del sistema. */
+.window {
+  --dialog-width: calc(var(--ph-space-48) * 11);
+  --dialog-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+
+  display: flex;
+  box-sizing: border-box;
+  width: var(--dialog-width);
+  max-width: 100%;
+  max-height: 100%;
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-window);
+  outline: none;
+  background: var(--ph-glass-bg);
+  box-shadow: var(--dialog-shadow);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .window {
+    background: var(--ph-bg-elevated);
+  }
+}
+
+.window[data-size="sm"] {
+  --dialog-width: calc(var(--ph-space-48) * 8);
+}
+
+/* Entra con escala leve y opacidad; sale más rápido. */
+.window[data-entering] {
+  animation: dialog-in var(--ph-duration-float) var(--ph-ease-spring);
+}
+
+.window[data-exiting] {
+  animation: dialog-out var(--ph-duration-exit) var(--ph-ease-in-out) forwards;
+}
+
+.fixed {
+  max-height: none;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: var(--ph-inset-window);
+  overflow: auto;
+  border-radius: inherit;
+  outline: none;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+}
+
+.title {
+  margin: 0;
+  color: var(--ph-ink);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.description {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  text-wrap: pretty;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ph-gap-inline);
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes dialog-veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes dialog-veil-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .window[data-entering] {
+    animation-name: dialog-veil-in;
+  }
+
+  .window[data-exiting] {
+    animation-name: dialog-veil-out;
+  }
+}

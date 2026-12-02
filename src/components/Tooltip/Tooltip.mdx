@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Tooltip.stories';
+import { TooltipSpecimen, TooltipTokens, TooltipUso } from './Tooltip.docs';
+
+<Meta of={Stories} />
+
+# Tooltip
+
+**Estado:** `alpha`
+
+## Regla
+
+Un tooltip nombra un control que no tiene texto (un botón de solo icono) o enseña su atajo. Es pequeño, oscuro en los dos temas y nunca lleva nada imprescindible: quien no pase el cursor no debe perderse nada. Aparece tras una pausa breve y, una vez visto uno, los vecinos salen al momento.
+
+<Unstyled>
+  <TooltipSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <TooltipUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** aparece al enfocar el control con teclado, sin espera; `Esc` lo cierra.
+- **Lector de pantalla:** el texto se anuncia como descripción del control. El control conserva su propio `aria-label`.
+- **Puntero táctil:** no aparece; por eso no puede llevar información que solo esté ahí.
+- **Movimiento reducido:** sin escala; aparece y desaparece.
+
+## Tokens
+
+<Unstyled>
+  <TooltipTokens />
+</Unstyled>

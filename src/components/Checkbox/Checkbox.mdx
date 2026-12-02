@@ -1,0 +1,43 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Checkbox.stories';
+import { CheckboxSpecimen, CheckboxTokens, CheckboxUso } from './Checkbox.docs';
+
+<Meta of={Stories} />
+
+# Checkbox
+
+**Estado:** `alpha`
+
+## Regla
+
+Marca una opción que vale al confirmar, o elementos de una lista. Marcada toma el tinte del proyecto con la marca en blanco. Si el cambio se aplica al momento, es un interruptor; si las opciones se excluyen, un grupo de radio.
+
+<Unstyled>
+  <CheckboxSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <CheckboxUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `checkbox` nativo; el indeterminado se anuncia como «mixto».
+- **Teclado:** `Espacio` la cambia.
+- **Nombre:** la etiqueta visible o, sin ella, `aria-label`. La descripción se anuncia aparte, con `aria-describedby`.
+- **Inválida:** `isInvalid` marca `aria-invalid`; el rojo va solo en el canto, así que acompáñala de un texto que diga qué falta.
+- **Foco:** aro de 2 px sobre la caja, solo con teclado.
+- **Movimiento reducido:** la marca aparece sin escala.
+
+## Tokens
+
+<Unstyled>
+  <CheckboxTokens />
+</Unstyled>

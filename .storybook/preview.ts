@@ -1,6 +1,7 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes';
 import { createElement } from 'react';
 import type { Preview } from '@storybook/react-vite';
+import theme from './theme';
 import '../src/styles/global.css';
 import '../src/foundations/fonts.css';
 import '../src/foundations/tokens.css';
@@ -30,7 +31,7 @@ const preview: Preview = {
   ],
   parameters: {
     a11y: { test: 'error' },
-    docs: { toc: true },
+    docs: { toc: true, theme },
     options: {
       storySort: {
         order: [

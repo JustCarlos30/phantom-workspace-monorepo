@@ -1,5 +1,10 @@
 /// <reference types="vite/client" />
 import type { ComponentProps } from 'react';
+import { Icon } from '../../components/Icon/Icon';
+import type { IconName } from '../../components/Icon/icons';
+import { Spinner } from '../../components/Spinner/Spinner';
+import { StatusDot, type StatusKey } from '../../components/Status/Status';
+import './canvas.tokens.css';
 import styles from './TaskNode.module.css';
 import {
   CANVAS_CHECK_LABEL,
@@ -7,6 +12,7 @@ import {
   CANVAS_STATUS_LABEL,
   type CanvasCheckState,
   type CanvasDetail,
+  type CanvasStatus,
   type CanvasTask,
 } from './types';
 
@@ -16,12 +22,34 @@ export interface TaskNodeProps extends Omit<ComponentProps<'div'>, 'children'> {
   detail?: CanvasDetail;
 }
 
-const CHECK_GLYPH: Record<CanvasCheckState, string> = {
-  pending: '○',
-  running: '◐',
-  passed: '✓',
-  failed: '✕',
+/** Estado del canvas → estado del sistema (punto de `Status`). */
+export const CANVAS_STATUS_KEY: Record<CanvasStatus, StatusKey> = {
+  ready: 'paused',
+  running: 'working',
+  review: 'attention',
+  blocked: 'error',
+  completed: 'done',
+  cancelled: 'paused',
 };
+
+const CHECK_ICON: Record<Exclude<CanvasCheckState, 'running'>, IconName> = {
+  pending: 'clock',
+  passed: 'check',
+  failed: 'x',
+};
+
+export interface TaskMarkProps {
+  status: CanvasStatus;
+  /** `lg` en el detalle far, donde el texto va en unidades del plano. */
+  size?: 'md' | 'lg';
+}
+
+/** Marca de estado de una tarea: punto del sistema o, si está completada, check neutro. Decorativa. */
+export function TaskMark({ status, size = 'md' }: TaskMarkProps) {
+  const key = CANVAS_STATUS_KEY[status];
+  if (key === 'done') return <Icon name="check" size={size} className={styles.done} />;
+  return <StatusDot status={key} live data-size={size} className={styles.mark} />;
+}
 
 const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
@@ -48,7 +76,6 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
   const total = task.checks.length;
   const passedCount = task.checks.filter((check) => check.state === 'passed').length;
   const hasFailed = task.checks.some((check) => check.state === 'failed');
-  const summary = total === 0 ? 'sin checks' : `${hasFailed ? '✕' : '✓'} ${passedCount}/${total}`;
   const statusLabel = CANVAS_STATUS_LABEL[task.status];
   const showWord = detail !== 'far' || task.status === 'blocked' || task.status === 'review';
   const { usedTokens, maxTokens } = task.budget;
@@ -71,7 +98,7 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
       className={[styles.node, className].filter(Boolean).join(' ')}
     >
       <div className={styles.head}>
-        <span className={styles.dot} data-status={task.status} aria-hidden="true" />
+        <TaskMark status={task.status} size={detail === 'far' ? 'lg' : 'md'} />
         <span className={styles.title}>{task.title}</span>
       </div>
       <div className={styles.line}>
@@ -80,7 +107,16 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
             {statusLabel}
           </span>
         ) : null}
-        <span className={styles.summary}>{summary}</span>
+        <span className={styles.summary} data-failed={hasFailed || undefined}>
+          {total === 0 ? (
+            'sin checks'
+          ) : (
+            <>
+              <Icon name={hasFailed ? 'x' : 'check'} size={detail === 'far' ? 'lg' : 'sm'} className={styles.summaryicon} />
+              {passedCount}/{total}
+            </>
+          )}
+        </span>
       </div>
 
       {detail !== 'far' ? (
@@ -133,8 +169,12 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
               <ul className={styles.list}>
                 {task.checks.map((check) => (
                   <li key={check.name} className={styles.check}>
-                    <span className={styles.glyph} data-state={check.state} aria-hidden="true">
-                      {CHECK_GLYPH[check.state]}
+                    <span className={styles.glyph} data-state={check.state}>
+                      {check.state === 'running' ? (
+                        <Spinner size="sm" className={styles.spin} />
+                      ) : (
+                        <Icon name={CHECK_ICON[check.state]} size="sm" />
+                      )}
                     </span>
                     <span>{check.name}</span>
                     <span className={styles.meta}>{CANVAS_CHECK_LABEL[check.state]}</span>

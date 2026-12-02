@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './SearchField.stories';
+import { SearchFieldSpecimen, SearchFieldTokens, SearchFieldUso } from './SearchField.docs';
+
+<Meta of={Stories} />
+
+# SearchField
+
+**Estado:** `alpha`
+
+## Regla
+
+Filtra lo que hay a la vista: sesiones, ramas, archivos. Lleva lupa, un botón de limpiar que aparece solo cuando hay texto y, si la búsqueda tiene atajo, lo enseña a la derecha en mono. En cápsula y vidrio para barras flotantes; rectangular y hundido dentro de paneles.
+
+<Unstyled>
+  <SearchFieldSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <SearchFieldUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Nombre:** `label` o `aria-label`; sin ninguno, se llama «Buscar». El rol es `searchbox`.
+- **Teclado:** `Esc` vacía el campo y `Enter` dispara `onSubmit`. El botón de limpiar no entra en el orden de tabulación: `Esc` hace lo mismo.
+- **Atajo:** `shortcut` solo lo muestra. El campo no registra teclas globales: lo hace quien lo monta, sin quitarle teclas a la terminal.
+
+## Tokens
+
+<Unstyled>
+  <SearchFieldTokens />
+</Unstyled>

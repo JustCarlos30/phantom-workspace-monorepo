@@ -1,0 +1,119 @@
+/* Mismos criterios que Button: alturas, relleno, relieve y pulsación. */
+.root {
+  --tb-size: var(--ph-size-control);
+  --tb-bg: var(--ph-fill);
+  --tb-hover: var(--ph-fill-hover);
+  --tb-press: var(--ph-fill-press);
+  --tb-ink: var(--ph-ink);
+  --tb-shadow: var(--ph-control-highlight), var(--ph-control-edge);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  height: var(--tb-size);
+  padding: 0 var(--ph-inset-control);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  outline: none;
+  background: var(--tb-bg);
+  box-shadow: var(--tb-shadow);
+  color: var(--tb-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: background-color, box-shadow, color, transform, opacity;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.root[data-variant="ghost"] {
+  --tb-bg: transparent;
+  --tb-hover: var(--ph-fill);
+  --tb-press: var(--ph-fill-hover);
+  --tb-ink: var(--ph-ink-2);
+  --tb-shadow: none;
+}
+
+.root[data-size="sm"] {
+  --tb-size: var(--ph-size-control-sm);
+}
+
+.root[data-size="lg"] {
+  --tb-size: var(--ph-size-control-lg);
+}
+
+.root[data-icon-only] {
+  width: var(--tb-size);
+  padding: 0;
+}
+
+/* Seleccionado: queda pulsado. Tinte del proyecto, sin brillo superior, con el canto hacia dentro. */
+.root[data-selected] {
+  --tb-bg: var(--ph-selection);
+  --tb-hover: color-mix(in oklab, var(--ph-tint) 10%, var(--ph-selection));
+  --tb-press: color-mix(in oklab, var(--ph-tint) 18%, var(--ph-selection));
+  --tb-ink: var(--ph-tint);
+  --tb-shadow: var(--ph-control-edge);
+}
+
+.root[data-hovered] {
+  --tb-bg: var(--tb-hover);
+}
+
+.root[data-variant="ghost"][data-hovered] {
+  --tb-ink: var(--ph-ink);
+}
+
+.root[data-variant="ghost"][data-selected] {
+  --tb-ink: var(--ph-tint);
+}
+
+/* Pulsar cambia el relleno y aplana el relieve. data-press en un ancestro añade atenuar o escala. */
+.root[data-pressed] {
+  --tb-bg: var(--tb-press);
+  --tb-shadow: var(--ph-control-edge);
+
+  opacity: var(--ph-press-opacity);
+  transform: var(--ph-press-transform);
+  transition: none;
+}
+
+.root[data-variant="ghost"][data-pressed] {
+  --tb-shadow: none;
+}
+
+.root[data-disabled] {
+  --tb-bg: var(--ph-fill);
+  --tb-ink: var(--ph-ink-disabled);
+  --tb-shadow: none;
+
+  cursor: default;
+}
+
+.root[data-variant="ghost"][data-disabled] {
+  --tb-bg: transparent;
+}
+
+/* Deshabilitado y seleccionado: conserva el relleno de selección para que el estado siga leyéndose. */
+.root[data-disabled][data-selected] {
+  --tb-bg: var(--ph-selection);
+  --tb-ink: var(--ph-tint);
+
+  opacity: var(--ph-disabled-opacity);
+}
+
+/* Aro solo con teclado, nunca con ratón. */
+.root[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    transition: none;
+  }
+}

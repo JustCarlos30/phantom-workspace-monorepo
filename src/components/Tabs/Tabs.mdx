@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Tabs.stories';
+import { TabsSpecimen, TabsTokens, TabsUso } from './Tabs.docs';
+
+<Meta of={Stories} />
+
+# Tabs
+
+**Estado:** `alpha`
+
+## Regla
+
+Las pestañas cambian de vista dentro del mismo panel; no navegan ni ejecutan acciones. Subrayado para las secciones de un panel; cápsula para conmutar entre pocos modos de ver lo mismo. La seleccionada se marca con el indicador o el pulgar, nunca con un fondo de color.
+
+<Unstyled>
+  <TabsSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <TabsUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Teclado:** `Tab` entra en la lista y sale hacia el panel; `←` `→` cambian de pestaña, `Inicio` y `Fin` van a los extremos. Las deshabilitadas se saltan. No captura ninguna otra tecla.
+- **Foco:** aro de 2 px hacia dentro en el tinte del proyecto, solo con teclado.
+- **Nombre:** `TabList` necesita `aria-label`. El conteo se lee junto al nombre de la pestaña.
+- **Movimiento:** con movimiento reducido el indicador cambia de sitio sin deslizarse.
+
+## Tokens
+
+<Unstyled>
+  <TabsTokens />
+</Unstyled>

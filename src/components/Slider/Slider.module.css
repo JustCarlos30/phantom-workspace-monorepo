@@ -1,0 +1,112 @@
+.root {
+  --slider-thumb: var(--ph-space-20);
+  --slider-rail: var(--ph-space-6);
+  --slider-track-margin: 0 calc(var(--slider-thumb) / 2);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: calc(var(--ph-space-48) * 2);
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ph-gap-related);
+}
+
+/* El valor va en cifras tabulares para que no baile al arrastrar. */
+.output {
+  margin-left: auto;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--ph-tracking-support);
+}
+
+/* El recorrido del pulgar se acorta medio pulgar por lado; el raíl se pinta hasta el borde. */
+.track {
+  position: relative;
+  height: var(--ph-space-24);
+  margin: var(--slider-track-margin);
+  cursor: pointer;
+}
+
+/* Raíl hundido, como la pista del interruptor. */
+.track::before,
+.fill {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--slider-thumb) / -2);
+  height: var(--slider-rail);
+  border-radius: var(--ph-radius-pill);
+  translate: 0 -50%;
+}
+
+.track::before {
+  right: calc(var(--slider-thumb) / -2);
+  background: var(--ph-fill-hover);
+  box-shadow: var(--ph-control-edge);
+  content: "";
+  transition-property: background-color;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.track[data-hovered]::before {
+  background: var(--ph-border-strong);
+}
+
+.fill {
+  width: calc(var(--slider-fill) + var(--slider-thumb) / 2);
+  background: var(--ph-control-on);
+  background-image: var(--ph-control-sheen);
+  box-shadow: var(--ph-action-highlight);
+}
+
+/* Pulgar blanco con sombra propia; crece un poco mientras se arrastra. */
+.thumb {
+  top: 50%;
+  box-sizing: border-box;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-thumb);
+  box-shadow: var(--ph-thumb-shadow);
+  cursor: grab;
+  transition-property: scale;
+  transition-duration: var(--ph-duration-float);
+  transition-timing-function: var(--ph-ease-spring);
+}
+
+.thumb[data-dragging] {
+  scale: 1.15;
+  cursor: grabbing;
+}
+
+.thumb[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.root[data-disabled] {
+  opacity: var(--ph-disabled-opacity);
+}
+
+.root[data-disabled] .track,
+.root[data-disabled] .thumb {
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb,
+  .track::before {
+    transition: none;
+  }
+}

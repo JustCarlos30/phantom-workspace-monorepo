@@ -1,0 +1,42 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './ToggleButton.stories';
+import { ToggleButtonSpecimen, ToggleButtonTokens, ToggleButtonUso } from './ToggleButton.docs';
+
+<Meta of={Stories} />
+
+# ToggleButton
+
+**Estado:** `alpha`
+
+## Regla
+
+Un botón que queda pulsado: enciende o apaga un filtro, un panel o un modo, y su aspecto dice en cuál de los dos está. Seleccionado toma el tinte del proyecto. Si las opciones se excluyen entre sí, usa el control segmentado.
+
+<Unstyled>
+  <ToggleButtonSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ToggleButtonUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `button` con `aria-pressed`, que anuncia si está pulsado.
+- **Teclado:** `Enter` y `Espacio` lo cambian.
+- **Nombre:** el texto visible; en solo icono, `aria-label` es obligatorio. El nombre no cambia con el estado («Barra lateral», no «Ocultar barra lateral»).
+- **Estado sin color:** seleccionado cambia relleno y relieve además del tinte, así que no depende solo del color.
+- **Foco:** aro de 2 px en el tinte del proyecto, solo con teclado.
+
+## Tokens
+
+<Unstyled>
+  <ToggleButtonTokens />
+</Unstyled>

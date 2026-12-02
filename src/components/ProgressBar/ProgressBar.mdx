@@ -1,0 +1,41 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './ProgressBar.stories';
+import { ProgressBarSpecimen, ProgressBarTokens, ProgressBarUso } from './ProgressBar.docs';
+
+<Meta of={Stories} />
+
+# ProgressBar
+
+**Estado:** `alpha`
+
+## Regla
+
+`ProgressBar` enseña el avance de una operación que termina; `Meter` (misma base, mismo archivo) enseña cuánto de un recurso con tope está ocupado. El tramo va en el «encendido» del proyecto. Solo el `Meter` cambia de tono, y lo hace en el tramo, el icono y la cifra: nunca en el fondo.
+
+<Unstyled>
+  <ProgressBarSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ProgressBarUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Rol:** `progressbar` con `aria-valuenow` y `aria-valuetext`; indeterminado, sin valor. `Meter` usa el rol `meter`.
+- **Nombre:** `label` visible o `aria-label`; uno de los dos es obligatorio.
+- **Tono:** el `Meter` acompaña el color con un icono de aviso y la cifra; no depende solo del color.
+- **Movimiento:** con movimiento reducido el barrido indeterminado se detiene (tramo lleno y atenuado) y el valor cambia sin transición.
+
+## Tokens
+
+<Unstyled>
+  <ProgressBarTokens />
+</Unstyled>

@@ -91,15 +91,16 @@ function wrapLines(text: string, perLine: number): number {
 /**
  * Alto de un nodo según el nivel de detalle, sin huecos. Debe seguir a TaskNode.module.css:
  * far = título + resumen; mid añade meta y presupuesto; near añade motivo, scope y checks.
+ * Interlineados de los roles vigentes: headline 22, code 20, support 18, micro 16.
  */
 export function nodeHeight(task: CanvasTask, detail: CanvasDetail = 'near'): number {
   if (detail === 'far') return NODE_CHROME + 36 + NODE_GAP + 28;
-  const mid = NODE_CHROME + 20 + NODE_GAP + 18 + NODE_GAP + 16 + NODE_GAP + 16;
+  const mid = NODE_CHROME + 22 + NODE_GAP + 20 + NODE_GAP + 18 + NODE_GAP + 18;
   if (detail === 'mid') return mid;
-  let height = mid + (wrapLines(task.title, 30) - 1) * 20;
-  if (task.status === 'blocked' && task.reason) height += NODE_GAP + wrapLines(`Motivo ${task.reason}`, 36) * 16;
-  if (task.scope.length > 0) height += NODE_GAP + 16 + 18 * task.scope.length;
-  if (task.checks.length > 0) height += NODE_GAP + 16 + 18 * task.checks.length;
+  let height = mid + (wrapLines(task.title, 28) - 1) * 22;
+  if (task.status === 'blocked' && task.reason) height += NODE_GAP + wrapLines(`Motivo ${task.reason}`, 34) * 18;
+  if (task.scope.length > 0) height += NODE_GAP + 16 + 20 * task.scope.length;
+  if (task.checks.length > 0) height += NODE_GAP + 16 + 20 * task.checks.length;
   return height;
 }
 

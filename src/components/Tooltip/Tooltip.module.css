@@ -1,0 +1,102 @@
+/* Vidrio oscuro en los dos temas: el elemento lleva data-theme="dark" y los tokens salen de ahí.
+   Más opaco que el vidrio de un menú para que el texto micro se lea sobre cualquier fondo. */
+.root {
+  --tooltip-bg: color-mix(in oklab, var(--ph-bg-elevated) 82%, transparent);
+  --tooltip-shadow: var(--ph-glass-highlight), var(--ph-shadow-raised);
+  --tooltip-origin: center;
+
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  box-sizing: border-box;
+  max-width: calc(var(--ph-space-48) * 5);
+  padding: var(--ph-space-4) var(--ph-space-8);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-mark);
+  outline: none;
+  background: var(--tooltip-bg);
+  box-shadow: var(--tooltip-shadow);
+  color: var(--ph-ink);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+  transform-origin: var(--trigger-anchor-point, var(--tooltip-origin));
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .root {
+    --tooltip-bg: var(--ph-bg-elevated);
+  }
+}
+
+.root[data-placement="top"] {
+  --tooltip-origin: bottom center;
+}
+
+.root[data-placement="bottom"] {
+  --tooltip-origin: top center;
+}
+
+.root[data-placement="left"] {
+  --tooltip-origin: center right;
+}
+
+.root[data-placement="right"] {
+  --tooltip-origin: center left;
+}
+
+.root[data-entering] {
+  animation: tooltip-in var(--ph-duration-float) var(--ph-ease-spring);
+}
+
+.root[data-exiting] {
+  animation: tooltip-out var(--ph-duration-exit) var(--ph-ease-in-out) forwards;
+}
+
+.text {
+  min-width: 0;
+}
+
+.shortcut {
+  flex: none;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  line-height: inherit;
+  letter-spacing: var(--ph-tracking-code);
+}
+
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes tooltip-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes tooltip-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tooltip-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root[data-entering] {
+    animation-name: tooltip-fade-in;
+  }
+
+  .root[data-exiting] {
+    animation-name: tooltip-fade-out;
+  }
+}

@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useRef, useState, type CSSProperties } from 'react';
-import { Button, Tab, TabList, TabPanel, Tabs } from 'react-aria-components';
 import { expect, within } from 'storybook/test';
+import { Button } from '../../components/Button/Button';
+import { Tab, TabList, TabPanel, Tabs } from '../../components/Tabs/Tabs';
 import { Canvas, type CanvasHandle, type CanvasProps } from './Canvas';
+import styles from './Canvas.module.css';
 import { createCanvasStore } from './engine/canvasStore';
 import {
   BLOCKED_TASK_ID,
@@ -64,7 +66,7 @@ interface PlaygroundArgs extends CanvasProps {
   motionScale?: number;
 }
 
-/** Sobrescribe en línea las variables `--ph-canvas-*`: juega sin tocar la paleta. */
+/** Sobrescribe en línea `--ph-canvas` y las variables `--ph-canvas-*`: juega sin tocar la paleta. */
 export const Playground: StoryObj<PlaygroundArgs> = {
   args: { showCancelled: true, debug: true, gridSize: 24, gridDot: 1, edgeWidth: 1.5, motionScale: 1 },
   argTypes: {
@@ -85,7 +87,7 @@ export const Playground: StoryObj<PlaygroundArgs> = {
     if (edgeColor) vars['--ph-canvas-edge-color'] = edgeColor;
     if (edgeWidth !== undefined) vars['--ph-canvas-edge-width'] = `${edgeWidth}px`;
     if (regionFill) vars['--ph-canvas-region-fill'] = regionFill;
-    if (canvasBackground) vars['--ph-canvas-background'] = canvasBackground;
+    if (canvasBackground) vars['--ph-canvas'] = canvasBackground;
     if (motionScale !== undefined) vars['--ph-canvas-motion-scale'] = String(motionScale);
     return (
       <div style={{ ...(vars as CSSProperties), height: '100%' }}>
@@ -130,7 +132,8 @@ export const Matrix: Story = {
           gridTemplateColumns: `repeat(${details.length}, var(--ph-canvas-node-width))`,
           gap: 'var(--ph-space-16)',
           padding: 'var(--ph-space-16)',
-          color: 'var(--ph-color-text-muted)',
+          color: 'var(--ph-ink-2)',
+          font: 'var(--ph-type-support)',
         }}
       >
         {samples.flatMap((task) =>
@@ -167,25 +170,16 @@ export const Attention: Story = {
 
 function FlyToDemo(props: CanvasProps) {
   const handle = useRef<CanvasHandle>(null);
-  const buttonStyle: CSSProperties = {
-    height: 'var(--ph-size-control-sm)',
-    padding: '0 var(--ph-space-8)',
-    border: 'var(--ph-canvas-line-width) solid var(--ph-color-border-hairline)',
-    borderRadius: 'var(--ph-radius-control)',
-    background: 'var(--ph-color-surface-raised)',
-    color: 'var(--ph-color-text-default)',
-    font: 'inherit',
-  };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div style={{ display: 'flex', gap: 'var(--ph-space-8)', padding: 'var(--ph-space-8)', background: 'var(--ph-color-surface-default)' }}>
-        <Button style={buttonStyle} onPress={() => handle.current?.flyToTask(BLOCKED_TASK_ID)}>
+      <div style={{ display: 'flex', gap: 'var(--ph-gap-inline)', padding: 'var(--ph-space-8) var(--ph-inset-group)' }}>
+        <Button size="sm" onPress={() => handle.current?.flyToTask(BLOCKED_TASK_ID)}>
           Volar a la bloqueada
         </Button>
-        <Button style={buttonStyle} onPress={() => handle.current?.flyToTask('canvas-viewport')}>
+        <Button size="sm" onPress={() => handle.current?.flyToTask('canvas-viewport')}>
           Volar a la card
         </Button>
-        <Button style={buttonStyle} onPress={() => handle.current?.fit()}>
+        <Button size="sm" variant="ghost" onPress={() => handle.current?.fit()}>
           Ajustar
         </Button>
       </div>
@@ -220,40 +214,16 @@ const repoStore = createCanvasStore();
 function MultiRepoDemo(props: CanvasProps) {
   const [repo, setRepo] = useState(repoWorkspaces[0]?.id ?? '');
   return (
-    <Tabs
-      selectedKey={repo}
-      onSelectionChange={(key) => setRepo(String(key))}
-      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}
-    >
-      <TabList
-        aria-label="Repos"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 'var(--ph-space-4)',
-          padding: 'var(--ph-space-8)',
-          background: 'var(--ph-color-surface-default)',
-        }}
-      >
+    <Tabs variant="pill" className={styles.repos} selectedKey={repo} onSelectionChange={(key) => setRepo(String(key))}>
+      <TabList aria-label="Repos" className={styles.repolist}>
         {repoWorkspaces.map((workspace) => (
-          <Tab
-            key={workspace.id}
-            id={workspace.id}
-            style={({ isSelected, isFocusVisible }) => ({
-              padding: 'var(--ph-space-4) var(--ph-space-8)',
-              borderRadius: 'var(--ph-radius-control)',
-              background: isSelected ? 'var(--ph-color-surface-overlay)' : 'transparent',
-              color: isSelected ? 'var(--ph-color-text-default)' : 'var(--ph-color-text-muted)',
-              outline: isFocusVisible ? 'var(--ph-focus-ring-width) solid var(--ph-color-focus-edge)' : 'none',
-              cursor: 'pointer',
-            })}
-          >
+          <Tab key={workspace.id} id={workspace.id}>
             {workspace.name}
           </Tab>
         ))}
       </TabList>
       {repoWorkspaces.map((workspace) => (
-        <TabPanel key={workspace.id} id={workspace.id} style={{ flex: 1, minHeight: 0 }}>
+        <TabPanel key={workspace.id} id={workspace.id} className={styles.repopanel}>
           <Canvas {...props} key={workspace.id} workspace={workspace} store={repoStore} />
         </TabPanel>
       ))}
