@@ -25,9 +25,13 @@
   transition-timing-function: var(--ph-ease-out);
 }
 
-.place[data-hovered],
+.place[data-hovered] {
+  background: var(--ph-sheet-hover);
+  box-shadow: var(--ph-sheet-relief);
+}
+
 .place[data-pressed] {
-  background: var(--ph-fill);
+  background: var(--ph-sheet-press);
 }
 
 .place[data-focus-visible] {

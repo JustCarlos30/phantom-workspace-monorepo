@@ -71,3 +71,9 @@
 
   background-image: var(--ph-satin-deep);
 }
+
+/* Dentro de un instrumento, los botones fantasma usan la hoja translúcida: el hover deja ver el material. */
+.instrument button[data-variant="ghost"] {
+  --btn-hover: var(--ph-sheet-hover);
+  --btn-press: var(--ph-sheet-press);
+}

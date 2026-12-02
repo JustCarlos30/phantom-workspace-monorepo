@@ -20,6 +20,8 @@
   color-scheme: light;
 
   --ph-canvas: oklch(0.955 0.004 265);
+  /* Lienzo del tono profundo: el mismo índigo que el satín profundo, para que mesa e instrumentos sean una pieza. */
+  --ph-canvas-deep: oklch(0.955 0.012 286);
   --ph-surface: oklch(1 0 265);
   --ph-well: oklch(0.975 0.003 265);
   --ph-bg-elevated: oklch(1 0 265);
@@ -103,6 +105,7 @@
   color-scheme: dark;
 
   --ph-canvas: oklch(0.12 0.004 265);
+  --ph-canvas-deep: oklch(0.105 0.022 284);
   --ph-surface: oklch(0.185 0.005 265);
   --ph-well: oklch(0.145 0.004 265);
   --ph-bg-elevated: oklch(0.23 0.006 265);
@@ -181,6 +184,13 @@
    Se redeclaran en cada elemento con data-theme para resolver los valores del tema local. */
 :root,
 [data-theme] {
+  /* Hoja: hover, pulsado y selección translúcidos para lo que vive sobre satín o vidrio. Dejan ver el
+     material de debajo en lugar de tapar con un gris opaco. */
+  --ph-sheet-hover: color-mix(in oklab, var(--ph-ink) 7%, transparent);
+  --ph-sheet-press: color-mix(in oklab, var(--ph-ink) 11%, transparent);
+  --ph-sheet-selected: color-mix(in oklab, var(--ph-tint) 22%, transparent);
+  /* Relieve de la hoja: brillo arriba y canto fino, el mismo del Badge. */
+  --ph-sheet-relief: var(--ph-control-highlight), var(--ph-control-edge);
   --ph-sys-red-soft: color-mix(in oklab, var(--ph-sys-red) var(--ph-soft-amount), var(--ph-surface));
   --ph-sys-orange-soft: color-mix(in oklab, var(--ph-sys-orange) var(--ph-soft-amount), var(--ph-surface));
   --ph-sys-yellow-soft: color-mix(in oklab, var(--ph-sys-yellow) var(--ph-soft-amount), var(--ph-surface));

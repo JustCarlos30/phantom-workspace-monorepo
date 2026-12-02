@@ -34,3 +34,8 @@
   z-index: var(--ph-z-float);
   transform: translateX(-50%);
 }
+
+/* El lienzo sigue al tono profundo de los instrumentos. */
+.mesa[data-satin="deep"] {
+  --ph-canvas: var(--ph-canvas-deep);
+}
