@@ -221,9 +221,10 @@
   align-items: start;
   gap: 24px;
   padding: 24px;
-  background: var(--ph-canvas);
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
   border: 1px solid var(--ph-border);
-  border-radius: 6px;
+  border-radius: 14px;
 }
 
 .spec-a-term { grid-area: term; }
@@ -902,6 +903,16 @@ pre.spec-term {
   flex-direction: column;
 }
 
+.spec-sys-swatches {
+  align-items: center;
+}
+
+.spec-sys-sample {
+  min-width: 32px;
+  font: var(--ph-type-headline);
+  text-align: center;
+}
+
 .spec-root .spec-sys-use {
   min-width: 240px;
   white-space: normal;
@@ -962,8 +973,8 @@ pre.spec-term {
 }
 
 .spec-btn-danger {
-  background: var(--ph-danger);
-  color: var(--ph-on-tint);
+  background: var(--ph-sys-red);
+  color: var(--ph-on-sys);
 }
 
 .spec-root .is-focus {
@@ -1158,6 +1169,448 @@ pre.spec-term {
   margin: 0;
   font: var(--ph-type-support);
   color: var(--ph-ink-2);
+}
+
+/* ---------- Vidrio ----------
+   Solo para lo que flota. Respaldo opaco sin backdrop-filter, con transparencia reducida
+   o bajo un ancestro con data-glass="off". */
+.ph-glass {
+  position: relative;
+  isolation: isolate;
+  background: var(--ph-glass-bg);
+  -webkit-backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+  box-shadow: var(--ph-glass-highlight), var(--ph-glass-shadow);
+}
+
+.ph-glass--tinted {
+  background: var(--ph-glass-tinted-bg);
+}
+
+.ph-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--ph-glass-edge);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+[data-glass="off"] .ph-glass {
+  background: var(--ph-bg-elevated);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+[data-glass="off"] .ph-glass--tinted {
+  background: color-mix(in oklab, var(--ph-ambient) 22%, var(--ph-bg-elevated));
+}
+
+[data-glass="off"] .ph-glass::before {
+  background: var(--ph-border);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ph-glass {
+    background: var(--ph-bg-elevated);
+  }
+
+  .ph-glass--tinted {
+    background: color-mix(in oklab, var(--ph-ambient) 22%, var(--ph-bg-elevated));
+  }
+
+  .ph-glass::before {
+    background: var(--ph-border);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .ph-glass {
+    background: var(--ph-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .ph-glass--tinted {
+    background: color-mix(in oklab, var(--ph-ambient) 22%, var(--ph-bg-elevated));
+  }
+
+  .ph-glass::before {
+    background: var(--ph-border);
+  }
+}
+
+/* Píldora teñida: --c es un color de sistema vivo */
+.ph-pill-tinted {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--c) 30%, var(--ph-surface)), color-mix(in oklab, var(--c) 9%, var(--ph-surface)));
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}
+
+.ph-pill-tinted .spec-dot {
+  background: var(--c);
+}
+
+.spec-pill-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spec-pill-time {
+  flex: none;
+  font: var(--ph-type-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.spec-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Puntos de color en controles segmentados */
+.spec-seg-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ph-border);
+}
+
+.spec-segmented button {
+  position: relative;
+}
+
+/* ---------- Escena de profundidad ---------- */
+.spec-depth {
+  position: relative;
+  height: 680px;
+  overflow: hidden;
+  padding: 76px 16px 92px;
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+  border: 1px solid var(--ph-border);
+  border-radius: 14px;
+}
+
+.spec-depth-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "term sess"
+    "term diff";
+  gap: 16px;
+  height: 100%;
+}
+
+.spec-depth .spec-panel {
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+}
+
+.spec-depth .spec-panel > .spec-mono-block,
+.spec-depth .spec-panel > .spec-sessions {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.spec-depth .spec-a-term { grid-area: term; }
+.spec-depth .spec-a-sess { grid-area: sess; }
+.spec-depth .spec-a-diff { grid-area: diff; }
+
+.spec-topbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 12px;
+}
+
+.spec-topbar-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: var(--ph-type-control);
+  white-space: nowrap;
+}
+
+.spec-topbar-project .spec-dot {
+  background: var(--ph-ambient);
+  box-shadow: 0 0 0 1px var(--ph-border-strong);
+}
+
+.spec-topbar-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--ph-type-code);
+  color: var(--ph-ink-2);
+}
+
+.spec-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+  font: var(--ph-type-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.spec-zoom output {
+  min-width: 5ch;
+  text-align: center;
+}
+
+.spec-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ph-ink);
+  cursor: pointer;
+}
+
+.spec-root .spec-icon-btn:hover {
+  background: var(--ph-fill-hover);
+}
+
+.spec-zoom .spec-icon-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.spec-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 6px;
+  border-radius: 12px;
+  transform: translateX(-50%);
+}
+
+.spec-dock .spec-btn {
+  margin-left: 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.spec-dock-sep {
+  width: 1px;
+  height: 24px;
+  margin: 0 4px;
+  background: var(--ph-border-strong);
+}
+
+.spec-ctx {
+  position: absolute;
+  top: 168px;
+  left: 30%;
+  z-index: 3;
+  width: 232px;
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.spec-root .spec-ctx li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font: var(--ph-type-control);
+}
+
+.spec-root .spec-ctx li:first-child {
+  background: var(--ph-fill);
+}
+
+.spec-ctx kbd {
+  font: var(--ph-type-code);
+  color: var(--ph-ink-2);
+}
+
+.spec-root .spec-ctx li.spec-ctx-sep {
+  min-height: 0;
+  height: 1px;
+  margin: 4px 6px;
+  padding: 0;
+  background: var(--ph-border);
+}
+
+.spec-activity {
+  position: absolute;
+  top: 72px;
+  right: 28px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  font: var(--ph-type-control);
+  white-space: nowrap;
+}
+
+.spec-activity .spec-dot {
+  background: var(--ph-working);
+}
+
+@media (max-width: 760px) {
+  .spec-depth {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: auto;
+    padding: 12px;
+  }
+
+  .spec-depth-grid {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    order: 2;
+  }
+
+  .spec-depth .spec-panel > .spec-mono-block {
+    max-height: 280px;
+  }
+
+  .spec-topbar,
+  .spec-dock,
+  .spec-ctx,
+  .spec-activity {
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+
+  .spec-topbar { order: 0; padding-left: 10px; }
+  .spec-activity { order: 1; align-self: flex-start; }
+  .spec-ctx { order: 3; align-self: center; width: min(232px, 100%); margin-top: -140px; }
+  .spec-dock { order: 4; align-self: center; max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  .spec-dock .spec-icon-btn { width: 32px; height: 32px; }
+  .spec-dock-sep { display: none; }
+  .spec-dock .spec-btn { margin-left: 0; }
+  .spec-topbar-branch { display: none; }
+}
+
+/* Anatomía del vidrio */
+.spec-anatomy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+}
+
+.spec-anatomy-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  padding: 24px;
+  overflow: hidden;
+  background: var(--ph-well);
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+}
+
+.spec-anatomy-stage .spec-mono-block {
+  position: absolute;
+  inset: 0;
+  padding: 16px;
+  overflow: hidden;
+  color: var(--ph-terminal-ink);
+}
+
+.spec-anatomy-piece {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(280px, 100%);
+  min-height: 64px;
+  padding: 0 18px;
+  border-radius: 12px;
+  font: var(--ph-type-headline);
+}
+
+.spec-anatomy-parts {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.spec-root .spec-anatomy-parts li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 2px 8px;
+  font: var(--ph-type-support);
+  color: var(--ph-ink-2);
+}
+
+.spec-anatomy-num {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ph-fill);
+  color: var(--ph-ink);
+  font: var(--ph-type-micro);
+}
+
+.spec-root .spec-anatomy-parts strong {
+  font: var(--ph-type-control);
+  color: var(--ph-ink);
+}
+
+.spec-rules {
+  display: grid;
+  gap: 8px;
+  max-width: 68ch;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spec-icon-btn {
+    transition: background-color 120ms ease-out;
+  }
 }
 
 /* Estados de proceso */

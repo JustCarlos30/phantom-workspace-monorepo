@@ -1,146 +1,195 @@
 /* Phantom Workspace — tokens de color y tipografía. Autoría en oklch().
-   Color: ANSI como sistema. Neutros sin tinte, acción en tinta, todo el color sale de los 16 ANSI. */
+   Color: profundidad y vidrio. Tres capas:
+   1. Neutros casi acromáticos, H 265 con croma mínimo. Oscuro sobre casi negro.
+   2. Colores de sistema fuertes, sin pasteles. Regla por tono (solo cambia H):
+        --ph-sys-<tono>        vivo: rellenos, puntos, iconos, cursor.
+                               Claro L .66 con el croma máximo en sRGB; oscuro L +.04.
+        --ph-sys-<tono>-text   texto accesible, ≥ 4,5:1 sobre surface y well de su tema.
+                               Claro L .50, C ≈ .17; oscuro L .80, C ≈ .14.
+        --ph-sys-<tono>-soft   solo selección y diff: el vivo mezclado in oklab con surface,
+                               16% claro / 24% oscuro. Nunca para fondos de estado.
+      Ajustes por luminancia propia del tono: yellow vivo L .86 C .18, texto L .52 C .11, texto oscuro L .88;
+      orange vivo L .75 C .18, texto L .52; cyan vivo L .74 C .14, texto C .10; green vivo L .72 C .20.
+      Añadir un tono = elegir su H y aplicar la regla.
+   3. Ambiente: el color del proyecto (data-ambient) tiñe muy poco el lienzo y lo recoge el vidrio
+      de lo que flota. Terminales y contenido siguen opacos. */
 
 /* ---------- Tema claro ---------- */
 :root,
 [data-theme="light"] {
   color-scheme: light;
 
-  --ph-canvas: oklch(0.955 0.002 90);
-  --ph-surface: oklch(0.995 0 90);
-  --ph-well: oklch(0.975 0.002 90);
-  --ph-fill: oklch(0.93 0.002 90);
-  --ph-fill-hover: oklch(0.905 0.002 90);
-  --ph-fill-press: oklch(0.88 0.002 90);
-  --ph-border: oklch(0.89 0.002 90);
-  --ph-border-strong: oklch(0.75 0.003 90);
-  --ph-ink: oklch(0.18 0.004 90);
-  --ph-ink-2: oklch(0.42 0.004 90);
-  --ph-ink-3: oklch(0.53 0.004 90);
-  --ph-ink-disabled: oklch(0.7 0.003 90);
+  --ph-canvas: oklch(0.955 0.004 265);
+  --ph-surface: oklch(1 0 265);
+  --ph-well: oklch(0.975 0.003 265);
+  --ph-bg-elevated: oklch(1 0 265);
+  --ph-fill: oklch(0.925 0.004 265);
+  --ph-fill-hover: oklch(0.9 0.004 265);
+  --ph-fill-press: oklch(0.875 0.004 265);
+  --ph-border: oklch(0 0 0 / 0.1);
+  --ph-border-strong: oklch(0 0 0 / 0.2);
+  --ph-ink: oklch(0.2 0.006 265);
+  --ph-ink-2: oklch(0.45 0.008 265);
+  --ph-ink-3: oklch(0.56 0.008 265);
+  --ph-ink-disabled: oklch(0.72 0.006 265);
+
+  --ph-sys-red: oklch(0.66 0.22 25);
+  --ph-sys-orange: oklch(0.75 0.18 55);
+  --ph-sys-yellow: oklch(0.86 0.18 95);
+  --ph-sys-green: oklch(0.72 0.2 150);
+  --ph-sys-cyan: oklch(0.74 0.14 215);
+  --ph-sys-blue: oklch(0.66 0.19 255);
+  --ph-sys-purple: oklch(0.66 0.22 305);
+  --ph-sys-pink: oklch(0.66 0.22 5);
+
+  --ph-sys-red-text: oklch(0.5 0.17 25);
+  --ph-sys-orange-text: oklch(0.52 0.15 55);
+  --ph-sys-yellow-text: oklch(0.52 0.11 95);
+  --ph-sys-green-text: oklch(0.5 0.15 150);
+  --ph-sys-cyan-text: oklch(0.5 0.1 215);
+  --ph-sys-blue-text: oklch(0.5 0.17 255);
+  --ph-sys-purple-text: oklch(0.5 0.17 305);
+  --ph-sys-pink-text: oklch(0.5 0.17 5);
+
+  --ph-soft-amount: 16%;
 
   --ph-ansi-black: var(--ph-ink);
-  --ph-ansi-red: oklch(0.55 0.21 27);
-  --ph-ansi-green: oklch(0.52 0.15 148);
-  --ph-ansi-yellow: oklch(0.54 0.116 80);
-  --ph-ansi-blue: oklch(0.52 0.19 258);
-  --ph-ansi-magenta: oklch(0.52 0.21 325);
-  --ph-ansi-cyan: oklch(0.53 0.09 205);
-  --ph-ansi-white: var(--ph-border-strong);
-
+  --ph-ansi-white: var(--ph-ink-3);
   --ph-ansi-bright-black: var(--ph-ink-3);
-  --ph-ansi-bright-red: oklch(0.65 0.22 27);
-  --ph-ansi-bright-green: oklch(0.86 0.2 128);
-  --ph-ansi-bright-yellow: oklch(0.82 0.16 85);
-  --ph-ansi-bright-blue: oklch(0.65 0.17 255);
-  --ph-ansi-bright-magenta: oklch(0.68 0.2 325);
-  --ph-ansi-bright-cyan: oklch(0.75 0.12 200);
-  --ph-ansi-bright-white: var(--ph-surface);
-
-  --ph-ansi-red-soft: color-mix(in srgb, var(--ph-ansi-red) 14%, var(--ph-surface));
-  --ph-ansi-green-soft: color-mix(in srgb, var(--ph-ansi-green) 14%, var(--ph-surface));
-  --ph-ansi-yellow-soft: color-mix(in srgb, var(--ph-ansi-yellow) 14%, var(--ph-surface));
-  --ph-ansi-blue-soft: color-mix(in srgb, var(--ph-ansi-blue) 14%, var(--ph-surface));
-  --ph-ansi-magenta-soft: color-mix(in srgb, var(--ph-ansi-magenta) 14%, var(--ph-surface));
-  --ph-ansi-cyan-soft: color-mix(in srgb, var(--ph-ansi-cyan) 14%, var(--ph-surface));
+  --ph-ansi-bright-white: var(--ph-ink-disabled);
 
   --ph-action-hover: var(--ph-ink-2);
   --ph-on-action: var(--ph-surface);
-
-  --ph-bg-elevated: var(--ph-surface);
-  --ph-bg-scrim: oklch(0.18 0.004 90 / 0.32);
+  --ph-bg-scrim: oklch(0.2 0.006 265 / 0.32);
   --ph-on-tint: var(--ph-surface);
+  --ph-on-sys: oklch(0.14 0.004 265);
+
+  --ph-ambient-near: 9%;
+  --ph-ambient-far: 5%;
+
+  --ph-glass-bg: oklch(1 0 0 / 0.62);
+  --ph-glass-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.9), oklch(0 0 0 / 0.08));
+  --ph-glass-highlight: inset 0 1px 0 oklch(1 0 0 / 0.7);
+  --ph-glass-shadow: 0 10px 36px oklch(0 0 0 / 0.14);
 }
 
 /* ---------- Tema oscuro ---------- */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --ph-canvas: oklch(0.155 0.003 90);
-  --ph-surface: oklch(0.2 0.003 90);
-  --ph-well: oklch(0.135 0.003 90);
-  --ph-fill: oklch(0.255 0.003 90);
-  --ph-fill-hover: oklch(0.295 0.003 90);
-  --ph-fill-press: oklch(0.23 0.003 90);
-  --ph-border: oklch(0.285 0.003 90);
-  --ph-border-strong: oklch(0.42 0.004 90);
-  --ph-ink: oklch(0.94 0.003 90);
-  --ph-ink-2: oklch(0.74 0.004 90);
-  --ph-ink-3: oklch(0.62 0.004 90);
-  --ph-ink-disabled: oklch(0.46 0.004 90);
+  --ph-canvas: oklch(0.12 0.004 265);
+  --ph-surface: oklch(0.185 0.005 265);
+  --ph-well: oklch(0.145 0.004 265);
+  --ph-bg-elevated: oklch(0.23 0.006 265);
+  --ph-fill: oklch(0.26 0.006 265);
+  --ph-fill-hover: oklch(0.3 0.006 265);
+  --ph-fill-press: oklch(0.235 0.006 265);
+  --ph-border: oklch(1 0 0 / 0.1);
+  --ph-border-strong: oklch(1 0 0 / 0.18);
+  --ph-ink: oklch(0.96 0.003 265);
+  --ph-ink-2: oklch(0.74 0.006 265);
+  --ph-ink-3: oklch(0.6 0.008 265);
+  --ph-ink-disabled: oklch(0.42 0.008 265);
+
+  --ph-sys-red: oklch(0.7 0.21 25);
+  --ph-sys-orange: oklch(0.79 0.17 55);
+  --ph-sys-yellow: oklch(0.9 0.17 95);
+  --ph-sys-green: oklch(0.76 0.2 150);
+  --ph-sys-cyan: oklch(0.78 0.13 215);
+  --ph-sys-blue: oklch(0.7 0.18 255);
+  --ph-sys-purple: oklch(0.7 0.21 305);
+  --ph-sys-pink: oklch(0.7 0.21 5);
+
+  --ph-sys-red-text: oklch(0.8 0.14 25);
+  --ph-sys-orange-text: oklch(0.8 0.14 55);
+  --ph-sys-yellow-text: oklch(0.88 0.14 95);
+  --ph-sys-green-text: oklch(0.8 0.14 150);
+  --ph-sys-cyan-text: oklch(0.8 0.12 215);
+  --ph-sys-blue-text: oklch(0.8 0.12 255);
+  --ph-sys-purple-text: oklch(0.8 0.14 305);
+  --ph-sys-pink-text: oklch(0.8 0.14 5);
+
+  --ph-soft-amount: 24%;
 
   --ph-ansi-black: var(--ph-fill);
-  --ph-ansi-red: oklch(0.72 0.17 25);
-  --ph-ansi-green: oklch(0.78 0.17 148);
-  --ph-ansi-yellow: oklch(0.84 0.14 88);
-  --ph-ansi-blue: oklch(0.72 0.14 255);
-  --ph-ansi-magenta: oklch(0.75 0.16 325);
-  --ph-ansi-cyan: oklch(0.8 0.11 200);
   --ph-ansi-white: var(--ph-ink-2);
-
   --ph-ansi-bright-black: var(--ph-ink-3);
-  --ph-ansi-bright-red: oklch(0.8 0.114 25);
-  --ph-ansi-bright-green: oklch(0.9 0.21 128);
-  --ph-ansi-bright-yellow: oklch(0.9 0.14 95);
-  --ph-ansi-bright-blue: oklch(0.8 0.102 255);
-  --ph-ansi-bright-magenta: oklch(0.83 0.12 325);
-  --ph-ansi-bright-cyan: oklch(0.88 0.09 200);
   --ph-ansi-bright-white: var(--ph-ink);
 
-  --ph-ansi-red-soft: color-mix(in srgb, var(--ph-ansi-red) 22%, var(--ph-surface));
-  --ph-ansi-green-soft: color-mix(in srgb, var(--ph-ansi-green) 22%, var(--ph-surface));
-  --ph-ansi-yellow-soft: color-mix(in srgb, var(--ph-ansi-yellow) 22%, var(--ph-surface));
-  --ph-ansi-blue-soft: color-mix(in srgb, var(--ph-ansi-blue) 22%, var(--ph-surface));
-  --ph-ansi-magenta-soft: color-mix(in srgb, var(--ph-ansi-magenta) 22%, var(--ph-surface));
-  --ph-ansi-cyan-soft: color-mix(in srgb, var(--ph-ansi-cyan) 22%, var(--ph-surface));
-
-  --ph-action-hover: var(--ph-ansi-bright-white);
+  --ph-action-hover: var(--ph-ink-2);
   --ph-on-action: var(--ph-canvas);
-
-  --ph-bg-elevated: oklch(0.235 0.003 90);
   --ph-bg-scrim: oklch(0 0 0 / 0.56);
   --ph-on-tint: var(--ph-canvas);
+  --ph-on-sys: oklch(0.14 0.004 265);
+
+  --ph-ambient-near: 20%;
+  --ph-ambient-far: 11%;
+
+  --ph-glass-bg: oklch(0.24 0.006 265 / 0.52);
+  --ph-glass-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.24), oklch(1 0 0 / 0.06));
+  --ph-glass-highlight: inset 0 1px 0 oklch(1 0 0 / 0.14);
+  --ph-glass-shadow: 0 10px 36px oklch(0 0 0 / 0.38);
 }
 
 /* ---------- Roles ----------
    Se redeclaran en cada elemento con data-theme para resolver los valores del tema local. */
 :root,
 [data-theme] {
+  --ph-sys-red-soft: color-mix(in oklab, var(--ph-sys-red) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-orange-soft: color-mix(in oklab, var(--ph-sys-orange) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-yellow-soft: color-mix(in oklab, var(--ph-sys-yellow) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-green-soft: color-mix(in oklab, var(--ph-sys-green) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-cyan-soft: color-mix(in oklab, var(--ph-sys-cyan) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-blue-soft: color-mix(in oklab, var(--ph-sys-blue) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-purple-soft: color-mix(in oklab, var(--ph-sys-purple) var(--ph-soft-amount), var(--ph-surface));
+  --ph-sys-pink-soft: color-mix(in oklab, var(--ph-sys-pink) var(--ph-soft-amount), var(--ph-surface));
+
+  --ph-ansi-red: var(--ph-sys-red-text);
+  --ph-ansi-green: var(--ph-sys-green-text);
+  --ph-ansi-yellow: var(--ph-sys-yellow-text);
+  --ph-ansi-blue: var(--ph-sys-blue-text);
+  --ph-ansi-magenta: var(--ph-sys-purple-text);
+  --ph-ansi-cyan: var(--ph-sys-cyan-text);
+  --ph-ansi-bright-red: var(--ph-sys-red);
+  --ph-ansi-bright-green: var(--ph-sys-green);
+  --ph-ansi-bright-yellow: var(--ph-sys-yellow);
+  --ph-ansi-bright-blue: var(--ph-sys-blue);
+  --ph-ansi-bright-magenta: var(--ph-sys-purple);
+  --ph-ansi-bright-cyan: var(--ph-sys-cyan);
+
   --ph-action: var(--ph-ink);
-  --ph-tint: var(--ph-ansi-blue);
-  --ph-tint-soft: var(--ph-ansi-blue-soft);
-  --ph-focus: var(--ph-tint);
-  --ph-selection: var(--ph-tint-soft);
-  --ph-link: var(--ph-tint);
-  --ph-cursor: var(--ph-ansi-bright-green);
+  --ph-ambient: var(--ph-sys-blue);
+  --ph-tint: var(--ph-sys-blue-text);
+  --ph-tint-soft: var(--ph-sys-blue-soft);
+  --ph-cursor: var(--ph-sys-green);
   --ph-disabled-opacity: 0.45;
 
-  --ph-alert-info-bg: var(--ph-ansi-blue-soft);
-  --ph-alert-info-border: color-mix(in srgb, var(--ph-ansi-blue) 35%, var(--ph-surface));
-  --ph-alert-info-ink: var(--ph-ansi-blue);
-  --ph-alert-info-solid: var(--ph-ansi-bright-blue);
-  --ph-alert-success-bg: var(--ph-ansi-green-soft);
-  --ph-alert-success-border: color-mix(in srgb, var(--ph-ansi-green) 35%, var(--ph-surface));
-  --ph-alert-success-ink: var(--ph-ansi-green);
-  --ph-alert-success-solid: var(--ph-ansi-bright-green);
-  --ph-alert-warning-bg: var(--ph-ansi-yellow-soft);
-  --ph-alert-warning-border: color-mix(in srgb, var(--ph-ansi-yellow) 35%, var(--ph-surface));
-  --ph-alert-warning-ink: var(--ph-ansi-yellow);
-  --ph-alert-warning-solid: var(--ph-ansi-bright-yellow);
-  --ph-alert-danger-bg: var(--ph-ansi-red-soft);
-  --ph-alert-danger-border: color-mix(in srgb, var(--ph-ansi-red) 35%, var(--ph-surface));
-  --ph-alert-danger-ink: var(--ph-ansi-red);
-  --ph-alert-danger-solid: var(--ph-ansi-bright-red);
+  --ph-alert-info-bg: var(--ph-bg-elevated);
+  --ph-alert-info-border: var(--ph-border);
+  --ph-alert-info-ink: var(--ph-sys-blue-text);
+  --ph-alert-info-solid: var(--ph-sys-blue);
+  --ph-alert-success-bg: var(--ph-bg-elevated);
+  --ph-alert-success-border: var(--ph-border);
+  --ph-alert-success-ink: var(--ph-sys-green-text);
+  --ph-alert-success-solid: var(--ph-sys-green);
+  --ph-alert-warning-bg: var(--ph-bg-elevated);
+  --ph-alert-warning-border: var(--ph-border);
+  --ph-alert-warning-ink: var(--ph-sys-yellow-text);
+  --ph-alert-warning-solid: var(--ph-sys-yellow);
+  --ph-alert-danger-bg: var(--ph-bg-elevated);
+  --ph-alert-danger-border: var(--ph-border);
+  --ph-alert-danger-ink: var(--ph-sys-red-text);
+  --ph-alert-danger-solid: var(--ph-sys-red);
 
-  --ph-working: var(--ph-ansi-bright-green);
-  --ph-attention: var(--ph-ansi-bright-yellow);
-  --ph-danger: var(--ph-ansi-red);
-  --ph-success: var(--ph-ansi-green);
+  --ph-working: var(--ph-sys-green);
+  --ph-attention: var(--ph-sys-yellow);
+  --ph-danger: var(--ph-sys-red-text);
+  --ph-success: var(--ph-sys-green-text);
 
-  --ph-diff-add: var(--ph-ansi-green);
-  --ph-diff-add-bg: var(--ph-ansi-green-soft);
-  --ph-diff-del: var(--ph-ansi-red);
-  --ph-diff-del-bg: var(--ph-ansi-red-soft);
+  --ph-diff-add: var(--ph-sys-green-text);
+  --ph-diff-add-bg: var(--ph-sys-green-soft);
+  --ph-diff-del: var(--ph-sys-red-text);
+  --ph-diff-del-bg: var(--ph-sys-red-soft);
 
   --ph-syntax-keyword: var(--ph-ansi-magenta);
   --ph-syntax-string: var(--ph-ansi-green);
@@ -151,22 +200,35 @@
 
   --ph-terminal-bg: var(--ph-well);
   --ph-terminal-ink: var(--ph-ink);
+
+  --ph-glass-blur: 28px;
+  --ph-glass-saturate: 1.7;
 }
 
-/* ---------- Tinte de proyecto ----------
-   data-tint en el propio elemento o en un ancestro de un data-theme. Por defecto blue. */
-[data-tint="blue"], [data-tint="blue"] [data-theme] { --ph-tint: var(--ph-ansi-blue); --ph-tint-soft: var(--ph-ansi-blue-soft); }
-[data-tint="green"], [data-tint="green"] [data-theme] { --ph-tint: var(--ph-ansi-green); --ph-tint-soft: var(--ph-ansi-green-soft); }
-[data-tint="magenta"], [data-tint="magenta"] [data-theme] { --ph-tint: var(--ph-ansi-magenta); --ph-tint-soft: var(--ph-ansi-magenta-soft); }
-[data-tint="cyan"], [data-tint="cyan"] [data-theme] { --ph-tint: var(--ph-ansi-cyan); --ph-tint-soft: var(--ph-ansi-cyan-soft); }
-[data-tint="red"], [data-tint="red"] [data-theme] { --ph-tint: var(--ph-ansi-red); --ph-tint-soft: var(--ph-ansi-red-soft); }
-[data-tint="yellow"], [data-tint="yellow"] [data-theme] { --ph-tint: var(--ph-ansi-yellow); --ph-tint-soft: var(--ph-ansi-yellow-soft); }
+/* ---------- Ambiente de proyecto ----------
+   data-ambient en el propio elemento o en un ancestro de un data-theme. Por defecto blue. */
+[data-ambient="blue"], [data-ambient="blue"] [data-theme] { --ph-ambient: var(--ph-sys-blue); --ph-tint: var(--ph-sys-blue-text); --ph-tint-soft: var(--ph-sys-blue-soft); }
+[data-ambient="purple"], [data-ambient="purple"] [data-theme] { --ph-ambient: var(--ph-sys-purple); --ph-tint: var(--ph-sys-purple-text); --ph-tint-soft: var(--ph-sys-purple-soft); }
+[data-ambient="pink"], [data-ambient="pink"] [data-theme] { --ph-ambient: var(--ph-sys-pink); --ph-tint: var(--ph-sys-pink-text); --ph-tint-soft: var(--ph-sys-pink-soft); }
+[data-ambient="red"], [data-ambient="red"] [data-theme] { --ph-ambient: var(--ph-sys-red); --ph-tint: var(--ph-sys-red-text); --ph-tint-soft: var(--ph-sys-red-soft); }
+[data-ambient="orange"], [data-ambient="orange"] [data-theme] { --ph-ambient: var(--ph-sys-orange); --ph-tint: var(--ph-sys-orange-text); --ph-tint-soft: var(--ph-sys-orange-soft); }
+[data-ambient="yellow"], [data-ambient="yellow"] [data-theme] { --ph-ambient: var(--ph-sys-yellow); --ph-tint: var(--ph-sys-yellow-text); --ph-tint-soft: var(--ph-sys-yellow-soft); }
+[data-ambient="green"], [data-ambient="green"] [data-theme] { --ph-ambient: var(--ph-sys-green); --ph-tint: var(--ph-sys-green-text); --ph-tint-soft: var(--ph-sys-green-soft); }
+[data-ambient="cyan"], [data-ambient="cyan"] [data-theme] { --ph-ambient: var(--ph-sys-cyan); --ph-tint: var(--ph-sys-cyan-text); --ph-tint-soft: var(--ph-sys-cyan-soft); }
+[data-ambient="none"], [data-ambient="none"] [data-theme] { --ph-ambient: transparent; --ph-tint: var(--ph-sys-blue-text); --ph-tint-soft: var(--ph-sys-blue-soft); }
 
-[data-tint],
-[data-tint] [data-theme] {
+/* Derivados del ambiente: se redeclaran donde cambian tema o ambiente. */
+:root,
+[data-theme],
+[data-ambient],
+[data-ambient] [data-theme] {
   --ph-focus: var(--ph-tint);
   --ph-selection: var(--ph-tint-soft);
   --ph-link: var(--ph-tint);
+  --ph-canvas-ambient:
+    radial-gradient(90% 70% at 12% 0%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-near), transparent), transparent 62%),
+    radial-gradient(70% 60% at 100% 100%, color-mix(in oklab, var(--ph-ambient) var(--ph-ambient-far), transparent), transparent 60%);
+  --ph-glass-tinted-bg: color-mix(in oklab, var(--ph-ambient) 22%, var(--ph-glass-bg));
 }
 
 /* ---------- Tipografía ---------- */

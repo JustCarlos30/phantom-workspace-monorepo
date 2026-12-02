@@ -2,18 +2,19 @@ import { Section, ThemePair, TokenName } from './ColorKit';
 import './specimen.css';
 
 const NEUTRALS: [string, string, string][] = [
-  ['canvas', '.955 .002', '.155 .003'],
-  ['surface', '.995 0', '.20 .003'],
-  ['well', '.975 .002', '.135 .003'],
-  ['fill', '.93 .002', '.255 .003'],
-  ['fill-hover', '.905 .002', '.295 .003'],
-  ['fill-press', '.88 .002', '.23 .003'],
-  ['border', '.89 .002', '.285 .003'],
-  ['border-strong', '.75 .003', '.42 .004'],
-  ['ink-disabled', '.70 .003', '.46 .004'],
-  ['ink-3', '.53 .004', '.62 .004'],
-  ['ink-2', '.42 .004', '.74 .004'],
-  ['ink', '.18 .004', '.94 .003'],
+  ['canvas', '.955 .004', '.12 .004'],
+  ['surface', '1 0', '.185 .005'],
+  ['well', '.975 .003', '.145 .004'],
+  ['bg-elevated', '1 0', '.23 .006'],
+  ['fill', '.925 .004', '.26 .006'],
+  ['fill-hover', '.90 .004', '.30 .006'],
+  ['fill-press', '.875 .004', '.235 .006'],
+  ['border', 'negro / .10', 'blanco / .10'],
+  ['border-strong', 'negro / .20', 'blanco / .18'],
+  ['ink-disabled', '.72 .006', '.42 .008'],
+  ['ink-3', '.56 .008', '.60 .008'],
+  ['ink-2', '.45 .008', '.74 .006'],
+  ['ink', '.20 .006', '.96 .003'],
 ];
 
 const LABELS: [string, string, string][] = [
@@ -154,7 +155,7 @@ export function ColorFondos() {
         </ThemePair>
       </Section>
 
-      <Section id="spec-f-neutros" title="Rampa de neutros" lede="Papel y grafito, H 90 casi sin croma. Los nombres omiten el prefijo --ph-.">
+      <Section id="spec-f-neutros" title="Rampa de neutros" lede="Casi acromáticos, H 265 con un sesgo frío mínimo. Los nombres omiten el prefijo --ph-.">
         <ThemePair>
           {(theme) => (
             <div className="spec-ramp" tabIndex={0} role="region" aria-label={`Rampa de neutros, tema ${theme === 'light' ? 'claro' : 'oscuro'}`}>

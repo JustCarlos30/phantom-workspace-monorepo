@@ -6,6 +6,7 @@ export type Theme = 'light' | 'dark';
 interface Option<T extends string> {
   value: T;
   label: string;
+  swatch?: string;
 }
 
 export function Segmented<T extends string>(props: {
@@ -24,8 +25,16 @@ export function Segmented<T extends string>(props: {
             type="button"
             aria-pressed={o.value === props.value}
             onClick={() => props.onChange(o.value)}
+            title={o.swatch ? o.label : undefined}
           >
-            {o.label}
+            {o.swatch ? (
+              <>
+                <span className="spec-seg-dot" style={{ background: o.swatch }} aria-hidden="true" />
+                <span className="spec-visually-hidden">{o.label}</span>
+              </>
+            ) : (
+              o.label
+            )}
           </button>
         ))}
       </div>
@@ -34,49 +43,58 @@ export function Segmented<T extends string>(props: {
 }
 
 export const THEME_OPTIONS: Option<Theme>[] = [
-  { value: 'light', label: 'Claro' },
   { value: 'dark', label: 'Oscuro' },
+  { value: 'light', label: 'Claro' },
 ];
 
 const a = (name: string) => ({ color: `var(--ph-ansi-${name})` });
 const s = (role: string) => ({ color: `var(--ph-syntax-${role})` });
 
-export type Tint = 'blue' | 'green' | 'magenta' | 'cyan' | 'red' | 'yellow';
+export type Hue = 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'cyan';
+export type Ambient = Hue | 'none';
 
-export const TINT_OPTIONS: Option<Tint>[] = [
-  { value: 'blue', label: 'Azul' },
-  { value: 'green', label: 'Verde' },
-  { value: 'magenta', label: 'Magenta' },
-  { value: 'cyan', label: 'Cian' },
-  { value: 'red', label: 'Rojo' },
-  { value: 'yellow', label: 'Amarillo' },
+export const HUES: [Hue, string][] = [
+  ['blue', 'Azul'],
+  ['purple', 'Morado'],
+  ['pink', 'Rosa'],
+  ['red', 'Rojo'],
+  ['orange', 'Naranja'],
+  ['yellow', 'Amarillo'],
+  ['green', 'Verde'],
+  ['cyan', 'Cian'],
+];
+
+export const AMBIENT_OPTIONS: Option<Ambient>[] = [
+  ...HUES.map(([value, label]) => ({ value, label, swatch: `var(--ph-sys-${value})` })),
+  { value: 'none', label: 'Ninguno' },
 ];
 
 const PAGES: [string, string, string][] = [
+  ['foundations-color-profundidad-y-vidrio--docs', 'Profundidad y vidrio', 'El lienzo con ambiente de proyecto, el vidrio de lo que flota y las píldoras teñidas.'],
   ['foundations-color-fondos-y-texto--docs', 'Fondos y texto', 'Las capas de fondo, las etiquetas de texto, los rellenos de control y los separadores, todos neutros.'],
-  ['foundations-color-colores-de-sistema--docs', 'Colores de sistema', 'Los seis colores ANSI con nombre, el tinte de proyecto y la tabla completa de roles.'],
+  ['foundations-color-colores-de-sistema--docs', 'Colores de sistema', 'Los ocho colores de sistema, vivo y texto, el ambiente de proyecto y la tabla completa de roles.'],
   ['foundations-color-alertas--docs', 'Alertas', 'Información, éxito, aviso y peligro como aviso en línea, aviso flotante y diálogo.'],
   ['foundations-color-estados--docs', 'Estados', 'Reposo, hover, pulsado, foco, seleccionado y deshabilitado, y los estados de proceso de una sesión.'],
 ];
 
-const DIFF: [' ' | '+' | '-', number | null, number | null, string][] = [
+export const DIFF:[' ' | '+' | '-', number | null, number | null, string][] = [
   [' ', 12, 12, ':root,'],
   [' ', 13, 13, '[data-theme="light"] {'],
   ['-', 14, null, '  --ph-ink: oklch(0.22 0.02 275);'],
   ['-', 15, null, '  --ph-focus: oklch(0.52 0.22 264);'],
   ['+', null, 14, '  --ph-ink: oklch(0.18 0.004 90);'],
-  ['+', null, 15, '  --ph-focus: var(--ph-ansi-blue);'],
+  ['+', null, 15, '  --ph-focus: var(--ph-tint);'],
   [' ', 16, 16, '}'],
 ];
 
-const SESSIONS = [
+export const SESSIONS = [
   { name: 'Rediseño del color', state: 'working', label: 'Trabajando', time: '00:12:40', selected: true },
   { name: 'Radar Git', state: 'attention', label: 'Necesita atención', time: '00:03:05' },
   { name: 'Servicios Docker', state: 'danger', label: 'Error', time: '01:15:59' },
   { name: 'Dictado por voz', state: 'success', label: 'Listo', time: '00:00:48' },
 ];
 
-function Prompt({ cmd, cursor }: { cmd?: string; cursor?: boolean }) {
+export function Prompt({ cmd, cursor }: { cmd?: string; cursor?: boolean }) {
   return (
     <span className="spec-line">
       <span style={a('cyan')}>~/proyectos/phantom-workspace</span> <span style={a('magenta')}>(main)</span> ${' '}
@@ -86,7 +104,7 @@ function Prompt({ cmd, cursor }: { cmd?: string; cursor?: boolean }) {
   );
 }
 
-function PanelHead({ title, meta }: { title: string; meta: string }) {
+export function PanelHead({ title, meta }: { title: string; meta: string }) {
   return (
     <div className="spec-panel-head">
       <h3 className="spec-panel-title">{title}</h3>
@@ -193,14 +211,14 @@ function Scene() {
 }
 
 export function ColorSpecimen() {
-  const [theme, setTheme] = useState<Theme>('light');
-  const [tint, setTint] = useState<Tint>('blue');
+  const [theme, setTheme] = useState<Theme>('dark');
+  const [ambient, setAmbient] = useState<Ambient>('blue');
 
   return (
-    <div className="spec spec-root" data-theme={theme} data-tint={tint}>
+    <div className="spec spec-root" data-theme={theme} data-ambient={ambient}>
       <div className="spec-controls">
         <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
-        <Segmented label="Tinte" options={TINT_OPTIONS} value={tint} onChange={setTint} />
+        <Segmented label="Ambiente" options={AMBIENT_OPTIONS} value={ambient} onChange={setAmbient} />
       </div>
 
       <section className="spec-section" aria-labelledby="spec-c-lienzo">

@@ -20,7 +20,7 @@ function Inline() {
           role={x.tone === 'danger' ? 'alert' : 'status'}
           style={{ background: tv(x.tone, 'bg'), borderColor: tv(x.tone, 'border') }}
         >
-          <span className="spec-alert-icon" style={{ color: tv(x.tone, 'ink') }}>
+          <span className="spec-alert-icon" style={{ color: tv(x.tone, 'solid') }}>
             <ToneIcon tone={x.tone} />
           </span>
           <div className="spec-alert-body">
@@ -97,7 +97,7 @@ function Dialog({ destructive }: { destructive?: boolean }) {
 export function ColorAlertas() {
   return (
     <div className="spec spec-root">
-      <Section id="spec-a-linea" title="Aviso en línea" lede="Dentro del contenido al que se refiere. Fondo suave, borde completo, icono y título: el tono nunca va solo por color.">
+      <Section id="spec-a-linea" title="Aviso en línea" lede="Dentro del contenido al que se refiere. Fondo y borde neutros, sin lavados; el tono lo llevan el icono vivo y el título, nunca solo el color.">
         <ThemePair>
           <Inline />
         </ThemePair>
@@ -109,7 +109,7 @@ export function ColorAlertas() {
         </ThemePair>
       </Section>
 
-      <Section id="spec-a-dialogo" title="Diálogo de confirmación" lede="Sobre el velo. El neutro confirma con la acción en tinta; el destructivo, en danger.">
+      <Section id="spec-a-dialogo" title="Diálogo de confirmación" lede="Sobre el velo. El neutro confirma con la acción en tinta; el destructivo, en sys-red vivo con texto oscuro legible.">
         <ThemePair>
           <div className="spec-stack">
             <Dialog />

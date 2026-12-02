@@ -27,9 +27,9 @@ Espacio local que reúne terminales reales, navegador interno, sesiones de agent
 - Titi (el fantasma) es la identidad.
 - Referencias vinculantes de Carlos (2026-12-02): Figma, Miro, Deska.dev, One UI, iOS y macOS recientes.
 - Rechazo explícito de la estética genérica «AI slop» de la v3: negro puro, gris sin tinte, Geist, un solo acento.
-- Claro primero, con oscuro par.
+- Oscuro por defecto, con claro como par completo.
 - Familia tipográfica libre y empaquetada.
-- Color: «ANSI como sistema» (decisión de Carlos, 2026-12-02). Interfaz DX para developers: neutros sin tinte, acción en tinta, y todo el color de la interfaz sale de los 16 ANSI afinados (terminal, diff, sintaxis, estados y objetos del lienzo). El verde bright de la paleta ANSI marca «Trabajando».
+- Color: «Profundidad y vidrio» (decisión de Carlos, 2026-12-02, tras ver iOS 27, macOS 27 y One UI 9), en lugar del patrón plano de las herramientas dev. Tres capas: neutros casi acromáticos con sesgo frío mínimo, oscuro sobre casi negro; ocho colores de sistema fuertes, sin pasteles ni lavados, extensibles por regla (vivo y texto accesible por tono); y ambiente por proyecto: el color del proyecto tiñe muy sutilmente el lienzo y lo recoge el vidrio de lo que flota (barras, dock, menús). Terminales y contenido siguen opacos. La acción va en tinta; el verde vivo marca «Trabajando».
 
 ## Accessibility & Inclusion
 

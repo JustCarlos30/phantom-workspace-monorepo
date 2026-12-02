@@ -65,7 +65,7 @@ function InterfaceBlock() {
 }
 
 export function TypeSpecimen() {
-  const [theme, setTheme] = useState<Theme>('light');
+  const [theme, setTheme] = useState<Theme>('dark');
   const [sans, setSans] = useState<Sans>('onest');
   const [mono, setMono] = useState<Mono>('commit');
 

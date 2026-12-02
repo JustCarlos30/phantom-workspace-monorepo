@@ -4,8 +4,8 @@ import './specimen.css';
 export type PairTheme = 'light' | 'dark';
 
 const THEMES: [PairTheme, string][] = [
-  ['light', 'Claro'],
   ['dark', 'Oscuro'],
+  ['light', 'Claro'],
 ];
 
 /** Renderiza sus hijos dos veces: una columna en claro y otra en oscuro. */
