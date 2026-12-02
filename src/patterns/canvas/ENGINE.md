@@ -84,3 +84,20 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 ## 9. Stories (Patterns/Canvas)
 
 `Default`, `Playground` (controles: fondo, color/tamaño/separación de rejilla, intensidad de movimiento, debug), `Far`, `Mid`, `Near`, `Blocked`, `Empty`, `Busy`, `Matrix`, `Dots`, `Lines`, `NoBackground`, `Attention` (cámara lejos de los bloqueados), `FlyTo`, `ReducedMotion`, `Stress100`, `Stress500`, `Stress1000`, `MultiRepo` (10 repos con selector).
+
+## 10. Implementación (v0.1)
+
+Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, trayectoria van Wijk), `engine/useCamera.ts` (controlador con el bucle rAF, inercia, amortiguador y `flyTo`), `engine/useCanvasInput.ts` (listeners nativos sobre el viewport), `engine/spatialIndex.ts`, `engine/canvasStore.ts`, `CanvasBackground`, `AttentionIndicators`, `PerfOverlay`.
+
+- **Suscripción de React.** `useSyncExternalStore` con instantáneas de texto: la banda y la clave del rango de celdas del índice espacial (celdas de 512 px del plano) que cubre el viewport + 1 pantalla. Mismo rango de celdas, mismo conjunto montado: React solo hace commit al cruzar una celda o cambiar de banda. Los indicadores de atención usan otra instantánea (agrupación por borde y tramo, 5 tramos por borde).
+- **Layout por banda.** `deriveLayout(tasks, { detail })` calcula el alto de los nodos según el detalle (`nodeHeight(task, detail)`), así que las posiciones cambian al cambiar de banda. El ajuste (`fit`) prueba near → mid → far y se queda con el primer encuadre cuya banda coincide con su layout. `Default` arranca ajustado; con `defaultZoom` arranca en esa escala anclado al origen.
+- **Plano.** Títulos de columna (Lista, En curso, Revisión/Bloqueada, Completada y, si hay, Cancelada) sobre las columnas. Aristas con flecha (`markerUnits = strokeWidth`, escala con `--ph-canvas-edge-width`) que salen y entran a la altura del título.
+- **Far legible.** El nodo far muestra punto, título y resumen con tamaños del plano `--ph-canvas-far-*` (título 28 px, resumen 22 px): el texto queda ≥ micro (11 px) en pantalla hasta z ≈ 0.5. Por debajo es vista de conjunto.
+- **Rutas de scope.** Una línea por archivo; si no cabe, se recorta por `/` desde el principio (`…/canvas/TaskNode.tsx`) y, en último caso, elipsis. La ruta completa queda en `title`.
+- **Fondo.** Dos capas (nivel fino y ×4) con `--m`, `--x`, `--y` escritos por frame; la capa fina se funde entre z·4ᵏ = 1 y 0.25. Se corrige la rejilla v0, cuyo `background-size` de un solo valor dejaba una fila de puntos suelta.
+- **Movimiento.** Duraciones desde tokens (`--ph-canvas-motion-fly`, `-zoom`, `-inertia`, `-band`) multiplicadas por `--ph-canvas-motion-scale` (0 = instantáneo). Se leen con `getComputedStyle` al empezar un gesto, no por frame.
+- **Pulso.** Se pausa con `document.hidden` (variable `--canvas-pulse-state` en la raíz). Fuera de pantalla los nodos se desmontan por culling; dentro del margen de una pantalla siguen montados.
+- **Teclado.** Además de la tabla del §2, con el plano enfocado las flechas mueven 64 px. Los nodos culled no están en el orden de Tab; los indicadores de atención y `flyTo` dan acceso a lo importante fuera de vista. Si el nodo enfocado se desmonta, el foco vuelve al plano.
+- **Varios canvas.** El `Canvas` recibe `store` y usa `workspace.id`; la cámara se guarda en cada frame escrito y se restaura al montar. Para cambiar de repo se remonta con `key` (la story `MultiRepo` usa Tabs con un solo panel montado).
+- **API.** Props nuevas: `defaultCamera`, `background`, `debug`, `reducedMotion`, `store`, `handleRef` (`flyToTask`, `fit`, `getCamera`). Se retiran `zoom`/`onZoomChange` (la cámara ya no es estado de React).
+- **Fixtures.** `generateWorkspace({ seed, count })` (mulberry32) genera tareas con dependencias hacia tareas previas y cards; `repoWorkspaces` son 10 repos generados.

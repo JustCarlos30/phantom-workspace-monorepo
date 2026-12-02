@@ -197,3 +197,134 @@ export const busyWorkspace: CanvasWorkspace = {
   branch: 'phantom/rediseno-componentes',
   tasks: busyTasks,
 };
+
+/** PRNG determinista (mulberry32): misma semilla, mismos datos. */
+function random(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const GEN_STATUSES: CanvasStatus[] = ['ready', 'running', 'running', 'review', 'blocked', 'completed', 'completed', 'completed'];
+const GEN_AREAS = ['components', 'patterns', 'tokens', 'docs', 'api', 'cli', 'infra', 'tests'];
+const GEN_SUBJECTS = ['Botón', 'Tabla', 'Diálogo', 'Menú', 'Sesión', 'Caché', 'Índice', 'Exportador', 'Webhook', 'Migración'];
+const GEN_VERBS = ['Implementar', 'Refactorizar', 'Documentar', 'Probar', 'Optimizar', 'Revisar'];
+const GEN_CHECKS = ['typecheck', 'lint:css', 'build-storybook', 'unit', 'e2e'];
+
+export interface GenerateOptions {
+  /** Semilla del generador. */
+  seed: number;
+  /** Número de tareas (sin contar las cards). */
+  count: number;
+  id?: string;
+  name?: string;
+  branch?: string;
+  /** Tareas por card coordinada; 0 desactiva las cards. */
+  cardSize?: number;
+}
+
+/** Genera un workspace determinista de `count` tareas con dependencias y cards. */
+export function generateWorkspace({
+  seed,
+  count,
+  id,
+  name = `Workspace ${seed}`,
+  branch = `phantom/semilla-${seed}`,
+  cardSize = 6,
+}: GenerateOptions): CanvasWorkspace {
+  const rand = random(seed);
+  const pick = <T,>(items: readonly T[]): T => items[Math.floor(rand() * items.length)] as T;
+  const tasks: CanvasTask[] = [];
+  let card: string | undefined;
+  let cardLeft = 0;
+  let cardNumber = 0;
+
+  for (let i = 0; i < count; i++) {
+    const number = String(i + 1).padStart(4, '0');
+    if (cardSize > 0 && cardLeft === 0 && rand() < 0.3) {
+      cardNumber += 1;
+      card = `${seed}-card-${cardNumber}`;
+      cardLeft = 2 + Math.floor(rand() * cardSize);
+      tasks.push(
+        task({
+          id: card,
+          title: `Card ${cardNumber}: ${pick(GEN_SUBJECTS)}`,
+          kind: 'card',
+          lane: 'coordinated',
+          status: 'running',
+          model: 'claude-code/opus',
+          budget: { usedTokens: Math.floor(rand() * 400000), maxTokens: 600000 },
+        }),
+      );
+    }
+    const status = pick(GEN_STATUSES);
+    const area = pick(GEN_AREAS);
+    const subject = pick(GEN_SUBJECTS);
+    const scope = Array.from(
+      { length: 1 + Math.floor(rand() * 3) },
+      (_, j) => `src/${area}/${subject}/${j === 0 ? `${subject}.tsx` : `parts/${subject}Parte${j}.module.css`}`,
+    );
+    const checkNames = GEN_CHECKS.slice(0, 1 + Math.floor(rand() * 3));
+    const dependencies: string[] = [];
+    if (i > 0 && rand() < 0.45) {
+      const previous = tasks.filter((t) => t.kind === 'task');
+      for (let d = 0; d < 1 + Math.floor(rand() * 2); d++) {
+        const dep = previous[Math.max(0, previous.length - 1 - Math.floor(rand() * 8))];
+        if (dep && !dependencies.includes(dep.id)) dependencies.push(dep.id);
+      }
+    }
+    const max = 100000 + Math.floor(rand() * 4) * 50000;
+    tasks.push(
+      task({
+        id: `${seed}-t${number}`,
+        title: `${pick(GEN_VERBS)} ${subject.toLowerCase()} de ${area}`,
+        status,
+        parentId: cardLeft > 0 ? card : undefined,
+        lane: cardLeft > 0 ? 'coordinated' : rand() < 0.2 ? 'live' : 'direct',
+        model: rand() < 0.3 ? 'claude-code/opus' : 'claude-code/sonnet',
+        scope,
+        checks: checkNames.map((checkName, k): CanvasCheck => ({
+          name: checkName,
+          state:
+            status === 'completed' || status === 'review'
+              ? 'passed'
+              : status === 'ready'
+                ? 'pending'
+                : status === 'blocked' && k === checkNames.length - 1
+                  ? 'failed'
+                  : k === 0
+                    ? 'passed'
+                    : 'running',
+        })),
+        budget: { usedTokens: status === 'ready' ? 0 : Math.floor(rand() * max), maxTokens: max },
+        dependencies,
+        reason: status === 'blocked' ? pick(['check fallido en la ronda 2', 'scope solapado con otra tarea', 'budget agotado']) : undefined,
+        updatedAt: `2026-12-0${1 + Math.floor(rand() * 2)}T${String(8 + Math.floor(rand() * 10)).padStart(2, '0')}:00:00Z`,
+      }),
+    );
+    if (cardLeft > 0) cardLeft -= 1;
+  }
+
+  return { id: id ?? `seed-${seed}`, name, branch, tasks };
+}
+
+/** Diez repos para la story MultiRepo. */
+export const repoWorkspaces: CanvasWorkspace[] = [
+  'phantom-workspace',
+  'design-system',
+  'api-gateway',
+  'billing',
+  'docs-site',
+  'mobile-app',
+  'infra',
+  'auth-service',
+  'analytics',
+  'cli',
+].map((repo, i) =>
+  generateWorkspace({ seed: 101 + i, count: 8 + ((i * 7) % 33), id: repo, name: repo, branch: `phantom/${repo}` }),
+);

@@ -1,64 +1,180 @@
 /// <reference types="vite/client" />
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ComponentProps, FocusEvent, PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { ComponentProps, FocusEvent, Ref } from 'react';
 import { Button } from 'react-aria-components';
+import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators';
 import styles from './Canvas.module.css';
-import { deriveLayout } from './layout';
+import { CanvasBackground } from './CanvasBackground';
+import { bandFor, clampZ, fitRect, intersects, visibleWorld, type Camera } from './engine/camera';
+import type { CanvasStore } from './engine/canvasStore';
+import { createSpatialIndex } from './engine/spatialIndex';
+import { useCamera, usePrefersReducedMotion } from './engine/useCamera';
+import { useCanvasInput } from './engine/useCanvasInput';
+import { deriveLayout, type CanvasLayout, type LayoutEdge, type LayoutNode } from './layout';
+import { PerfOverlay, type PerfStats } from './PerfOverlay';
 import { TaskNode } from './TaskNode';
 import {
   CANVAS_STATUS_LABEL,
   CANVAS_STATUS_ORDER,
+  type CanvasBackgroundVariant,
   type CanvasDetail,
   type CanvasWorkspace,
 } from './types';
 
-export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
-  workspace: CanvasWorkspace;
-  /** Zoom inicial (modo no controlado). */
-  defaultZoom?: number;
-  /** Zoom (modo controlado). */
-  zoom?: number;
-  onZoomChange?: (zoom: number) => void;
-  /** Muestra las tareas canceladas. */
-  showCancelled?: boolean;
+/** API imperativa del canvas. */
+export interface CanvasHandle {
+  /** Vuela a la tarea y la enfoca. */
+  flyToTask(id: string): void;
+  fit(): void;
+  getCamera(): Camera;
 }
 
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 2;
+export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
+  workspace: CanvasWorkspace;
+  /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
+  defaultCamera?: Camera | 'fit';
+  /** Zoom inicial anclado al origen del plano. */
+  defaultZoom?: number;
+  /** Muestra las tareas canceladas. */
+  showCancelled?: boolean;
+  /** Fondo del viewport. */
+  background?: CanvasBackgroundVariant;
+  /** Muestra el panel de rendimiento. */
+  debug?: boolean;
+  /** Fuerza movimiento reducido; por defecto sigue a `prefers-reduced-motion`. */
+  reducedMotion?: boolean;
+  /** Guarda y restaura la cámara por workspace (uno por repo). */
+  store?: CanvasStore;
+  handleRef?: Ref<CanvasHandle>;
+}
+
 const ZOOM_STEP = 1.2;
 const REGION_RADIUS = 10;
+/** Margen de culling, en pantallas por lado. */
+const CULL_MARGIN = 1;
+const DETAILS: readonly CanvasDetail[] = ['near', 'mid', 'far'];
 
-const clamp = (value: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
+/** Nivel de detalle según la escala: far < 0.6 ≤ mid < 1.2 ≤ near. */
+export const detailForZoom = (zoom: number): CanvasDetail => bandFor(zoom);
 
-/** Nivel de detalle según la escala: <0.6 far, 0.6–1.2 mid, >1.2 near. */
-export const detailForZoom = (zoom: number): CanvasDetail => (zoom < 0.6 ? 'far' : zoom <= 1.2 ? 'mid' : 'near');
+const fullRect = (layout: CanvasLayout) => ({ x: 0, y: 0, width: layout.width, height: layout.height });
 
 /**
  * Canvas de solo lectura: muestra el trabajo (tareas y cards) con layout derivado
- * del estado, pan, zoom y zoom semántico.
+ * del estado. Motor: cámara fuera de React escrita en rAF, entrada nativa, culling por
+ * índice espacial, atención fuera de pantalla. Ver ENGINE.md.
  *
  * Estado: alpha.
  */
 export function Canvas({
   workspace,
-  defaultZoom = 1,
-  zoom: zoomProp,
-  onZoomChange,
+  defaultCamera,
+  defaultZoom,
   showCancelled = false,
+  background = 'dots',
+  debug = false,
+  reducedMotion,
+  store,
+  handleRef,
   className,
   ...rest
 }: CanvasProps) {
-  const [innerZoom, setInnerZoom] = useState(defaultZoom);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const [panning, setPanning] = useState(false);
-  const zoom = clamp(zoomProp ?? innerZoom);
-  const detail = detailForZoom(zoom);
+  const workspaceId = workspace.id ?? workspace.name;
+  const prefersReduced = usePrefersReducedMotion();
+  const reduced = reducedMotion ?? prefersReduced;
+  const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
-  const markerId = `arrow-${useId().replace(/\W/g, '')}`;
+  const planeRef = useRef<HTMLDivElement>(null);
+  const zoomLabelRef = useRef<HTMLSpanElement>(null);
+  const statsRef = useRef<PerfStats>({ mounted: 0, total: 0, commits: 0 });
+  const perfRefresh = useRef<(() => void) | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const focusedRef = useRef<string | null>(null);
+  const baseId = useId().replace(/\W/g, '');
+  const markerId = `arrow-${baseId}`;
+  const hintId = `hint-${baseId}`;
 
-  const layout = useMemo(() => deriveLayout(workspace.tasks, { showCancelled }), [workspace.tasks, showCancelled]);
+  const saved = store?.get(workspaceId);
+  const startsFit = saved === undefined && (defaultCamera === 'fit' || (defaultCamera === undefined && defaultZoom === undefined));
+  const controller = useCamera(
+    () => saved?.camera ?? (typeof defaultCamera === 'object' ? defaultCamera : { x: 0, y: 0, z: defaultZoom ?? 1 }),
+    reduced,
+  );
+  const band = useSyncExternalStore(controller.subscribe, controller.band, controller.band);
+
+  /** Layout por banda de detalle (el alto de los nodos depende del detalle). */
+  const layoutFor = useMemo(() => {
+    const cache = new Map<CanvasDetail, CanvasLayout>();
+    return (detail: CanvasDetail) => {
+      let found = cache.get(detail);
+      if (!found) {
+        found = deriveLayout(workspace.tasks, { showCancelled, detail });
+        cache.set(detail, found);
+      }
+      return found;
+    };
+  }, [workspace.tasks, showCancelled]);
+  const layout = layoutFor(band);
+  const index = useMemo(() => createSpatialIndex(layout.nodes), [layout]);
   const taskById = useMemo(() => new Map(workspace.tasks.map((task) => [task.id, task])), [workspace.tasks]);
+
+  /** Encuadre coherente con la banda: el alto de los nodos depende del zoom resultante. */
+  const fitCamera = useCallback(
+    (width: number, height: number): Camera => {
+      let camera: Camera = { x: 0, y: 0, z: 1 };
+      for (const detail of DETAILS) {
+        camera = fitRect(fullRect(layoutFor(detail)), width, height);
+        if (bandFor(camera.z) === detail) break;
+      }
+      return camera;
+    },
+    [layoutFor],
+  );
+
+  const viewKey = useSyncExternalStore(
+    controller.subscribe,
+    () => {
+      const { width, height } = controller.size();
+      if (width === 0 || height === 0) return 'none';
+      return index.cellKey(visibleWorld(controller.get(), width, height, CULL_MARGIN));
+    },
+    () => 'none',
+  );
+
+  const visible = useMemo((): { nodes: LayoutNode[]; edges: LayoutEdge[] } => {
+    const { width, height } = controller.size();
+    if (viewKey === 'none') return { nodes: [], edges: [] };
+    const rect = visibleWorld(controller.get(), width, height, CULL_MARGIN);
+    const nodes = index.query(rect);
+    if (focusId !== null && !nodes.some((node) => node.id === focusId)) {
+      const extra = layout.nodes.find((node) => node.id === focusId);
+      if (extra) nodes.push(extra);
+    }
+    const mounted = new Set(nodes.map((node) => node.id));
+    const edges = layout.edges.filter(
+      (edge) => mounted.has(edge.from) || mounted.has(edge.to) || intersects(edge.bounds, rect),
+    );
+    return { nodes, edges };
+  }, [controller, viewKey, index, layout, focusId]);
+
+  const attention = useMemo<AttentionTarget[]>(
+    () =>
+      layout.nodes.flatMap((node) => {
+        const status = taskById.get(node.id)?.status;
+        return status === 'blocked' || status === 'review' ? [{ ...node, status }] : [];
+      }),
+    [layout, taskById],
+  );
   const counts = useMemo(() => {
     const result = new Map<string, number>();
     for (const task of workspace.tasks) {
@@ -68,92 +184,99 @@ export function Canvas({
     return result;
   }, [workspace.tasks, showCancelled]);
 
-  const commitZoom = (next: number) => {
-    if (zoomProp === undefined) setInnerZoom(next);
-    onZoomChange?.(next);
-  };
+  const needsYou = (counts.get('blocked') ?? 0) + (counts.get('review') ?? 0);
 
-  const zoomAround = (next: number, cx: number, cy: number) => {
-    const target = clamp(next);
-    if (target === zoom) return;
-    const ratio = target / zoom;
-    setPan({ x: cx - (cx - pan.x) * ratio, y: cy - (cy - pan.y) * ratio });
-    commitZoom(target);
-  };
+  const fit = useCallback(() => controller.fitWith(fitCamera), [controller, fitCamera]);
 
-  const zoomAroundRef = useRef(zoomAround);
-  zoomAroundRef.current = zoomAround;
+  const flyToTask = useCallback(
+    (id: string) => {
+      const z = clampZ(Math.max(1, controller.get().z));
+      const target = layoutFor(bandFor(z, controller.band())).nodes.find((node) => node.id === id);
+      if (!target) return;
+      setFocusId(null);
+      controller.flyTo(target, { z, onDone: () => setFocusId(id) });
+    },
+    [controller, layoutFor],
+  );
+
+  useImperativeHandle(handleRef, () => ({ flyToTask, fit, getCamera: controller.get }), [flyToTask, fit, controller]);
+
+  useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask });
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const plane = planeRef.current;
+    if (!viewport || !plane) return;
+    if (startsFit) controller.fitWith(fitCamera);
+    return controller.attach(viewport, plane);
+    // Solo al montar: la cámara inicial no se recalcula al cambiar props.
+  }, [controller]);
+
+  useEffect(
+    () =>
+      controller.onFrame((camera) => {
+        if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${Math.round(camera.z * 100)}%`;
+        store?.set(workspaceId, { camera });
+      }),
+    [controller, store, workspaceId],
+  );
 
   useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const current = zoomAroundRef.current;
-      current(zoomRef.current * Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+    const root = rootRef.current;
+    if (!root) return;
+    const update = () =>
+      root.style.setProperty('--canvas-pulse-state', reduced || document.hidden ? 'paused' : 'running');
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, [reduced]);
 
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
+  useEffect(() => {
+    if (focusId === null) return;
+    store?.set(workspaceId, { selection: focusId });
+    const node = viewportRef.current?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(focusId)}"]`);
+    node?.focus({ preventScroll: true });
+  }, [focusId, store, workspaceId]);
 
-  const zoomFromCenter = (factor: number) => {
-    const rect = viewportRef.current?.getBoundingClientRect();
-    zoomAround(zoom * factor, (rect?.width ?? 0) / 2, (rect?.height ?? 0) / 2);
-  };
+  /** Si el nodo enfocado se desmonta (cambio de banda o culling), el foco vuelve al viewport. */
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const id = focusedRef.current;
+    if (!viewport || id === null) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const node = viewport.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(id)}"]`);
+    (node ?? viewport).focus({ preventScroll: true });
+  }, [band, visible]);
 
-  const fit = () => {
-    const rect = viewportRef.current?.getBoundingClientRect();
-    if (!rect || layout.width === 0) return;
-    const target = clamp(Math.min(rect.width / layout.width, rect.height / layout.height));
-    setPan({ x: (rect.width - layout.width * target) / 2, y: (rect.height - layout.height * target) / 2 });
-    commitZoom(target);
-  };
+  useLayoutEffect(() => {
+    statsRef.current.commits += 1;
+    statsRef.current.mounted = visible.nodes.length;
+    statsRef.current.total = layout.nodes.length;
+    perfRefresh.current?.();
+  });
 
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || (event.target as Element).closest('[data-canvas-node]')) return;
-    dragRef.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setPanning(true);
-  };
-
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    setPan({ x: drag.panX + event.clientX - drag.x, y: drag.panY + event.clientY - drag.y });
-  };
-
-  const endPan = (event: PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    dragRef.current = null;
-    event.currentTarget.releasePointerCapture(event.pointerId);
-    setPanning(false);
-  };
-
-  /** Al enfocar un nodo fuera de vista, lo centra con el pan. */
+  /** Al enfocar con teclado un nodo fuera de vista, la cámara lo trae. */
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    const id = (event.target as Element).closest('[data-canvas-node]')?.getAttribute('data-task-id');
+    const id = (event.target as Element).closest('[data-canvas-node]')?.getAttribute('data-task-id') ?? null;
+    focusedRef.current = id;
     const node = layout.nodes.find((n) => n.id === id);
-    const rect = viewportRef.current?.getBoundingClientRect();
-    if (!node || !rect) return;
-    const left = pan.x + node.x * zoom;
-    const top = pan.y + node.y * zoom;
-    const visible =
-      left >= 0 && top >= 0 && left + node.width * zoom <= rect.width && top + node.height * zoom <= rect.height;
-    if (visible) return;
-    setPan({
-      x: rect.width / 2 - (node.x + node.width / 2) * zoom,
-      y: rect.height / 2 - (node.y + node.height / 2) * zoom,
-    });
+    const { width, height } = controller.size();
+    if (!node || width === 0) return;
+    const camera = controller.get();
+    const left = camera.x + node.x * camera.z;
+    const top = camera.y + node.y * camera.z;
+    const inView =
+      left >= 0 && top >= 0 && left + node.width * camera.z <= width && top + node.height * camera.z <= height;
+    if (!inView) controller.flyTo(node, { z: camera.z });
   };
+
+  const initialZoom = Math.round(controller.get().z * 100);
 
   return (
     <div
       {...rest}
+      ref={rootRef}
       role="region"
       aria-label={`Canvas de ${workspace.name}`}
       className={[styles.root, className].filter(Boolean).join(' ')}
@@ -169,12 +292,15 @@ export function Canvas({
             </li>
           ))}
         </ul>
+        {needsYou > 0 ? <span className={styles.needs}>Necesita de ti: {needsYou}</span> : null}
         <div className={styles.controls}>
-          <Button className={styles.button} aria-label="Alejar" onPress={() => zoomFromCenter(1 / ZOOM_STEP)}>
+          <Button className={styles.button} aria-label="Alejar" onPress={() => controller.zoomBy(1 / ZOOM_STEP)}>
             −
           </Button>
-          <span className={styles.zoom}>{Math.round(zoom * 100)}%</span>
-          <Button className={styles.button} aria-label="Acercar" onPress={() => zoomFromCenter(ZOOM_STEP)}>
+          <span ref={zoomLabelRef} className={styles.zoom}>
+            {initialZoom}%
+          </span>
+          <Button className={styles.button} aria-label="Acercar" onPress={() => controller.zoomBy(ZOOM_STEP)}>
             +
           </Button>
           <Button className={styles.button} onPress={fit}>
@@ -186,23 +312,24 @@ export function Canvas({
       <div
         ref={viewportRef}
         className={styles.viewport}
-        data-panning={panning || undefined}
-        style={{
-          backgroundPosition: `${pan.x}px ${pan.y}px`,
-          backgroundSize: `calc(var(--ph-canvas-grid-size) * ${zoom})`,
-        }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endPan}
-        onPointerCancel={endPan}
+        data-reduced={reduced || undefined}
+        tabIndex={0}
+        role="group"
+        aria-label="Plano de trabajo"
+        aria-describedby={hintId}
         onFocus={onFocus}
         onScroll={(event) => event.currentTarget.scrollTo(0, 0)}
       >
+        <span id={hintId} className={styles.hint}>
+          Arrastra o usa la rueda para moverte; Ctrl o ⌘ con la rueda, o las teclas + y −, para el zoom; 0 vuelve al
+          100 % y 1 ajusta todo.
+        </span>
+        <CanvasBackground controller={controller} variant={background} />
         {layout.nodes.length === 0 ? <p className={styles.empty}>Sin trabajo en este workspace.</p> : null}
-        <div className={styles.plane} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
+        <div ref={planeRef} className={styles.plane} data-detail={band}>
           <svg className={styles.svg} width={layout.width} height={layout.height} aria-hidden="true" focusable="false">
             <defs>
-              <marker id={markerId} markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto">
+              <marker id={markerId} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                 <path d="M0 0L6 3L0 6z" className={styles.arrow} />
               </marker>
             </defs>
@@ -217,10 +344,15 @@ export function Canvas({
                 rx={REGION_RADIUS}
               />
             ))}
-            {layout.edges.map((edge) => (
+            {visible.edges.map((edge) => (
               <path key={edge.id} className={styles.edge} d={edge.path} markerEnd={`url(#${markerId})`} />
             ))}
           </svg>
+          {layout.columns.map((column) => (
+            <div key={column.index} className={styles.column} style={{ left: column.x, top: column.y }}>
+              {column.label}
+            </div>
+          ))}
           {layout.regions.map((region) => (
             <div key={region.id} className={styles.regionlabel} style={{ left: region.x, top: region.y }}>
               <span className={styles.dot} data-status={region.task.status} aria-hidden="true" />
@@ -228,20 +360,24 @@ export function Canvas({
               <span className={styles.count}>{CANVAS_STATUS_LABEL[region.task.status]}</span>
             </div>
           ))}
-          {layout.nodes.map((node) => {
-            const task = taskById.get(node.id);
-            if (!task) return null;
-            return (
-              <div
-                key={node.id}
-                className={styles.item}
-                style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
-              >
-                <TaskNode task={task} detail={detail} />
-              </div>
-            );
-          })}
+          <div key={band} className={styles.nodes}>
+            {visible.nodes.map((node) => {
+              const task = taskById.get(node.id);
+              if (!task) return null;
+              return (
+                <div
+                  key={node.id}
+                  className={styles.item}
+                  style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
+                >
+                  <TaskNode task={task} detail={band} />
+                </div>
+              );
+            })}
+          </div>
         </div>
+        <AttentionIndicators controller={controller} targets={attention} onActivate={flyToTask} />
+        {debug ? <PerfOverlay controller={controller} stats={statsRef} refresh={perfRefresh} /> : null}
       </div>
     </div>
   );

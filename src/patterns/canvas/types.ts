@@ -39,7 +39,12 @@ export interface CanvasTask {
   updatedAt: string;
 }
 
+/** Fondo del viewport. */
+export type CanvasBackgroundVariant = 'dots' | 'lines' | 'none';
+
 export interface CanvasWorkspace {
+  /** Id estable (repo); por defecto, el nombre. */
+  id?: string;
   name: string;
   branch: string;
   tasks: CanvasTask[];
@@ -62,6 +67,9 @@ export const CANVAS_STATUS_LABEL: Record<CanvasStatus, string> = {
   completed: 'Completada',
   cancelled: 'Cancelada',
 };
+
+/** Títulos de columna del plano, por columna de ciclo de vida. */
+export const CANVAS_COLUMN_LABEL: readonly string[] = ['Lista', 'En curso', 'Revisión/Bloqueada', 'Completada', 'Cancelada'];
 
 export const CANVAS_LANE_LABEL: Record<CanvasLane, string> = {
   direct: 'Directa',

@@ -123,21 +123,39 @@
   outline-offset: 0;
 }
 
-.viewport {
-  --grid-image: radial-gradient(circle, var(--ph-canvas-grid-color) var(--ph-canvas-line-width), transparent 0);
+.needs {
+  color: var(--ph-color-text-default);
+  font-size: var(--ph-type-support-size);
+  font-weight: var(--ph-type-control-weight);
+  line-height: var(--ph-type-support-line-height);
+}
 
+.viewport {
   position: relative;
   flex: 1;
   overflow: hidden;
-  background-color: var(--ph-color-bg-default);
-  background-image: var(--grid-image);
+  background-color: var(--ph-canvas-background);
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 
+.viewport:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-color-focus-edge);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
 .viewport[data-panning] {
   cursor: grabbing;
+}
+
+.hint {
+  position: absolute;
+  width: var(--ph-canvas-line-width);
+  height: var(--ph-canvas-line-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .plane {
@@ -145,6 +163,40 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
+}
+
+.column {
+  position: absolute;
+  color: var(--ph-canvas-column-color);
+  font-family: var(--ph-type-headline-family);
+  font-size: var(--ph-type-headline-size);
+  font-weight: var(--ph-type-headline-weight);
+  line-height: var(--ph-type-headline-line-height);
+}
+
+.plane[data-detail="far"] .column {
+  font-size: var(--ph-canvas-far-title-size);
+  line-height: var(--ph-canvas-far-title-line-height);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nodes {
+    animation: band-in var(--ph-canvas-motion-band) var(--ph-motion-easing-standard);
+  }
+}
+
+.viewport[data-reduced] .nodes {
+  animation: none;
+}
+
+@keyframes band-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .svg {
@@ -164,6 +216,7 @@
 .edge {
   fill: none;
   stroke: var(--ph-canvas-edge-color);
+  stroke-linecap: round;
   stroke-width: var(--ph-canvas-edge-width);
 }
 
@@ -186,8 +239,22 @@
   line-height: var(--ph-type-headline-line-height);
 }
 
+.plane[data-detail="far"] .regiontitle {
+  font-size: var(--ph-canvas-far-title-size);
+  line-height: var(--ph-canvas-far-title-line-height);
+}
+
 .item {
   position: absolute;
+  cursor: default;
+}
+
+.viewport[data-hand] .item {
+  cursor: grab;
+}
+
+.viewport[data-panning] .item {
+  cursor: grabbing;
 }
 
 .empty {

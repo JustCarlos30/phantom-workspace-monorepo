@@ -1,14 +1,15 @@
-import type { CanvasStatus, CanvasTask } from './types';
+import { CANVAS_COLUMN_LABEL, type CanvasDetail, type CanvasStatus, type CanvasTask } from './types';
 
 /** Debe coincidir con `--ph-canvas-node-width`. */
 export const NODE_WIDTH = 280;
 const COLUMN_GAP = 96;
 const ROW_GAP = 24;
 const MARGIN = 48;
+const COLUMN_HEADER = 56;
 const REGION_PAD = 24;
-const REGION_HEADER = 40;
+const REGION_HEADER = 48;
 const REGION_GAP = 48;
-const LOOP_OFFSET = 32;
+const LOOP_OFFSET = 40;
 
 /** Columna por ciclo de vida: Ready → Running → Review/Blocked → Completed. */
 export const LIFECYCLE_COLUMN: Record<CanvasStatus, number> = {
@@ -38,27 +39,71 @@ export interface LayoutEdge {
   to: string;
   /** Trazo SVG. */
   path: string;
+  /** Caja que envuelve el trazo, para el recorte. */
+  bounds: { x: number; y: number; width: number; height: number };
+}
+
+export interface LayoutColumn {
+  index: number;
+  label: string;
+  x: number;
+  y: number;
 }
 
 export interface CanvasLayout {
   nodes: LayoutNode[];
   regions: LayoutRegion[];
   edges: LayoutEdge[];
+  columns: LayoutColumn[];
   width: number;
   height: number;
 }
 
 export interface LayoutOptions {
   showCancelled?: boolean;
+  /** Nivel de detalle: decide el alto de los nodos. */
+  detail?: CanvasDetail;
 }
 
-/** Alto de un nodo: cabe el contenido del detalle `near`, sin depender del zoom. */
-export function nodeHeight(task: CanvasTask): number {
-  const files = task.scope.length > 0 ? 24 + 20 * task.scope.length : 0;
-  const checks = task.checks.length > 0 ? 24 + 20 * task.checks.length : 0;
-  const reason = task.reason ? 56 : 0;
-  return 148 + files + checks + reason;
+/** Padding 12·2 + borde 1·2. */
+const NODE_CHROME = 26;
+const NODE_GAP = 8;
+
+/** Líneas de un texto con ajuste por palabras a `perLine` caracteres. */
+function wrapLines(text: string, perLine: number): number {
+  let lines = 1;
+  let length = 0;
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (length === 0) length = word.length;
+    else if (length + 1 + word.length <= perLine) length += 1 + word.length;
+    else {
+      lines += 1;
+      length = word.length;
+    }
+    while (length > perLine) {
+      lines += 1;
+      length -= perLine;
+    }
+  }
+  return lines;
 }
+
+/**
+ * Alto de un nodo según el nivel de detalle, sin huecos. Debe seguir a TaskNode.module.css:
+ * far = título + resumen; mid añade meta y presupuesto; near añade motivo, scope y checks.
+ */
+export function nodeHeight(task: CanvasTask, detail: CanvasDetail = 'near'): number {
+  if (detail === 'far') return NODE_CHROME + 36 + NODE_GAP + 28;
+  const mid = NODE_CHROME + 20 + NODE_GAP + 18 + NODE_GAP + 16 + NODE_GAP + 16;
+  if (detail === 'mid') return mid;
+  let height = mid + (wrapLines(task.title, 30) - 1) * 20;
+  if (task.status === 'blocked' && task.reason) height += NODE_GAP + wrapLines(`Motivo ${task.reason}`, 36) * 16;
+  if (task.scope.length > 0) height += NODE_GAP + 16 + 18 * task.scope.length;
+  if (task.checks.length > 0) height += NODE_GAP + 16 + 18 * task.checks.length;
+  return height;
+}
+
+const columnX = (column: number) => MARGIN + column * (NODE_WIDTH + COLUMN_GAP);
 
 /** Deriva posiciones a partir del estado. Función pura: mismo estado, mismo layout. */
 export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOptions = {}): CanvasLayout {
@@ -94,11 +139,14 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
     depthOf(a.id) - depthOf(b.id) || a.title.localeCompare(b.title, 'es') || a.id.localeCompare(b.id);
 
   /** Apila las tareas por columna desde `originY`. */
+  const detail = options.detail ?? 'near';
   const place = (group: CanvasTask[], originY: number) => {
     const columns = new Map<number, CanvasTask[]>();
     for (const task of group) {
       const column = LIFECYCLE_COLUMN[task.status];
-      columns.set(column, [...(columns.get(column) ?? []), task]);
+      const items = columns.get(column);
+      if (items) items.push(task);
+      else columns.set(column, [task]);
     }
     const nodes: LayoutNode[] = [];
     let bottom = originY;
@@ -109,8 +157,8 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
       maxColumn = Math.max(maxColumn, column);
       let y = originY;
       for (const task of [...items].sort(compare)) {
-        const height = nodeHeight(task);
-        nodes.push({ id: task.id, x: MARGIN + column * (NODE_WIDTH + COLUMN_GAP), y, width: NODE_WIDTH, height });
+        const height = nodeHeight(task, detail);
+        nodes.push({ id: task.id, x: columnX(column), y, width: NODE_WIDTH, height });
         y += height + ROW_GAP;
       }
       bottom = Math.max(bottom, y - ROW_GAP);
@@ -124,7 +172,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
 
   const nodes: LayoutNode[] = [];
   const regions: LayoutRegion[] = [];
-  let cursor = MARGIN;
+  let cursor = MARGIN + COLUMN_HEADER;
 
   if (standalone.length > 0) {
     const placed = place(standalone, cursor);
@@ -140,7 +188,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
     regions.push({
       id: card.id,
       task: card,
-      x: MARGIN + placed.minColumn * (NODE_WIDTH + COLUMN_GAP) - REGION_PAD,
+      x: columnX(placed.minColumn) - REGION_PAD,
       y: cursor,
       width: (placed.maxColumn - placed.minColumn) * (NODE_WIDTH + COLUMN_GAP) + NODE_WIDTH + 2 * REGION_PAD,
       height,
@@ -155,29 +203,55 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
       const a = nodeById.get(dep);
       const b = nodeById.get(task.id);
       if (a === undefined || b === undefined) continue;
-      const ay = a.y + a.height / 2;
-      const by = b.y + b.height / 2;
+      const ay = a.y + Math.min(a.height / 2, 24);
+      const by = b.y + Math.min(b.height / 2, 24);
       let path: string;
+      let x0: number;
+      let x1: number;
       if (a.x + a.width <= b.x) {
-        const mx = (a.x + a.width + b.x) / 2;
-        path = `M${a.x + a.width} ${ay} C${mx} ${ay} ${mx} ${by} ${b.x} ${by}`;
+        x0 = a.x + a.width;
+        x1 = b.x;
+        const mx = (x0 + x1) / 2;
+        path = `M${x0} ${ay} C${mx} ${ay} ${mx} ${by} ${x1} ${by}`;
       } else if (b.x + b.width <= a.x) {
-        const mx = (b.x + b.width + a.x) / 2;
-        path = `M${a.x} ${ay} C${mx} ${ay} ${mx} ${by} ${b.x + b.width} ${by}`;
+        x0 = b.x + b.width;
+        x1 = a.x;
+        const mx = (x0 + x1) / 2;
+        path = `M${a.x} ${ay} C${mx} ${ay} ${mx} ${by} ${x0} ${by}`;
       } else {
-        const rx = a.x + a.width;
-        path = `M${rx} ${ay} C${rx + LOOP_OFFSET} ${ay} ${rx + LOOP_OFFSET} ${by} ${rx} ${by}`;
+        x0 = a.x + a.width;
+        x1 = x0 + LOOP_OFFSET;
+        path = `M${x0} ${ay} C${x1} ${ay} ${x1} ${by} ${x0} ${by}`;
       }
-      edges.push({ id: `${dep}->${task.id}`, from: dep, to: task.id, path });
+      edges.push({
+        id: `${dep}->${task.id}`,
+        from: dep,
+        to: task.id,
+        path,
+        bounds: { x: x0, y: Math.min(ay, by), width: x1 - x0, height: Math.abs(by - ay) + 1 },
+      });
     }
   }
 
-  const right = Math.max(0, ...nodes.map((n) => n.x + n.width), ...regions.map((r) => r.x + r.width));
-  const bottom = Math.max(0, ...nodes.map((n) => n.y + n.height), ...regions.map((r) => r.y + r.height));
+  const columnIndexes = new Set([0, 1, 2, 3]);
+  if (visible.some((task) => task.status === 'cancelled')) columnIndexes.add(LIFECYCLE_COLUMN.cancelled);
+  const columns: LayoutColumn[] =
+    nodes.length === 0
+      ? []
+      : [...columnIndexes].map((index) => ({ index, label: CANVAS_COLUMN_LABEL[index] ?? '', x: columnX(index), y: MARGIN }));
+
+  let right = 0;
+  let bottom = 0;
+  for (const box of [...nodes, ...regions]) {
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
+  for (const column of columns) right = Math.max(right, column.x + NODE_WIDTH);
   return {
     nodes,
     regions,
     edges,
+    columns,
     width: nodes.length > 0 ? right + MARGIN : 0,
     height: nodes.length > 0 ? bottom + MARGIN : 0,
   };

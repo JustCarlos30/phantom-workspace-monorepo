@@ -25,6 +25,20 @@ const CHECK_GLYPH: Record<CanvasCheckState, string> = {
 
 const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
+/** Caracteres mono que caben en una línea del scope. */
+const PATH_CHARS = 34;
+
+/** Acorta una ruta cortando por '/' desde el principio: `…/canvas/TaskNode.tsx`. */
+export function shortenPath(path: string, max = PATH_CHARS): string {
+  if (path.length <= max) return path;
+  const parts = path.split('/');
+  let result = parts.pop() ?? path;
+  while (parts.length > 0 && result.length + (parts[parts.length - 1]?.length ?? 0) + 3 <= max) {
+    result = `${parts.pop()}/${result}`;
+  }
+  return `…/${result}`;
+}
+
 /**
  * Nodo de una tarea del canvas con zoom semántico: `far`, `mid` y `near`.
  *
@@ -106,8 +120,8 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
               <div className={styles.label}>Scope</div>
               <ul className={styles.list}>
                 {task.scope.map((file) => (
-                  <li key={file} className={styles.mono}>
-                    {file}
+                  <li key={file} className={styles.path} title={file}>
+                    {shortenPath(file)}
                   </li>
                 ))}
               </ul>

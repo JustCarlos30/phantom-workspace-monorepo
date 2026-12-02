@@ -14,6 +14,7 @@
   font-size: var(--ph-type-support-size);
   font-weight: var(--ph-type-body-weight);
   line-height: var(--ph-type-support-line-height);
+  contain: layout paint style;
 }
 
 .node:focus-visible {
@@ -41,6 +42,7 @@
 }
 
 .node[data-detail="near"] .title {
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -71,6 +73,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .dot[data-status="running"] {
     animation: pulse var(--ph-motion-duration-pulse) var(--ph-motion-easing-standard) infinite;
+    animation-play-state: var(--canvas-pulse-state, running);
   }
 }
 
@@ -90,6 +93,8 @@
   align-items: baseline;
   gap: var(--ph-space-8);
   color: var(--ph-color-text-muted);
+  line-height: var(--ph-type-code-line-height);
+  white-space: nowrap;
 }
 
 .word {
@@ -159,7 +164,17 @@
 .list {
   margin: 0;
   padding: 0;
+  line-height: var(--ph-type-code-line-height);
   list-style: none;
+}
+
+.path {
+  overflow: hidden;
+  font-family: var(--ph-type-code-family);
+  font-size: var(--ph-type-code-size);
+  line-height: var(--ph-type-code-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .check {
@@ -184,4 +199,21 @@
 
 .glyph[data-state="failed"] {
   color: var(--ph-color-status-danger);
+}
+
+/* Detalle far: versión mínima con texto en unidades del plano (≥ micro desde z = 0.5). */
+.node[data-detail="far"] .title {
+  font-size: var(--ph-canvas-far-title-size);
+  line-height: var(--ph-canvas-far-title-line-height);
+}
+
+.node[data-detail="far"] .line,
+.node[data-detail="far"] .summary {
+  font-size: var(--ph-canvas-far-support-size);
+  line-height: var(--ph-canvas-far-support-line-height);
+}
+
+.node[data-detail="far"] .dot {
+  width: var(--ph-space-16);
+  height: var(--ph-space-16);
 }
