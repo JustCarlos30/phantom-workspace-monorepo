@@ -307,10 +307,11 @@ pre.spec-term {
 
 .spec-cursor {
   display: inline-block;
-  width: 0.6em;
-  height: 1.25em;
-  vertical-align: text-bottom;
+  width: 1ch;
+  height: 1.25rem;
+  vertical-align: top;
   background: var(--ph-cursor);
+  box-shadow: 0 0 0 1px var(--ph-border-strong);
 }
 
 .spec-diff-row {
@@ -375,6 +376,20 @@ pre.spec-term {
   border: 1px solid var(--ph-border);
 }
 
+.spec-ansi {
+  overflow-x: visible;
+}
+
+@media (max-width: 640px) {
+  .spec-ansi {
+    overflow-x: auto;
+  }
+}
+
+.spec-ansi-bright tr:first-child td {
+  padding-top: 16px;
+}
+
 .spec-ansi table,
 .spec-roles-table {
   font-variant-numeric: tabular-nums;
@@ -407,13 +422,29 @@ pre.spec-term {
 
 /* Rampa de neutros */
 .spec-ramp {
-  display: flex;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  margin-bottom: 8px;
 }
 
 .spec-ramp-step {
-  flex: 1 0 96px;
-  min-width: 96px;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .spec-ramp {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+
+  .spec-ramp-step:nth-child(7) .spec-ramp-cell {
+    border-left: 1px solid var(--ph-border);
+    border-radius: 6px 0 0 6px;
+  }
+
+  .spec-ramp-step:nth-child(6) .spec-ramp-cell {
+    border-radius: 0 6px 6px 0;
+  }
 }
 
 .spec-ramp-cell {

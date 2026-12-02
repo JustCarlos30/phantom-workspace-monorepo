@@ -37,12 +37,12 @@
   --ph-ansi-bright-cyan: oklch(0.75 0.12 200);
   --ph-ansi-bright-white: var(--ph-surface);
 
-  --ph-ansi-red-soft: color-mix(in oklch, var(--ph-ansi-red) 12%, var(--ph-surface));
-  --ph-ansi-green-soft: color-mix(in oklch, var(--ph-ansi-green) 12%, var(--ph-surface));
-  --ph-ansi-yellow-soft: color-mix(in oklch, var(--ph-ansi-yellow) 12%, var(--ph-surface));
-  --ph-ansi-blue-soft: color-mix(in oklch, var(--ph-ansi-blue) 12%, var(--ph-surface));
-  --ph-ansi-magenta-soft: color-mix(in oklch, var(--ph-ansi-magenta) 12%, var(--ph-surface));
-  --ph-ansi-cyan-soft: color-mix(in oklch, var(--ph-ansi-cyan) 12%, var(--ph-surface));
+  --ph-ansi-red-soft: color-mix(in srgb, var(--ph-ansi-red) 14%, var(--ph-surface));
+  --ph-ansi-green-soft: color-mix(in srgb, var(--ph-ansi-green) 14%, var(--ph-surface));
+  --ph-ansi-yellow-soft: color-mix(in srgb, var(--ph-ansi-yellow) 14%, var(--ph-surface));
+  --ph-ansi-blue-soft: color-mix(in srgb, var(--ph-ansi-blue) 14%, var(--ph-surface));
+  --ph-ansi-magenta-soft: color-mix(in srgb, var(--ph-ansi-magenta) 14%, var(--ph-surface));
+  --ph-ansi-cyan-soft: color-mix(in srgb, var(--ph-ansi-cyan) 14%, var(--ph-surface));
 
   --ph-action-hover: var(--ph-ink-2);
   --ph-on-action: var(--ph-surface);
@@ -83,12 +83,12 @@
   --ph-ansi-bright-cyan: oklch(0.88 0.09 200);
   --ph-ansi-bright-white: var(--ph-ink);
 
-  --ph-ansi-red-soft: color-mix(in oklch, var(--ph-ansi-red) 18%, var(--ph-surface));
-  --ph-ansi-green-soft: color-mix(in oklch, var(--ph-ansi-green) 18%, var(--ph-surface));
-  --ph-ansi-yellow-soft: color-mix(in oklch, var(--ph-ansi-yellow) 18%, var(--ph-surface));
-  --ph-ansi-blue-soft: color-mix(in oklch, var(--ph-ansi-blue) 18%, var(--ph-surface));
-  --ph-ansi-magenta-soft: color-mix(in oklch, var(--ph-ansi-magenta) 18%, var(--ph-surface));
-  --ph-ansi-cyan-soft: color-mix(in oklch, var(--ph-ansi-cyan) 18%, var(--ph-surface));
+  --ph-ansi-red-soft: color-mix(in srgb, var(--ph-ansi-red) 22%, var(--ph-surface));
+  --ph-ansi-green-soft: color-mix(in srgb, var(--ph-ansi-green) 22%, var(--ph-surface));
+  --ph-ansi-yellow-soft: color-mix(in srgb, var(--ph-ansi-yellow) 22%, var(--ph-surface));
+  --ph-ansi-blue-soft: color-mix(in srgb, var(--ph-ansi-blue) 22%, var(--ph-surface));
+  --ph-ansi-magenta-soft: color-mix(in srgb, var(--ph-ansi-magenta) 22%, var(--ph-surface));
+  --ph-ansi-cyan-soft: color-mix(in srgb, var(--ph-ansi-cyan) 22%, var(--ph-surface));
 
   --ph-action-hover: var(--ph-ansi-bright-white);
   --ph-on-action: var(--ph-canvas);

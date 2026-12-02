@@ -249,17 +249,21 @@ export function ColorSpecimen() {
           <table>
             <thead>
               <tr>
-                {['#', 'nombre', 'token', 'valor', 'texto', '', '#', 'nombre', 'token', 'valor', 'texto', ''].map(
-                  (h, i) => (
-                    <th key={i} scope="col">{h}</th>
-                  ),
-                )}
+                {['#', 'nombre', 'token', 'valor', 'texto', ''].map((h, i) => (
+                  <th key={i} scope="col">{h}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {ANSI.map((c, i) => (
                 <tr key={c.name}>
                   <AnsiCells index={i} name={c.name} val={v(c.light, c.dark)} />
+                </tr>
+              ))}
+            </tbody>
+            <tbody className="spec-ansi-bright">
+              {ANSI.map((c, i) => (
+                <tr key={c.name}>
                   <AnsiCells index={i + 8} name={`bright-${c.name}`} val={v(c.bLight, c.bDark)} />
                 </tr>
               ))}
@@ -275,11 +279,12 @@ export function ColorSpecimen() {
           {NEUTRALS.map(([name, light, dark]) => (
             <div key={name} className="spec-ramp-step">
               <div className="spec-ramp-cell" style={{ background: `var(--ph-${name})` }} />
-              <div className="spec-ramp-label">--ph-{name}</div>
+              <div className="spec-ramp-label">{name}</div>
               <div className="spec-ramp-label spec-ramp-value">{v(light, dark)}</div>
             </div>
           ))}
         </div>
+        <p className="spec-lede">Los nombres omiten el prefijo --ph-.</p>
       </section>
 
       <section className="spec-section" aria-labelledby="spec-c-roles">
