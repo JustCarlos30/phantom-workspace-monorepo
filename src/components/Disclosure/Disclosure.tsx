@@ -55,12 +55,14 @@ export function Disclosure({ title, icon, meta, headingLevel = 3, inset = 'title
   );
 }
 
-export type DisclosureGroupVariant = 'plain' | 'divided' | 'contained';
+export type DisclosureGroupVariant = 'plain' | 'divided' | 'contained' | 'sidebar';
 
 export interface DisclosureGroupProps extends Omit<AriaDisclosureGroupProps, 'className' | 'style' | 'children'> {
   /**
    * `plain`: secciones sueltas apiladas. `divided`: separadas por una línea fina, sin plano propio (dentro de
-   * un panel o instrumento que ya lo tiene). `contained`: acordeón dentro de un plano con borde.
+   * un panel o instrumento que ya lo tiene). `contained`: acordeón dentro de un plano con borde. `sidebar`:
+   * secciones de barra lateral (como Finder): separadas por aire, cabecera pequeña en gris y el chevron al final,
+   * visible en hover, con foco o con la sección cerrada.
    */
   variant?: DisclosureGroupVariant;
   className?: string;

@@ -22,7 +22,9 @@ export interface PopoverPanelProps extends Omit<AriaPopoverProps, 'className' | 
  * Es la base de `Menu` y `Select`; dentro va una lista o un diálogo propio.
  */
 export function PopoverPanel({ className, offset = FLOAT_OFFSET, placement = 'bottom start', ...rest }: PopoverPanelProps) {
-  return <AriaPopover {...rest} offset={offset} placement={placement} className={cx(styles.surface, className)} />;
+  // Se pinta en un portal, fuera del ámbito de quien lo abre: declara su propia hoja para que hover,
+  // pulsado y selección sean translúcidos sobre el vidrio y no un relleno opaco.
+  return <AriaPopover {...rest} offset={offset} placement={placement} className={cx(styles.surface, className)} data-sheet="" />;
 }
 
 export interface PopoverProps extends Omit<PopoverPanelProps, 'children' | 'trigger'> {

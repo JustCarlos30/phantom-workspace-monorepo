@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { busySessions, projects, sessions } from '../sidebar/fixtures';
-import { mapItems, providers } from './fixtures';
+import { fn } from 'storybook/test';
+import { busySessions, mapItems, projects, providers, sessions } from './fixtures';
 import { MATERIALS, Mesa, onMesa } from './Mesa.decorators';
 import { SessionRail } from './SessionRail';
 
@@ -11,7 +11,7 @@ const meta = {
   decorators: [onMesa],
   args: { projects, sessions, mapItems, providers, rowsPerBlock: 6, style: { height: '40rem' } },
   argTypes: {
-    defaultExpanded: { control: 'check', options: ['attention', 'working', 'rest', 'map', 'providers'] },
+    defaultExpanded: { control: 'check', options: ['attention', 'working', 'rest', 'map'] },
     rowsPerBlock: { control: { type: 'number', min: 1, max: 12 } },
   },
 } satisfies Meta<typeof SessionRail>;
@@ -24,12 +24,19 @@ export const Default: Story = {};
 export const Playground: Story = { args: { selectedId: sessions[0]?.id } };
 /** Una sesión elegida: el lienzo vuela hasta ella. */
 export const Selected: Story = { args: { selectedId: sessions[1]?.id } };
-/** Sin sesiones ni nada en el mapa: cada bloque lo dice en una línea. */
+/** Sin sesiones ni nada en el mapa: una frase dice qué aparecerá aquí. */
 export const Empty: Story = { args: { sessions: [], mapItems: [] } };
-/** Más de veinte sesiones: no hay scroll; cada bloque muestra unas filas y resume el resto en «N más». */
+/** Más de veinte sesiones: cada sección muestra unas filas y «Mostrar N más» despliega el resto ahí mismo. */
 export const Busy: Story = { args: { sessions: busySessions } };
-/** Todos los bloques abiertos: reposo, mapa y proveedores con su uso. */
-export const AllOpen: Story = { args: { defaultExpanded: ['attention', 'working', 'rest', 'map', 'providers'] } };
+/** Todas las secciones abiertas: también reposo y mapa. */
+export const AllOpen: Story = { args: { defaultExpanded: ['attention', 'working', 'rest', 'map'] } };
+
+/** Acciones por fila: «Más» al pasar el ratón o con foco (abrir, detener o reanudar, renombrar, archivar). */
+export const WithActions: Story = { args: { onSessionAction: fn() } };
+/** Filtro escrito: solo quedan las secciones con coincidencias, abiertas. */
+export const Filtered: Story = { args: { defaultFilter: 'claude' } };
+/** Contraída a riel: un botón por sección; al pulsarlo se abre la barra con esa sección. */
+export const Collapsed: Story = { args: { defaultCollapsed: true } };
 
 /** Material × tema: satín profundo, vidrio y sólido. */
 export const Matrix: Story = {

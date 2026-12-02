@@ -79,6 +79,14 @@
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
 }
 
+/* Relleno: el campo de una barra lateral (como el buscador de macOS). Un relleno suave sin hueco ni borde en
+   reposo; dentro de una hoja (data-sheet) el relleno es translúcido. El borde vuelve en hover y foco. */
+.frame[data-variant="fill"] {
+  --field-bg: var(--ph-fill);
+  --field-border: transparent;
+  --field-shadow: inset 0 0 0 var(--ph-line) var(--field-border);
+}
+
 .frame[data-mono] {
   font: var(--ph-type-code);
   letter-spacing: var(--ph-tracking-code);

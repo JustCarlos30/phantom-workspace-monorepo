@@ -1,76 +1,103 @@
-/* Relleno de menú con radio de grupo: filas y cabeceras (radio de control) quedan concéntricas. */
+/* Barra lateral como en Finder: relleno de barra lateral (la selección no toca el canto), tres franjas
+   separadas por aire (filtro, secciones, uso) y nada de líneas. Lo que no cabe se desplaza dentro de las
+   secciones; el filtro y el uso se quedan quietos. */
 .root {
   display: flex;
   flex-direction: column;
+  gap: var(--ph-gap-related);
   width: var(--ph-width-sidebar);
   max-height: 100%;
-  padding: var(--ph-inset-menu);
+  padding: var(--ph-inset-sidebar);
   overflow: hidden;
 }
 
-.blocks {
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.filter {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Lo que no cabe se funde al llegar al pie en lugar de cortarse en seco; el relleno de abajo deja subir la
+   última fila por encima del fundido al final del desplazamiento. */
+.body {
   flex: 1;
   min-height: 0;
+  padding-bottom: var(--ph-space-24);
+  overflow-y: auto;
+  scrollbar-color: var(--ph-border-strong) transparent;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, var(--ph-ink) calc(100% - var(--ph-space-24)), transparent);
 }
 
-/* Proveedores al fondo de la barra, como el pie de un cajón: alineación flex, no separación. */
-.providers {
-  margin-top: auto;
-}
-
-.count {
-  color: var(--ph-ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Lo que te necesita: su palabra en tinta; el color ya está en el punto. */
-.need {
-  color: var(--ph-ink);
-}
-
-/* El repositorio: dato de apoyo, se corta antes que el título. */
-.repo {
-  max-width: var(--ph-measure-meta);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* El motivo de quien te necesita: en tinta secundaria; el color ya está en el punto. */
+.reason {
+  color: var(--ph-ink-2);
 }
 
 .quiet {
   color: var(--ph-ink-3);
 }
 
-.none {
+/* Vacío y sin coincidencias: una frase alineada con el texto de las cabeceras. */
+.empty {
+  margin: 0;
+  padding: 0 var(--ph-inset-row);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+/* Pie: el uso de cada proveedor, alineado con las cabeceras. */
+.usage {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding: 0 var(--ph-inset-row);
+}
+
+.offline {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ph-gap-inline);
   margin: 0;
   color: var(--ph-ink-3);
   font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
-.provider-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-related);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.provider {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-inline);
-}
-
-.provider-head {
-  display: flex;
+/* Riel contraído: una columna de botones por sección; el uso, al pie. */
+.collapsed {
+  width: var(--ph-width-rail);
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ph-gap-inline);
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
 }
 
-.provider-name {
-  color: var(--ph-ink);
-  font: var(--ph-type-control);
+.rail-blocks,
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ph-gap-stack);
+}
+
+.rail-foot {
+  margin-top: auto;
+}
+
+.rail-item {
+  position: relative;
+  display: inline-flex;
+}
+
+.rail-badge {
+  position: absolute;
+  top: var(--ph-space-4);
+  right: var(--ph-space-4);
+  pointer-events: none;
 }

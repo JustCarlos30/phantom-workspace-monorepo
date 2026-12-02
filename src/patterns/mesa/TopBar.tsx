@@ -6,7 +6,7 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu } from '../../components/Menu/Menu';
 import { Separator } from '../../components/Separator/Separator';
 import { cx } from '../../components/cx';
-import type { SidebarProject } from '../sidebar/model';
+import type { SidebarProject } from './model';
 import instrument from './Instrument.module.css';
 import styles from './TopBar.module.css';
 

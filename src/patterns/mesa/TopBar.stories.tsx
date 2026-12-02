@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { projects } from '../sidebar/fixtures';
+import { projects } from './fixtures';
 import { MATERIALS, Mesa, onMesa, TONES } from './Mesa.decorators';
 import { TopBar } from './TopBar';
 

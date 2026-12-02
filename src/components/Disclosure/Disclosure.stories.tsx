@@ -53,6 +53,10 @@ export const Matrix: Story = {
         <Disclosure id="a" icon="bell" title="Divided" meta="2">Separadas por una línea, sin plano.</Disclosure>
         <Disclosure id="b" icon="activity" title="Sin sangría" inset="none" meta="1">El contenido ocupa todo el ancho.</Disclosure>
       </DisclosureGroup>
+      <DisclosureGroup variant="sidebar" allowsMultipleExpanded defaultExpandedKeys={['a']}>
+        <Disclosure id="a" title="Sidebar, abierta" inset="none">Cabecera pequeña; el chevron sale en hover.</Disclosure>
+        <Disclosure id="b" title="Sidebar, cerrada" inset="none">El chevron se queda visible mientras está cerrada.</Disclosure>
+      </DisclosureGroup>
       <DisclosureGroup defaultExpandedKeys={['a']}>
         <Disclosure id="a" icon="terminal" title="Contained, una abierta">Primera.</Disclosure>
         <Disclosure id="b" icon="bot" title="Segunda">Segunda.</Disclosure>
