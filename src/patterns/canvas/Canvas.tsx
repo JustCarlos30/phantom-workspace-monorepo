@@ -10,11 +10,12 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import type { ComponentProps, FocusEvent, Ref } from 'react';
+import type { ComponentProps, FocusEvent, ReactNode, Ref } from 'react';
 import { Button } from '../../components/Button/Button';
 import { Chip } from '../../components/Chip/Chip';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Status } from '../../components/Status/Status';
+import { Titi } from '../../components/Titi/Titi';
 import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators';
 import './canvas.tokens.css';
 import styles from './Canvas.module.css';
@@ -60,6 +61,8 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   /** Guarda y restaura la cámara por workspace (uno por repo). */
   store?: CanvasStore;
   handleRef?: Ref<CanvasHandle>;
+  /** Acciones del lienzo vacío (`Button`): una principal y, como mucho, una secundaria. */
+  emptyActions?: ReactNode;
 }
 
 const ZOOM_STEP = 1.2;
@@ -90,6 +93,7 @@ export function Canvas({
   reducedMotion,
   store,
   handleRef,
+  emptyActions,
   className,
   ...rest
 }: CanvasProps) {
@@ -328,7 +332,19 @@ export function Canvas({
           100 % y 1 ajusta todo.
         </span>
         <CanvasBackground controller={controller} variant={background} />
-        {layout.nodes.length === 0 ? <p className={styles.empty}>Sin trabajo en este workspace.</p> : null}
+        {layout.nodes.length === 0 ? (
+          <div className={styles.empty}>
+            <Titi size="xl" />
+            <div className={styles['empty-copy']}>
+              <h2 className={styles['empty-title']}>Nada en marcha en {workspace.name}</h2>
+              <p className={styles['empty-text']}>
+                Dale un encargo a un agente. Lo que haga aparecerá aquí, ordenado de lista a completada, con lo que
+                necesite de ti al frente.
+              </p>
+            </div>
+            {emptyActions != null ? <div className={styles['empty-actions']}>{emptyActions}</div> : null}
+          </div>
+        ) : null}
         <div ref={planeRef} className={styles.plane} data-detail={band}>
           <svg className={styles.svg} width={layout.width} height={layout.height} aria-hidden="true" focusable="false">
             <defs>

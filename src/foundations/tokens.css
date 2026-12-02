@@ -84,6 +84,8 @@
   /* Pista hundida y pulgar elevado de los controles deslizantes (segmentado, pestañas en cápsula). */
   --ph-track: oklch(0.915 0.004 265);
   --ph-thumb-raised: oklch(1 0 265);
+  /* Contorno de Titi: en claro separa el cuerpo blanco del fondo; en oscuro no hace falta. */
+  --ph-titi-edge: oklch(0.2 0.006 265 / 0.28);
   --ph-tooltip-bg: oklch(0.24 0.006 265 / 0.92);
 }
 
@@ -153,6 +155,7 @@
   --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.45), inset 0 0 0 1px oklch(1 0 0 / 0.06);
   --ph-track: oklch(0.155 0.004 265);
   --ph-thumb-raised: oklch(0.31 0.007 265);
+  --ph-titi-edge: transparent;
   --ph-tooltip-bg: oklch(0.3 0.007 265 / 0.92);
 }
 
@@ -200,6 +203,10 @@
   /* Pulgar de interruptor: siempre blanco, con sombra propia. */
   --ph-thumb: oklch(1 0 0);
   --ph-thumb-shadow: 0 1px 3px oklch(0 0 0 / 0.32), 0 0 0 0.5px oklch(0 0 0 / 0.1);
+  /* Titi: cuerpo blanco como el pulgar, ojos en la tinta de sobre-color, sombra de contacto como filtro. */
+  --ph-titi-body: var(--ph-thumb);
+  --ph-titi-eyes: var(--ph-on-sys);
+  --ph-titi-shadow: drop-shadow(0 1px 2px oklch(0 0 0 / 0.28)) drop-shadow(0 0 0.5px oklch(0 0 0 / 0.2));
 
   --ph-alert-info-bg: var(--ph-bg-elevated);
   --ph-alert-info-border: var(--ph-border);
@@ -378,6 +385,16 @@
   --ph-width-dialog: 33rem;
   --ph-measure: 26rem;
   --ph-measure-narrow: 18rem;
+
+  /* Barra lateral: ancho abierto y ancho de riel contraído. */
+  --ph-width-sidebar: 17.5rem;
+  --ph-width-rail: 3.5rem;
+
+  /* Titi, la presencia del agente: en fila, en barra, en panel y en la primera pantalla. */
+  --ph-size-titi-sm: 1.25rem;
+  --ph-size-titi-md: 2rem;
+  --ph-size-titi-lg: 4rem;
+  --ph-size-titi-xl: 7.5rem;
 }
 
 [data-density="compact"] {
@@ -451,6 +468,11 @@
   --ph-duration-spin: 840ms;
   --ph-duration-pulse: 2240ms;
   --ph-duration-sweep: 1960ms;
+  /* Flotar de Titi mientras trabaja y parpadeo de sus ojos. */
+  --ph-duration-drift: 3200ms;
+  --ph-duration-blink: 5600ms;
+  /* Recorrido vertical del flotar, en proporción a su tamaño. */
+  --ph-titi-drift: 6%;
 
   /* Escala con la que lo flotante entra y sale, y con la que crece un pulgar al arrastrar. */
   --ph-scale-in: 0.92;

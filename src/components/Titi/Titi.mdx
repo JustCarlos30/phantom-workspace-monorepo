@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './Titi.stories';
+import { TitiSpecimen, TitiTokens, TitiUso } from './Titi.docs';
+
+<Meta of={Stories} />
+
+# Titi
+
+**Estado:** `alpha` · dibujo provisional
+
+## Regla
+
+Titi es la presencia de un agente, no un adorno. Aparece donde hay un agente (fila de sesión, nodo del lienzo, barra) o donde Phantom te recibe (primera pantalla). Su cara sigue al estado; el color va solo en el punto y el estado siempre se dice también en palabras.
+
+<Unstyled>
+  <TitiSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <TitiUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Nombre:** con `label`, Titi es una imagen con nombre «sesión, estado». Sin él, es decorativo y queda oculto al lector de pantalla.
+- **Estado:** nunca solo con la cara o el color; la fila o el nodo que lo contiene lleva la palabra.
+- **Movimiento:** flotar y parpadeo solo usan `transform`; con `prefers-reduced-motion` Titi queda quieto.
+
+## Tokens
+
+<Unstyled>
+  <TitiTokens />
+</Unstyled>

@@ -195,7 +195,51 @@
   cursor: grabbing;
 }
 
+/* Lienzo vacío: Titi te recibe en el centro, sobre el ambiente del proyecto. */
 .empty {
-  margin: var(--ph-inset-window);
+  position: absolute;
+  inset: 0;
+  z-index: var(--ph-z-raised);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-gap-group);
+  padding: var(--ph-inset-window);
+  text-align: center;
+  cursor: default;
+  pointer-events: none;
+  user-select: text;
+}
+
+.empty-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ph-space-6);
+  max-width: var(--ph-measure);
+}
+
+.empty-title {
+  margin: 0;
+  color: var(--ph-ink);
+  font: var(--ph-type-title);
+  letter-spacing: var(--ph-tracking-title);
+  text-wrap: balance;
+}
+
+.empty-text {
+  margin: 0;
   color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  text-wrap: pretty;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ph-gap-inline);
+  pointer-events: auto;
 }

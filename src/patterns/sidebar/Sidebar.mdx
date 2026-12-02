@@ -1,0 +1,48 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as SidebarStories from './Sidebar.stories';
+
+<Meta of={SidebarStories} />
+
+<Title />
+
+## Propósito y estado
+
+La barra lateral responde una pregunta: **¿qué agentes me necesitan ahora?** Reúne el proyecto activo, la búsqueda, la bandeja y las sesiones, agrupadas por estado o por proyecto. Cada sesión es un agente y lo representa Titi.
+
+**Estado:** `alpha` · datos de muestra
+
+<Primary />
+<Controls />
+
+## De V3 se queda / se va
+
+| Se queda | Se va |
+| --- | --- |
+| Agrupar por estado (Te necesitan, Trabajando, En reposo) o por proyecto. | Estilos propios `ds-sb-*`: todo sale de las primitivas y los tokens. |
+| Lo que te necesita arriba y la bandeja con su conteo. | Monogramas por sesión: su sitio lo ocupa Titi, con la cara del estado. |
+| Riel contraído con una ficha por sesión y el límite más cargado. | Interruptores de densidad e indicador propios: la densidad es `data-density`. |
+| Límites de uso y estado de la conexión en el pie. | Sección «En el mapa» y paneles hijos: el lienzo ya muestra el trabajo. |
+
+## Anatomía
+
+1. Proyecto: ficha con su color, nombre y rama; abre el menú de proyectos.
+2. Contraer: pasa a riel.
+3. Buscar (Ctrl K) y Bandeja con lo que te necesita.
+4. Agrupar: `Estado` o `Proyecto`, y nueva sesión.
+5. Sesiones: Titi, título, palabra de estado, agente, proyecto (al agrupar por estado), fase del plan y hora.
+6. Pie: límites de uso, conexión y configuración.
+
+## Reglas
+
+- **Plano:** flota sobre el lienzo; es vidrio y recoge el ambiente del proyecto. Lo de dentro es opaco.
+- **Color:** solo en la ficha del proyecto y en el punto de Titi. La palabra de estado va en tinta; la que te necesita pesa más.
+- **Orden:** en cada grupo, primero lo que te necesita; el proyecto activo va primero al agrupar por proyecto.
+
+## Accesibilidad
+
+- Es un `aside` «Navegación del espacio». Las sesiones son una `RowList` (React Aria) con flechas, y cada grupo es una sección con su título.
+- Cada sesión se anuncia como «título, estado». Titi es decorativo dentro de la fila; en el riel, la ficha lleva el mismo nombre.
+- Buscar y Bandeja son conmutadores: quedan marcados mientras su vista está abierta.
+- La barra no captura atajos globales; Ctrl K lo atiende la app.
+
+<Stories />

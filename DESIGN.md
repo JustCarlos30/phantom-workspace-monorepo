@@ -93,7 +93,7 @@ Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como s
 
 Los fundamentos quedan como punto de partida: lo que cambie después parte de `src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
 
-La librería vive en `src/components/` (33 piezas): Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice y Disclosure.
+La librería vive en `src/components/` (34 piezas): Titi, Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice y Disclosure.
 
 Todo lo que muestra Storybook sale de ahí (decisión de Carlos, 2026-12-02): las páginas de Foundations y el patrón Canvas usan los componentes reales y solo tokens vigentes. Se retiraron `FoundationKit`, las clases de control de `specimen.css` y `docs-kit/TokenTable`. El marco de Storybook lleva tema propio (`.storybook/theme.ts`, traducción a hex del tema oscuro).
 
@@ -108,6 +108,13 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 - El interruptor lleva pulgar blanco con sombra en los dos temas y la pista encendida usa `--ph-control-on`.
 - Los puntos de estado vivos llevan un halo suave de su color; «Error» es icono más palabra.
 - Anchos de lo que flota, grosor de línea, duraciones de actividad, escalas de entrada y el orden de apilado son tokens (`--ph-width-*`, `--ph-line`, `--ph-duration-spin|pulse|sweep`, `--ph-scale-*`, `--ph-z-*`).
+
+## Titi, primera pantalla y barra lateral (2026-12-02)
+
+- **Titi es la presencia del agente**, no un adorno (decisión de Carlos). Componente `Titi`: cuerpo blanco y ojos oscuros en los dos temas; la cara sigue al estado (reposo, trabajando, atención, error, listo, en pausa) y el punto de estado va sobre el hombro. La palabra la pone quien lo contiene. Trabajando flota y parpadea; con movimiento reducido queda quieto. Dibujo provisional.
+- **Primera pantalla:** el lienzo vacío recibe con Titi grande, el nombre del proyecto y una sola acción principal («Nueva sesión»). Ejemplo en `Examples/Primera pantalla`.
+- **Barra lateral** (`Patterns/Sidebar`): flota sobre el lienzo como vidrio. De V3 conserva la agrupación por estado o por proyecto, la bandeja, el riel contraído, los límites de uso y la conexión; los monogramas de sesión los sustituye Titi. Todo sale de las primitivas.
+- Tokens nuevos: `--ph-width-sidebar`, `--ph-width-rail`, `--ph-size-titi-*`, `--ph-titi-body|eyes|shadow|drift`, `--ph-duration-drift|blink`.
 
 ## Pendiente
 
