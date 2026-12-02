@@ -1,0 +1,24 @@
+.root {
+  position: absolute;
+  bottom: var(--ph-space-8);
+  left: var(--ph-space-8);
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: var(--ph-space-12);
+  margin: 0;
+  padding: var(--ph-space-8) var(--ph-space-12);
+  border: var(--ph-canvas-line-width) solid var(--ph-color-border-hairline);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-color-surface-default);
+  color: var(--ph-color-text-muted);
+  font-family: var(--ph-type-code-family);
+  font-size: var(--ph-type-code-size);
+  line-height: var(--ph-type-code-line-height);
+  pointer-events: none;
+}
+
+.root dd {
+  margin: 0;
+  color: var(--ph-color-text-default);
+  text-align: right;
+}
