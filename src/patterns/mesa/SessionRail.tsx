@@ -17,7 +17,7 @@ import {
   SIDEBAR_AGENT_LABEL,
   type SidebarProject,
   type SidebarSession,
-} from '../sidebar/model';
+} from './model';
 import { MAP_KIND, type MapItem, type Provider } from './fixtures';
 import instrument from './Instrument.module.css';
 import styles from './SessionRail.module.css';

@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
-import { busySessions, projects, sessions } from '../sidebar/fixtures';
-import { mapItems, providers } from './fixtures';
+import { busySessions, mapItems, projects, providers, sessions } from './fixtures';
 import { MATERIALS, Mesa, onMesa } from './Mesa.decorators';
 import { SessionRail } from './SessionRail';
 

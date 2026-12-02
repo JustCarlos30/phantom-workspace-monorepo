@@ -112,8 +112,8 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 ## Titi, primera pantalla y barra lateral (2026-12-02)
 
 - **Titi es la presencia del agente**, no un adorno (decisión de Carlos). Componente `Titi`: cuerpo blanco y ojos oscuros en los dos temas; la cara sigue al estado (reposo, trabajando, atención, error, listo, en pausa) y el punto de estado va sobre el hombro. La palabra la pone quien lo contiene. Trabajando flota y parpadea; con movimiento reducido queda quieto. Dibujo provisional.
-- **Primera pantalla:** el lienzo vacío recibe con Titi grande, el nombre del proyecto y una sola acción principal («Nueva sesión»). Ejemplo en `Examples/Primera pantalla`.
-- **Barra lateral** (`Patterns/Sidebar`, **deprecated** desde el 2026-12-02: la sustituye la mesa): flota sobre el lienzo como vidrio. De V3 conserva la agrupación por estado o por proyecto, la bandeja, el riel contraído, los límites de uso y la conexión; los monogramas de sesión los sustituye Titi. Todo sale de las primitivas.
+- **Primera pantalla:** el lienzo vacío recibe con Titi grande, el nombre del proyecto y una sola acción principal («Nueva sesión»). Ejemplo en `Examples/Mesa` (escena vacía).
+- **Barra lateral de V3** (`Patterns/Sidebar`): **retirada** el 2026-12-02 por decisión de Carlos, junto con sus pruebas de Storybook (`Examples/Primera pantalla` y las variantes de material y tono de `Examples/Mesa`; material y tono siguen en los controles del Playground). La sustituye la barra de sesiones de la mesa. Su modelo de datos vive en `src/patterns/mesa/model.ts`.
 - Tokens nuevos: `--ph-width-sidebar`, `--ph-width-rail`, `--ph-size-titi-*`, `--ph-titi-body|eyes|shadow|drift`, `--ph-duration-drift|blink`.
 
 ## Propuesta: la mesa y los materiales (2026-12-02, en evaluación)
