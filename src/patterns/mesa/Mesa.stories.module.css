@@ -14,9 +14,9 @@
 .rail {
   position: absolute;
   top: var(--ph-space-12);
+  bottom: var(--ph-space-12);
   left: var(--ph-space-12);
   z-index: var(--ph-z-float);
-  max-height: calc(100% - var(--ph-space-12) * 2);
 }
 
 .top {

@@ -1,4 +1,4 @@
-/* Relleno de menú (4) con radio de ventana: las filas quedan concéntricas con el borde del instrumento. */
+/* Relleno de menú con radio de ventana: filas y cabeceras quedan concéntricas con el borde. */
 .root {
   display: flex;
   flex-direction: column;
@@ -8,15 +8,29 @@
   overflow: hidden;
 }
 
-.list {
+.blocks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
 }
 
-/* Título de grupo: palabra y conteo, sin peso; el conteo en cifras tabulares. */
-.heading {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--ph-space-6);
+/* Cada bloque se separa del anterior con una línea fina: se leen como cajones, no como una sola lista. */
+.block + .block {
+  border-top: var(--ph-line) solid var(--ph-border);
+}
+
+/* Proveedores al fondo de la barra, como el pie de un cajón. */
+.providers {
+  margin-top: auto;
+}
+
+/* Las filas ocupan el ancho del cajón: se anula la sangría del contenido del Disclosure y el punto queda
+   en la columna del chevron. */
+.list {
+  margin:
+    calc(var(--ph-space-4) * -1) calc(var(--ph-inset-row) * -1) calc(var(--ph-space-6) * -1)
+    calc(var(--disclosure-indent) * -1);
 }
 
 .count {
@@ -41,14 +55,42 @@
   color: var(--ph-ink-3);
 }
 
-.empty {
+.none {
   margin: 0;
-  padding: var(--ph-space-12) var(--ph-inset-row);
   color: var(--ph-ink-3);
   font: var(--ph-type-support);
 }
 
-/* Puntos planos en la barra: sin halo ni pulso. La barra se lee de un vistazo; lo vivo lo cuenta el dock. */
+.provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-6);
+}
+
+.provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+.provider-name {
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}
+
+/* Puntos planos en la barra: sin halo ni pulso. Lo vivo lo cuenta el dock. */
 .list [data-status] {
   box-shadow: none;
   animation: none;

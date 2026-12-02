@@ -54,6 +54,13 @@ const NOMBRES: Record<IconName, string> = {
   external: 'Abrir fuera',
   error: 'Fallo',
   success: 'Correcto',
+  browser: 'Navegador',
+  note: 'Nota',
+  code: 'Código',
+  layers: 'Capas',
+  plug: 'Conexión',
+  activity: 'Actividad',
+  gauge: 'Uso',
 };
 
 const GRUPOS: { title: string; items: IconName[] }[] = [
@@ -61,7 +68,8 @@ const GRUPOS: { title: string; items: IconName[] }[] = [
     title: 'Navegación y archivos',
     items: ['folder', 'file', 'inbox', 'external', 'sidebar', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right'],
   },
-  { title: 'Git y código', items: ['branch', 'terminal'] },
+  { title: 'Git y código', items: ['branch', 'terminal', 'code'] },
+  { title: 'Lienzo y proveedores', items: ['layers', 'browser', 'note', 'plug', 'activity', 'gauge'] },
   { title: 'Sesiones y agentes', items: ['bot', 'sparkles', 'play', 'pause', 'stop', 'clock'] },
   { title: 'Acciones', items: ['plus', 'minus', 'x', 'copy', 'trash', 'download', 'refresh', 'search'] },
   { title: 'Estado y avisos', items: ['check', 'success', 'error', 'warning', 'info', 'bell', 'lock', 'eye'] },

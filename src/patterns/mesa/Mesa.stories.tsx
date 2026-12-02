@@ -7,16 +7,19 @@ import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
 import { busySessions, projects, sessions as someSessions } from '../sidebar/fixtures';
 import { needsYou, type SidebarSession } from '../sidebar/model';
 import { Dock } from './Dock';
+import { mapItems, providers } from './fixtures';
 import styles from './Mesa.stories.module.css';
 import { SessionRail } from './SessionRail';
 import { TopBar } from './TopBar';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
 type Material = 'glass' | 'solid' | 'satin';
-type Tone = 'neutral' | 'ambient' | 'titi';
+type Tone = 'neutral' | 'ambient' | 'titi' | 'deep';
 
 interface MesaProps {
   scene: Scene;
+  /** Abre todos los bloques de la barra. */
+  expanded?: boolean;
   material: Material;
   /** Tono del satín. */
   tone?: Tone;
@@ -42,7 +45,7 @@ function voiceOf(list: SidebarSession[]): string {
  * uno con una sola pregunta: sesiones (¿quién trabaja y quién me necesita?), barra superior (¿dónde
  * estoy?) y dock (¿qué hago ahora?). Un solo Titi por escena.
  */
-function Mesa({ scene, material, tone = 'neutral' }: MesaProps) {
+function Mesa({ scene, material, tone = 'deep', expanded = false }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
@@ -63,6 +66,9 @@ function Mesa({ scene, material, tone = 'neutral' }: MesaProps) {
         className={styles.rail}
         projects={projects}
         sessions={list}
+        mapItems={scene === 'vacia' ? [] : mapItems}
+        providers={providers}
+        defaultExpanded={expanded ? ['attention', 'working', 'rest', 'map', 'providers'] : undefined}
         selectedId={selectedId}
         onSelect={setSelectedId}
       />
@@ -85,11 +91,11 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'neutral' },
+  args: { scene: 'trabajando', material: 'satin', tone: 'deep' },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
-    tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'titi'] },
+    tone: { control: 'inline-radio', options: ['deep', 'titi', 'ambient', 'neutral'] },
   },
 } satisfies Meta<typeof Mesa>;
 
@@ -113,3 +119,7 @@ export const Cargada: Story = { args: { scene: 'cargada' } };
 export const TonoProyecto: Story = { args: { tone: 'ambient' } };
 /** Satín en el índigo de Titi: el color de Phantom, igual en todos los proyectos. */
 export const TonoTiti: Story = { args: { tone: 'titi' } };
+/** Satín neutro, el gris de antes, para comparar. */
+export const TonoNeutro: Story = { args: { tone: 'neutral' } };
+/** Todos los bloques abiertos: lo que reposa, lo que hay en el mapa y los proveedores con su uso. */
+export const BloquesAbiertos: Story = { args: { expanded: true } };

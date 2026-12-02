@@ -63,3 +63,11 @@
 [data-satin="titi"] .instrument {
   --satin-base: var(--ph-satin-titi);
 }
+
+/* Profundo: el índigo de Titi cae a un negro azulado, con el brillo y el canto finos del Badge. */
+[data-satin="deep"] .instrument {
+  --satin-base: var(--ph-satin-deep-base);
+  --instrument-shadow: var(--ph-control-highlight), var(--ph-control-edge), var(--ph-shadow-float);
+
+  background-image: var(--ph-satin-deep);
+}

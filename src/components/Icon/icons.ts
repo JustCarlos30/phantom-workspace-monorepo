@@ -1,5 +1,12 @@
 import {
+  Activity01Icon,
   Add01Icon,
+  BrowserIcon,
+  CodeIcon,
+  DashboardSpeed01Icon,
+  Layers01Icon,
+  Note01Icon,
+  Plug01Icon,
   Alert02Icon,
   ArrowDown01Icon,
   ArrowLeft01Icon,
@@ -75,6 +82,13 @@ export const ICONS = {
   external: LinkSquare02Icon,
   error: CancelCircleIcon,
   success: CheckmarkCircle02Icon,
+  browser: BrowserIcon,
+  note: Note01Icon,
+  code: CodeIcon,
+  layers: Layers01Icon,
+  plug: Plug01Icon,
+  activity: Activity01Icon,
+  gauge: DashboardSpeed01Icon,
 } as const;
 
 export type IconName = keyof typeof ICONS;
