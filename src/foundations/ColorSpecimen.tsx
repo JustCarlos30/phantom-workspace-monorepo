@@ -41,54 +41,22 @@ export const THEME_OPTIONS: Option<Theme>[] = [
 const a = (name: string) => ({ color: `var(--ph-ansi-${name})` });
 const s = (role: string) => ({ color: `var(--ph-syntax-${role})` });
 
-const ANSI = [
-  { name: 'black', light: '= ink', dark: '= fill', bLight: '= ink-3', bDark: '= ink-3' },
-  { name: 'red', light: '.55 .21 27', dark: '.72 .17 25', bLight: '.65 .22 27', bDark: '.80 .114 25' },
-  { name: 'green', light: '.52 .15 148', dark: '.78 .17 148', bLight: '.86 .20 128', bDark: '.90 .21 128' },
-  { name: 'yellow', light: '.54 .116 80', dark: '.84 .14 88', bLight: '.82 .16 85', bDark: '.90 .14 95' },
-  { name: 'blue', light: '.52 .19 258', dark: '.72 .14 255', bLight: '.65 .17 255', bDark: '.80 .102 255' },
-  { name: 'magenta', light: '.52 .21 325', dark: '.75 .16 325', bLight: '.68 .20 325', bDark: '.83 .12 325' },
-  { name: 'cyan', light: '.53 .09 205', dark: '.80 .11 200', bLight: '.75 .12 200', bDark: '.88 .09 200' },
-  { name: 'white', light: '= border-strong', dark: '= ink-2', bLight: '= surface', bDark: '= ink' },
+export type Tint = 'blue' | 'green' | 'magenta' | 'cyan' | 'red' | 'yellow';
+
+export const TINT_OPTIONS: Option<Tint>[] = [
+  { value: 'blue', label: 'Azul' },
+  { value: 'green', label: 'Verde' },
+  { value: 'magenta', label: 'Magenta' },
+  { value: 'cyan', label: 'Cian' },
+  { value: 'red', label: 'Rojo' },
+  { value: 'yellow', label: 'Amarillo' },
 ];
 
-const NEUTRALS: [string, string, string][] = [
-  ['canvas', '.955 .002', '.155 .003'],
-  ['surface', '.995 0', '.20 .003'],
-  ['well', '.975 .002', '.135 .003'],
-  ['fill', '.93 .002', '.255 .003'],
-  ['fill-hover', '.905 .002', '.295 .003'],
-  ['fill-press', '.88 .002', '.23 .003'],
-  ['border', '.89 .002', '.285 .003'],
-  ['border-strong', '.75 .003', '.42 .004'],
-  ['ink-disabled', '.70 .003', '.46 .004'],
-  ['ink-3', '.53 .004', '.62 .004'],
-  ['ink-2', '.42 .004', '.74 .004'],
-  ['ink', '.18 .004', '.94 .003'],
-];
-
-type Sample = 'fill' | 'text' | 'ring';
-const ROLES: [string, string, Sample][] = [
-  ['action', 'ink', 'fill'],
-  ['focus', 'ansi-blue', 'ring'],
-  ['selection', 'ansi-blue-soft', 'fill'],
-  ['link', 'ansi-blue', 'text'],
-  ['cursor', 'ansi-bright-green', 'fill'],
-  ['working', 'ansi-bright-green', 'fill'],
-  ['attention', 'ansi-bright-yellow', 'fill'],
-  ['danger', 'ansi-red', 'text'],
-  ['success', 'ansi-green', 'text'],
-  ['diff-add', 'ansi-green', 'text'],
-  ['diff-add-bg', 'ansi-green-soft', 'fill'],
-  ['diff-del', 'ansi-red', 'text'],
-  ['diff-del-bg', 'ansi-red-soft', 'fill'],
-  ['syntax-keyword', 'ansi-magenta', 'text'],
-  ['syntax-string', 'ansi-green', 'text'],
-  ['syntax-number', 'ansi-yellow', 'text'],
-  ['syntax-function', 'ansi-blue', 'text'],
-  ['syntax-type', 'ansi-cyan', 'text'],
-  ['syntax-comment', 'ink-3', 'text'],
-  ['terminal-bg', 'well', 'fill'],
+const PAGES: [string, string, string][] = [
+  ['foundations-color-fondos-y-texto--docs', 'Fondos y texto', 'Las capas de fondo, las etiquetas de texto, los rellenos de control y los separadores, todos neutros.'],
+  ['foundations-color-colores-de-sistema--docs', 'Colores de sistema', 'Los seis colores ANSI con nombre, el tinte de proyecto y la tabla completa de roles.'],
+  ['foundations-color-alertas--docs', 'Alertas', 'Información, éxito, aviso y peligro como aviso en línea, aviso flotante y diálogo.'],
+  ['foundations-color-estados--docs', 'Estados', 'Reposo, hover, pulsado, foco, seleccionado y deshabilitado, y los estados de proceso de una sesión.'],
 ];
 
 const DIFF: [' ' | '+' | '-', number | null, number | null, string][] = [
@@ -107,8 +75,6 @@ const SESSIONS = [
   { name: 'Servicios Docker', state: 'danger', label: 'Error', time: '01:15:59' },
   { name: 'Dictado por voz', state: 'success', label: 'Listo', time: '00:00:48' },
 ];
-
-const value = (v: string) => (v.startsWith('=') ? v : `oklch(${v})`);
 
 function Prompt({ cmd, cursor }: { cmd?: string; cursor?: boolean }) {
   return (
@@ -228,12 +194,13 @@ function Scene() {
 
 export function ColorSpecimen() {
   const [theme, setTheme] = useState<Theme>('light');
-  const v = (light: string, dark: string) => (theme === 'light' ? light : dark);
+  const [tint, setTint] = useState<Tint>('blue');
 
   return (
-    <div className="spec spec-root" data-theme={theme}>
+    <div className="spec spec-root" data-theme={theme} data-tint={tint}>
       <div className="spec-controls">
         <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
+        <Segmented label="Tinte" options={TINT_OPTIONS} value={tint} onChange={setTint} />
       </div>
 
       <section className="spec-section" aria-labelledby="spec-c-lienzo">
@@ -242,100 +209,17 @@ export function ColorSpecimen() {
         <Scene />
       </section>
 
-      <section className="spec-section" aria-labelledby="spec-c-ansi">
-        <h2 className="spec-h" id="spec-c-ansi">Los 16 ANSI</h2>
-        <p className="spec-lede">Normal para texto sobre well y surface; bright para rellenos, puntos y cursor.</p>
-        <div className="spec-mono-block spec-term spec-ansi" tabIndex={0} role="region" aria-label="Tabla de los 16 ANSI">
-          <table>
-            <thead>
-              <tr>
-                {['#', 'nombre', 'token', 'valor', 'texto', ''].map((h, i) => (
-                  <th key={i} scope="col">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {ANSI.map((c, i) => (
-                <tr key={c.name}>
-                  <AnsiCells index={i} name={c.name} val={v(c.light, c.dark)} />
-                </tr>
-              ))}
-            </tbody>
-            <tbody className="spec-ansi-bright">
-              {ANSI.map((c, i) => (
-                <tr key={c.name}>
-                  <AnsiCells index={i + 8} name={`bright-${c.name}`} val={v(c.bLight, c.bDark)} />
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="spec-section" aria-labelledby="spec-c-neutros">
-        <h2 className="spec-h" id="spec-c-neutros">Neutros</h2>
-        <p className="spec-lede">Papel y grafito, H 90 casi sin croma.</p>
-        <div className="spec-ramp" tabIndex={0} role="region" aria-label="Rampa de neutros">
-          {NEUTRALS.map(([name, light, dark]) => (
-            <div key={name} className="spec-ramp-step">
-              <div className="spec-ramp-cell" style={{ background: `var(--ph-${name})` }} />
-              <div className="spec-ramp-label">{name}</div>
-              <div className="spec-ramp-label spec-ramp-value">{v(light, dark)}</div>
-            </div>
+      <section className="spec-section" aria-labelledby="spec-c-indice">
+        <h2 className="spec-h" id="spec-c-indice">En esta sección</h2>
+        <ul className="spec-index">
+          {PAGES.map(([id, title, text]) => (
+            <li key={id}>
+              <a href={`./?path=/docs/${id}`} target="_top">{title}</a>
+              <p>{text}</p>
+            </li>
           ))}
-        </div>
-        <p className="spec-lede">Los nombres omiten el prefijo --ph-.</p>
-      </section>
-
-      <section className="spec-section" aria-labelledby="spec-c-roles">
-        <h2 className="spec-h" id="spec-c-roles">Roles</h2>
-        <p className="spec-lede">Alias sobre neutros y ANSI; iguales en ambos temas.</p>
-        <div className="spec-roles-scroll" tabIndex={0} role="region" aria-label="Tabla de roles">
-          <table className="spec-roles-table">
-            <thead>
-              <tr>
-                <th scope="col">Rol</th>
-                <th scope="col">Origen</th>
-                <th scope="col">Muestra</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ROLES.map(([role, origin, kind]) => (
-                <tr key={role}>
-                  <td>--ph-{role}</td>
-                  <td>--ph-{origin}</td>
-                  <td>
-                    {kind === 'text' ? (
-                      <span style={{ color: `var(--ph-${role})` }}>Aa</span>
-                    ) : (
-                      <span
-                        className={kind === 'ring' ? 'spec-chip spec-chip-ring' : 'spec-chip'}
-                        style={kind === 'fill' ? { background: `var(--ph-${role})` } : undefined}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        </ul>
       </section>
     </div>
-  );
-}
-
-function AnsiCells({ index, name, val }: { index: number; name: string; val: string }) {
-  return (
-    <>
-      <td className="spec-ansi-idx">{index}</td>
-      <td>{name}</td>
-      <td>--ph-ansi-{name}</td>
-      <td>{value(val)}</td>
-      <td style={a(name)}>phantom $</td>
-      <td>
-        <span className="spec-ansi-fill" style={{ background: `var(--ph-ansi-${name})` }} aria-hidden="true" />
-      </td>
-    </>
   );
 }

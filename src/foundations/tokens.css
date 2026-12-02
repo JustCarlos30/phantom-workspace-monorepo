@@ -46,6 +46,10 @@
 
   --ph-action-hover: var(--ph-ink-2);
   --ph-on-action: var(--ph-surface);
+
+  --ph-bg-elevated: var(--ph-surface);
+  --ph-bg-scrim: oklch(0.18 0.004 90 / 0.32);
+  --ph-on-tint: var(--ph-surface);
 }
 
 /* ---------- Tema oscuro ---------- */
@@ -92,6 +96,10 @@
 
   --ph-action-hover: var(--ph-ansi-bright-white);
   --ph-on-action: var(--ph-canvas);
+
+  --ph-bg-elevated: oklch(0.235 0.003 90);
+  --ph-bg-scrim: oklch(0 0 0 / 0.56);
+  --ph-on-tint: var(--ph-canvas);
 }
 
 /* ---------- Roles ----------
@@ -99,10 +107,30 @@
 :root,
 [data-theme] {
   --ph-action: var(--ph-ink);
-  --ph-focus: var(--ph-ansi-blue);
-  --ph-selection: var(--ph-ansi-blue-soft);
-  --ph-link: var(--ph-ansi-blue);
+  --ph-tint: var(--ph-ansi-blue);
+  --ph-tint-soft: var(--ph-ansi-blue-soft);
+  --ph-focus: var(--ph-tint);
+  --ph-selection: var(--ph-tint-soft);
+  --ph-link: var(--ph-tint);
   --ph-cursor: var(--ph-ansi-bright-green);
+  --ph-disabled-opacity: 0.45;
+
+  --ph-alert-info-bg: var(--ph-ansi-blue-soft);
+  --ph-alert-info-border: color-mix(in srgb, var(--ph-ansi-blue) 35%, var(--ph-surface));
+  --ph-alert-info-ink: var(--ph-ansi-blue);
+  --ph-alert-info-solid: var(--ph-ansi-bright-blue);
+  --ph-alert-success-bg: var(--ph-ansi-green-soft);
+  --ph-alert-success-border: color-mix(in srgb, var(--ph-ansi-green) 35%, var(--ph-surface));
+  --ph-alert-success-ink: var(--ph-ansi-green);
+  --ph-alert-success-solid: var(--ph-ansi-bright-green);
+  --ph-alert-warning-bg: var(--ph-ansi-yellow-soft);
+  --ph-alert-warning-border: color-mix(in srgb, var(--ph-ansi-yellow) 35%, var(--ph-surface));
+  --ph-alert-warning-ink: var(--ph-ansi-yellow);
+  --ph-alert-warning-solid: var(--ph-ansi-bright-yellow);
+  --ph-alert-danger-bg: var(--ph-ansi-red-soft);
+  --ph-alert-danger-border: color-mix(in srgb, var(--ph-ansi-red) 35%, var(--ph-surface));
+  --ph-alert-danger-ink: var(--ph-ansi-red);
+  --ph-alert-danger-solid: var(--ph-ansi-bright-red);
 
   --ph-working: var(--ph-ansi-bright-green);
   --ph-attention: var(--ph-ansi-bright-yellow);
@@ -123,6 +151,22 @@
 
   --ph-terminal-bg: var(--ph-well);
   --ph-terminal-ink: var(--ph-ink);
+}
+
+/* ---------- Tinte de proyecto ----------
+   data-tint en el propio elemento o en un ancestro de un data-theme. Por defecto blue. */
+[data-tint="blue"], [data-tint="blue"] [data-theme] { --ph-tint: var(--ph-ansi-blue); --ph-tint-soft: var(--ph-ansi-blue-soft); }
+[data-tint="green"], [data-tint="green"] [data-theme] { --ph-tint: var(--ph-ansi-green); --ph-tint-soft: var(--ph-ansi-green-soft); }
+[data-tint="magenta"], [data-tint="magenta"] [data-theme] { --ph-tint: var(--ph-ansi-magenta); --ph-tint-soft: var(--ph-ansi-magenta-soft); }
+[data-tint="cyan"], [data-tint="cyan"] [data-theme] { --ph-tint: var(--ph-ansi-cyan); --ph-tint-soft: var(--ph-ansi-cyan-soft); }
+[data-tint="red"], [data-tint="red"] [data-theme] { --ph-tint: var(--ph-ansi-red); --ph-tint-soft: var(--ph-ansi-red-soft); }
+[data-tint="yellow"], [data-tint="yellow"] [data-theme] { --ph-tint: var(--ph-ansi-yellow); --ph-tint-soft: var(--ph-ansi-yellow-soft); }
+
+[data-tint],
+[data-tint] [data-theme] {
+  --ph-focus: var(--ph-tint);
+  --ph-selection: var(--ph-tint-soft);
+  --ph-link: var(--ph-tint);
 }
 
 /* ---------- Tipografía ---------- */
