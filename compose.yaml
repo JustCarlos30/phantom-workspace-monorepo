@@ -1,0 +1,38 @@
+services:
+  storybook:
+    build:
+      context: .
+      target: dev
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "127.0.0.1:6006:6006"
+    environment:
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:6006"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    x-phantom:
+      lifecycle: persistent
+      purpose: "Storybook dev del sistema de diseño"
+
+  preview:
+    profiles: ["preview"]
+    build:
+      context: .
+      target: preview
+    ports:
+      - "127.0.0.1:6007:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    x-phantom:
+      lifecycle: ephemeral
+      purpose: "Storybook estático"
