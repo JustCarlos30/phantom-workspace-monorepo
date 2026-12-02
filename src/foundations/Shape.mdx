@@ -1,44 +1,26 @@
-import { Meta } from '@storybook/addon-docs/blocks';
-import { TokenTable } from '../docs-kit/TokenTable';
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { FormaSpecimen, FormaTokens, FormaUso } from './FormaSpecimen';
 
 <Meta title="Foundations/Forma" />
 
 # Forma
 
-La profundidad se logra con bordes finos, no con sombras. Hay radios por tipo de elemento, un borde hairline y **una única sombra**, reservada a elementos flotantes.
+## Regla
 
-## Radios
+Cada nivel de la interfaz tiene su radio: marca, control, grupo, panel, ventana y píldora. Al anidar, el radio interior es el exterior menos el relleno, y la línea fina separa sin pesar.
 
-<TokenTable groups={['radius']} />
+<Unstyled>
+  <FormaSpecimen />
+</Unstyled>
 
-- **mark**: marcas e indicadores pequeños.
-- **control**: botones, campos y selectores.
-- **group**: grupos y contenedores.
-- **object**: objetos y paneles.
-- **pill**: etiquetas y chips redondeados.
+## Uso
 
-## Borde hairline
+<Unstyled>
+  <FormaUso />
+</Unstyled>
 
-Borde de 1px translúcido para separar superficies.
+## Tokens
 
-<TokenTable groups={['color.border']} />
-
-## Sombra
-
-<TokenTable groups={['shadow']} />
-
-Úsala solo en elementos que flotan sobre el contenido (menús, popovers, diálogos). Las superficies en reposo se separan con borde y tono, nunca con sombra.
-
-## Hacer / No hacer
-
-**Hacer**
-
-- Elegir el radio según el tipo de elemento.
-- Separar superficies con el borde hairline.
-- Aplicar `--ph-shadow-float` solo a elementos flotantes.
-
-**No hacer**
-
-- Añadir sombras a tarjetas o paneles en reposo.
-- Inventar radios o mezclar varios radios en un mismo elemento.
-- Usar bordes gruesos o de color como decoración.
+<Unstyled>
+  <FormaTokens />
+</Unstyled>

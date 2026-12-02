@@ -1,0 +1,310 @@
+/* Simulación de movimiento reducido: las mismas anulaciones del media query de tokens.css. */
+.mov-root[data-reduced] {
+  --ph-duration-press: 0ms;
+  --ph-duration-control: 0ms;
+  --ph-duration-float: 0ms;
+  --ph-duration-exit: 0ms;
+  --ph-press-scale: 1;
+}
+
+.mov-note {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+/* ---------- Interruptor ---------- */
+.mov-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-height: var(--ph-size-control);
+  font: var(--ph-type-control);
+}
+
+.mov-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mov-switch-track {
+  position: relative;
+  flex: none;
+  width: var(--ph-space-32);
+  height: var(--ph-size-icon-lg);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-fill-hover);
+  transition: background-color var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.mov-switch-track::after {
+  position: absolute;
+  inset-block-start: var(--ph-space-2);
+  inset-inline-start: var(--ph-space-2);
+  width: var(--ph-size-icon);
+  height: var(--ph-size-icon);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-raised);
+  content: "";
+  transition: transform var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.mov-switch input:checked + .mov-switch-track {
+  background: var(--ph-tint);
+}
+
+.mov-switch input:checked + .mov-switch-track::after {
+  transform: translateX(var(--ph-size-icon));
+}
+
+.mov-switch input:focus-visible + .mov-switch-track {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+/* ---------- Banco ---------- */
+.mov-bank {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  overflow: clip;
+}
+
+.mov-bank-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+}
+
+.mov-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+}
+
+.mov-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+  padding: var(--ph-inset-row);
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-surface);
+}
+
+.mov-track-label {
+  display: flex;
+  flex: 0 0 14rem;
+  flex-direction: column;
+  gap: var(--ph-space-2);
+  min-width: 0;
+}
+
+.mov-track-name {
+  font: var(--ph-type-control);
+}
+
+.mov-lane {
+  position: relative;
+  flex: 1 1 10rem;
+  min-width: 0;
+  height: var(--ph-size-control-sm);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-well);
+}
+
+.mov-runner {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(100% - var(--ph-size-icon-lg) - var(--ph-space-16));
+  animation-name: mov-run;
+  animation-fill-mode: both;
+}
+
+.mov-runner[data-dur="press"] { animation-duration: var(--ph-duration-press); }
+.mov-runner[data-dur="control"] { animation-duration: var(--ph-duration-control); }
+.mov-runner[data-dur="float"] { animation-duration: var(--ph-duration-float); }
+.mov-runner[data-dur="exit"] { animation-duration: var(--ph-duration-exit); }
+.mov-runner[data-ease="ease-out"] { animation-timing-function: var(--ph-ease-out); }
+.mov-runner[data-ease="ease-in-out"] { animation-timing-function: var(--ph-ease-in-out); }
+.mov-runner[data-ease="spring"] { animation-timing-function: var(--ph-ease-spring); }
+
+.mov-dot {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 100%;
+  width: var(--ph-size-icon-lg);
+  height: var(--ph-size-icon-lg);
+  margin-block-start: calc(var(--ph-size-icon-lg) / -2);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-tint);
+  box-shadow: var(--ph-shadow-raised);
+}
+
+@keyframes mov-run {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+/* ---------- Presionar y selección ---------- */
+.mov-press {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related) var(--ph-gap-group);
+}
+
+.mov-list {
+  display: flex;
+  flex-direction: column;
+  max-width: 24rem;
+  padding: var(--ph-inset-menu);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-raised);
+}
+
+/* ---------- Flotantes ---------- */
+.mov-floating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-section);
+}
+
+.mov-float-col {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+}
+
+.mov-select {
+  max-width: 16rem;
+}
+
+.mov-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ph-gap-related);
+  min-height: 8.5rem;
+}
+
+.mov-toast {
+  max-width: 100%;
+  transform-origin: top left;
+}
+
+.mov-toast[data-state="in"] {
+  animation: mov-in var(--ph-duration-float) var(--ph-ease-spring) both;
+}
+
+.mov-toast[data-state="out"] {
+  animation: mov-out var(--ph-duration-exit) var(--ph-ease-in-out) both;
+}
+
+@keyframes mov-in {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes mov-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.96); }
+}
+
+/* ---------- Indicadores continuos ---------- */
+.mov-indicators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-section);
+}
+
+.mov-indicator {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+}
+
+.mov-indicator-title {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+}
+
+.mov-indicator-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-group);
+}
+
+.mov-spinner {
+  width: var(--ph-size-icon-lg);
+  height: var(--ph-size-icon-lg);
+  color: var(--ph-tint);
+}
+
+.mov-spinner.mov-live {
+  animation: mov-spin calc(var(--ph-duration-float) * 3) linear infinite;
+}
+
+.mov-pulse.mov-live .demo-dot {
+  animation: mov-pulse calc(var(--ph-duration-float) * 8) var(--ph-ease-in-out) infinite;
+}
+
+@keyframes mov-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mov-pulse {
+  50% { opacity: 0.35; }
+}
+
+.mov-root[data-reduced] .mov-live,
+.mov-root[data-reduced] .mov-live .demo-dot {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mov-live,
+  .mov-live .demo-dot,
+  .mov-bad-bounce {
+    animation: none;
+  }
+
+  .mov-bad-width {
+    transition-duration: 0ms;
+  }
+}
+
+/* ---------- Ejemplos «No» ---------- */
+.mov-bad-width {
+  width: 8rem;
+  transition-property: width, background-color, transform;
+}
+
+.mov-bad-width:hover {
+  width: 12rem;
+}
+
+.mov-bad-bounce {
+  display: inline-flex;
+  animation: mov-bounce calc(var(--ph-duration-float) * 4) var(--ph-ease-in-out) infinite;
+}
+
+@keyframes mov-bounce {
+  50% { transform: translateY(calc(var(--ph-space-8) * -1)); }
+}

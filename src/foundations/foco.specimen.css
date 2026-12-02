@@ -1,0 +1,202 @@
+/* Foco y selección. Margen, relleno, gap, radio, sombra y duración, siempre con tokens --ph-*. */
+
+.foco-hint {
+  margin: 0 0 var(--ph-gap-group);
+  padding: var(--ph-inset-group);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-fill);
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}
+
+.foco-readout {
+  margin: var(--ph-gap-group) 0 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+.foco-grid {
+  display: grid;
+  gap: var(--ph-gap-group);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+
+.foco-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+  padding: var(--ph-inset-panel);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-panel);
+  background: var(--ph-surface);
+}
+
+.foco-card-title {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.foco-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-related);
+}
+
+.foco-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-2);
+}
+
+/* ---------- Matriz de estados ---------- */
+.foco-piece {
+  margin-top: var(--ph-gap-section);
+}
+
+.foco-piece:first-of-type {
+  margin-top: 0;
+}
+
+.foco-piece-title {
+  margin: 0 0 var(--ph-gap-related);
+  color: var(--ph-ink);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.foco-matrix {
+  display: grid;
+  gap: var(--ph-gap-related);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+}
+
+.foco-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+  padding: var(--ph-inset-group);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+}
+
+.foco-cell-demo {
+  display: flex;
+  align-items: center;
+  min-height: var(--ph-size-control-lg);
+  padding: var(--ph-space-4);
+}
+
+.foco-cell-demo > * {
+  flex: 1;
+}
+
+.foco-cell-demo .demo-btn {
+  flex: none;
+}
+
+.foco-cell-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-2);
+  color: var(--ph-ink);
+  font: var(--ph-type-support);
+}
+
+.foco-na {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+}
+
+/* Estados forzados: reflejan las reglas reales de la pieza para poder verlos a la vez. */
+.foco-cell[data-force="hover"] .demo-btn {
+  background: var(--demo-btn-hover);
+}
+
+.foco-cell[data-force="pressed"] .demo-btn {
+  background: var(--demo-btn-press);
+  transform: scale(var(--ph-press-scale));
+}
+
+.foco-cell[data-force="hover"] .demo-row {
+  background: var(--ph-fill);
+}
+
+.foco-cell[data-force="pressed"] .demo-row {
+  background: var(--ph-fill-hover);
+  transform: scale(var(--ph-press-scale));
+}
+
+.foco-cell[data-force="focus"] .demo-btn,
+.foco-cell[data-force="focus"] .demo-row {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.foco-cell[data-force="hover"] .demo-input {
+  border-color: var(--ph-border-strong);
+}
+
+.foco-cell[data-force="focus"] .demo-input {
+  border-color: var(--ph-field-focus-border);
+}
+
+/* ---------- Panel activo ---------- */
+.foco-panel {
+  cursor: pointer;
+  transition-property: border-color;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.foco-panel .demo-panel-head,
+.foco-panel-body {
+  color: var(--ph-ink-3);
+  transition-property: color;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.foco-panel[data-active] {
+  border-color: var(--ph-active-border);
+}
+
+.foco-panel[data-active] .demo-panel-head {
+  color: var(--ph-ink);
+}
+
+.foco-panel[data-active] .foco-panel-body {
+  color: var(--ph-ink-2);
+}
+
+.foco-panel-body {
+  margin: 0;
+  font: var(--ph-type-support);
+}
+
+/* ---------- Antes: lo que se corrige ---------- */
+.foco-antes {
+  display: inline-flex;
+}
+
+.foco-antes[data-on] .demo-btn {
+  outline: var(--ph-focus-ring-width) solid var(--ph-sys-orange);
+  outline-offset: 0;
+}
+
+.foco-antes-row .demo-row {
+  outline: var(--ph-focus-ring-width) solid var(--ph-sys-orange);
+  outline-offset: 0;
+}
+
+.foco-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  width: 100%;
+  min-width: 0;
+}

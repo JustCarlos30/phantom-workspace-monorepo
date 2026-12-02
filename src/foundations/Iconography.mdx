@@ -1,0 +1,34 @@
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { IconosSpecimen, IconosTokens } from './IconosSpecimen';
+
+<Meta title="Foundations/Iconografía" />
+
+# Iconografía
+
+## Regla
+
+Un solo juego de iconos de línea, a 14, 16 o 20 px, con trazo 1.5 y color heredado del texto. Todavía no hay familia elegida: este reto pone los mismos 26 conceptos en Lucide, Phosphor, Tabler, Hugeicons y Solar para que se decida mirando.
+
+<Unstyled>
+  <IconosSpecimen />
+</Unstyled>
+
+## Tokens
+
+<Unstyled>
+  <IconosTokens />
+</Unstyled>
+
+## Qué mirar para decidir
+
+- Legibilidad a 14 px: pon el tamaño en 14 y comprueba que la carpeta, la rama, el chevron y los puntos de más opciones se distinguen sin esfuerzo.
+- Coherencia de trazo con Onest: el icono debe pesar lo mismo que el texto a su lado. Activa las cajas de la línea base y compara el trazo con las letras de body y support.
+- Variantes rellenas para el estado seleccionado: la fila activa de cada mini-interfaz usa relleno si la familia lo ofrece; si no lo tiene, hay que resolverlo con fondo o color.
+- Iconos de desarrollo y agentes: terminal, rama, agente y destellos son el vocabulario diario de Phantom Workspace. Fíjate en cuáles quedan genéricos o sin equivalente propio.
+
+## Reglas que ya valen para cualquier familia
+
+- Tamaños: 14, 16 y 20 px, a través de los tokens de tamaño de icono; nunca valores sueltos.
+- Trazo: 1.5 por defecto; solo cambia si una familia lo exige y se documenta.
+- Color: currentColor. El icono hereda la tinta del texto o del control y no lleva color propio.
+- Accesibilidad: el icono decorativo lleva aria-hidden. Un botón que solo tiene icono lleva aria-label con la acción.
