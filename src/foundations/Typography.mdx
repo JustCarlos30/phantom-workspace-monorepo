@@ -1,4 +1,4 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
 import { TypeSpecimen } from './TypeSpecimen';
 
 <Meta title="Foundations/Tipografía" />
@@ -7,15 +7,22 @@ import { TypeSpecimen } from './TypeSpecimen';
 
 Familias libres y empaquetadas, ni Inter ni Geist. Tamaños fijos en rem, sin tipografía fluida; elige sans y mono con los conmutadores.
 
-<TypeSpecimen />
+<Unstyled>
+  <TypeSpecimen />
+</Unstyled>
 
-| Rol | Especificación | Token |
-| --- | --- | --- |
-| display | 600 · 28/34 · −0,02em | `--ph-type-display` |
-| title | 600 · 20/26 · −0,015em | `--ph-type-title` |
-| headline | 600 · 16/22 · −0,01em | `--ph-type-headline` |
-| body | 400 · 14/20 | `--ph-type-body` |
-| control | 500 · 14/20 | `--ph-type-control` |
-| support | 400 · 13/18 | `--ph-type-support` |
-| micro | 500 · 12/16 · 0,01em | `--ph-type-micro` |
-| code | 400 · 13/20 · mono | `--ph-type-code` |
+<table>
+  <thead>
+    <tr><th>Rol</th><th>Especificación</th><th>Token</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>display</td><td>600 · 28/34 · −0,02em</td><td><code>--ph-type-display</code></td></tr>
+    <tr><td>title</td><td>600 · 20/26 · −0,015em</td><td><code>--ph-type-title</code></td></tr>
+    <tr><td>headline</td><td>600 · 16/22 · −0,01em</td><td><code>--ph-type-headline</code></td></tr>
+    <tr><td>body</td><td>400 · 14/20</td><td><code>--ph-type-body</code></td></tr>
+    <tr><td>control</td><td>500 · 14/20</td><td><code>--ph-type-control</code></td></tr>
+    <tr><td>support</td><td>400 · 13/18</td><td><code>--ph-type-support</code></td></tr>
+    <tr><td>micro</td><td>500 · 12/16 · 0,01em</td><td><code>--ph-type-micro</code></td></tr>
+    <tr><td>code</td><td>400 · 13/20 · mono</td><td><code>--ph-type-code</code></td></tr>
+  </tbody>
+</table>

@@ -1,4 +1,4 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
 import { ColorSpecimen } from './ColorSpecimen';
 
 <Meta title="Foundations/Color" />
@@ -7,11 +7,18 @@ import { ColorSpecimen } from './ColorSpecimen';
 
 Claro primero, con oscuro par. Neutros tintados, una marca conmutable y colores con significado: estados para procesos y tonos de objeto para el lienzo.
 
-<ColorSpecimen />
+<Unstyled>
+  <ColorSpecimen />
+</Unstyled>
 
-| Rol | Tokens |
-| --- | --- |
-| Neutros | `--ph-canvas` … `--ph-ink-disabled` |
-| Marca | `--ph-brand`, `--ph-brand-hover`, `--ph-on-brand`, `--ph-brand-ink`, `--ph-brand-soft`, `--ph-focus` |
-| Estados | `--ph-working`, `--ph-attention`, `--ph-danger`, `--ph-success` y su `-ink` |
-| Objetos | `--ph-obj-<tono>-soft`, `-solid`, `-ink` |
+<table>
+  <thead>
+    <tr><th>Rol</th><th>Tokens</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Neutros</td><td><code>--ph-canvas</code> … <code>--ph-ink-disabled</code></td></tr>
+    <tr><td>Marca</td><td><code>--ph-brand</code>, <code>--ph-brand-hover</code>, <code>--ph-on-brand</code>, <code>--ph-brand-ink</code>, <code>--ph-brand-soft</code>, <code>--ph-focus</code></td></tr>
+    <tr><td>Estados</td><td><code>--ph-working</code>, <code>--ph-attention</code>, <code>--ph-danger</code>, <code>--ph-success</code> y su <code>-ink</code></td></tr>
+    <tr><td>Objetos</td><td><code>--ph-obj-&lt;tono&gt;-soft</code>, <code>-solid</code>, <code>-ink</code></td></tr>
+  </tbody>
+</table>

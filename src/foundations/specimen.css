@@ -10,6 +10,27 @@
   overflow-wrap: anywhere;
 }
 
+/* Reinicio: baja especificidad (:where) para que las clases .spec-* ganen */
+:where(.spec-root) :where(h2, h3, p, ul, li, a, pre, code, table, th, td, button) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: none;
+}
+
+:where(.spec-root) :where(pre, code) {
+  font: var(--ph-type-code);
+}
+
+:where(.spec-root) :where(table) {
+  border-collapse: collapse;
+}
+
 .spec *,
 .spec *::before,
 .spec *::after {
@@ -20,7 +41,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 16px 24px;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
 }
 
 .spec-control {
@@ -97,6 +118,18 @@
 .spec-meta {
   font: var(--ph-type-support);
   color: var(--ph-ink-2);
+  white-space: nowrap;
+}
+
+.spec-list li > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spec-list li > .spec-meta {
+  flex: none;
 }
 
 .spec-mono {
@@ -282,7 +315,8 @@
   border-radius: 4px;
   font: var(--ph-type-code);
   color: var(--ph-ink);
-  white-space: pre-wrap;
+  white-space: pre;
+  overflow-wrap: normal;
   overflow-x: auto;
 }
 

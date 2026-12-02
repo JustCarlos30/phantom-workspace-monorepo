@@ -70,7 +70,7 @@ export function TypeSpecimen() {
   const [mono, setMono] = useState<Mono>('commit');
 
   return (
-    <div className="spec" data-theme={theme} data-sans={sans} data-mono={mono}>
+    <div className="spec spec-root" data-theme={theme} data-sans={sans} data-mono={mono}>
       <div className="spec-controls">
         <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
         <Segmented label="Sans" options={SANS} value={sans} onChange={setSans} />

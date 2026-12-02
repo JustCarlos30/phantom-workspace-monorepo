@@ -75,7 +75,7 @@ export function ColorSpecimen() {
   const [brand, setBrand] = useState<Brand>('cobalto');
 
   return (
-    <div className="spec" data-theme={theme} data-brand={brand}>
+    <div className="spec spec-root" data-theme={theme} data-brand={brand}>
       <div className="spec-controls">
         <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
         <Segmented label="Marca" options={BRAND_OPTIONS} value={brand} onChange={setBrand} />
