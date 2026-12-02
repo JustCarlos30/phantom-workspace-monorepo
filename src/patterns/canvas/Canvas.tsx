@@ -41,6 +41,8 @@ export interface CanvasHandle {
   /** Vuela a la tarea y la enfoca. */
   flyToTask(id: string): void;
   fit(): void;
+  /** Acerca (factor > 1) o aleja (factor < 1) desde el centro. */
+  zoomBy(factor: number): void;
   getCamera(): Camera;
 }
 
@@ -63,6 +65,8 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   handleRef?: Ref<CanvasHandle>;
   /** Acciones del lienzo vacío (`Button`): una principal y, como mucho, una secundaria. */
   emptyActions?: ReactNode;
+  /** `header` pinta la cabecera propia; `none` la quita cuando la app pone su barra superior encima. */
+  chrome?: 'header' | 'none';
 }
 
 const ZOOM_STEP = 1.2;
@@ -94,6 +98,7 @@ export function Canvas({
   store,
   handleRef,
   emptyActions,
+  chrome = 'header',
   className,
   ...rest
 }: CanvasProps) {
@@ -207,7 +212,11 @@ export function Canvas({
     [controller, layoutFor],
   );
 
-  useImperativeHandle(handleRef, () => ({ flyToTask, fit, getCamera: controller.get }), [flyToTask, fit, controller]);
+  useImperativeHandle(
+    handleRef,
+    () => ({ flyToTask, fit, zoomBy: (factor: number) => controller.zoomBy(factor), getCamera: controller.get }),
+    [flyToTask, fit, controller],
+  );
 
   useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask });
 
@@ -289,7 +298,7 @@ export function Canvas({
       aria-label={`Canvas de ${workspace.name}`}
       className={[styles.root, className].filter(Boolean).join(' ')}
     >
-      <div className={styles.header}>
+      <div className={styles.header} hidden={chrome === 'none'}>
         <span className={styles.name}>{workspace.name}</span>
         <Chip variant="outline" icon="branch">
           {workspace.branch}

@@ -1,0 +1,87 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  padding: var(--ph-space-4);
+}
+
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  height: var(--ph-size-control-sm);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-pill);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  cursor: pointer;
+  transition-property: background-color;
+  transition-duration: var(--ph-duration-control);
+  transition-timing-function: var(--ph-ease-out);
+}
+
+.place[data-hovered],
+.place[data-pressed] {
+  background: var(--ph-fill);
+}
+
+.place[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+/* El color del proyecto, en pequeño: un punto, no una ficha. */
+.dot {
+  --mark-color: var(--ph-tint);
+
+  flex: none;
+  width: var(--ph-space-8);
+  height: var(--ph-space-8);
+  border-radius: var(--ph-radius-pill);
+  background: var(--mark-color);
+}
+
+.dot[data-ambient-mark="blue"] { --mark-color: var(--ph-sys-blue); }
+.dot[data-ambient-mark="purple"] { --mark-color: var(--ph-sys-purple); }
+.dot[data-ambient-mark="pink"] { --mark-color: var(--ph-sys-pink); }
+.dot[data-ambient-mark="red"] { --mark-color: var(--ph-sys-red); }
+.dot[data-ambient-mark="orange"] { --mark-color: var(--ph-sys-orange); }
+.dot[data-ambient-mark="yellow"] { --mark-color: var(--ph-sys-yellow); }
+.dot[data-ambient-mark="green"] { --mark-color: var(--ph-sys-green); }
+.dot[data-ambient-mark="cyan"] { --mark-color: var(--ph-sys-cyan); }
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+}
+
+.chev {
+  color: var(--ph-ink-3);
+}
+
+.sep {
+  align-self: stretch;
+  margin: var(--ph-space-6) 0;
+}
+
+.view {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-2);
+}

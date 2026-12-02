@@ -1,0 +1,30 @@
+/* Instrumento: lo que flota sobre la mesa (el lienzo). Un solo material para los tres, elegido con
+   data-material en un ancestro: vidrio (por defecto) o sólido, para comparar. */
+.instrument {
+  --instrument-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+
+  box-sizing: border-box;
+  border-radius: var(--ph-radius-window);
+  background: var(--ph-glass-bg);
+  box-shadow: var(--instrument-shadow);
+  color: var(--ph-ink);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .instrument {
+    background: var(--ph-bg-elevated);
+  }
+}
+
+/* Sólido: plano elevado opaco con su canto; sin desenfoque. */
+[data-material="solid"] .instrument {
+  --instrument-shadow: var(--ph-control-highlight), 0 0 0 var(--ph-line) var(--ph-border), var(--ph-shadow-float);
+
+  background: var(--ph-bg-elevated);
+  backdrop-filter: none;
+}
+
+.pill {
+  border-radius: var(--ph-radius-pill);
+}

@@ -243,3 +243,7 @@
   gap: var(--ph-gap-inline);
   pointer-events: auto;
 }
+
+.header[hidden] {
+  display: none;
+}

@@ -1,0 +1,104 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useRef, useState } from 'react';
+import { Button } from '../../components/Button/Button';
+import type { TitiMood } from '../../components/Titi/Titi';
+import { Canvas, type CanvasHandle } from '../canvas/Canvas';
+import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
+import { busySessions, projects, sessions as someSessions } from '../sidebar/fixtures';
+import { needsYou, type SidebarSession } from '../sidebar/model';
+import { Dock } from './Dock';
+import styles from './Mesa.stories.module.css';
+import { SessionRail } from './SessionRail';
+import { TopBar } from './TopBar';
+
+type Scene = 'vacia' | 'trabajando' | 'cargada';
+type Material = 'glass' | 'solid';
+
+interface MesaProps {
+  scene: Scene;
+  material: Material;
+}
+
+const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
+
+function moodOf(list: SidebarSession[]): TitiMood {
+  if (list.some(needsYou)) return 'attention';
+  if (list.some((session) => session.status === 'working')) return 'working';
+  return 'idle';
+}
+
+/** La voz dice qué se hace ahora; la cuenta de lo que te necesita ya está en la bandeja. */
+function voiceOf(list: SidebarSession[]): string {
+  const working = list.find((session) => session.status === 'working');
+  if (working) return `Escribiendo · ${working.title}`;
+  return list.some(needsYou) ? 'Esperándote' : 'Todo en orden';
+}
+
+/**
+ * La mesa: el lienzo ocupa toda la ventana y es el único fondo. Encima flotan tres instrumentos, cada
+ * uno con una sola pregunta: sesiones (¿quién trabaja y quién me necesita?), barra superior (¿dónde
+ * estoy?) y dock (¿qué hago ahora?). Un solo Titi por escena.
+ */
+function Mesa({ scene, material }: MesaProps) {
+  const [activeProjectId, setActiveProjectId] = useState('design');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const canvas = useRef<CanvasHandle>(null);
+  const list = SESSIONS[scene];
+  const project = projects.find((item) => item.id === activeProjectId) ?? projects[0]!;
+  const workspace = scene === 'vacia' ? emptyWorkspace : defaultWorkspace;
+  const empty = workspace.tasks.length === 0;
+  return (
+    <div className={styles.mesa} data-ambient={project.ambient} data-material={material}>
+      <Canvas
+        className={styles.table}
+        chrome="none"
+        handleRef={canvas}
+        workspace={{ ...workspace, name: project.name, branch: project.branch }}
+        emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
+      />
+      <SessionRail
+        className={styles.rail}
+        projects={projects}
+        sessions={list}
+        activeProjectId={activeProjectId}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+      />
+      <TopBar
+        className={styles.top}
+        projects={projects}
+        activeProjectId={activeProjectId}
+        onProjectChange={(id) => projects.some((item) => item.id === id) && setActiveProjectId(id)}
+        onZoomIn={() => canvas.current?.zoomBy(1.2)}
+        onZoomOut={() => canvas.current?.zoomBy(1 / 1.2)}
+        onFit={() => canvas.current?.fit()}
+      />
+      <Dock className={styles.dock} titi={!empty} mood={moodOf(list)} voice={voiceOf(list)} pending={list.filter(needsYou).length} />
+    </div>
+  );
+}
+
+const meta = {
+  title: 'Examples/Mesa',
+  component: Mesa,
+  tags: ['!autodocs'],
+  parameters: { layout: 'fullscreen' },
+  args: { scene: 'trabajando', material: 'glass' },
+  argTypes: {
+    scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
+    material: { control: 'inline-radio', options: ['glass', 'solid'] },
+  },
+} satisfies Meta<typeof Mesa>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Trabajando, con vidrio. */
+export const Default: Story = {};
+export const Playground: Story = { args: { scene: 'cargada' } };
+/** Proyecto recién abierto: el Titi grande es el de la escena; el dock no lleva otro. */
+export const Vacia: Story = { args: { scene: 'vacia' } };
+/** Los mismos instrumentos en sólido, para comparar con el vidrio. */
+export const Solido: Story = { args: { material: 'solid' } };
+/** Más de veinte sesiones: la barra no hace scroll, resume lo que reposa y cuenta lo que sobra. */
+export const Cargada: Story = { args: { scene: 'cargada' } };
