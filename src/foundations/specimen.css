@@ -1696,12 +1696,18 @@ pre.spec-term {
   flex: 1 1 200px;
 }
 
+.spec-root .spec-tokens-table {
+  width: 100%;
+  max-width: 100%;
+}
+
 .spec-tokens-table th,
 .spec-tokens-table td {
   padding: 8px 16px 8px 0;
   text-align: left;
   vertical-align: top;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   border-bottom: 1px solid var(--ph-border);
 }
 
@@ -1718,6 +1724,73 @@ pre.spec-term {
   min-width: 240px;
   white-space: normal;
   color: var(--ph-ink-2);
+}
+
+/* ---------- Contrato de uso: filas en rejilla ---------- */
+.spec-ct {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.spec-ct-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(260px, 2fr);
+  gap: 8px 16px;
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ph-border);
+}
+
+.spec-ct-head {
+  font: var(--ph-type-micro);
+  color: var(--ph-ink-2);
+}
+
+.spec-root .spec-ct-cell {
+  min-width: 0;
+  font: var(--ph-type-support);
+  color: var(--ph-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.spec-root .spec-ct-sit {
+  min-width: 0;
+  font: var(--ph-type-control);
+  color: var(--ph-ink);
+  overflow-wrap: anywhere;
+}
+
+.spec-ct-sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px;
+  background-color: var(--ph-canvas);
+  background-image: var(--ph-canvas-ambient);
+  border: 1px solid var(--ph-border);
+  border-radius: 6px;
+}
+
+.spec-ct-sample .spec-thumb-float,
+.spec-uso-demo .spec-thumb-float {
+  position: relative;
+  right: auto;
+  bottom: auto;
+}
+
+@media (max-width: 900px) {
+  .spec-ct-head {
+    display: none;
+  }
+
+  .spec-ct-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px 0;
+  }
 }
 
 /* ---------- Principios ---------- */

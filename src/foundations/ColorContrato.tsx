@@ -65,8 +65,8 @@ const NUNCA: [ReactNode, string][] = [
   ],
   [
     <span key="b" className="spec-row">
-      <span className="spec-thumb-float ph-glass ph-glass-tinted">Trabajando</span>
-      <span className="spec-thumb-float ph-glass ph-glass-tinted">Retomar</span>
+      <span className="spec-thumb-float ph-glass ph-glass--tinted">Trabajando</span>
+      <span className="spec-thumb-float ph-glass ph-glass--tinted" style={{ marginLeft: -8 }}>Retomar</span>
     </span>,
     'Dos vidrios teñidos a la vez.',
   ],
@@ -85,29 +85,21 @@ export function ColorContrato() {
       </div>
 
       <Section id="spec-ct-tabla" title="Qué color, cuándo y sobre qué" lede="Cada situación con su muestra real en el tema activo.">
-        <div className="spec-roles-scroll" tabIndex={0} role="region" aria-label="Contrato de uso del color">
-          <table className="spec-tokens-table">
-            <thead>
-              <tr>
-                <th scope="col">Situación</th>
-                <th scope="col">Superficie</th>
-                <th scope="col">Color</th>
-                <th scope="col">Forma</th>
-                <th scope="col">Muestra</th>
-              </tr>
-            </thead>
-            <tbody>
-              {FILAS.map(([sit, sup, col, forma, muestra]) => (
-                <tr key={sit}>
-                  <th scope="row">{sit}</th>
-                  <td className="spec-tokens-use">{sup}</td>
-                  <td className="spec-tokens-use">{col}</td>
-                  <td className="spec-tokens-use">{forma}</td>
-                  <td>{muestra}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="spec-ct" role="table" aria-label="Contrato de uso del color">
+          <div className="spec-ct-row spec-ct-head" role="row">
+            {['Situación', 'Superficie', 'Color', 'Forma', 'Muestra'].map((h) => (
+              <span key={h} role="columnheader">{h}</span>
+            ))}
+          </div>
+          {FILAS.map(([sit, sup, col, forma, muestra]) => (
+            <div key={sit} className="spec-ct-row" role="row">
+              <span className="spec-ct-sit" role="rowheader">{sit}</span>
+              <span className="spec-ct-cell" role="cell">{sup}</span>
+              <span className="spec-ct-cell" role="cell">{col}</span>
+              <span className="spec-ct-cell" role="cell">{forma}</span>
+              <div className="spec-ct-sample" role="cell">{muestra}</div>
+            </div>
+          ))}
         </div>
       </Section>
 
