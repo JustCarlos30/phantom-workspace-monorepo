@@ -1,5 +1,5 @@
 import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
-import { IconosContexto, IconosTokens } from './IconosSpecimen';
+import { IconosContexto, IconosContextoTokens, IconosContextoUso } from './IconosSpecimen';
 
 <Meta title="Foundations/Iconografía/En contexto" />
 
@@ -7,21 +7,20 @@ import { IconosContexto, IconosTokens } from './IconosSpecimen';
 
 ## Regla
 
-Un icono nunca se juzga suelto: se mira dentro de una fila, una barra de acciones, un botón y un aviso, a su tamaño real.
+Un icono nunca se juzga suelto: el tamaño sigue al texto que lo acompaña, el icono hereda la tinta y lo seleccionado se marca con relleno y tinta plena, no con otro icono. El icono decorativo lleva aria-hidden; el botón que solo tiene icono lleva aria-label.
 
 <Unstyled>
   <IconosContexto />
 </Unstyled>
 
-## Reglas para cualquier familia
+## Uso
 
-- Tamaños: 14, 16 y 20 px, siempre con los tokens de tamaño de icono.
-- Trazo: 1.5 por defecto; solo cambia si una familia lo exige y se documenta.
-- Color: currentColor. El icono hereda la tinta del texto o del control.
-- Accesibilidad: el icono decorativo lleva aria-hidden; el botón que solo tiene icono lleva aria-label con la acción.
+<Unstyled>
+  <IconosContextoUso />
+</Unstyled>
 
 ## Tokens
 
 <Unstyled>
-  <IconosTokens />
+  <IconosContextoTokens />
 </Unstyled>

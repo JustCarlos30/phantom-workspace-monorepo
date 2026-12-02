@@ -185,6 +185,18 @@ export function PlanosTokens() {
 
 /* ---------- Flotantes ---------- */
 
+function Trigger() {
+  return (
+    <DemoButton className="elev-wide">
+      <span className="elev-trigger-label">
+        <Icon name="branch" />
+        main
+      </span>
+      <Icon name="chevron-down" />
+    </DemoButton>
+  );
+}
+
 function Verdict({ ok }: { ok: boolean }) {
   return (
     <span className="elev-verdict" data-ok={String(ok)}>
@@ -199,7 +211,7 @@ function OriginYes() {
     <div className="elev-origin-col">
       <Verdict ok />
       <div className="elev-origin-stage">
-        <DemoButton className="elev-wide" icon="branch">main<Icon name="chevron-down" /></DemoButton>
+        <Trigger />
         <DemoMenu className="elev-near" items={MENU} aria-label="Menú pegado al control" />
       </div>
     </div>
@@ -211,7 +223,7 @@ function OriginNo() {
     <div className="elev-origin-col">
       <Verdict ok={false} />
       <div className="elev-origin-stage">
-        <DemoButton className="elev-wide" icon="branch">main<Icon name="chevron-down" /></DemoButton>
+        <Trigger />
         <DemoMenu className="elev-alien" items={MENU} aria-label="Menú desfasado" />
       </div>
     </div>
@@ -266,7 +278,7 @@ export function FlotantesUso() {
         {
           ejemplo: (
             <Stage>
-              <DemoButton className="elev-wide" icon="branch">main<Icon name="chevron-down" /></DemoButton>
+              <Trigger />
               <DemoMenu className="elev-far" items={MENU} aria-label="Menú lejano" />
             </Stage>
           ),

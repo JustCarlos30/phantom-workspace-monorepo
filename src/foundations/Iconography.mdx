@@ -1,33 +1,26 @@
 import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
-import { IconosFichas, IconosSpecimen, IconosTokens } from './IconosSpecimen';
+import { IconosFamilia, IconosFamiliaTokens, IconosFamiliaUso } from './IconosSpecimen';
 
-<Meta title="Foundations/Iconografía/Comparativa" />
+<Meta title="Foundations/Iconografía/Familia" />
 
-# Comparativa
+# Familia
 
 ## Regla
 
-Un solo juego de iconos de línea, a 14, 16 o 20 px, con trazo 1.5 y color heredado del texto. Todavía no hay familia elegida: se decide mirando los mismos 26 conceptos en cinco familias.
+Una sola familia: Hugeicons de trazo redondeado, con trazo 1.5 y color heredado del texto, a 14, 16 o 20 px. Solar gustó como segunda opción; los estilos rellenos de Hugeicons son de pago.
 
 <Unstyled>
-  <IconosSpecimen />
+  <IconosFamilia />
 </Unstyled>
 
-## Fichas
+## Uso
 
 <Unstyled>
-  <IconosFichas />
+  <IconosFamiliaUso />
 </Unstyled>
 
 ## Tokens
 
 <Unstyled>
-  <IconosTokens />
+  <IconosFamiliaTokens />
 </Unstyled>
-
-## Qué mirar para decidir
-
-- Legibilidad a 14 px: pon el tamaño en 14 y comprueba que la carpeta, la rama, el chevron y los puntos de más opciones se distinguen sin esfuerzo.
-- Peso del trazo: el icono debe pesar lo mismo que el texto a su lado; prueba 1.5 y compara con las demás familias.
-- Estado seleccionado: pasa a Relleno y mira si la familia lo ofrece; si no, habrá que resolverlo con fondo o color.
-- Iconos de desarrollo y agentes: terminal, rama, agente y destellos son el vocabulario diario; fíjate en cuáles quedan genéricos o sin equivalente propio.

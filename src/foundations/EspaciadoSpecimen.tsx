@@ -10,21 +10,21 @@ import './espaciado.specimen.css';
 const SCALE: [number, string][] = [
   [2, 'Hilo entre filas'],
   [4, 'Relleno de menú'],
-  [6, 'Icono y texto'],
-  [8, 'Entre hermanos'],
-  [12, 'Lados de control'],
-  [16, 'Entre grupos'],
-  [20, 'Relleno de ventana'],
-  [24, 'Entre secciones'],
-  [32, 'Respiro de página'],
+  [6, 'Icono y texto, compacta'],
+  [8, 'Icono y texto'],
+  [12, 'Entre hermanos'],
+  [16, 'Lados de control'],
+  [20, 'Entre grupos'],
+  [24, 'Relleno de ventana'],
+  [32, 'Entre secciones'],
   [48, 'Margen mayor'],
 ];
 
 type Density = 'compact' | 'comfortable';
 
 const DENSITY_OPTIONS: { value: Density; label: string }[] = [
-  { value: 'compact', label: 'Compacta' },
   { value: 'comfortable', label: 'Holgada' },
+  { value: 'compact', label: 'Compacta' },
 ];
 
 /* ---------- Piezas locales ---------- */
@@ -120,8 +120,8 @@ export function EscalaTokens() {
       label="Tokens de la escala"
       filas={[
         ['space-2 · space-4 · space-6 · space-8', '2 · 4 · 6 · 8 px', '2 · 4 · 6 · 8 px', 'Escala corta: hilos, menú, icono y texto, hermanos.'],
-        ['space-12 · space-16 · space-20 · space-24', '12 · 16 · 20 · 24 px', '12 · 16 · 20 · 24 px', 'Escala media: controles, grupos, ventana y secciones.'],
-        ['space-32 · space-48', '32 · 48 px', '32 · 48 px', 'Escala larga: respiro de página y composición.'],
+        ['space-12 · space-16 · space-20 · space-24', '12 · 16 · 20 · 24 px', '12 · 16 · 20 · 24 px', 'Escala media: hermanos, controles, grupos y ventana.'],
+        ['space-32 · space-48', '32 · 48 px', '32 · 48 px', 'Escala larga: secciones y margen mayor.'],
       ]}
     />
   );
@@ -135,33 +135,40 @@ export function EspaciadoSeparacion() {
       <Section id="esp-separacion" title="Según la relación" lede="La separación va en color de selección: cuanto más cerca la relación, menos espacio.">
         <ThemePair>
           <ul className="esp-list" aria-label="Separación por relación">
-            <Pieza titulo="Icono y texto" px={6}>
+            <Pieza titulo="Icono y texto" px={8}>
               <div className="esp-flow" data-axis="x">
                 <Icon name="folder" />
-                <Gap axis="x" step={6} />
+                <Gap axis="x" step={8} />
                 <span>phantom-workspace</span>
               </div>
             </Pieza>
-            <Pieza titulo="Hermanos" px={8}>
+            <Pieza titulo="Hermanos" px={12}>
               <div className="esp-flow" data-axis="x">
                 <DemoButton size="sm">Retomar</DemoButton>
-                <Gap axis="x" step={8} />
+                <Gap axis="x" step={12} />
                 <DemoButton size="sm">Pausar</DemoButton>
               </div>
             </Pieza>
-            <Pieza titulo="Grupos" px={16}>
+            <Pieza titulo="Filas de una lista" px={2}>
               <div className="esp-flow">
                 <DemoRow icon="folder">phantom-workspace</DemoRow>
-                <Gap axis="y" step={16} />
+                <Gap axis="y" step={2} />
                 <DemoRow icon="terminal">Terminal</DemoRow>
               </div>
             </Pieza>
-            <Pieza titulo="Secciones" px={24}>
+            <Pieza titulo="Grupos" px={20}>
+              <div className="esp-flow">
+                <DemoRow icon="folder">phantom-workspace</DemoRow>
+                <Gap axis="y" step={20} />
+                <DemoRow icon="terminal">Terminal</DemoRow>
+              </div>
+            </Pieza>
+            <Pieza titulo="Secciones" px={32}>
               <div className="esp-flow">
                 <DemoPanel plane="well" title="Archivos">
                   <DemoStatus status="done" />
                 </DemoPanel>
-                <Gap axis="y" step={24} />
+                <Gap axis="y" step={32} />
                 <DemoPanel plane="well" title="Sesiones">
                   <DemoStatus status="working" />
                 </DemoPanel>
@@ -192,7 +199,7 @@ export function SeparacionUso() {
           ejemplo: (
             <div className="esp-flow">
               <DemoRow icon="folder">phantom-workspace</DemoRow>
-              <Gap axis="y" step={16} />
+              <Gap axis="y" step={20} />
               <DemoRow icon="terminal">Terminal</DemoRow>
             </div>
           ),
@@ -204,7 +211,7 @@ export function SeparacionUso() {
           ejemplo: (
             <div className="esp-flow" data-axis="x">
               <Icon name="branch" />
-              <Gap axis="x" step={24} />
+              <Gap axis="x" step={32} />
               <span>Rama main</span>
             </div>
           ),
@@ -212,7 +219,7 @@ export function SeparacionUso() {
         },
         {
           ejemplo: (
-            <div className="esp-actions" style={{ gap: 24 }}>
+            <div className="esp-actions" style={{ gap: 'var(--ph-space-32)' }}>
               <DemoButton size="sm">Retomar</DemoButton>
               <DemoButton size="sm">Pausar</DemoButton>
             </div>
@@ -229,13 +236,15 @@ export function SeparacionTokens() {
     <TablaTokens
       label="Tokens de separación"
       filas={[
-        ['gap-inline', '6 px', '6 px', 'Icono y texto.'],
-        ['gap-related', '8 px', '8 px', 'Hermanos del mismo nivel.'],
-        ['gap-group', '16 px', '16 px', 'Entre grupos con su propio rótulo.'],
-        ['gap-section', '24 px', '24 px', 'Entre secciones de la página.'],
-        ['inset-control · inset-group', '12 px', '12 px', 'Lados de un control; relleno de grupo.'],
-        ['inset-row', '8 px', '12 px en holgada', 'Lados de una fila.'],
-        ['inset-panel · inset-window · inset-menu', '16 · 20 · 4 px', '16 · 20 · 4 px', 'Relleno de panel, ventana y menú.'],
+        ['gap-inline', '8 px', '6 px en compacta', 'Icono y texto.'],
+        ['gap-related', '12 px', '8 px en compacta', 'Hermanos del mismo nivel.'],
+        ['gap-stack', '2 px', '2 px', 'Filas de una lista.'],
+        ['gap-group', '20 px', '20 px', 'Entre grupos con su propio rótulo.'],
+        ['gap-section', '32 px', '32 px', 'Entre secciones de la página.'],
+        ['inset-control', '16 px', '12 px en compacta', 'Lados de un control.'],
+        ['inset-row', '12 px', '8 px en compacta', 'Lados de una fila.'],
+        ['inset-group', '16 px', '16 px', 'Relleno de grupo.'],
+        ['inset-panel · inset-window · inset-menu', '20 · 24 · 4 px', '20 · 24 · 4 px', 'Relleno de panel, ventana y menú.'],
       ]}
     />
   );
@@ -244,9 +253,9 @@ export function SeparacionTokens() {
 /* ---------- Alturas ---------- */
 
 export function EspaciadoAlturas() {
-  const [density, setDensity] = useState<Density>('compact');
+  const [density, setDensity] = useState<Density>('comfortable');
   const holgada = density === 'comfortable';
-  const dens = holgada ? 'comfortable' : undefined;
+  const dens = holgada ? undefined : 'compact';
   return (
     <div className="spec spec-root esp" data-theme="dark">
       <div className="spec-controls">
@@ -263,7 +272,7 @@ export function EspaciadoAlturas() {
               <Pieza titulo="Medio" px={holgada ? 36 : 32}>
                 <DemoButton>Retomar</DemoButton>
               </Pieza>
-              <Pieza titulo="Grande" px={40}>
+              <Pieza titulo="Grande" px={44}>
                 <DemoButton size="lg">Retomar</DemoButton>
               </Pieza>
             </ul>
@@ -278,7 +287,7 @@ export function EspaciadoAlturas() {
               <Pieza titulo="Fila" px={holgada ? 32 : 28}>
                 <DemoRow icon="folder" meta="3">phantom-workspace</DemoRow>
               </Pieza>
-              <Pieza titulo="Fila amplia" px={36}>
+              <Pieza titulo="Fila amplia" px={40}>
                 <DemoRow icon="folder" meta="1" style={{ height: 'var(--ph-size-row-comfortable)' }}>sistema-de-diseno</DemoRow>
               </Pieza>
             </ul>
@@ -331,11 +340,11 @@ export function AlturasTokens() {
     <TablaTokens
       label="Tokens de alturas"
       filas={[
-        ['size-control-sm', '28 px', '32 px en holgada', 'Botón o campo pequeño.'],
-        ['size-control', '32 px', '36 px en holgada', 'Botón o campo estándar.'],
-        ['size-control-lg', '40 px', '40 px', 'Botón o campo grande.'],
-        ['size-row', '28 px', '32 px en holgada', 'Fila de lista.'],
-        ['size-row-comfortable', '36 px', '36 px', 'Fila amplia.'],
+        ['size-control-sm', '32 px', '28 px en compacta', 'Botón o campo pequeño.'],
+        ['size-control', '36 px', '32 px en compacta', 'Botón o campo estándar.'],
+        ['size-control-lg', '44 px', '44 px', 'Botón o campo grande.'],
+        ['size-row', '32 px', '28 px en compacta', 'Fila de lista.'],
+        ['size-row-comfortable', '40 px', '40 px', 'Fila amplia.'],
         ['size-icon-sm · size-icon · size-icon-lg', '14 · 16 · 20 px', '14 · 16 · 20 px', 'Tamaños de icono.'],
       ]}
     />

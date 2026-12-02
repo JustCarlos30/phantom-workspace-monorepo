@@ -49,9 +49,20 @@ function Scale() {
       </Level>
       <Level name="Ventana" px="22 px">
         <div className="forma-window" role="group" aria-label="Ventana de ejemplo">
-          <span className="forma-window-dot" aria-hidden="true" />
-          <span className="forma-window-dot" aria-hidden="true" />
-          <span className="forma-window-dot" aria-hidden="true" />
+          <div className="forma-window-bar">
+            <span className="forma-window-dots" aria-hidden="true">
+              <span className="forma-window-dot" />
+              <span className="forma-window-dot" />
+              <span className="forma-window-dot" />
+            </span>
+            <span className="forma-window-title">Phantom</span>
+          </div>
+          <div className="forma-window-body">
+            <div className="forma-window-row">
+              <Icon name="folder" />
+              <span className="demo-text">Rediseño del color</span>
+            </div>
+          </div>
         </div>
       </Level>
       <Level name="Píldora" px="Totalmente redonda">

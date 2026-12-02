@@ -1,5 +1,34 @@
 import { useState } from 'react';
-import type { HTMLAttributes, ReactNode, SVGProps } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
+import { HugeiconsIcon } from '@hugeicons/react';
+import {
+  Add01Icon,
+  Alert02Icon,
+  ArrowDown01Icon,
+  ArrowRight01Icon,
+  BotIcon,
+  Cancel01Icon,
+  ComputerTerminal01Icon,
+  Copy01Icon,
+  Delete02Icon,
+  Download01Icon,
+  File01Icon,
+  Folder01Icon,
+  GitBranchIcon,
+  InformationCircleIcon,
+  LockIcon,
+  MoreHorizontalIcon,
+  Notification01Icon,
+  PauseIcon,
+  PlayIcon,
+  Search01Icon,
+  Settings01Icon,
+  SidebarLeftIcon,
+  SparklesIcon,
+  StopIcon,
+  Tick02Icon,
+  UserIcon,
+} from '@hugeicons/core-free-icons';
 import {
   Button,
   Input,
@@ -23,51 +52,55 @@ const FLOAT_OFFSET = 6;
 /* ---------- Icon ---------- */
 
 const ICONS = {
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-  file: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
-  terminal: 'M5 8l4 4-4 4M12 16h7',
-  branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
-  play: 'M7 4.5v15l12-7.5z',
-  stop: 'M6 6h12v12H6z',
-  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5',
-  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
-  plus: 'M12 5v14M5 12h14',
-  x: 'M6 6l12 12M18 6L6 18',
-  'chevron-down': 'M6 9l6 6 6-6',
-  'chevron-right': 'M9 6l6 6-6 6',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  warning: 'M12 4L2.5 20h19zM12 10v4.5M12 17.5v.01',
-  bot: 'M5 9h14a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM12 9V5M12 4v.01M9 14v.01M15 14v.01',
-  sparkles: 'M12 3c.6 4.5 1.5 5.4 6 6-4.5.6-5.4 1.5-6 6-.6-4.5-1.5-5.4-6-6 4.5-.6 5.4-1.5 6-6zM19 16v4M17 18h4',
-  sidebar: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 4v16',
-  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4',
-  more: 'M5 12v.01M12 12v.01M19 12v.01',
-  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.01',
+  folder: Folder01Icon,
+  file: File01Icon,
+  terminal: ComputerTerminal01Icon,
+  branch: GitBranchIcon,
+  play: PlayIcon,
+  stop: StopIcon,
+  pause: PauseIcon,
+  search: Search01Icon,
+  settings: Settings01Icon,
+  plus: Add01Icon,
+  x: Cancel01Icon,
+  'chevron-down': ArrowDown01Icon,
+  'chevron-right': ArrowRight01Icon,
+  check: Tick02Icon,
+  warning: Alert02Icon,
+  bot: BotIcon,
+  sparkles: SparklesIcon,
+  sidebar: SidebarLeftIcon,
+  bell: Notification01Icon,
+  more: MoreHorizontalIcon,
+  info: InformationCircleIcon,
+  copy: Copy01Icon,
+  trash: Delete02Icon,
+  user: UserIcon,
+  lock: LockIcon,
+  download: Download01Icon,
 } as const;
 
 export type IconName = keyof typeof ICONS;
 
-export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
+export interface IconProps {
   name: IconName;
   size?: 'sm' | 'md' | 'lg';
+  className?: string;
 }
 
-export function Icon({ name, size = 'md', className, ...rest }: IconProps) {
+const ICON_PX = { sm: 14, md: 16, lg: 20 } as const;
+
+export function Icon({ name, size = 'md', className }: IconProps) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...rest}
+    <HugeiconsIcon
+      icon={ICONS[name]}
+      size={ICON_PX[size]}
+      strokeWidth={1.5}
+      color="currentColor"
+      aria-hidden
       className={cx('demo-icon', className)}
       data-size={size}
-    >
-      <path d={ICONS[name]} />
-    </svg>
+    />
   );
 }
 
@@ -281,11 +314,12 @@ const TONE_ICON: Record<'info' | 'success' | 'warning' | 'danger', IconName> = {
 export interface DemoToastProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   tone?: keyof typeof TONE_ICON;
   title: ReactNode;
+  state?: 'entering' | 'visible' | 'exiting';
 }
 
-export function DemoToast({ tone = 'info', title, className, children, ...rest }: DemoToastProps) {
+export function DemoToast({ tone = 'info', state, title, className, children, ...rest }: DemoToastProps) {
   return (
-    <div role="status" {...rest} className={cx('demo-toast', className)} data-tone={tone}>
+    <div role="status" {...rest} className={cx('demo-toast', className)} data-tone={tone} data-state={state}>
       <Icon name={TONE_ICON[tone]} />
       <div className="demo-toast-body">
         <div className="demo-toast-title">{title}</div>

@@ -38,7 +38,7 @@ const preview: Preview = {
             'Movimiento',
             ['Duraciones y curvas', 'Presión', 'Flotantes', 'Actividad'],
             'Iconografía',
-            ['Comparativa', 'En contexto'],
+            ['Familia', 'En contexto'],
           ],
           'Components',
           'Patterns',

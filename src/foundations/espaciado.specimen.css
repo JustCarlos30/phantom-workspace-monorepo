@@ -11,7 +11,7 @@
 }
 
 .esp-scale {
-  gap: var(--ph-space-8);
+  gap: var(--ph-gap-related);
 }
 
 .esp-list {
@@ -22,7 +22,7 @@
   display: grid;
   grid-template-columns: var(--ph-space-48) var(--ph-space-48) minmax(0, 1fr);
   align-items: center;
-  gap: var(--ph-space-12);
+  gap: var(--ph-gap-related);
 }
 
 .esp-scale-track {
@@ -63,7 +63,7 @@
 .esp-demo {
   display: flex;
   min-width: 0;
-  padding: var(--ph-inset-group);
+  padding: var(--ph-inset-panel);
   border-radius: var(--ph-radius-group);
   background: var(--ph-well);
   color: var(--ph-ink);

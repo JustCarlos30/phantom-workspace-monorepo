@@ -67,7 +67,7 @@
 .mov-tracks {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-gap-related);
+  gap: var(--ph-gap-group);
   overflow: clip;
 }
 
@@ -76,8 +76,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ph-gap-related) var(--ph-gap-group);
-  padding: var(--ph-inset-row);
-  border-radius: var(--ph-radius-control);
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-group);
   background: var(--ph-surface);
 }
 
@@ -130,17 +130,77 @@
   to { transform: translateX(0); }
 }
 
-/* ---------- Presionar y selección ---------- */
-.mov-press {
+/* ---------- Celdas de la pareja: relleno de panel ---------- */
+.mov-root .spec-pair {
+  gap: var(--ph-gap-group);
+}
+
+.mov-root .spec-pair-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-panel);
+}
+
+.mov-root .spec-pair-label {
+  margin-block-end: 0;
+}
+
+/* ---------- Candidatos de presión ---------- */
+.mov-cands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--ph-gap-group);
+}
+
+.mov-cand {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-panel);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-canvas);
+}
+
+.mov-cand-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ph-gap-related) var(--ph-gap-group);
+  gap: var(--ph-gap-inline);
+}
+
+.mov-cand-title {
+  margin: 0;
+  font: var(--ph-type-control);
+}
+
+.mov-cand-tag {
+  padding: var(--ph-space-2) var(--ph-space-8);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-selection);
+  color: var(--ph-ink);
+  font: var(--ph-type-micro);
+}
+
+.mov-cand-note {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+}
+
+.mov-cand-pieces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
 }
 
 .mov-list {
   display: flex;
   flex-direction: column;
+  gap: var(--ph-gap-stack);
   max-width: 24rem;
   padding: var(--ph-inset-menu);
   border-radius: var(--ph-radius-group);
@@ -153,42 +213,72 @@
   max-width: 16rem;
 }
 
-.mov-stage {
+/* Lienzo con ambiente: los avisos nacen en su esquina superior derecha. */
+.mov-canvas {
+  position: relative;
+  min-height: 20rem;
+  overflow: clip;
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-well);
+}
+
+.mov-canvas-content {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: var(--ph-gap-group);
+  max-width: 14rem;
+}
+
+.mov-canvas-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  align-self: stretch;
+}
+
+.mov-toasts {
+  position: absolute;
+  inset-block-start: var(--ph-inset-panel);
+  inset-inline-end: var(--ph-inset-panel);
+  display: flex;
+  width: min(18rem, calc(100% - 2 * var(--ph-inset-panel)));
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* La separación vive dentro del hueco: al irse un aviso, el hueco se pliega y los de abajo suben. */
+.mov-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.mov-slot[data-state="exiting"] {
+  grid-template-rows: 0fr;
+  transition-delay: var(--ph-duration-exit);
+}
+
+.mov-slot-inner {
+  min-height: 0;
+  padding-block-end: var(--ph-gap-related);
+}
+
+.mov-toast-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--ph-gap-related);
-  min-height: 8.5rem;
-}
-
-.mov-toast {
-  max-width: 100%;
-  transform-origin: top left;
-}
-
-.mov-toast[data-state="in"] {
-  animation: mov-in var(--ph-duration-float) var(--ph-ease-spring) both;
-}
-
-.mov-toast[data-state="out"] {
-  animation: mov-out var(--ph-duration-exit) var(--ph-ease-in-out) both;
-}
-
-@keyframes mov-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes mov-out {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(0.96); }
 }
 
 /* ---------- Indicadores continuos ---------- */
 .mov-indicators {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ph-gap-section);
+  gap: var(--ph-gap-group);
 }
 
 .mov-indicator {

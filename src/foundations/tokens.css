@@ -300,33 +300,37 @@
   --ph-space-32: 2rem;
   --ph-space-48: 3rem;
 
-  --ph-inset-control: 0.75rem;
-  --ph-inset-row: 0.5rem;
-  --ph-inset-group: 0.75rem;
-  --ph-inset-panel: 1rem;
-  --ph-inset-window: 1.25rem;
+  --ph-inset-control: 1rem;
+  --ph-inset-row: 0.75rem;
+  --ph-inset-group: 1rem;
+  --ph-inset-panel: 1.25rem;
+  --ph-inset-window: 1.5rem;
   --ph-inset-menu: 0.25rem;
 
-  --ph-gap-inline: 0.375rem;
-  --ph-gap-related: 0.5rem;
-  --ph-gap-group: 1rem;
-  --ph-gap-section: 1.5rem;
+  --ph-gap-inline: 0.5rem;
+  --ph-gap-related: 0.75rem;
+  --ph-gap-group: 1.25rem;
+  --ph-gap-section: 2rem;
+  --ph-gap-stack: 0.125rem;
 
-  --ph-size-control: 2rem;
-  --ph-size-control-sm: 1.75rem;
-  --ph-size-control-lg: 2.5rem;
-  --ph-size-row: 1.75rem;
-  --ph-size-row-comfortable: 2.25rem;
+  --ph-size-control: 2.25rem;
+  --ph-size-control-sm: 2rem;
+  --ph-size-control-lg: 2.75rem;
+  --ph-size-row: 2rem;
+  --ph-size-row-comfortable: 2.5rem;
   --ph-size-icon-sm: 0.875rem;
   --ph-size-icon: 1rem;
   --ph-size-icon-lg: 1.25rem;
 }
 
-[data-density="comfortable"] {
-  --ph-size-control: 2.25rem;
-  --ph-size-control-sm: 2rem;
-  --ph-size-row: 2rem;
-  --ph-inset-row: 0.75rem;
+[data-density="compact"] {
+  --ph-size-control: 2rem;
+  --ph-size-control-sm: 1.75rem;
+  --ph-size-row: 1.75rem;
+  --ph-inset-row: 0.5rem;
+  --ph-inset-control: 0.75rem;
+  --ph-gap-inline: 0.375rem;
+  --ph-gap-related: 0.5rem;
 }
 
 /* Forma. Regla concéntrica: radio interior = radio exterior − relleno.
@@ -383,6 +387,8 @@
   --ph-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ph-ease-spring: linear(0, 0.2 5%, 0.58 12%, 0.88 20%, 1.04 30%, 1.05 36%, 1.02 46%, 1 58%, 0.998 75%, 1);
   --ph-press-scale: 0.97;
+  --ph-press-dim: 0.6;
+  --ph-toast-shift: 1.5rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
