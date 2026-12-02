@@ -12,7 +12,7 @@ const preview: Preview = {
           [
             'Introducción',
             'Color',
-            ['Principios', 'Neutros y fondos', 'Colores de sistema', 'Ambiente', 'Estados', 'Alertas', 'Terminal'],
+            ['Principios', 'Contrato de uso','Neutros y fondos', 'Colores de sistema', 'Ambiente', 'Estados', 'Alertas', 'Terminal'],
             'Material',
             ['Vidrio y profundidad'],
             'Tipografía',

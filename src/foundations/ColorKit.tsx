@@ -109,7 +109,17 @@ export function TablaTokens({ filas, label = 'Tokens' }: { filas: FilaToken[]; l
   );
 }
 
-export type Tone = 'info' | 'success' | 'warning' | 'danger';
+/** Check neutro del estado «Listo»: ink-2, trazo 1.5. */
+export function CheckIcon() {
+  return (
+    <svg className="spec-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--ph-ink-2)"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m3.5 8.4 3 3 6-6.6" />
+    </svg>
+  );
+}
+
+export type Tone ='info' | 'success' | 'warning' | 'danger';
 
 export function ToneIcon({ tone }: { tone: Tone }) {
   return (

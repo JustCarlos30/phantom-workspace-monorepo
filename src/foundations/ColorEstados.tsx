@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Section, TablaTokens, ThemePair, Uso } from './ColorKit';
+import { CheckIcon, Section, TablaTokens, ThemePair, Uso } from './ColorKit';
 import './specimen.css';
 
 const COLS = ['Reposo', 'Hover', 'Pulsado', 'Foco', 'Seleccionado', 'Deshabilitado'];
@@ -41,7 +41,7 @@ const PROCESS: { label: string; dot: string; bg: string; ink: string }[] = [
   { label: 'Trabajando', dot: 'working', bg: 'alert-info-bg', ink: 'alert-info-ink' },
   { label: 'Necesita atención', dot: 'attention', bg: 'alert-warning-bg', ink: 'alert-warning-ink' },
   { label: 'Error', dot: 'danger', bg: 'alert-danger-bg', ink: 'alert-danger-ink' },
-  { label: 'Listo', dot: 'success', bg: 'alert-success-bg', ink: 'alert-success-ink' },
+  { label: 'Listo', dot: '', bg: 'fill', ink: 'ink' },
   { label: 'En pausa', dot: 'ink-3', bg: 'fill', ink: 'ink-2' },
 ];
 
@@ -74,7 +74,7 @@ function Process() {
       <ul className="spec-row" aria-label="Estados como punto y palabra">
         {PROCESS.map((p) => (
           <li key={p.label} className="spec-state">
-            <span className="spec-dot" style={{ background: `var(--ph-${p.dot})` }} aria-hidden="true" />
+            {p.dot ? <span className="spec-dot" style={{ background: `var(--ph-${p.dot})` }} aria-hidden="true" /> : <CheckIcon />}
             {p.label}
           </li>
         ))}
@@ -153,7 +153,7 @@ export function EstadosTokens() {
         ['selection', '= tint-soft', '= tint-soft', 'Fila seleccionada.'],
         ['disabled-opacity', '.45', '.45', 'Opacidad común de lo deshabilitado.'],
         ['working · attention', '= sys-green · sys-yellow', 'igual', 'Punto de sesión trabajando o en espera.'],
-        ['danger · success', '= sys-red-text · sys-green-text', 'igual', 'Error y listo, también como texto.'],
+        ['danger · success', '= sys-red-text · sys-green-text', 'igual', 'Error como texto; success, solo en alertas de éxito y diff añadido. «Listo» es neutro.'],
       ]}
     />
   );

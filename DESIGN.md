@@ -22,6 +22,31 @@ Profundidad y vidrio. Referencias: iOS 27, macOS 27 y One UI 9. Se rechaza el pa
 - **Vidrio**: `glass-bg`, `glass-blur`, `glass-saturate`, `glass-edge`, `glass-highlight`, `glass-shadow`. Respaldo opaco en `bg-elevated`.
 - **Roles**: `action`, `working`, `attention`, `danger`, `success`, `alert-*`, `ansi-*`, `syntax-*`, `diff-*`, `terminal-*`.
 
+## Contrato de uso
+
+Qué color aparece, cuándo y sobre qué.
+
+| Situación | Superficie | Color | Forma |
+| --- | --- | --- | --- |
+| Reposo | Lienzo con ambiente y paneles opacos | Ninguno | Texto en tinta |
+| Acción principal | Cualquiera | Tinta (`--ph-action`) | Botón lleno |
+| Foco, selección, enlace | Cualquiera | Color del proyecto (`--ph-tint`) | Aro, fila, texto |
+| Trabajando | Panel o vidrio | Verde vivo | Punto + palabra |
+| Necesita atención | Panel o vidrio | Amarillo vivo | Punto o icono + palabra |
+| Error | Panel o vidrio | Rojo | Icono + palabra |
+| Listo | Panel o vidrio | Ninguno (neutro) | Check en ink-2 + palabra |
+| En pausa | Panel o vidrio | Ninguno (neutro) | Punto en ink-3 + palabra |
+| Aviso flotante | Vidrio | Solo el icono | Toast |
+| Aviso en línea | Opaco neutro (`bg-elevated`) | Solo el icono | Icono + título |
+| Acción destructiva | Diálogo | Rojo solo en el botón | Botón |
+| Salida de terminal, sintaxis y diff | Hundido opaco (`well`) | Versión texto de cada tono | Texto |
+
+Nunca: un color de estado como fondo de panel; dos vidrios teñidos a la vez; un estado comunicado solo con color.
+
+**Listo es neutro.** Deja de ser verde: check SVG (trazo 1.5) en `ink-2` y la palabra en tinta. El verde vivo queda solo para «Trabajando», para que ambos estados no se confundan. `--ph-success` se mantiene para alertas de éxito y diff añadido.
+
+**Paleta.** Morado y rosa conservan valores propios, no los de Apple. La paleta actual es la de por defecto, extensible por la regla de tonos.
+
 ## Decisiones (2026-12-02)
 
 - Oscuro por defecto, con claro par.

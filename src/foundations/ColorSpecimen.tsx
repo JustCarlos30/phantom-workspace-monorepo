@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { TablaTokens, ToneIcon, Uso } from './ColorKit';
+import { CheckIcon, TablaTokens, ToneIcon, Uso } from './ColorKit';
 import './specimen.css';
 
 export type Theme = 'light' | 'dark';
@@ -75,6 +75,7 @@ const PAGES: [string, string, string][] = [
   ['foundations-color-colores-de-sistema--docs', 'Colores de sistema', 'Los ocho tonos, vivo y texto, y la regla para añadir uno.'],
   ['foundations-color-ambiente--docs', 'Ambiente', 'El color del proyecto: qué tiñe, qué lo sigue y qué no.'],
   ['foundations-color-estados--docs', 'Estados', 'Estados de control y estados de proceso de una sesión.'],
+  ['foundations-color-contrato-de-uso--docs', 'Contrato de uso', 'Qué color aparece, cuándo y sobre qué.'],
   ['foundations-color-alertas--docs', 'Alertas', 'Información, éxito, aviso y peligro en línea, flotante y en diálogo.'],
   ['foundations-color-terminal--docs', 'Terminal', 'Los 16 ANSI, sintaxis, diff y la tabla de roles.'],
   ['foundations-material-vidrio-y-profundidad--docs', 'Vidrio y profundidad', 'El vidrio de lo que flota y su respaldo opaco.'],
@@ -204,7 +205,7 @@ function Scene() {
             <li key={x.name} aria-current={x.selected ? 'true' : undefined}>
               <span className="spec-session-name">{x.name}</span>
               <span className="spec-state">
-                <span className="spec-dot" style={{ background: `var(--ph-${x.state})` }} aria-hidden="true" />
+                {x.state === 'success' ? <CheckIcon /> : <span className="spec-dot" style={{ background: `var(--ph-${x.state})` }} aria-hidden="true" />}
                 {x.label}
               </span>
               <span className="spec-session-time">{x.time}</span>
