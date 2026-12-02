@@ -59,7 +59,7 @@
   text-decoration: none;
   white-space: nowrap;
   cursor: default;
-  transition-property: background-color;
+  transition-property: background-color, box-shadow;
   transition-duration: var(--ph-duration-press);
   transition-timing-function: var(--ph-ease-out);
 }
@@ -72,6 +72,7 @@
 .item[data-hovered],
 .item[data-focused] {
   background: var(--ph-fill);
+  box-shadow: var(--ph-state-relief);
 }
 
 .item[data-pressed] {

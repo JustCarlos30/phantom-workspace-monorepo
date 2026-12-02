@@ -103,7 +103,7 @@
   letter-spacing: var(--ph-tracking-control);
   white-space: nowrap;
   cursor: default;
-  transition-property: background-color;
+  transition-property: background-color, box-shadow;
   transition-duration: var(--ph-duration-press);
   transition-timing-function: var(--ph-ease-out);
 }
@@ -111,6 +111,7 @@
 .option[data-hovered],
 .option[data-focused] {
   background: var(--ph-fill);
+  box-shadow: var(--ph-state-relief);
 }
 
 .option[data-pressed] {

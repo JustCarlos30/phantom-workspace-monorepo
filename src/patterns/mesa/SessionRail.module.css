@@ -13,6 +13,83 @@
   min-height: 0;
 }
 
+/* Cabecera: filtro y contraer, en la misma línea. Separa con gap, no con margen. */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  padding-bottom: var(--ph-inset-menu);
+}
+
+.filter {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Fila de sesión en dos líneas: título y, debajo, repositorio · agente. Cada línea se corta sola. */
+.lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  display: flex;
+  gap: var(--ph-gap-stack);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.agent {
+  flex: none;
+}
+
+/* Avance del plan: cifra tabular en tinta secundaria, sin color. */
+.plan {
+  color: var(--ph-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Riel contraído: una columna de botones por bloque, proveedores al pie. */
+.collapsed {
+  width: var(--ph-width-rail);
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.rail-blocks,
+.rail-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ph-gap-stack);
+}
+
+.rail-foot {
+  margin-top: auto;
+}
+
+.rail-item {
+  position: relative;
+  display: inline-flex;
+}
+
+.rail-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+
 /* Proveedores al fondo de la barra, como el pie de un cajón: alineación flex, no separación. */
 .providers {
   margin-top: auto;
@@ -28,8 +105,9 @@
   color: var(--ph-ink);
 }
 
-/* El repositorio: dato de apoyo, se corta antes que el título. */
+/* El repositorio: dato de apoyo, se corta antes que el título y que el agente. */
 .repo {
+  min-width: 0;
   max-width: var(--ph-measure-meta);
   overflow: hidden;
   text-overflow: ellipsis;

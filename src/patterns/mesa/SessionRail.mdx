@@ -18,6 +18,10 @@ La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume t
 
 - **Por estado, no por proyecto.** Te necesitan, Trabajando y En reposo. El repositorio es un dato de la fila, no un grupo.
 - **Bloques que se abren y se cierran.** Un `DisclosureGroup variant="divided"`: una línea fina entre bloques, sin plano propio porque el instrumento ya lo es. Las listas usan `inset="none"` para que el punto quede en la columna del icono de la cabecera.
+- **Filas que informan.** Dos líneas: título y, debajo, repositorio · agente. A la derecha, la palabra si te necesita, el plan (2/5) si trabaja con uno, si no hace cuánto cambió.
+- **Filtro arriba.** Filtra sesiones y mapa por título, repositorio, agente o estado; cada bloque cuenta lo que coincide.
+- **Acciones por fila.** Con `onSessionAction`, el botón «Más» aparece en hover o foco: abrir, detener o reanudar, renombrar y archivar.
+- **Riel.** `collapsed` (o `defaultCollapsed`) la reduce a un botón por bloque con su cuenta; pulsarlo abre la barra con ese bloque.
 - **Sin scroll.** Cada bloque muestra `rowsPerBlock` filas y resume el resto en «N más», que abre la búsqueda.
 - **Puntos planos.** `data-dots="plain"` quita el halo de los puntos: lo vivo lo cuenta el dock.
 - **Hoja.** `data-sheet` hace translúcidos el hover, el pulsado y la selección de filas y cabeceras, con el relieve del Badge. Ver ADR 0006.
@@ -29,15 +33,16 @@ La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume t
 
 ## Anatomía
 
+0. Cabecera: filtro y botón para contraer.
 1. Te necesitan: icono, título y Badge de atención con la cuenta.
 2. Trabajando y En reposo: icono, título y cuenta.
-3. Filas (`RowItem`): punto de estado, título y, a la derecha, la palabra de estado si te necesita o el repositorio.
+3. Filas (`RowItem` cómodas): punto de estado, título, repositorio · agente y, a la derecha, palabra, plan o tiempo; «Más» en hover.
 4. En el mapa: navegadores, notas, editores y terminales sueltas, con su icono.
 5. Proveedores, al pie: conexión en palabra (`Status`) y uso con `Meter`.
 
 ## Variantes y estados
 
-`Default` abre lo que te necesita y lo que trabaja; `Selected` marca una sesión; `Empty` cubre el espacio vacío; `Busy`, más de veinte sesiones; `AllOpen`, todos los bloques abiertos; `Matrix`, los tres materiales.
+`Default` abre lo que te necesita y lo que trabaja; `Selected` marca una sesión; `Empty` cubre el espacio vacío; `Busy`, más de veinte sesiones; `AllOpen`, todos los bloques abiertos; `WithActions`, `Filtered` y `Collapsed`; `Matrix`, los tres materiales.
 
 <Stories />
 
