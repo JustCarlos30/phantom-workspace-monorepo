@@ -9,9 +9,13 @@ COPY . .
 EXPOSE 6006
 CMD ["npm", "run", "storybook"]
 
+FROM deps AS verify
+COPY . .
+RUN npm run verify
+
 FROM deps AS build
 COPY . .
-RUN npm run build-storybook
+RUN npm run tokens:build && npm run build-storybook
 
 FROM nginx:alpine AS preview
 COPY --from=build /app/storybook-static /usr/share/nginx/html

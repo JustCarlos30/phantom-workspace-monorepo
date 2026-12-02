@@ -1,11 +1,41 @@
 import { Meta } from '@storybook/addon-docs/blocks';
 
-<Meta title="Foundations/Introducción" />
+<Meta title="Introducción/Bienvenida" />
 
 # Sistema de diseño de Phantom Workspace
 
-Este es el sistema de diseño de Phantom Workspace: la fuente común de fundamentos, componentes y criterios para construir la interfaz de forma coherente y accesible.
+Este es el sistema de diseño de Phantom Workspace: la fuente común de fundamentos, componentes y criterios para construir la interfaz de forma coherente y accesible. Está pensado para una app de escritorio densa y oscura, usada con terminales y agentes.
 
-La base visual será **v3, dirección A**.
+La base visual es **v3, dirección A**.
 
-Los estándares se definen a continuación.
+## Qué incluye
+
+- **Tokens** en formato DTCG (`tokens/*.tokens.json`), generados con Style Dictionary y expuestos como variables `--ph-*`.
+- **Componentes** construidos sobre React Aria Components y estilados con CSS Modules.
+- **Lineamientos** verificables sobre estilos, API, accesibilidad y gobernanza.
+
+## Cómo navegarlo
+
+- **Introducción:** esta página.
+- **Foundations:** color, tipografía, espaciado y demás fundamentos.
+- **Components:** un componente por página, con el mismo orden de secciones.
+- **Patterns:** soluciones que combinan varios componentes.
+- **Examples:** pantallas completas de referencia.
+
+## Lineamientos
+
+Las normas están en `docs/STANDARDS.md`. Las decisiones que las respaldan están en `docs/adr/`:
+
+- ADR 0001: React Aria Components.
+- ADR 0002: tokens DTCG con Style Dictionary.
+- ADR 0003: paleta v3 dirección A.
+- ADR 0004: enforcement estricto.
+
+## Cómo contribuir
+
+1. Lee `docs/STANDARDS.md`.
+2. Para un componente nuevo, copia `docs/templates/ComponentPage.mdx` y completa todas las secciones.
+3. Usa solo tokens semánticos o de componente; no uses valores literales.
+4. Escribe las stories: `Default`, `Playground`, una por estado y `Matrix`.
+5. Ejecuta `npm run verify` y el build de Storybook antes de abrir el PR.
+6. Si la decisión afecta a tokens, tema o API transversal, añade un ADR.

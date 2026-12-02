@@ -1,0 +1,58 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { TokenTable } from '../docs-kit/TokenTable';
+
+<Meta title="Foundations/Tipografía" />
+
+# Tipografía
+
+Geist para la interfaz y Geist Mono para código. La escala va de `display` a `code`; el tamaño mínimo permitido es **11px** (`micro`).
+
+## Escala
+
+export const roles = [
+  ['display', 'Display — título de pantalla'],
+  ['title', 'Title — título de sección'],
+  ['headline', 'Headline — encabezado de grupo'],
+  ['body', 'Body — texto de lectura y contenido'],
+  ['control', 'Control — etiquetas de botones y campos'],
+  ['support', 'Support — ayuda y metadatos'],
+  ['micro', 'Micro — mínimo 11px'],
+  ['code', 'const phantom = "Geist Mono";'],
+];
+
+<div>
+  {roles.map(([role, text]) => (
+    <p
+      key={role}
+      style={{
+        fontFamily: `var(--ph-type-${role}-family)`,
+        fontSize: `var(--ph-type-${role}-size)`,
+        lineHeight: `var(--ph-type-${role}-line-height)`,
+        fontWeight: `var(--ph-type-${role}-weight)`,
+        color: 'var(--ph-color-text-default)',
+        margin: 0,
+        padding: 'var(--ph-space-8) 0',
+      }}
+    >
+      {text}
+    </p>
+  ))}
+</div>
+
+## Tokens
+
+<TokenTable groups={['type']} />
+
+## Hacer / No hacer
+
+**Hacer**
+
+- Usar los roles de la escala completos (familia, tamaño, interlineado y peso).
+- Usar Geist Mono solo para código y valores técnicos.
+- Mantener 11px (`micro`) como mínimo absoluto.
+
+**No hacer**
+
+- Definir tamaños, pesos o familias sueltas fuera de los tokens.
+- Usar texto por debajo de 11px.
+- Usar `micro` para contenido que el usuario necesita leer con frecuencia.

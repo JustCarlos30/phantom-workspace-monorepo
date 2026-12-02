@@ -1,0 +1,62 @@
+{/*
+  PLANTILLA — no indexada por Storybook (vive en docs/, fuera de los globs de stories).
+  Para usarla: copiar a src/components/<Nombre>/<Nombre>.mdx, reemplazar <Nombre>
+  y completar cada sección en este orden. Ver docs/STANDARDS.md §6.
+*/}
+
+import { Meta, Title, Description, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as NombreStories from './Nombre.stories';
+
+<Meta of={NombreStories} />
+
+<Title />
+<Description />
+
+{/* 1. Propósito + estado */}
+
+## Propósito y estado
+
+{/* Una o dos frases: qué problema resuelve. */}
+
+**Estado:** `alpha` | `beta` | `stable` | `deprecated` {/* elegir uno; igual que en el JSDoc */}
+
+{/* 2. Default con controles */}
+
+<Primary />
+<Controls />
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** …
+- **No usar cuando:** … (indicar la alternativa)
+
+## Anatomía
+
+{/* Lista numerada de las partes (p. ej. 1 contenedor, 2 ícono, 3 etiqueta). */}
+
+## Variantes y estados
+
+{/* Incluye la story Matrix (variante × estado) y una story por estado. */}
+
+<Stories />
+
+## Accesibilidad
+
+- **Teclado:** teclas soportadas y su efecto.
+- **Roles:** rol ARIA y atributos.
+- **Foco:** dónde va el foco y cómo se muestra (tokens de foco).
+- **Anuncios:** qué anuncia un lector de pantalla.
+
+## Props
+
+<ArgTypes of={NombreStories} />
+
+## Tokens usados
+
+{/* Lista de tokens --ph-* semánticos y de componente que consume. */}
+
+## Hacer / No hacer
+
+| Hacer | No hacer |
+| ----- | -------- |
+| …     | …        |
