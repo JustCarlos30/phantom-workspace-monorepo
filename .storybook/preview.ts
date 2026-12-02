@@ -1,6 +1,8 @@
 import { withThemeByDataAttribute } from '@storybook/addon-themes';
 import type { Preview } from '@storybook/react-vite';
 import '../src/styles/global.css';
+import '../src/foundations/fonts.css';
+import '../src/foundations/tokens.css';
 
 const preview: Preview = {
   tags: ['autodocs'],
@@ -16,7 +18,23 @@ const preview: Preview = {
     docs: { toc: true },
     options: {
       storySort: {
-        order: ['Introducción', 'Foundations', 'Components', 'Patterns', 'Examples'],
+        order: [
+          'Foundations',
+          [
+            'Introducción',
+            'Color',
+            ['Principios', 'Contrato de uso', 'Neutros y fondos', 'Colores de sistema', 'Ambiente', 'Estados', 'Alertas', 'Terminal'],
+            'Material',
+            ['Vidrio y profundidad'],
+            'Tipografía',
+            'Forma',
+            'Espaciado',
+            'Movimiento',
+          ],
+          'Components',
+          'Patterns',
+          'Examples',
+        ],
       },
     },
     viewport: {

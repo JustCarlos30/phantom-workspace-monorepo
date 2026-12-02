@@ -1,58 +1,28 @@
-import { Meta } from '@storybook/addon-docs/blocks';
-import { TokenTable } from '../docs-kit/TokenTable';
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { TypeSpecimen } from './TypeSpecimen';
 
 <Meta title="Foundations/Tipografía" />
 
 # Tipografía
 
-Geist para la interfaz y Geist Mono para código. La escala va de `display` a `code`; el tamaño mínimo permitido es **11px** (`micro`).
+Familias libres y empaquetadas, ni Inter ni Geist. Tamaños fijos en rem, sin tipografía fluida; elige sans y mono con los conmutadores.
 
-## Escala
+<Unstyled>
+  <TypeSpecimen />
+</Unstyled>
 
-export const roles = [
-  ['display', 'Display — título de pantalla'],
-  ['title', 'Title — título de sección'],
-  ['headline', 'Headline — encabezado de grupo'],
-  ['body', 'Body — texto de lectura y contenido'],
-  ['control', 'Control — etiquetas de botones y campos'],
-  ['support', 'Support — ayuda y metadatos'],
-  ['micro', 'Micro — mínimo 11px'],
-  ['code', 'const phantom = "Geist Mono";'],
-];
-
-<div>
-  {roles.map(([role, text]) => (
-    <p
-      key={role}
-      style={{
-        fontFamily: `var(--ph-type-${role}-family)`,
-        fontSize: `var(--ph-type-${role}-size)`,
-        lineHeight: `var(--ph-type-${role}-line-height)`,
-        fontWeight: `var(--ph-type-${role}-weight)`,
-        color: 'var(--ph-color-text-default)',
-        margin: 0,
-        padding: 'var(--ph-space-8) 0',
-      }}
-    >
-      {text}
-    </p>
-  ))}
-</div>
-
-## Tokens
-
-<TokenTable groups={['type']} />
-
-## Hacer / No hacer
-
-**Hacer**
-
-- Usar los roles de la escala completos (familia, tamaño, interlineado y peso).
-- Usar Geist Mono solo para código y valores técnicos.
-- Mantener 11px (`micro`) como mínimo absoluto.
-
-**No hacer**
-
-- Definir tamaños, pesos o familias sueltas fuera de los tokens.
-- Usar texto por debajo de 11px.
-- Usar `micro` para contenido que el usuario necesita leer con frecuencia.
+<table>
+  <thead>
+    <tr><th>Rol</th><th>Especificación</th><th>Token</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>display</td><td>600 · 28/34 · −0,02em</td><td><code>--ph-type-display</code></td></tr>
+    <tr><td>title</td><td>600 · 20/26 · −0,015em</td><td><code>--ph-type-title</code></td></tr>
+    <tr><td>headline</td><td>600 · 16/22 · −0,01em</td><td><code>--ph-type-headline</code></td></tr>
+    <tr><td>body</td><td>400 · 14/20</td><td><code>--ph-type-body</code></td></tr>
+    <tr><td>control</td><td>500 · 14/20</td><td><code>--ph-type-control</code></td></tr>
+    <tr><td>support</td><td>400 · 13/18</td><td><code>--ph-type-support</code></td></tr>
+    <tr><td>micro</td><td>500 · 12/16 · 0,01em</td><td><code>--ph-type-micro</code></td></tr>
+    <tr><td>code</td><td>400 · 13/20 · mono</td><td><code>--ph-type-code</code></td></tr>
+  </tbody>
+</table>

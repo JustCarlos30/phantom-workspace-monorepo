@@ -1,7 +1,16 @@
 {
-  "extends": ["stylelint-config-standard"],
-  "plugins": ["stylelint-declaration-strict-value"],
-  "ignoreFiles": ["src/tokens/tokens.css"],
+  "extends": [
+    "stylelint-config-standard"
+  ],
+  "plugins": [
+    "stylelint-declaration-strict-value"
+  ],
+  "ignoreFiles": [
+    "src/tokens/tokens.css",
+    "src/foundations/tokens.css",
+    "src/foundations/fonts.css",
+    "src/foundations/specimen.css"
+  ],
   "rules": {
     "color-no-hex": true,
     "color-named": "never",
@@ -26,7 +35,14 @@
         "z-index"
       ],
       {
-        "ignoreValues": ["0", "inherit", "currentColor", "transparent", "none", "auto"],
+        "ignoreValues": [
+          "0",
+          "inherit",
+          "currentColor",
+          "transparent",
+          "none",
+          "auto"
+        ],
         "message": "Usa un token var(--ph-*) en lugar de ${value} para ${property}."
       }
     ]

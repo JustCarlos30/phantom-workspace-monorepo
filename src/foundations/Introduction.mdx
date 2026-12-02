@@ -1,41 +1,29 @@
 import { Meta } from '@storybook/addon-docs/blocks';
 
-<Meta title="Introducción/Bienvenida" />
+<Meta title="Foundations/Introducción" />
 
 # Sistema de diseño de Phantom Workspace
 
-Este es el sistema de diseño de Phantom Workspace: la fuente común de fundamentos, componentes y criterios para construir la interfaz de forma coherente y accesible. Está pensado para una app de escritorio densa y oscura, usada con terminales y agentes.
+Es la fuente común de fundamentos, componentes y criterios para construir Phantom Workspace de forma coherente y accesible. La dirección es profundidad y vidrio: neutros casi negros, ocho colores de sistema fuertes y el color de cada proyecto como ambiente. Cada página sigue la misma plantilla, Regla, espécimen, Uso y Tokens, y los valores viven en `src/foundations/tokens.css`.
 
-La base visual es **v3, dirección A**.
+## Mapa
 
-## Qué incluye
+- **Color › Principios**: las cinco reglas del color y una escena completa.
+- **Color › Neutros y fondos**: capas de fondo, niveles de texto, rellenos y separadores.
+- **Color › Colores de sistema**: los ocho tonos, vivo y texto, y cómo añadir uno.
+- **Color › Ambiente**: el color del proyecto, qué lo sigue y qué no.
+- **Color › Estados**: estados de control y de proceso.
+- **Color › Alertas**: información, éxito, aviso y peligro.
+- **Color › Terminal**: los 16 ANSI, sintaxis, diff y roles.
+- **Material › Vidrio y profundidad**: el vidrio de lo que flota y su respaldo opaco.
+- **Tipografía**: candidatas de sans y mono y roles de texto.
 
-- **Tokens** en formato DTCG (`tokens/*.tokens.json`), generados con Style Dictionary y expuestos como variables `--ph-*`.
-- **Componentes** construidos sobre React Aria Components y estilados con CSS Modules.
-- **Lineamientos** verificables sobre estilos, API, accesibilidad y gobernanza.
+## Lo que falta
 
-## Cómo navegarlo
-
-- **Introducción:** esta página.
-- **Foundations:** color, tipografía, espaciado y demás fundamentos.
-- **Components:** un componente por página, con el mismo orden de secciones.
-- **Patterns:** soluciones que combinan varios componentes.
-- **Examples:** pantallas completas de referencia.
-
-## Lineamientos
-
-Las normas están en `docs/STANDARDS.md`. Las decisiones que las respaldan están en `docs/adr/`:
-
-- ADR 0001: React Aria Components.
-- ADR 0002: tokens DTCG con Style Dictionary.
-- ADR 0003: paleta v3 dirección A.
-- ADR 0004: enforcement estricto.
-
-## Cómo contribuir
-
-1. Lee `docs/STANDARDS.md`.
-2. Para un componente nuevo, copia `docs/templates/ComponentPage.mdx` y completa todas las secciones.
-3. Usa solo tokens semánticos o de componente; no uses valores literales.
-4. Escribe las stories: `Default`, `Playground`, una por estado y `Matrix`.
-5. Ejecuta `npm run verify` y el build de Storybook antes de abrir el PR.
-6. Si la decisión afecta a tokens, tema o API transversal, añade un ADR.
+1. Decidir la tipografía: sans y mono.
+2. Forma: radios y bordes.
+3. Elevación y sombras.
+4. Espaciado y densidad.
+5. Iconografía.
+6. Movimiento.
+7. Después, componentes.

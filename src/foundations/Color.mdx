@@ -1,62 +1,26 @@
-import { Meta } from '@storybook/addon-docs/blocks';
-import { TokenTable, ContrastTable } from '../docs-kit/TokenTable';
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { ColorSpecimen, PrincipiosTokens, PrincipiosUso } from './ColorSpecimen';
 
-<Meta title="Foundations/Color" />
+<Meta title="Foundations/Color/Principios" />
 
-# Color
+# Principios del color
 
-Paleta neutra y oscura. El color es información: los neutrales construyen la interfaz y el color queda reservado para el estado y el acento.
+## Regla
 
-Los valores se leen de los tokens reales; usa siempre la variable `--ph-*`, nunca el primitivo.
+Neutros casi acromáticos, ocho colores de sistema fuertes y un ambiente por proyecto que tiñe apenas el lienzo y el vidrio de lo que flota. La acción va en tinta; oscuro por defecto, con claro par.
 
-## Regla de color
+<Unstyled>
+  <ColorSpecimen />
+</Unstyled>
 
-**El color solo aparece en un punto, un ícono o una palabra de estado.** Nunca en fondos de bloque, bordes de tarjeta ni superficies completas.
+## Uso
 
-## Fondos y superficies
+<Unstyled>
+  <PrincipiosUso />
+</Unstyled>
 
-<TokenTable groups={['color.bg', 'color.surface', 'color.well']} />
+## Tokens
 
-## Texto
-
-<TokenTable groups={['color.text']} />
-
-### Contraste sobre `surface`
-
-Contraste WCAG calculado a partir de los tokens sobre `--ph-color-surface-default`.
-
-<ContrastTable foregrounds={['color.text.default', 'color.text.muted', 'color.text.subtle', 'color.accent.default', 'color.status.attention', 'color.status.danger', 'color.status.success', 'color.status.working']} />
-
-`color.text.inverse` solo se usa sobre el acento:
-
-<ContrastTable background="color.accent.default" foregrounds={['color.text.inverse']} />
-
-## Bordes
-
-<TokenTable groups={['color.border']} />
-
-## Estado
-
-<TokenTable groups={['color.status']} />
-
-## Acento
-
-<TokenTable groups={['color.accent']} />
-
-## Foco
-
-<TokenTable groups={['color.focus', 'focus']} />
-
-## Hacer / No hacer
-
-**Hacer**
-
-- Usar `--ph-color-text-default` para el texto principal y `muted` / `subtle` para jerarquía.
-- Marcar el estado con un punto, un ícono o una palabra coloreada.
-- Mostrar siempre el foco con borde y anillo.
-
-**No hacer**
-
-- Pintar fondos, bordes o tarjetas completas con colores de estado.
-- Usar `subtle` para información imprescindible: revisa su contraste.
-- Usar valores hexadecimales o primitivos (`prim.*`) directamente.
+<Unstyled>
+  <PrincipiosTokens />
+</Unstyled>
