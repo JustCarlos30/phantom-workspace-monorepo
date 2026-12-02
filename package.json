@@ -9,6 +9,13 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/onest": "5.3.1",
+    "@fontsource-variable/wix-madefor-display": "5.3.0",
+    "@fontsource-variable/wix-madefor-text": "5.3.0",
+    "@fontsource/commit-mono": "5.3.0",
+    "@fontsource/maple-mono": "5.3.0",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },

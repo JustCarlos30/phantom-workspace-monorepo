@@ -1,0 +1,357 @@
+.spec {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  padding: 24px;
+  background: var(--ph-canvas);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.spec *,
+.spec *::before,
+.spec *::after {
+  box-sizing: border-box;
+}
+
+.spec-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin-bottom: 32px;
+}
+
+.spec-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spec-control-label {
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  color: var(--ph-ink-2);
+}
+
+.spec-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  background: var(--ph-fill);
+  border-radius: 8px;
+}
+
+.spec-segmented button {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  cursor: pointer;
+}
+
+.spec-segmented button:hover {
+  color: var(--ph-ink);
+  background: var(--ph-fill-hover);
+}
+
+.spec-segmented button[aria-pressed="true"] {
+  background: var(--ph-surface);
+  color: var(--ph-ink);
+}
+
+.spec button:focus-visible,
+.spec a:focus-visible,
+.spec [tabindex]:focus-visible {
+  outline: 2px solid var(--ph-focus);
+  outline-offset: 2px;
+}
+
+.spec-section {
+  margin-top: 40px;
+}
+
+.spec-section:first-of-type {
+  margin-top: 0;
+}
+
+.spec-h {
+  margin: 0 0 4px;
+  font: var(--ph-type-title);
+  letter-spacing: var(--ph-tracking-title);
+  color: var(--ph-ink);
+}
+
+.spec-lede {
+  margin: 0 0 16px;
+  font: var(--ph-type-support);
+  color: var(--ph-ink-2);
+}
+
+.spec-meta {
+  font: var(--ph-type-support);
+  color: var(--ph-ink-2);
+}
+
+.spec-mono {
+  font: var(--ph-type-code);
+}
+
+/* Muestras */
+.spec-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 16px;
+}
+
+.spec-swatch-chip {
+  height: 48px;
+  border-radius: 8px;
+  border: 1px solid var(--ph-border);
+}
+
+.spec-swatch-name {
+  margin-top: 8px;
+  font: var(--ph-type-control);
+}
+
+/* Marca en uso */
+.spec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.spec-btn {
+  min-height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  font: var(--ph-type-control);
+  cursor: pointer;
+}
+
+.spec-btn-primary {
+  background: var(--ph-brand);
+  color: var(--ph-on-brand);
+}
+
+.spec-btn-primary:hover {
+  background: var(--ph-brand-hover);
+}
+
+.spec-btn-secondary {
+  background: var(--ph-fill);
+  color: var(--ph-ink);
+}
+
+.spec-btn-secondary:hover {
+  background: var(--ph-fill-hover);
+}
+
+.spec-btn-secondary:active {
+  background: var(--ph-fill-press);
+}
+
+.spec-link {
+  color: var(--ph-brand-ink);
+  font: var(--ph-type-control);
+  text-underline-offset: 2px;
+}
+
+.spec-focus-demo {
+  outline: 2px solid var(--ph-focus);
+  outline-offset: 2px;
+}
+
+.spec-list {
+  margin: 16px 0 0;
+  padding: 4px;
+  list-style: none;
+  max-width: 480px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+}
+
+.spec-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+
+.spec-list li[aria-current="true"] {
+  background: var(--ph-brand-soft);
+}
+
+/* Estados */
+.spec-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spec-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--ph-type-control);
+  color: var(--ph-ink);
+}
+
+.spec-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Objetos */
+.spec-obj-scroll {
+  overflow-x: auto;
+}
+
+.spec-obj-grid {
+  display: grid;
+  grid-template-columns: 72px repeat(9, minmax(88px, 1fr));
+  gap: 4px;
+  min-width: 900px;
+}
+
+.spec-obj-cell {
+  min-height: 48px;
+  padding: 8px;
+  border-radius: 4px;
+  font: var(--ph-type-support);
+}
+
+.spec-obj-label {
+  display: flex;
+  align-items: center;
+  font: var(--ph-type-micro);
+  color: var(--ph-ink-2);
+}
+
+/* Escena de lienzo */
+.spec-canvas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
+  gap: 24px;
+  padding: 24px;
+  background: var(--ph-canvas);
+  border: 1px solid var(--ph-border);
+  border-radius: 12px;
+}
+
+.spec-panel {
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--ph-surface);
+  border: 1px solid var(--ph-border);
+  border-radius: 8px;
+}
+
+.spec-panel[aria-current="true"] {
+  outline: 2px solid var(--ph-focus);
+  outline-offset: 2px;
+}
+
+.spec-panel-title {
+  margin: 0 0 8px;
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.spec-term {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--ph-well);
+  border-radius: 4px;
+  font: var(--ph-type-code);
+  color: var(--ph-ink);
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+/* Tipografía */
+.spec-roles {
+  display: grid;
+  gap: 24px;
+}
+
+.spec-role {
+  display: grid;
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: 8px 24px;
+  align-items: baseline;
+}
+
+@media (max-width: 640px) {
+  .spec-role {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.spec-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 32px;
+}
+
+.spec-compare > div {
+  min-width: 0;
+}
+
+.spec-para {
+  max-width: 68ch;
+  margin: 12px 0 0;
+  font: var(--ph-type-body);
+}
+
+.spec-num {
+  border-collapse: collapse;
+  font: var(--ph-type-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.spec-num th,
+.spec-num td {
+  padding: 4px 16px 4px 0;
+  text-align: left;
+}
+
+.spec-num td.spec-r,
+.spec-num th.spec-r {
+  text-align: right;
+}
+
+.spec-num th {
+  font: var(--ph-type-micro);
+  color: var(--ph-ink-2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spec-segmented button,
+  .spec-btn {
+    transition: background-color 120ms ease-out, color 120ms ease-out;
+  }
+}
+
+@media (max-width: 480px) {
+  .spec {
+    padding: 16px;
+  }
+}
