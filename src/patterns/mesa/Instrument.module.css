@@ -43,7 +43,7 @@
   inset: 0;
   padding: var(--ph-line);
   border-radius: inherit;
-  background: var(--ph-glass-edge);
+  background: var(--ph-satin-edge);
   content: "";
   pointer-events: none;
   mask:

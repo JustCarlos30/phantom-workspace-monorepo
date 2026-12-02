@@ -1,3 +1,4 @@
+/* Relleno de menú (4) con radio de ventana: las filas quedan concéntricas con el borde del instrumento. */
 .root {
   display: flex;
   flex-direction: column;
@@ -7,40 +8,48 @@
   overflow: hidden;
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ph-gap-inline);
-  padding: var(--ph-space-4) var(--ph-space-4) var(--ph-space-4) var(--ph-inset-row);
-}
-
-.label {
-  color: var(--ph-ink-2);
-  font: var(--ph-type-micro);
-  letter-spacing: var(--ph-tracking-micro);
-}
-
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-space-8);
   min-height: 0;
-  padding-bottom: var(--ph-space-4);
 }
 
-/* Lo que te necesita: su palabra en tinta, sin color; el color ya está en el punto. */
+/* Título de grupo: palabra y conteo, sin peso; el conteo en cifras tabulares. */
+.heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ph-space-6);
+}
+
+.count {
+  color: var(--ph-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lo que te necesita: su palabra en tinta; el color ya está en el punto. */
 .need {
   color: var(--ph-ink);
 }
 
-.rest {
+/* El repositorio: dato de apoyo, se corta antes que el título. */
+.repo {
+  max-width: calc(var(--ph-space-48) * 1.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet {
   color: var(--ph-ink-3);
 }
 
 .empty {
   margin: 0;
-  padding: var(--ph-space-8) var(--ph-inset-row) var(--ph-space-12);
+  padding: var(--ph-space-12) var(--ph-inset-row);
   color: var(--ph-ink-3);
   font: var(--ph-type-support);
+}
+
+/* Puntos planos en la barra: sin halo ni pulso. La barra se lee de un vistazo; lo vivo lo cuenta el dock. */
+.list [data-status] {
+  box-shadow: none;
+  animation: none;
 }

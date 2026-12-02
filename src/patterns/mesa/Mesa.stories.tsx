@@ -60,7 +60,6 @@ function Mesa({ scene, material }: MesaProps) {
         className={styles.rail}
         projects={projects}
         sessions={list}
-        activeProjectId={activeProjectId}
         selectedId={selectedId}
         onSelect={setSelectedId}
       />
@@ -83,7 +82,7 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'glass' },
+  args: { scene: 'trabajando', material: 'satin' },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
@@ -93,13 +92,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Trabajando, con vidrio. */
+/** Trabajando, en satín. */
 export const Default: Story = {};
 export const Playground: Story = { args: { scene: 'cargada' } };
 /** Proyecto recién abierto: el Titi grande es el de la escena; el dock no lleva otro. */
 export const Vacia: Story = { args: { scene: 'vacia' } };
 /** Los mismos instrumentos en sólido, para comparar con el vidrio. */
 export const Solido: Story = { args: { material: 'solid' } };
+/** Vidrio en los tres instrumentos, para comparar. */
+export const Vidrio: Story = { args: { material: 'glass' } };
 /** Satín: opaco, con el color del proyecto en el brillo de arriba y un canto de luz. Para lo que se queda en pantalla. */
 export const Satin: Story = { args: { material: 'satin' } };
 /** Más de veinte sesiones: la barra no hace scroll, resume lo que reposa y cuenta lo que sobra. */

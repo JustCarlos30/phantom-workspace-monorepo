@@ -65,7 +65,9 @@
   --ph-on-sys: oklch(0.14 0.004 265);
 
   --ph-ambient-near: 9%;
-  --ph-satin-tint: 10%;
+  --ph-satin-tint: 6%;
+  --ph-satin-base: var(--ph-bg-elevated);
+  --ph-satin-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.9), oklch(0 0 0 / 0.06));
   --ph-ambient-far: 5%;
 
   --ph-glass-bg: oklch(1 0 0 / 0.46);
@@ -140,7 +142,9 @@
   --ph-on-sys: oklch(0.14 0.004 265);
 
   --ph-ambient-near: 20%;
-  --ph-satin-tint: 16%;
+  --ph-satin-tint: 7%;
+  --ph-satin-base: color-mix(in oklab, var(--ph-bg-elevated) 55%, var(--ph-canvas));
+  --ph-satin-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.11), oklch(1 0 0 / 0.02));
   --ph-ambient-far: 11%;
 
   --ph-glass-bg: oklch(0.24 0.006 265 / 0.34);
