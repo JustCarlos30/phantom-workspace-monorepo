@@ -1,0 +1,30 @@
+.root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layer {
+  --tile: calc(var(--ph-canvas-grid-size) * var(--m, 1));
+  --dots: radial-gradient(circle, var(--ph-canvas-grid-color) var(--ph-canvas-grid-dot), transparent 0);
+  --lines:
+    linear-gradient(to right, var(--ph-canvas-grid-color) var(--ph-canvas-grid-line), transparent 0),
+    linear-gradient(to bottom, var(--ph-canvas-grid-color) var(--ph-canvas-grid-line), transparent 0);
+  --size: var(--tile) var(--tile);
+  --pos-dots: calc(var(--x) - var(--tile) / 2) calc(var(--y) - var(--tile) / 2);
+  --pos-lines: var(--x) var(--y);
+
+  position: absolute;
+  inset: 0;
+  background-size: var(--size);
+}
+
+.root[data-variant="dots"] .layer {
+  background-image: var(--dots);
+  background-position: var(--pos-dots);
+}
+
+.root[data-variant="lines"] .layer {
+  background-image: var(--lines);
+  background-position: var(--pos-lines);
+}

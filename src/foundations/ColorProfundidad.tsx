@@ -241,8 +241,8 @@ export function ProfundidadUso() {
         {
           ejemplo: (
             <nav className="spec-dock ph-glass" aria-label="Dock de ejemplo" style={{ position: 'relative', left: 'auto', bottom: 'auto', transform: 'none' }}>
-              <button type="button" className="spec-icon-btn" aria-label="Terminal"><Icon>{DOCK[0][1]}</Icon></button>
-              <button type="button" className="spec-icon-btn" aria-label="Nota"><Icon>{DOCK[2][1]}</Icon></button>
+              <button type="button" className="spec-icon-btn" aria-label="Terminal"><Icon>{DOCK[0]?.[1]}</Icon></button>
+              <button type="button" className="spec-icon-btn" aria-label="Nota"><Icon>{DOCK[2]?.[1]}</Icon></button>
             </nav>
           ),
           texto: 'Dock, barra superior, menús y popovers: lo que flota sobre el lienzo va en vidrio.',

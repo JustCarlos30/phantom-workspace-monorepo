@@ -1,0 +1,75 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as CanvasStories from './Canvas.stories';
+
+<Meta of={CanvasStories} />
+
+<Title />
+
+## Propósito y estado
+
+El canvas muestra el **trabajo** de un workspace —tareas, cards y sus contratos—, no ventanas. Es una vista de solo lectura con datos mock que prepara el terreno para operar el trabajo desde el canvas.
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Trabajo, no ventanas.** Cada nodo es una tarea o una card de Phantom con su estado, modelo, scope, checks y presupuesto. No hay ventanas que acomodar.
+- **Layout derivado.** Las posiciones salen del estado mediante una función pura (`deriveLayout`): columnas por ciclo de vida (Ready → Running → Review/Blocked → Completed), filas ordenadas por dependencias, y las cards coordinadas como un marco que agrupa a sus hijos. Las tareas canceladas se ocultan por defecto. Nadie mueve nodos a mano y el layout nunca se solapa.
+- **Zoom semántico.** La escala decide cuánta información se muestra: `far` (menos de 0.6) versión mínima con punto de estado, título y resumen de checks en tipografía del plano ampliada; `mid` (0.6–1.2) añade lane, modelo, archivos y presupuesto; `near` (1.2 o más) añade la lista de archivos, los checks y el motivo de bloqueo. El alto de cada nodo sigue al detalle, sin huecos. Hay histéresis de ±0.05 en los umbrales.
+- **Motor.** La cámara vive fuera de React y se escribe en un único bucle `requestAnimationFrame`; durante pan y zoom React no re-renderiza. Solo se montan los nodos visibles más una pantalla de margen. Detalle en `ENGINE.md`.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** se necesita ver el panorama del trabajo de un workspace y cómo se relacionan sus tareas.
+- **No usar cuando:** se necesita operar una terminal o un agente (usar su panel), ni para listas planas de tareas (usar una tabla).
+
+## Anatomía
+
+1. Cabecera: nombre del workspace, rama, conteo por estado, «Necesita de ti: N» y controles de zoom.
+2. Viewport: fondo con rejilla (`dots`, `lines` o `none`); se arrastra o se usa la rueda para mover (pan).
+3. Títulos de columna en el plano: Lista, En curso, Revisión/Bloqueada, Completada.
+4. Marco de card coordinada, con su título y estado.
+5. Nodo de tarea.
+6. Arista de dependencia con flecha (de la dependencia a la tarea que depende de ella).
+7. Indicadores de atención en el borde para lo bloqueado o en revisión fuera de vista.
+
+## Variantes y estados
+
+La story `Matrix` cruza estado × nivel de detalle del nodo. `Default` arranca ajustado; `Playground` sobrescribe las variables `--ph-canvas-*` en línea. `Far`, `Mid` y `Near` fijan el zoom; `Blocked` enfoca la tarea bloqueada a zoom near; `Empty` y `Busy` cubren el workspace vacío y uno con más de 20 tareas. `Dots`, `Lines` y `NoBackground` cubren el fondo; `Attention`, los indicadores de borde; `FlyTo`, la transición de cámara; `ReducedMotion`, el movimiento reducido; `Stress100/500/1000`, el rendimiento con datos generados por semilla; `MultiRepo`, diez repos con un canvas montado a la vez.
+
+<Stories />
+
+## Accesibilidad
+
+- **Teclado:** el plano es enfocable; con el plano enfocado, `+`/`−` acercan y alejan, `0` vuelve al 100 %, `1` ajusta y las flechas mueven. Mantener Espacio y arrastrar mueve sobre cualquier cosa. Cada nodo montado es enfocable con Tab. Botones de zoom e indicadores son botones de React Aria. El canvas no captura atajos globales.
+- **Roles:** el canvas es una `region`; el plano es un `group` con instrucciones en `aria-describedby`; cada nodo es un `group` con nombre accesible `título, estado, checks pasados`; el presupuesto es un `progressbar`; los indicadores se nombran como «2 bloqueadas a la derecha».
+- **Foco:** anillo con los tokens de foco. Al enfocar un nodo fuera de vista, la cámara lo trae; un indicador vuela al nodo y lo enfoca. Si el nodo enfocado se desmonta, el foco vuelve al plano.
+- **Anuncios:** el nombre del nodo incluye el estado. Los estados `blocked` y `review` muestran además la palabra de estado; el color solo acompaña como punto o palabra.
+- **Movimiento:** con `prefers-reduced-motion` (o la prop `reducedMotion`) la cámara es instantánea, sin inercia, sin pulso ni fundidos.
+
+## Props
+
+<ArgTypes of={CanvasStories} />
+
+## Tokens usados
+
+- Canvas: `--ph-canvas-line-width`, `--ph-canvas-node-width`, `--ph-canvas-background`, `--ph-canvas-grid-size`, `--ph-canvas-grid-color`, `--ph-canvas-grid-dot`, `--ph-canvas-grid-line`, `--ph-canvas-edge-width`, `--ph-canvas-edge-color`, `--ph-canvas-region-fill`, `--ph-canvas-region-stroke`, `--ph-canvas-column-color`, `--ph-canvas-far-*`, `--ph-canvas-indicator-*`, `--ph-canvas-motion-*` (`scale`, `fly`, `zoom`, `inertia`, `band`).
+- Semánticos: `--ph-color-bg-default`, `--ph-color-surface-*`, `--ph-color-well-default`, `--ph-color-text-*`, `--ph-color-border-hairline`, `--ph-color-status-*` (solo punto o palabra de estado), `--ph-color-focus-edge`, `--ph-focus-ring-width`, `--ph-type-*`, `--ph-space-*`, `--ph-size-control-*`, `--ph-radius-*`, `--ph-motion-*`.
+
+## Hacer / No hacer
+
+| Hacer | No hacer |
+| ----- | -------- |
+| Derivar el layout del estado del workspace. | Guardar posiciones a mano por nodo. |
+| Mostrar el estado con punto y palabra. | Pintar el nodo o su texto con el color de estado. |
+| Elegir el detalle según el zoom. | Mostrar todo el detalle a toda escala. |
+
+## Hoja de ruta
+
+- **v0 (actual):** vista de solo lectura con datos mock.
+- **v1:** acciones y atención sobre las tareas.
+- **v2:** planear la card en el canvas, con validación de scopes solapados.
+- **v3:** agentes operando el canvas y replay.

@@ -1,0 +1,47 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { TokenTable } from '../docs-kit/TokenTable';
+
+<Meta title="Foundations/Movimiento" />
+
+# Movimiento
+
+El movimiento confirma una acción o indica actividad; nunca decora. Todas las transiciones comparten una curva y pocas duraciones.
+
+## Duraciones
+
+<TokenTable groups={['motion.duration']} />
+
+- **fast**: cambios de estado de controles (hover, pulsado).
+- **base**: aparición y cierre de elementos flotantes.
+- **spin**: giro continuo de un indicador de carga.
+- **pulse**: pulso lento de un indicador en curso.
+
+## Easing
+
+<TokenTable groups={['motion.easing']} />
+
+## Movimiento reducido
+
+Respeta `prefers-reduced-motion: reduce`: desactiva las transiciones y animaciones decorativas. Los indicadores de estado (giro, pulso) deben sustituirse por una versión estática que siga comunicando el estado.
+
+```css
+@media (prefers-reduced-motion: reduce) {
+  .elemento {
+    transition-duration: 0s;
+    animation: none;
+  }
+}
+```
+
+## Hacer / No hacer
+
+**Hacer**
+
+- Usar `--ph-motion-duration-*` y `--ph-motion-easing-standard`.
+- Ofrecer una alternativa estática con movimiento reducido.
+
+**No hacer**
+
+- Definir duraciones o curvas propias.
+- Animar propiedades de diseño (ancho, alto) en interacciones frecuentes.
+- Depender solo del movimiento para comunicar un estado.
