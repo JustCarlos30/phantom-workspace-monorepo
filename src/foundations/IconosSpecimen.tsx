@@ -77,7 +77,6 @@ const CONCEPTS: [Concept, string][] = [
 type IconSize = 'sm' | 'md' | 'lg';
 type StrokeKey = '1.25' | '1.5' | '1.75' | '2';
 type IconStyle = 'line' | 'fill' | 'duotone';
-type Guides = 'off' | 'on';
 
 const PX: Record<IconSize, number> = { sm: 14, md: 16, lg: 20 };
 
@@ -89,9 +88,6 @@ const STROKE_OPTIONS: { value: StrokeKey; label: string }[] = [
 ];
 const STYLE_OPTIONS: { value: IconStyle; label: string }[] = [
   { value: 'line', label: 'Línea' }, { value: 'fill', label: 'Relleno' }, { value: 'duotone', label: 'Duotono' },
-];
-const GUIDE_OPTIONS: { value: Guides; label: string }[] = [
-  { value: 'off', label: 'Sin guías' }, { value: 'on', label: 'Cajas' },
 ];
 
 interface View {
@@ -120,7 +116,8 @@ interface Family {
   render: (c: Concept, o: Opts) => ReactNode;
   /** Qué se está viendo realmente con los controles actuales. */
   eff: (style: IconStyle, stroke: number) => string;
-  ficha: [string, string][];
+  /** [nº de iconos, estilos, licencia, carácter] */
+  ficha: [string, string, string, string];
 }
 
 const LU: Record<Concept, Fn<{ size?: number; strokeWidth?: number }>> = {
@@ -199,13 +196,7 @@ const FAMILIES: Family[] = [
       return <I size={o.px} strokeWidth={o.stroke} />;
     },
     eff: lineEff,
-    ficha: [
-      ['Iconos', 'Más de 1 500 (cifra aproximada).'],
-      ['Estilos y pesos', 'Solo línea; trazo libre (strokeWidth), 2 por defecto.'],
-      ['Licencia', 'ISC.'],
-      ['Carácter', 'Geométrico y neutro, esquinas y remates redondeados. Heredero de Feather: limpio pero algo genérico; no se parece a SF Symbols ni a One UI en el peso variable.'],
-      ['Riesgo', 'Bajo. Mantenimiento muy activo y buena cobertura de desarrollo (terminal, git-branch, bot). Sin variante rellena para el estado seleccionado.'],
-    ],
+    ficha: ['+1 500', 'Línea, trazo libre', 'ISC', 'Geométrico y neutro, limpio pero algo genérico.'],
   },
   {
     id: 'phosphor',
@@ -219,13 +210,7 @@ const FAMILIES: Family[] = [
     },
     eff: (style, stroke) =>
       style === 'fill' ? 'Fill' : style === 'duotone' ? 'Duotone' : `Línea · peso ${phWeight(stroke)}`,
-    ficha: [
-      ['Iconos', 'Unos 1 500 conceptos × 6 pesos (cifra aproximada).'],
-      ['Estilos y pesos', 'thin, light, regular, bold, fill y duotone; el trazo es por peso, no continuo (light ≈ 1.1, regular = 1.5, bold ≈ 2.25 en 24 px).'],
-      ['Licencia', 'MIT.'],
-      ['Carácter', 'Redondeado y amable, formas algo más llenas. La familia con pesos más parecida a la lógica de SF Symbols; el relleno sirve para el estado seleccionado.'],
-      ['Riesgo', 'Bajo-medio. Cobertura correcta (terminal, git-branch, robot); el ritmo de lanzamientos es más lento que el de Lucide o Tabler.'],
-    ],
+    ficha: ['~1 500 × 6 pesos', 'Seis pesos, relleno y duotono', 'MIT', 'Redondeado y amable, formas algo más llenas.'],
   },
   {
     id: 'tabler',
@@ -237,13 +222,7 @@ const FAMILIES: Family[] = [
       return <I size={o.px} stroke={o.stroke} />;
     },
     eff: lineEff,
-    ficha: [
-      ['Iconos', 'Más de 5 000 de contorno, más un conjunto relleno aparte (cifra aproximada).'],
-      ['Estilos y pesos', 'Contorno con trazo libre (stroke), 2 por defecto. El relleno vive en iconos distintos (Filled), no en una prop.'],
-      ['Licencia', 'MIT.'],
-      ['Carácter', 'Geométrico y técnico, trazo uniforme con remates redondeados; algo más denso y «de herramienta» que One UI o SF.'],
-      ['Riesgo', 'Bajo. Cobertura enorme (terminal, git, robot, agentes) y muy mantenido; al ser tantos iconos, exige disciplina para no mezclar estilos.'],
-    ],
+    ficha: ['+5 000', 'Contorno, trazo libre; relleno aparte', 'MIT', 'Geométrico y técnico, denso y «de herramienta».'],
   },
   {
     id: 'hugeicons',
@@ -252,13 +231,7 @@ const FAMILIES: Family[] = [
     duotone: false,
     render: (c, o) => <HugeiconsIcon icon={HG[c]} size={o.px} strokeWidth={o.stroke} />,
     eff: lineEff,
-    ficha: [
-      ['Iconos', 'Miles en el paquete gratuito (cifra aproximada).'],
-      ['Estilos y pesos', 'Free: solo stroke-rounded, trazo libre (strokeWidth), 1.5 por defecto. Los demás estilos son de pago.'],
-      ['Licencia', 'MIT para el paquete free; los estilos Pro tienen otra licencia.'],
-      ['Carácter', 'Redondeado y ligero, aspecto contemporáneo y suave; el más cercano al trazo fino de One UI entre las líneas puras.'],
-      ['Riesgo', 'Medio. Producto comercial con empuje hacia Pro: el free no tiene relleno ni duotono, y los nombres (Folder01Icon…) son menos legibles en el código.'],
-    ],
+    ficha: ['Miles (gratis)', 'Solo línea redondeada; el resto es de pago', 'MIT (gratis); Pro aparte', 'Redondeado y ligero, contemporáneo y suave.'],
   },
   {
     id: 'solar',
@@ -271,13 +244,7 @@ const FAMILIES: Family[] = [
     },
     eff: (style, stroke) =>
       style === 'fill' ? 'Bold' : style === 'duotone' ? `Sin duotono · línea ${stroke}` : `Linear · ${stroke}`,
-    ficha: [
-      ['Iconos', 'Más de 1 000 conceptos × 6 estilos (cifra aproximada).'],
-      ['Estilos y pesos', 'Linear, Bold, Broken, Line Duotone, Bold Duotone y Outline; aquí solo se usan Linear y Bold. Comprueba en la rejilla que strokeWidth cambia el trazo.'],
-      ['Licencia', 'MIT para el paquete; el set Solar es de 480 Design, CC BY 4.0: exige atribución.'],
-      ['Carácter', 'Muy redondeado y suave, curvas generosas; el más cercano a One UI y a los iconos de iOS.'],
-      ['Riesgo', 'Medio. Pocos iconos de desarrollo (no hay terminal: se usa CodeSquare), paquete comunitario de mantenimiento irregular y atribución obligatoria.'],
-    ],
+    ficha: ['+1 000 × 6 estilos', 'Seis estilos; aquí línea y relleno', 'MIT; el set pide atribución (CC BY 4.0)', 'Muy redondeado, curvas generosas, cercano a iOS.'],
   },
 ];
 
@@ -334,16 +301,13 @@ function Grid({ view }: { view: View }) {
           </tbody>
         </table>
       </div>
-      <p className="ico-note">
-        Pulsa un concepto para resaltar su fila. El trazo se aplica a 24 px y escala con el tamaño; Phosphor lo traduce al peso más cercano.
-      </p>
     </>
   );
 }
 
 /* ---------- (b) Mini-interfaz ---------- */
 
-function MiniUi({ family, view, guides }: { family: Family; view: View; guides: boolean }) {
+function MiniUi({ family, view }: { family: Family; view: View }) {
   const [sel, setSel] = useState<'folder' | 'branch'>('folder');
   const [running, setRunning] = useState(false);
   const [toast, setToast] = useState(true);
@@ -391,82 +355,93 @@ function MiniUi({ family, view, guides }: { family: Family; view: View; guides: 
       ) : (
         <DemoButton variant="ghost" size="sm" onPress={() => setToast(true)}>{ico('bell')}Mostrar aviso</DemoButton>
       )}
-
-      <div>
-        <span className="ico-cap">Línea base: body y support</span>
-        <div className="ico-base" data-guides={guides ? '' : undefined}>
-          <p className="ico-line ico-line-body">{ico('check')}<span>Cambios guardados en la rama</span></p>
-          <p className="ico-line ico-line-support">{ico('info')}<span>3 archivos modificados · hace 2 min</span></p>
-        </div>
-      </div>
     </DemoPanel>
   );
 }
 
 /* ---------- (c) Fichas ---------- */
 
-function Fichas() {
+export function IconosFichas() {
   return (
-    <div className="ico-fichas">
-      {FAMILIES.map((f) => (
-        <DemoPanel key={f.id} plane="flat" title={f.name} aria-label={`Ficha de ${f.name}`}>
-          <dl className="ico-dl">
-            {f.ficha.map(([k, v]) => (
-              <div key={k}>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
+    <div className="spec spec-root" data-theme="dark">
+      <div className="ico-scroll" tabIndex={0} role="region" aria-label="Fichas de las cinco familias">
+        <table className="ico-fichas-table">
+          <thead>
+            <tr>
+              <th scope="col">Familia</th>
+              <th scope="col">Iconos</th>
+              <th scope="col">Estilos</th>
+              <th scope="col">Licencia</th>
+              <th scope="col">Carácter</th>
+            </tr>
+          </thead>
+          <tbody>
+            {FAMILIES.map((f) => (
+              <tr key={f.id}>
+                <th scope="row">{f.name}</th>
+                {f.ficha.map((v) => (
+                  <td key={v}>{v}</td>
+                ))}
+              </tr>
             ))}
-          </dl>
-        </DemoPanel>
-      ))}
-      <p className="ico-note">Cifras aproximadas y carácter son impresión de diseño, no medición: verifícalas en cada paquete antes de decidir.</p>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
 /* ---------- Espécimen ---------- */
 
+function Controls({ theme, setTheme, size, setSize, stroke, setStroke, style, setStyle }: {
+  theme: Theme; setTheme: (v: Theme) => void;
+  size: IconSize; setSize: (v: IconSize) => void;
+  stroke: StrokeKey; setStroke: (v: StrokeKey) => void;
+  style: IconStyle; setStyle: (v: IconStyle) => void;
+}) {
+  return (
+    <div className="spec-controls">
+      <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
+      <Segmented label="Tamaño (px)" options={SIZE_OPTIONS} value={size} onChange={setSize} />
+      <Segmented label="Trazo" options={STROKE_OPTIONS} value={stroke} onChange={setStroke} />
+      <Segmented label="Estilo" options={STYLE_OPTIONS} value={style} onChange={setStyle} />
+    </div>
+  );
+}
+
 export function IconosSpecimen() {
   const [theme, setTheme] = useState<Theme>('dark');
   const [size, setSize] = useState<IconSize>('md');
   const [stroke, setStroke] = useState<StrokeKey>('1.5');
   const [style, setStyle] = useState<IconStyle>('line');
-  const [guides, setGuides] = useState<Guides>('off');
   const view: View = { size, stroke: Number(stroke), style };
 
   return (
     <div className="spec spec-root" data-theme={theme}>
-      <div className="spec-controls">
-        <Segmented label="Tema" options={THEME_OPTIONS} value={theme} onChange={setTheme} />
-        <Segmented label="Tamaño (px)" options={SIZE_OPTIONS} value={size} onChange={setSize} />
-        <Segmented label="Trazo" options={STROKE_OPTIONS} value={stroke} onChange={setStroke} />
-        <Segmented label="Estilo" options={STYLE_OPTIONS} value={style} onChange={setStyle} />
-        <Segmented label="Línea base" options={GUIDE_OPTIONS} value={guides} onChange={setGuides} />
-      </div>
-
-      <Section
-        id="ico-rejilla"
-        title="Rejilla comparativa"
-        lede="Los mismos 26 conceptos en cinco familias. Cada columna indica lo que muestra de verdad con los controles actuales."
-      >
+      <Controls {...{ theme, setTheme, size, setSize, stroke, setStroke, style, setStyle }} />
+      <Section id="ico-rejilla" title="Los mismos 26 conceptos" lede="Cinco familias, una columna cada una.">
         <Grid view={view} />
       </Section>
+    </div>
+  );
+}
 
-      <Section
-        id="ico-contexto"
-        title="En contexto"
-        lede="La misma interfaz por familia, con las piezas del sistema. La fila seleccionada usa la variante rellena si la familia la tiene; el play alterna con pausa y el aviso se cierra."
-      >
+export function IconosContexto() {
+  const [theme, setTheme] = useState<Theme>('dark');
+  const [size, setSize] = useState<IconSize>('md');
+  const [stroke, setStroke] = useState<StrokeKey>('1.5');
+  const [style, setStyle] = useState<IconStyle>('line');
+  const view: View = { size, stroke: Number(stroke), style };
+
+  return (
+    <div className="spec spec-root" data-theme={theme}>
+      <Controls {...{ theme, setTheme, size, setSize, stroke, setStroke, style, setStyle }} />
+      <Section id="ico-contexto" title="La misma interfaz" lede="Fila, barra de acciones, botones y aviso con cada familia.">
         <div className="ico-minis">
           {FAMILIES.map((f) => (
-            <MiniUi key={f.id} family={f} view={view} guides={guides === 'on'} />
+            <MiniUi key={f.id} family={f} view={view} />
           ))}
         </div>
-      </Section>
-
-      <Section id="ico-fichas" title="Fichas" lede="Qué trae cada familia, con qué licencia y qué riesgo supone.">
-        <Fichas />
       </Section>
     </div>
   );

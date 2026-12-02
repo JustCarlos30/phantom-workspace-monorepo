@@ -150,6 +150,7 @@
 }
 
 .demo-select-trigger {
+  gap: var(--ph-gap-inline);
   cursor: pointer;
 }
 

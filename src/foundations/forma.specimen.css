@@ -22,7 +22,7 @@
 }
 
 .forma-piece {
-  flex: 1 1 14rem;
+  flex: 1 1 8rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -36,27 +36,18 @@
 }
 
 .forma-meta {
-  flex: 0 1 12rem;
   display: flex;
   flex-direction: column;
-  gap: var(--ph-space-2);
+  align-items: flex-end;
   min-width: 0;
+  text-align: right;
   color: var(--ph-ink-2);
   font: var(--ph-type-support);
 }
 
-.forma-narrow {
-  width: 100%;
-  max-width: 14rem;
-}
-
-.forma-mark-row {
-  --demo-row-radius: var(--ph-radius-mark);
-}
-
 .forma-menu {
   width: 100%;
-  max-width: 14rem;
+  max-width: 11rem;
 }
 
 .forma-menu .demo-item {
@@ -73,8 +64,8 @@
   gap: var(--ph-gap-related);
   box-sizing: border-box;
   width: 100%;
-  max-width: 18rem;
-  padding: var(--ph-inset-window);
+  max-width: 11rem;
+  padding: var(--ph-inset-group);
   border-radius: var(--ph-radius-window);
   background: var(--ph-bg-elevated);
   box-shadow: var(--ph-shadow-raised);
@@ -82,23 +73,11 @@
   font: var(--ph-type-control);
 }
 
-.forma-window-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--ph-gap-inline);
-}
-
 .forma-window-dot {
   width: var(--ph-space-8);
   height: var(--ph-space-8);
   border-radius: var(--ph-radius-pill);
   background: var(--ph-ink-3);
-}
-
-.forma-window-title {
-  margin-left: var(--ph-gap-inline);
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
 }
 
 /* ---------- Concéntrico ---------- */
@@ -134,8 +113,8 @@
 
 .forma-cases {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: var(--ph-gap-section);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--ph-gap-group);
 }
 
 .forma-case {
@@ -164,7 +143,7 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 6rem;
+  min-height: 5rem;
   padding: var(--ph-inset-control);
   border-radius: max(0px, calc(var(--ph-radius-window) - var(--forma-pad)));
   background: var(--ph-fill-hover);
@@ -175,12 +154,6 @@
 
 .forma-case[data-bad] .forma-inner {
   border-radius: var(--ph-radius-window);
-}
-
-.forma-case-note {
-  margin: 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
 }
 
 /* ---------- Anidación ---------- */
@@ -217,12 +190,6 @@
   background: var(--ph-well);
 }
 
-.forma-nest .demo-btn {
-  justify-content: flex-start;
-  padding: var(--ph-space-4);
-  padding-right: var(--ph-inset-control);
-}
-
 .forma-tag {
   padding: 0 var(--ph-space-4);
   color: var(--ph-ink-3);
@@ -241,23 +208,22 @@
   color: var(--ph-canvas);
 }
 
-.forma-math {
+.forma-nest-control {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--ph-gap-related);
-  margin: var(--ph-gap-group) 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-code);
+  align-items: center;
+  gap: var(--ph-space-8);
+  padding: var(--ph-space-4);
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-fill);
+  font: var(--ph-type-control);
 }
 
 /* ---------- Bordes ---------- */
 
 .forma-borders {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: var(--ph-gap-section);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--ph-gap-group);
 }
 
 .forma-border-col {
@@ -294,18 +260,21 @@
   border-top: 0;
 }
 
-.forma-list > li[data-strong] {
+.forma-list > li > .demo-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.forma-border-col[data-strong] .forma-list {
+  border-color: var(--ph-border-strong);
+}
+
+.forma-border-col[data-strong] .forma-list > li {
   border-top-color: var(--ph-border-strong);
 }
 
-.forma-list > li > .demo-text {
-  flex: 1;
-}
-
-.forma-border-note {
-  margin: 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
+.forma-border-col[data-strong] .demo-input {
+  border-color: var(--ph-border-strong);
 }
 
 /* ---------- Uso ---------- */

@@ -9,16 +9,15 @@
 .elev-canvas {
   box-sizing: border-box;
   min-width: 0;
-  padding: var(--ph-inset-window);
-  border: 1px solid var(--ph-border);
-  border-radius: var(--ph-radius-window);
+  padding: var(--ph-inset-panel);
+  border-radius: var(--ph-radius-panel);
   background: var(--ph-canvas-ambient), var(--ph-canvas);
 }
 
-/* ---------- (a) Cuatro planos ---------- */
+/* ---------- Planos ---------- */
 .elev-planes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--ph-gap-group);
   align-items: start;
 }
@@ -26,109 +25,54 @@
 .elev-plane {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-gap-related);
+  gap: var(--ph-space-2);
   min-width: 0;
+}
+
+.elev-tile {
+  min-height: 5rem;
+  margin-bottom: var(--ph-gap-related);
 }
 
 .elev-plane-name {
   margin: 0;
   color: var(--ph-ink);
-  font: var(--ph-type-headline);
-  letter-spacing: var(--ph-tracking-headline);
+  font: var(--ph-type-control);
 }
 
-.elev-plane-tokens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ph-space-2) var(--ph-gap-related);
-}
-
-.elev-tile {
-  min-height: 9rem;
-  transition-property: transform;
-  transition-duration: var(--ph-duration-control);
-  transition-timing-function: var(--ph-ease-out);
-}
-
-.elev-lives {
+.elev-plane-lives {
   margin: 0;
-  padding: 0;
   color: var(--ph-ink-2);
   font: var(--ph-type-support);
-  list-style: none;
-}
-
-.elev-lives li + li {
-  margin-top: var(--ph-space-2);
 }
 
 .elev-code {
-  display: flex;
-  flex-direction: column;
   color: var(--ph-ink-2);
   font: var(--ph-type-code);
-  white-space: pre-wrap;
 }
 
-.elev-code-add {
-  color: var(--ph-diff-add);
-}
-
-.elev-code-del {
-  color: var(--ph-diff-del);
-}
-
-.elev-text {
-  margin: 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
-}
-
-.elev-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ph-gap-related);
-}
-
-/* ---------- (b) Escena apilada ---------- */
-.elev-scene {
+.elev-stack {
   display: flex;
   flex-direction: column;
 }
 
-.elev-scene-float {
+.elev-layer {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-self: flex-end;
-  gap: var(--ph-gap-related);
-  width: min(100%, 19rem);
-  margin-top: calc(var(--ph-space-48) * -1);
-  margin-right: var(--ph-space-12);
+  box-sizing: border-box;
+  width: 9rem;
+  max-width: 100%;
+  min-height: 3.5rem;
+  margin-left: calc(var(--ph-space-24) * var(--i, 0));
 }
 
-.elev-legend {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: var(--ph-gap-related) var(--ph-gap-group);
-  margin: var(--ph-gap-group) 0 0;
-  padding: 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
-  list-style: none;
+.elev-layer + .elev-layer {
+  margin-top: calc(var(--ph-space-12) * -1);
 }
 
-.elev-legend li {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-space-2);
-}
-
-/* ---------- (c) Nace de su origen ---------- */
+/* ---------- Flotantes ---------- */
 .elev-origin {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--ph-gap-group);
 }
 
@@ -156,15 +100,16 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  min-height: 15rem;
-  padding: var(--ph-inset-panel);
-  border-radius: var(--ph-radius-panel);
-  background: var(--ph-surface);
+  min-height: 11rem;
 }
 
 .elev-wide {
   width: 100%;
   justify-content: space-between;
+}
+
+.demo-menu.elev-near {
+  margin-top: var(--ph-float-offset);
 }
 
 .demo-menu.elev-alien {
@@ -178,83 +123,26 @@
   backdrop-filter: none;
 }
 
-.elev-facts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--ph-space-2) var(--ph-gap-group);
-  margin: 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
+.demo-menu.elev-far {
+  margin-top: var(--ph-space-48);
 }
 
-.elev-facts dt {
-  color: var(--ph-ink-3);
-}
-
-.elev-facts dd {
-  margin: 0;
-}
-
-/* ---------- (d) Respaldo opaco ---------- */
-.elev-backing {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--ph-gap-group);
-}
-
-.elev-backing-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-related);
-  min-width: 0;
-}
-
-.elev-stack {
-  display: grid;
-  overflow: hidden;
-  border-radius: var(--ph-radius-panel);
-}
-
-.elev-stack > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-
-.elev-behind {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-space-2);
-  padding: var(--ph-inset-group);
-  background: var(--ph-canvas-ambient), var(--ph-surface);
-}
-
-.elev-blob {
-  align-self: flex-end;
-  width: var(--ph-space-48);
-  height: var(--ph-space-48);
-  margin: var(--ph-space-8) var(--ph-space-24);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-ambient);
-}
-
-.elev-over {
-  align-self: center;
-  justify-self: center;
-  width: min(calc(100% - var(--ph-space-32)), 14rem);
-}
-
-.elev-backing-col[data-backing="opaque"] .demo-menu {
-  background: var(--ph-bg-elevated);
-  backdrop-filter: none;
+.elev-try {
+  min-height: 11rem;
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .elev .demo-menu,
-  .elev .demo-toast,
   .elev .demo-panel[data-plane="float"],
   :root .demo-popover {
     background: var(--ph-bg-elevated);
     backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .elev * {
+    transition-duration: 0s;
   }
 }
 
@@ -277,13 +165,4 @@
 .demo-panel.elev-bad-glass {
   background: var(--ph-glass-bg);
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
-}
-
-.demo-toast.elev-tinted {
-  background: var(--ph-glass-tinted-bg);
-}
-
-.demo-toast.elev-tinted + .elev-tinted {
-  margin-top: calc(var(--ph-space-12) * -1);
-  margin-left: var(--ph-space-24);
 }

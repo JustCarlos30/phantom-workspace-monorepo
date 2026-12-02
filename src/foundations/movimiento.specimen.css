@@ -7,11 +7,6 @@
   --ph-press-scale: 1;
 }
 
-.mov-note {
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
-}
-
 /* ---------- Interruptor ---------- */
 .mov-switch {
   position: relative;
@@ -69,24 +64,11 @@
 }
 
 /* ---------- Banco ---------- */
-.mov-bank {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-group);
-  overflow: clip;
-}
-
-.mov-bank-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ph-gap-related) var(--ph-gap-group);
-}
-
 .mov-tracks {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-related);
+  overflow: clip;
 }
 
 .mov-track {
@@ -99,15 +81,9 @@
   background: var(--ph-surface);
 }
 
-.mov-track-label {
-  display: flex;
-  flex: 0 0 14rem;
-  flex-direction: column;
-  gap: var(--ph-space-2);
-  min-width: 0;
-}
-
 .mov-track-name {
+  flex: 0 0 11rem;
+  min-width: 0;
   font: var(--ph-type-control);
 }
 
@@ -173,20 +149,6 @@
 }
 
 /* ---------- Flotantes ---------- */
-.mov-floating {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ph-gap-section);
-}
-
-.mov-float-col {
-  display: flex;
-  flex: 1 1 16rem;
-  flex-direction: column;
-  gap: var(--ph-gap-related);
-  min-width: 0;
-}
-
 .mov-select {
   max-width: 16rem;
 }
@@ -281,10 +243,12 @@
 @media (prefers-reduced-motion: reduce) {
   .mov-live,
   .mov-live .demo-dot,
-  .mov-bad-bounce {
+  .mov-bad-bounce,
+  .mov-bad-spin,
+  .mov-bad-center,
+  .mov-bad-slow {
     animation: none;
   }
-
   .mov-bad-width {
     transition-duration: 0ms;
   }
@@ -307,4 +271,42 @@
 
 @keyframes mov-bounce {
   50% { transform: translateY(calc(var(--ph-space-8) * -1)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mov-bad-press.mov-bad-press:active,
+  .mov-bad-press.mov-bad-press[data-pressed] {
+    transform: scale(0.8);
+  }
+
+  .mov-bad-lift {
+    transition: transform var(--ph-duration-control) var(--ph-ease-out);
+  }
+
+  .mov-bad-lift:hover {
+    transform: translateY(calc(var(--ph-space-8) * -1));
+  }
+}
+
+.mov-bad-spin {
+  animation: mov-spin var(--ph-duration-press) linear infinite;
+}
+
+.mov-bad-center {
+  transform-origin: center;
+  animation: mov-bad-pop calc(var(--ph-duration-float) * 5) var(--ph-ease-spring) infinite;
+}
+
+.mov-bad-slow {
+  animation: mov-bad-fade calc(var(--ph-duration-float) * 8) var(--ph-ease-in-out) infinite;
+}
+
+@keyframes mov-bad-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  40%, 100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes mov-bad-fade {
+  0%, 50% { opacity: 1; }
+  100% { opacity: 0.2; }
 }

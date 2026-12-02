@@ -116,12 +116,6 @@
   background-image: linear-gradient(var(--ph-selection), var(--ph-selection));
 }
 
-.ico-note {
-  margin: var(--ph-space-12) 0 0;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
-}
-
 /* ---------- Mini-interfaz por familia ---------- */
 .ico-minis {
   display: grid;
@@ -158,68 +152,35 @@
   flex: 1;
 }
 
-.ico-cap {
-  display: block;
-  margin-bottom: var(--ph-space-4);
-  color: var(--ph-ink-3);
-  font: var(--ph-type-micro);
-  letter-spacing: var(--ph-tracking-micro);
+/* ---------- Fichas ---------- */
+.ico-fichas-table {
+  width: 100%;
+  border-collapse: collapse;
 }
 
-.ico-base {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-space-4);
-}
-
-.ico-line {
-  display: flex;
-  align-items: center;
-  gap: var(--ph-gap-inline);
-  margin: 0;
-  color: var(--ph-ink);
-}
-
-.ico-line-body {
-  font: var(--ph-type-body);
-}
-
-.ico-line-support {
+.ico-fichas-table th,
+.ico-fichas-table td {
+  min-width: calc(var(--ph-space-48) * 2);
+  padding: var(--ph-space-8) var(--ph-space-12);
+  border-bottom: 1px solid var(--ph-border);
   color: var(--ph-ink-2);
   font: var(--ph-type-support);
+  text-align: left;
+  vertical-align: top;
 }
 
-.ico-line > span:last-child {
-  min-width: 0;
-}
-
-.ico-base[data-guides] .ico,
-.ico-base[data-guides] .ico-line > span:last-child {
-  outline: 1px dashed var(--ph-ink-3);
-}
-
-/* ---------- Fichas ---------- */
-.ico-fichas {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: var(--ph-gap-group);
-}
-
-.ico-dl {
-  display: grid;
-  gap: var(--ph-gap-related);
-  margin: 0;
-}
-
-.ico-dl dt {
-  color: var(--ph-ink-3);
-  font: var(--ph-type-micro);
-  letter-spacing: var(--ph-tracking-micro);
-}
-
-.ico-dl dd {
-  margin: 0;
+.ico-fichas-table thead th {
   color: var(--ph-ink);
-  font: var(--ph-type-support);
-  overflow-wrap: anywhere;
+  font: var(--ph-type-control);
+  white-space: nowrap;
+}
+
+.ico-fichas-table tbody th {
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+}
+
+.ico-fichas-table tbody tr:last-child th,
+.ico-fichas-table tbody tr:last-child td {
+  border-bottom: 0;
 }
