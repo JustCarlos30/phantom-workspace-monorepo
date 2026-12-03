@@ -1,5 +1,5 @@
 /* Tarjeta al pasar: nace del canto de su instrumento a la altura de su objetivo. Solo informa: el puntero
-   la atraviesa. La usan la barra de sesiones y el dock. */
+   la atraviesa. */
 .root {
   width: var(--ph-measure-narrow);
   pointer-events: none;

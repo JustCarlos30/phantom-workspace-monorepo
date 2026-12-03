@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import type { PopoverPanelProps } from '../../components/Popover/Popover';
 import { PopoverPanel } from '../../components/Popover/Popover';
-import { cx } from '../../components/cx';
 import styles from './HoverCard.module.css';
 
 /** Espera antes de abrir, la misma que `Tooltip`. */
@@ -11,8 +9,8 @@ const CLOSE_DELAY = 120;
 /** Recién cerrada una tarjeta, la siguiente sale sin espera: se está recorriendo la lista o la barra. */
 const WARM_FOR = 500;
 
-/** Atributo de lo que tiene tarjeta (una fila, una herramienta); su valor es su id. */
-export const HOVER_CARD_ATTR = 'data-hovercard';
+/** Atributo de lo que tiene tarjeta (una fila); su valor es su id. */
+const HOVER_CARD_ATTR = 'data-hovercard';
 
 const targetOf = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>(`[${HOVER_CARD_ATTR}]`) : null;
@@ -26,7 +24,7 @@ interface Open {
 /**
  * Cuándo sale la tarjeta al pasar: al dejar el puntero sobre un objetivo o al llegar a él con el teclado. Se
  * va al salir, al pulsar, con Escape o al desplazar. Los manejadores van en el contenedor; los objetivos solo
- * llevan `data-hovercard` con su id. Lo usan la barra de sesiones (filas) y el dock (herramientas).
+ * llevan `data-hovercard` con su id.
  */
 export function useHoverCard() {
   const [open, setOpen] = useState<Open | null>(null);
@@ -104,13 +102,10 @@ export interface HoverCardProps {
   swapped?: boolean;
   onClose: () => void;
   /**
-   * Selector del instrumento del que nace la tarjeta (`.barra`, `[aria-label="Dock"]`). La tarjeta sale de su
-   * canto, a la altura (o a lo ancho) del objetivo; sin él, sale del propio objetivo.
+   * Selector del instrumento del que nace la tarjeta. Sale de su canto derecho, a la altura del objetivo; sin
+   * él, sale del propio objetivo.
    */
   edge?: string;
-  /** Hacia dónde sale: al lado (barra lateral) o arriba (dock). */
-  placement?: PopoverPanelProps['placement'];
-  className?: string;
   children: ReactNode;
 }
 
@@ -118,30 +113,26 @@ export interface HoverCardProps {
  * La tarjeta: vidrio flotante que cuenta lo que su objetivo calla, sin nada que pulsar. Por eso no recibe el
  * puntero ni el foco y se oculta al lector de pantalla, que ya oye todo en el nombre del objetivo.
  */
-export function HoverCard({ target, swapped = false, onClose, edge, placement = 'end top', className, children }: HoverCardProps) {
+export function HoverCard({ target, swapped = false, onClose, edge, children }: HoverCardProps) {
   const triggerRef = useMemo(() => ({ current: target }), [target]);
   if (!target) return null;
-  const vertical = placement.startsWith('top') || placement.startsWith('bottom');
   return (
     <PopoverPanel
       isOpen
       isNonModal
       triggerRef={triggerRef}
-      /* Ancla: el canto del instrumento y la franja del objetivo, para que la tarjeta nazca del canto. */
+      /* Ancla: el ancho del instrumento y el alto del objetivo, para que la tarjeta nazca del canto. */
       getTargetRect={(node) => {
         const rect = node.getBoundingClientRect();
         const bar = edge ? node.closest(edge)?.getBoundingClientRect() : undefined;
-        if (!bar) return rect;
-        return vertical
-          ? new DOMRect(rect.left, bar.top, rect.width, bar.height)
-          : new DOMRect(bar.left, rect.top, bar.width, rect.height);
+        return bar ? new DOMRect(bar.left, rect.top, bar.width, rect.height) : rect;
       }}
-      placement={placement}
+      placement="end top"
       shouldSkipAnimation={swapped}
       onOpenChange={(isOpen) => {
         if (!isOpen) onClose();
       }}
-      className={cx(styles.root, className)}
+      className={styles.root}
     >
       <div className={styles.body} aria-hidden="true">
         {children}

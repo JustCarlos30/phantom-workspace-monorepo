@@ -1,34 +1,22 @@
 /**
  * Registro de comandos de la mesa: la única fuente de lo que se puede hacer. Cada comando se define una vez
- * (nombre, icono, atajo, dónde aparece y cuándo vale) y de aquí leen el dock, la paleta (Ctrl K), el menú de
- * las filas y los tooltips. Lo que hace cada comando lo pone quien monta la mesa (`CommandProvider`), no el
- * registro: así el registro es puro y los patrones solo emiten ids. Ver ADR 0007. Estado: alpha.
+ * (nombre, icono, atajo, dónde aparece y cuándo vale) y de aquí leen los instrumentos, sus tooltips y los
+ * menús. Lo que hace cada comando lo pone quien monta la mesa (`CommandProvider`): el registro es puro y los
+ * instrumentos solo emiten ids. Ver ADR 0007. Estado: alpha.
  *
- * Solo importa tipos: se puede leer y probar sin React ni DOM.
+ * Solo importa tipos: se lee sin React ni DOM.
  */
 import type { IconName } from '../../components/Icon/icons';
 import type { MenuItemTone } from '../../components/Menu/Menu';
 import type { StatusKey } from '../../components/Status/Status';
 
-/** Dónde puede aparecer un comando. La paleta los lista todos los que valen; las demás, los suyos. */
-export type CommandSurface = 'dock' | 'palette' | 'row-menu';
-
-/** Agrupación en la paleta y en los menús. */
-export type CommandGroup = 'crear' | 'ir' | 'sesion' | 'vista';
-
-export const COMMAND_GROUP_LABEL: Record<CommandGroup, string> = {
-  crear: 'Crear',
-  ir: 'Ir a',
-  sesion: 'Sesión',
-  vista: 'Vista',
-};
+/** Dónde aparece un comando además de su atajo. */
+export type CommandSurface = 'dock' | 'top-bar' | 'row-menu';
 
 /** Lo que el comando necesita saber del momento para decidir si vale. */
 export interface CommandContext {
-  /** Sesión sobre la que se actúa (fila del menú, selección del lienzo). */
+  /** Sesión sobre la que se actúa (fila del menú). */
   session?: { id: string; status: StatusKey };
-  /** Sesiones que te necesitan ahora. */
-  pending?: number;
 }
 
 export interface CommandSpec {
@@ -36,11 +24,9 @@ export interface CommandSpec {
   icon?: IconName;
   /**
    * Atajo en el formato de `Kbd`: teclas separadas por espacio dentro de una combinación («Ctrl K») y por
-   * coma entre pasos de una secuencia («G, N»). Sin modificador, solo vale con el foco fuera de campos y
-   * terminales.
+   * coma entre pasos de una secuencia («G, N»). Sin modificador, no vale escribiendo en un campo.
    */
   shortcut?: string;
-  group: CommandGroup;
   surfaces: readonly CommandSurface[];
   tone?: MenuItemTone;
   /** Sin él, vale siempre. */
@@ -51,52 +37,28 @@ const running = (ctx: CommandContext) => ctx.session?.status === 'working' || ct
 const hasSession = (ctx: CommandContext) => ctx.session != null;
 
 /**
- * Los comandos. El orden aquí es el orden en la paleta y en los menús. Las herramientas de crear salen hoy
- * solo en la paleta; pasan al dock con la fase de herramientas.
+ * Los comandos. El orden aquí es el orden en los menús. Los de la vista usan las teclas del lienzo, que las
+ * atiende él mismo cuando tiene el foco (y entonces el provider no las repite).
  */
 export const COMMANDS = {
-  'palette.open': { label: 'Buscar', icon: 'search', shortcut: 'Ctrl K', group: 'ir', surfaces: ['dock'] },
-  'inbox.next': {
-    label: 'Ir a lo que te necesita',
-    icon: 'inbox',
-    shortcut: 'G, N',
-    group: 'ir',
-    surfaces: ['dock', 'palette'],
-  },
+  'inbox.next': { label: 'Ir a lo que te necesita', icon: 'inbox', shortcut: 'G, N', surfaces: ['dock'] },
+  'palette.open': { label: 'Buscar', icon: 'search', shortcut: 'Ctrl K', surfaces: ['dock'] },
+  'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', surfaces: ['dock'] },
 
-  'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', group: 'crear', surfaces: ['dock', 'palette'] },
-  'canvas.terminal': { label: 'Nueva terminal', icon: 'terminal', shortcut: 'T', group: 'crear', surfaces: ['palette'] },
-  'canvas.browser': { label: 'Nuevo navegador', icon: 'browser', shortcut: 'B', group: 'crear', surfaces: ['palette'] },
-  'canvas.note': { label: 'Nueva nota', icon: 'note', shortcut: 'N', group: 'crear', surfaces: ['palette'] },
-
-  'session.open': { label: 'Abrir', icon: 'external', group: 'sesion', surfaces: ['row-menu'], when: hasSession },
-  'session.stop': {
-    label: 'Detener',
-    icon: 'stop',
-    group: 'sesion',
-    surfaces: ['row-menu', 'palette'],
-    when: (ctx) => running(ctx),
-  },
+  'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
+  'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running },
   'session.resume': {
     label: 'Reanudar',
     icon: 'play',
-    group: 'sesion',
-    surfaces: ['row-menu', 'palette'],
+    surfaces: ['row-menu'],
     when: (ctx) => hasSession(ctx) && !running(ctx),
   },
-  'session.rename': { label: 'Renombrar', icon: 'edit', group: 'sesion', surfaces: ['row-menu', 'palette'], when: hasSession },
-  'session.archive': {
-    label: 'Archivar',
-    icon: 'trash',
-    group: 'sesion',
-    surfaces: ['row-menu', 'palette'],
-    tone: 'danger',
-    when: hasSession,
-  },
+  'session.rename': { label: 'Renombrar', icon: 'edit', surfaces: ['row-menu'], when: hasSession },
+  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession },
 
-  'view.zoom-in': { label: 'Acercar', icon: 'plus', shortcut: 'Ctrl =', group: 'vista', surfaces: ['palette'] },
-  'view.zoom-out': { label: 'Alejar', icon: 'minus', shortcut: 'Ctrl -', group: 'vista', surfaces: ['palette'] },
-  'view.fit': { label: 'Ajustar a la vista', shortcut: 'Shift 1', group: 'vista', surfaces: ['palette'] },
+  'view.zoom-out': { label: 'Alejar', icon: 'minus', shortcut: '-', surfaces: ['top-bar'] },
+  'view.zoom-in': { label: 'Acercar', icon: 'plus', shortcut: '+', surfaces: ['top-bar'] },
+  'view.fit': { label: 'Ajustar', shortcut: '1', surfaces: ['top-bar'] },
 } as const satisfies Record<string, CommandSpec>;
 
 export type CommandId = keyof typeof COMMANDS;
@@ -104,6 +66,22 @@ export type CommandId = keyof typeof COMMANDS;
 export interface Command extends CommandSpec {
   id: CommandId;
 }
+
+/* Atajos sin conflicto, comprobado por el typecheck: dos comandos no comparten atajo y ningún atajo es el
+   primer paso de una secuencia de otro (lo taparía). Si falla, el error nombra el comando en conflicto. */
+type ShortcutOf<K extends CommandId> = (typeof COMMANDS)[K] extends { shortcut: infer S extends string } ? S : never;
+type ClashesWith<K extends CommandId> = {
+  [J in Exclude<CommandId, K>]: [ShortcutOf<K>] extends [never]
+    ? never
+    : [ShortcutOf<J>] extends [never]
+      ? never
+      : [ShortcutOf<J>] extends [ShortcutOf<K> | `${ShortcutOf<K>}, ${string}`]
+      ? J
+      : never;
+}[Exclude<CommandId, K>];
+type ShortcutClash = { [K in CommandId]: ClashesWith<K> }[CommandId];
+const shortcutsAreUnique: [ShortcutClash] extends [never] ? true : { conflicto: ShortcutClash } = true;
+void shortcutsAreUnique;
 
 export const commandIds = Object.keys(COMMANDS) as CommandId[];
 
@@ -127,6 +105,9 @@ export interface Chord {
 
 const MODIFIERS = new Set(['ctrl', 'shift', 'alt', 'meta', 'cmd']);
 
+/** Un signo («+», «?») ya dice si lleva Shift según el teclado: para él, Shift no cuenta. */
+const isSymbol = (key: string) => key.length === 1 && !/[\p{L}\p{N}]/u.test(key);
+
 /** «Ctrl K» → [{ key: 'k', ctrl }]; «G, N» → dos pasos. */
 export function parseShortcut(shortcut: string): Chord[] {
   return shortcut.split(',').map((step) => {
@@ -135,57 +116,26 @@ export function parseShortcut(shortcut: string): Chord[] {
     return {
       key,
       ctrl: parts.includes('ctrl'),
-      shift: parts.includes('shift'),
+      shift: parts.includes('shift') && !isSymbol(key),
       alt: parts.includes('alt'),
       meta: parts.includes('meta') || parts.includes('cmd'),
     };
   });
 }
 
-/** Lo mínimo de un evento de teclado que hace falta para comparar. */
-export interface KeyLike {
-  key: string;
-  code?: string;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  metaKey: boolean;
-}
+export const sameChord = (a: Chord, b: Chord) =>
+  a.key === b.key && a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt && a.meta === b.meta;
 
-/** Tecla del evento comparable con un `Chord`. Con Shift, «1» llega como «!»: se usa el código físico. */
-function keyOf(event: KeyLike): string {
-  const digit = event.code?.match(/^Digit(\d)$/)?.[1];
-  if (digit) return digit;
-  return event.key.toLowerCase();
-}
-
-export function matchesChord(event: KeyLike, chord: Chord): boolean {
-  return (
-    keyOf(event) === chord.key &&
-    event.ctrlKey === chord.ctrl &&
-    event.shiftKey === chord.shift &&
-    event.altKey === chord.alt &&
-    event.metaKey === chord.meta
-  );
+/** Combinación de un evento de teclado. */
+export function chordOf(event: KeyboardEvent): Chord {
+  const key = event.key.toLowerCase();
+  return {
+    key,
+    ctrl: event.ctrlKey,
+    shift: event.shiftKey && !isSymbol(key),
+    alt: event.altKey,
+    meta: event.metaKey,
+  };
 }
 
 export const hasModifier = (chord: Chord) => chord.ctrl || chord.alt || chord.meta;
-
-/** Pares de comandos con el mismo atajo que pueden valer a la vez. Debe quedar vacío. */
-export function findShortcutConflicts(commands: readonly Command[] = commandIds.map(commandOf)): [CommandId, CommandId][] {
-  const conflicts: [CommandId, CommandId][] = [];
-  const withShortcut = commands.filter((command) => command.shortcut);
-  const norm = (shortcut: string) =>
-    parseShortcut(shortcut)
-      .map((c) => `${c.ctrl ? 'c' : ''}${c.shift ? 's' : ''}${c.alt ? 'a' : ''}${c.meta ? 'm' : ''}+${c.key}`)
-      .join(',');
-  for (const [i, a] of withShortcut.entries()) {
-    for (const b of withShortcut.slice(i + 1)) {
-      const na = norm(a.shortcut!);
-      const nb = norm(b.shortcut!);
-      /* Igual, o uno es el comienzo de la secuencia del otro (el corto taparía al largo). */
-      if (na === nb || nb.startsWith(`${na},`) || na.startsWith(`${nb},`)) conflicts.push([a.id, b.id]);
-    }
-  }
-  return conflicts;
-}

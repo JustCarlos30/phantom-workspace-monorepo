@@ -69,10 +69,6 @@
   --ph-ambient-near: 9%;
   --ph-satin-tint: 6%;
   --ph-satin-base: var(--ph-bg-elevated);
-  /* Caída del brillo del satín profundo, en longitud y no en porcentaje: la luz baja igual desde el canto de
-     arriba en cualquier instrumento. En %, una píldora de 3 rem pasaba del índigo al negro en su propio alto y
-     se leía negra junto a la barra de sesiones. */
-  --ph-satin-falloff: 40rem;
   /* Tonos del satín: índigo de Titi (lavanda pálida en claro) y cuánto tiñe el color del proyecto. */
   --ph-satin-titi: oklch(0.955 0.022 290);
   --ph-satin-ambient-amount: 9%;
@@ -469,6 +465,10 @@
      de un menú para que los controles respiren; menos que el de la barra lateral porque la píldora ya
      separa con su radio. Con él, control (2,25 rem) + relleno da una barra de 3,25 rem. */
   --ph-inset-instrument: 0.5rem;
+  /* Caída del brillo del satín profundo, en longitud y no en porcentaje: la luz baja igual desde el canto de
+     arriba en cualquier instrumento. En %, una píldora de 3 rem pasaba del índigo al negro en su propio alto y
+     se leía negra junto a la barra de sesiones. */
+  --ph-satin-falloff: 40rem;
 
   /* Titi, la presencia del agente: en fila, en barra, en panel y en la primera pantalla. */
   --ph-size-titi-sm: 1.25rem;

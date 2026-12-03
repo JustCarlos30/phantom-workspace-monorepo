@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { fn } from 'storybook/test';
 import { projects } from './fixtures';
 import { MATERIALS, Mesa, onMesa, TONES } from './Mesa.decorators';
 import { TopBar } from './TopBar';
@@ -8,7 +9,7 @@ const meta = {
   component: TopBar,
   tags: ['!autodocs'],
   decorators: [onMesa],
-  args: { projects, activeProjectId: projects[0]!.id },
+  args: { projects, activeProjectId: projects[0]!.id, onCommand: fn() },
   argTypes: {
     activeProjectId: { control: 'select', options: projects.map((project) => project.id) },
   },

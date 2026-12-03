@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
+  chordOf,
   commandIds,
   commandOf,
   hasModifier,
-  matchesChord,
   parseShortcut,
+  sameChord,
   type Chord,
   type CommandContext,
   type CommandId,
@@ -14,8 +15,6 @@ import {
 export type CommandHandlers = Partial<Record<CommandId, (ctx: CommandContext) => void>>;
 
 interface CommandsValue {
-  /** Contexto vigente (lo que está seleccionado, cuántos te necesitan). */
-  context: CommandContext;
   /** ¿Se puede ejecutar ahora? Tiene manejador y su `when` vale. */
   can: (id: CommandId, ctx?: CommandContext) => boolean;
   run: (id: CommandId, ctx?: CommandContext) => void;
@@ -23,95 +22,81 @@ interface CommandsValue {
 
 const Commands = createContext<CommandsValue | null>(null);
 
-/** Marca del subárbol que se queda con todo el teclado: la terminal. Dentro, la mesa no escucha atajos. */
-export const KEYS_OWNER_ATTR = 'data-keys';
-
 /** Tiempo para el segundo paso de una secuencia («G, N»). */
 const SEQUENCE_WINDOW = 1000;
 
-const sameChord = (a: Chord, b: Chord) =>
-  a.key === b.key && a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt && a.meta === b.meta;
+/** Atajos del registro, leídos una vez. */
+const BOUND = commandIds
+  .map((id) => ({ id, steps: parseShortcut(commandOf(id).shortcut ?? '') }))
+  .filter((entry) => entry.steps[0]?.key);
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"], [role="combobox"]'));
 
-const ownedByOther = (target: EventTarget | null) =>
-  target instanceof Element && target.closest(`[${KEYS_OWNER_ATTR}="terminal"]`) !== null;
+/** El teclado es de la terminal: dentro de su raíz, la mesa no escucha nada. */
+const inTerminal = (target: EventTarget | null) => target instanceof Element && target.closest('[data-keys="terminal"]') !== null;
+
+const usable = (handlers: CommandHandlers, id: CommandId, ctx: CommandContext) =>
+  handlers[id] != null && (commandOf(id).when?.(ctx) ?? true);
 
 export interface CommandProviderProps {
   handlers: CommandHandlers;
-  context?: CommandContext;
-  /** Escucha los atajos del registro. Apagado, los comandos solo se ejecutan desde la interfaz. */
-  shortcuts?: boolean;
   children: ReactNode;
 }
 
 /**
  * Monta el registro de comandos en la mesa: une cada id con lo que hace y escucha sus atajos en un solo
- * sitio. Respeta la regla de que el teclado es de la terminal: dentro de `[data-keys="terminal"]` no
- * escucha nada, y los atajos sin modificador tampoco valen escribiendo en un campo.
+ * sitio. Dentro de `[data-keys="terminal"]` no escucha nada, y los atajos sin modificador no valen
+ * escribiendo en un campo.
  */
-export function CommandProvider({ handlers, context = {}, shortcuts = true, children }: CommandProviderProps) {
-  const latest = useRef({ handlers, context });
-  latest.current = { handlers, context };
+export function CommandProvider({ handlers, children }: CommandProviderProps) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
 
-  const value = useMemo<CommandsValue>(() => {
-    const can = (id: CommandId, ctx = context) => handlers[id] != null && (commandOf(id).when?.(ctx) ?? true);
-    return {
-      context,
-      can,
-      run: (id, ctx = context) => {
-        if (can(id, ctx)) handlers[id]!(ctx);
+  const value = useMemo<CommandsValue>(
+    () => ({
+      can: (id, ctx = {}) => usable(handlers, id, ctx),
+      run: (id, ctx = {}) => {
+        if (usable(handlers, id, ctx)) handlers[id]!(ctx);
       },
-    };
-  }, [handlers, context]);
+    }),
+    [handlers],
+  );
 
   useEffect(() => {
-    if (!shortcuts) return;
-    const bound = commandIds
-      .map((id) => ({ id, steps: commandOf(id).shortcut ? parseShortcut(commandOf(id).shortcut!) : [] }))
-      .filter((entry) => entry.steps.length > 0);
     let pending: { first: Chord; at: number } | null = null;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      if (ownedByOther(event.target)) return;
-      const { handlers: h, context: ctx } = latest.current;
-      const usable = (id: CommandId) => h[id] != null && (commandOf(id).when?.(ctx) ?? true);
-      const inField = typing(event.target);
-      const allowed = (chord: Chord) => hasModifier(chord) || !inField;
-
+      if (event.defaultPrevented || event.isComposing || event.repeat || inTerminal(event.target)) return;
+      const chord = chordOf(event);
+      const h = latest.current;
       const fire = (id: CommandId) => {
         event.preventDefault();
-        pending = null;
-        h[id]!(ctx);
+        h[id]!({});
       };
 
       /* Segundo paso de una secuencia. */
-      if (pending && Date.now() - pending.at < SEQUENCE_WINDOW) {
-        const first = pending.first;
-        const hit = bound.find(
-          (b) => b.steps.length === 2 && sameChord(b.steps[0]!, first) && matchesChord(event, b.steps[1]!) && usable(b.id),
+      const first = pending && Date.now() - pending.at < SEQUENCE_WINDOW ? pending.first : null;
+      pending = null;
+      if (first) {
+        const hit = BOUND.find(
+          (b) => b.steps.length === 2 && sameChord(b.steps[0]!, first) && sameChord(b.steps[1]!, chord) && usable(h, b.id, {}),
         );
-        pending = null;
         if (hit) return fire(hit.id);
       }
-      pending = null;
 
-      for (const b of bound) {
-        const [first] = b.steps;
-        if (!first || !allowed(first) || !matchesChord(event, first) || !usable(b.id)) continue;
-        if (b.steps.length === 1) return fire(b.id);
-        pending = { first, at: Date.now() };
-        event.preventDefault();
-        return;
-      }
+      if (!hasModifier(chord) && typing(event.target)) return;
+      const hit = BOUND.find((b) => sameChord(b.steps[0]!, chord) && usable(h, b.id, {}));
+      if (!hit) return;
+      if (hit.steps.length === 1) return fire(hit.id);
+      pending = { first: chord, at: Date.now() };
+      event.preventDefault();
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [shortcuts]);
+  }, []);
 
   return <Commands.Provider value={value}>{children}</Commands.Provider>;
 }
@@ -119,4 +104,14 @@ export function CommandProvider({ handlers, context = {}, shortcuts = true, chil
 /** El registro montado, o `null` fuera de un `CommandProvider` (Storybook de una pieza suelta). */
 export function useCommands() {
   return useContext(Commands);
+}
+
+/**
+ * Cómo ejecuta un instrumento sus comandos: con su callback si lo tiene; si no, en el registro montado.
+ * Devuelve `undefined` cuando no hay ninguno de los dos.
+ */
+export function useRunCommand(onCommand?: (id: CommandId) => void) {
+  const commands = useCommands();
+  if (onCommand) return onCommand;
+  return commands ? (id: CommandId) => commands.run(id) : undefined;
 }

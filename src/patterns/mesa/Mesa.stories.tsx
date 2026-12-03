@@ -68,7 +68,7 @@ function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
     [pending, selectedId],
   );
   return (
-    <CommandProvider handlers={handlers} context={{ pending: pending.length }}>
+    <CommandProvider handlers={handlers}>
       <div
         className={styles.mesa}
         data-ambient={project.ambient} data-material={material} data-satin={tone}
@@ -95,9 +95,6 @@ function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
           projects={projects}
           activeProjectId={activeProjectId}
           onProjectChange={(id) => projects.some((item) => item.id === id) && setActiveProjectId(id)}
-          onZoomIn={() => handlers['view.zoom-in']?.({})}
-          onZoomOut={() => handlers['view.zoom-out']?.({})}
-          onFit={() => handlers['view.fit']?.({})}
         />
         <Dock className={styles.dock} titi={!empty} mood={moodOf(list)} voice={voiceOf(list)} pending={pending.length} />
       </div>

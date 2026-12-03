@@ -29,7 +29,7 @@ La barra superior de la mesa responde **¿dónde estoy?** Es el único sitio con
 
 1. Lugar: punto del proyecto, nombre, rama con su icono y chevron. Abre un `Menu`.
 2. `Separator` vertical.
-3. Vista: `IconButton` alejar y acercar, `Button` ghost «Ajustar».
+3. Vista: los comandos `top-bar` del registro (ADR 0007): `IconButton` alejar y acercar, `Button` ghost «Ajustar», cada uno con su atajo en el tooltip (`-`, `+`, `1`, las teclas del lienzo). Emite ids con `onCommand`; dentro de un `CommandProvider`, sin él, los ejecuta el registro.
 
 ## Variantes y estados
 

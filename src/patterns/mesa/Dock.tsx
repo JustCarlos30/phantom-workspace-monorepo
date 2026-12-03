@@ -6,7 +6,7 @@ import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import { commandOf, type CommandId } from './commands';
-import { useCommands } from './CommandProvider';
+import { useRunCommand } from './CommandProvider';
 import instrument from './Instrument.module.css';
 import styles from './Dock.module.css';
 
@@ -34,8 +34,7 @@ export interface DockProps extends HTMLAttributes<HTMLElement> {
  * @status alpha
  */
 export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onCommand, className, ref, ...rest }: DockProps) {
-  const commands = useCommands();
-  const run = (id: CommandId) => (onCommand ? onCommand(id) : commands?.run(id));
+  const run = useRunCommand(onCommand);
   const inbox = commandOf('inbox.next');
   const search = commandOf('palette.open');
   const create = commandOf('session.new');
@@ -55,15 +54,15 @@ export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onCommand
       <span className={styles.actions}>
         <span className={styles.badged}>
           <Tooltip content={pending ? `${inbox.label} · ${pending}` : `${inbox.label} · nada pendiente`} shortcut={inbox.shortcut}>
-            <IconButton icon={inbox.icon!} shape="pill" aria-label={inboxName} onPress={() => run(inbox.id)} />
+            <IconButton icon={inbox.icon!} shape="pill" aria-label={inboxName} onPress={() => run?.(inbox.id)} />
           </Tooltip>
           {pending > 0 && <Badge tone="attention" count={pending} className={styles.badge} aria-hidden="true" />}
         </span>
         <Tooltip content={search.label} shortcut={search.shortcut}>
-          <IconButton icon={search.icon!} shape="pill" aria-label={search.label} onPress={() => run(search.id)} />
+          <IconButton icon={search.icon!} shape="pill" aria-label={search.label} onPress={() => run?.(search.id)} />
         </Tooltip>
         <Tooltip content={create.label} shortcut={create.shortcut}>
-          <Button variant="primary" shape="pill" icon={create.icon} onPress={() => run(create.id)}>
+          <Button variant="primary" shape="pill" icon={create.icon} onPress={() => run?.(create.id)}>
             {create.label}
           </Button>
         </Tooltip>

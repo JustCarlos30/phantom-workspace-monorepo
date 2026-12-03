@@ -5,7 +5,10 @@ import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu } from '../../components/Menu/Menu';
 import { Separator } from '../../components/Separator/Separator';
+import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
+import { commandsFor, type CommandId } from './commands';
+import { useRunCommand } from './CommandProvider';
 import type { SidebarProject } from './model';
 import instrument from './Instrument.module.css';
 import styles from './TopBar.module.css';
@@ -15,9 +18,11 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   activeProjectId: string;
   onProjectChange?: (id: string) => void;
   onOpenFolder?: () => void;
-  onZoomIn?: () => void;
-  onZoomOut?: () => void;
-  onFit?: () => void;
+  /**
+   * Comando de la vista pulsado (`view.zoom-out`, `view.zoom-in`, `view.fit`). Sin él, dentro de un
+   * `CommandProvider` se ejecuta en el registro. Nombre, icono y atajo salen de `commands.ts`.
+   */
+  onCommand?: (id: CommandId) => void;
   ref?: Ref<HTMLElement>;
 }
 
@@ -27,7 +32,8 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
  *
  * @status alpha
  */
-export function TopBar({ projects, activeProjectId, onProjectChange, onOpenFolder, onZoomIn, onZoomOut, onFit, className, ref, ...rest }: TopBarProps) {
+export function TopBar({ projects, activeProjectId, onProjectChange, onOpenFolder, onCommand, className, ref, ...rest }: TopBarProps) {
+  const run = useRunCommand(onCommand);
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0];
   return (
     <header {...rest} ref={ref} className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
@@ -55,11 +61,17 @@ export function TopBar({ projects, activeProjectId, onProjectChange, onOpenFolde
       )}
       <Separator orientation="vertical" className={styles.sep} />
       <div className={styles.view} role="group" aria-label="Vista del lienzo">
-        <IconButton icon="minus" size="sm" aria-label="Alejar" onPress={onZoomOut} />
-        <IconButton icon="plus" size="sm" aria-label="Acercar" onPress={onZoomIn} />
-        <Button variant="ghost" size="sm" shape="pill" onPress={onFit}>
-          Ajustar
-        </Button>
+        {commandsFor('top-bar').map((command) => (
+          <Tooltip key={command.id} content={command.label} shortcut={command.shortcut}>
+            {command.icon ? (
+              <IconButton icon={command.icon} size="sm" aria-label={command.label} onPress={() => run?.(command.id)} />
+            ) : (
+              <Button variant="ghost" size="sm" shape="pill" onPress={() => run?.(command.id)}>
+                {command.label}
+              </Button>
+            )}
+          </Tooltip>
+        ))}
       </div>
     </header>
   );
