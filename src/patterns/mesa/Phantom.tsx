@@ -12,6 +12,7 @@ import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import { commandOf, type CommandId } from './commands';
 import instrument from './Instrument.module.css';
+import { VoiceAura } from './VoiceAura';
 import styles from './Phantom.module.css';
 
 /** Cómo va un paso de Phantom en la mesa. */
@@ -366,6 +367,8 @@ export function Phantom({
       data-listening={listening ? '' : undefined}
     >
       <div ref={surface} className={cx(instrument.instrument, styles.surface)} data-sheet="">
+        {/* Te escucha: la misma niebla que en una sesión, sobre el fondo de la isla y bajo su contenido. */}
+        <VoiceAura variant="border" active={listening} className={styles.voice} />
         <div className={styles.grow}>
           <div className={styles.body} key={open ? 'open' : 'line'}>
             {open ? (
