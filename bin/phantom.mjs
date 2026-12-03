@@ -51,7 +51,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--scope project|worktree]       Proyecto por defecto al indicar workspace
   migrate-projects [--dry-run]          Asignar proyecto a tareas antiguas
   show ID                              Contrato, estado y último intento
-  events ID                            Registro durable de eventos
+  events ID [--follow]                 Registro durable de eventos (--follow: línea por evento nuevo, con hijos, hasta estado terminal)
   ledger [--source LISTA] [--by CAMPO]  Consumo local (default: all, day, últimos 30 días)
        [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
@@ -153,7 +153,7 @@ try {
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
     target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
     judge: { type: 'boolean' }, require: { type: 'string', multiple: true }, 'judge-model': { type: 'string' },
-    abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    abandon: { type: 'boolean' }, follow: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
     validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
@@ -459,6 +459,22 @@ try {
           output(store.migrateProjects({ dryRun: values['dry-run'] ?? false }));
         } else if (command === 'show') {
           const task = store.task(argument); output({ ...task, run: task.latestRun ? store.run(task.latestRun) : null });
+        } else if (command === 'events' && values.follow) {
+          store.task(argument);
+          const seen = new Set();
+          for (;;) {
+            const tree = new Set([argument]);
+            for (let grew = true; grew;) { grew = false; for (const t of store.list()) if (t.parentTaskId && tree.has(t.parentTaskId) && !tree.has(t.id)) { tree.add(t.id); grew = true; } }
+            const fresh = [...tree].flatMap(id => store.events(id)).filter(e => !seen.has(e.seq)).sort((x, y) => x.seq - y.seq);
+            for (const e of fresh) {
+              seen.add(e.seq);
+              const detail = ['tool', 'lastTool', 'tools', 'turns', 'repetitions', 'idleMs', 'reason', 'name', 'passed'].filter(k => e.data?.[k] !== undefined).map(k => `${k}=${e.data[k]}`).join(' ');
+              console.log(`${e.at} ${e.task_id} ${e.type}${detail ? ` ${detail}` : ''}`.trim());
+            }
+            if (['completed', 'blocked', 'cancelled'].includes(store.task(argument).status)) break;
+            if (abort.signal.aborted) break;
+            await new Promise(r => setTimeout(r, 500));
+          }
         } else if (command === 'events') output(store.events(argument));
         else if (command === 'recovery-status') {
           const { recoveryStatus } = await import('../src/recovery.mjs');

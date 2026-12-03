@@ -103,6 +103,21 @@ Código `-32602` (parámetros inválidos) con razón `invalid_params`,
 `not_found` (tarea inexistente o de otro proyecto) o `forbidden` (workspace no
 autorizado). `not_found` y "otro proyecto" son indistinguibles a propósito.
 
+## Feedback en vivo de un run
+
+El gate emite tres eventos resumidos (también por `events/poll` y `events/stream`).
+Nunca llevan argumentos ni salidas de herramientas, y solo avisan: no bloquean el run.
+
+| Tipo | Campos | Cuándo |
+|---|---|---|
+| `run.progress` | `tools` (herramientas usadas), `lastTool`, `turns` | Al autorizar una herramienta; como mucho uno cada 5 s por run |
+| `run.loop_suspected` | `tool`, `repetitions` | Una vez al llegar a 5 invocaciones seguidas de la misma herramienta con argumentos idénticos |
+| `run.idle` | `idleMs` | 120 s sin actividad del gate, y de nuevo cada 120 s mientras siga así; el temporizador se limpia al cerrar el gate |
+
+`phantom events ID --follow` imprime una línea compacta por evento nuevo de la
+tarea y sus hijos hasta que la tarea llega a `completed`, `blocked` o `cancelled`.
+Sin `--follow` devuelve el registro completo como siempre.
+
 ## Ciclo y garantías
 
 - **Orden:** `seq` crece en orden de commit (los escritores usan
