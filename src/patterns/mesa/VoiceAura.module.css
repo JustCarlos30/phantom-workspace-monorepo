@@ -88,19 +88,65 @@
   }
 }
 
-/* Variante de canto: solo el borde de quien escucha. La luz gira por detrás de una máscara que deja ver el
-   canto (--aura-width) y nada del interior. */
+/* Variante de canto: un portal en el borde de quien escucha. Dos materias: humo (luz de color deformada por
+   ruido y desenfocada, que entra desde el canto y se deshace hacia dentro) y realces (facetas duras, sin
+   curva, que lo cruzan en sentido contrario). --aura-width es el grosor del canto; la voz ensancha la niebla. */
 .root[data-variant="border"] {
-  box-sizing: border-box;
-  padding: var(--aura-width, var(--ph-space-6));
+  --aura-depth: calc(var(--aura-width, var(--ph-space-6)) * (7 + var(--aura-level) * 7));
+  --aura-facets: conic-gradient(
+    transparent 0 4%,
+    var(--ph-sys-purple) 4% 5.6%,
+    transparent 5.6% 13%,
+    var(--ph-titi-body) 13% 13.5%,
+    transparent 13.5% 21%,
+    var(--ph-sys-pink) 21% 24.5%,
+    transparent 24.5% 37%,
+    var(--ph-sys-cyan) 37% 38%,
+    transparent 38% 46%,
+    var(--ph-sys-blue) 46% 50%,
+    transparent 50% 60.5%,
+    var(--ph-titi-body) 60.5% 61%,
+    transparent 61% 70%,
+    var(--ph-sys-cyan) 70% 72.4%,
+    transparent 72.4% 83%,
+    var(--ph-sys-purple) 83% 84.2%,
+    transparent 84.2% 93%,
+    var(--ph-sys-pink) 93% 93.6%,
+    transparent 93.6%
+  );
+
   border-radius: inherit;
-  mask:
-    linear-gradient(var(--ph-ink) 0 0) content-box exclude,
-    linear-gradient(var(--ph-ink) 0 0);
 }
 
 .root[data-variant="border"][data-active] {
-  opacity: calc(0.6 + var(--aura-level) * 0.4);
+  opacity: 1;
+}
+
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* El humo. El filtro va fuera de la máscara: primero se recorta la franja del canto, después el ruido la
+   deshace en volutas. */
+.smoke {
+  position: absolute;
+  inset: 0;
+  opacity: calc(0.75 + var(--aura-level) * 0.25);
+  animation: aura-breathe 7s var(--ph-ease-in-out) infinite;
+}
+
+.haze {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  mask:
+    linear-gradient(to bottom, var(--ph-ink), transparent var(--aura-depth)),
+    linear-gradient(to top, var(--ph-ink), transparent var(--aura-depth)),
+    linear-gradient(to right, var(--ph-ink), transparent var(--aura-depth)),
+    linear-gradient(to left, var(--ph-ink), transparent var(--aura-depth));
 }
 
 .light {
@@ -111,7 +157,63 @@
   aspect-ratio: 1;
   background: var(--aura-light);
   translate: -50% -50%;
-  animation: aura-turn 3.6s linear infinite;
+  animation: aura-turn 11s linear infinite;
+}
+
+/* Los realces: solo el canto, en línea fina. La franja ancha repite las facetas más adentro y más tenues,
+   como esquirlas dentro de la niebla. */
+.facets {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: var(--aura-width, var(--ph-space-6));
+  overflow: hidden;
+  border-radius: inherit;
+  mask:
+    linear-gradient(var(--ph-ink) 0 0) content-box exclude,
+    linear-gradient(var(--ph-ink) 0 0);
+}
+
+/* Las esquirlas: triángulos irregulares que nacen en el canto y apuntan hacia dentro. La silueta está quieta;
+   el color corre por dentro. */
+.spikes {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  opacity: calc(0.22 + var(--aura-level) * 0.4);
+  clip-path: polygon(
+    evenodd,
+    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    6% 0, 9% 7%, 10.5% 0, 22% 0, 23% 3%, 27% 0, 41% 0, 47% 5%, 48% 0, 63% 0, 64.5% 9%, 67% 0, 84% 0, 88% 4%, 89% 0,
+    100% 0, 100% 12%, 96% 15%, 100% 17%, 100% 38%, 93% 44%, 100% 45%, 100% 66%, 97% 68%, 100% 74%, 100% 88%, 95% 89%, 100% 91%,
+    100% 100%, 90% 100%, 87% 94%, 86% 100%, 70% 100%, 66% 97%, 61% 100%, 44% 100%, 43% 92%, 40% 100%, 25% 100%, 20% 96%, 19% 100%, 8% 100%, 7% 95%, 5% 100%,
+    0 100%, 0 85%, 4% 82%, 0 80%, 0 60%, 6% 57%, 0 55%, 0 34%, 3% 30%, 0 24%, 0 10%, 5% 9%, 0 7%
+  );
+}
+
+.shards {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  aspect-ratio: 1;
+  background: var(--aura-facets);
+  translate: -50% -50%;
+  animation: aura-turn 19s linear infinite reverse;
+}
+
+.spikes .shards {
+  background: var(--aura-light);
+  animation-duration: 23s;
+  animation-direction: normal;
+}
+
+@keyframes aura-breathe {
+  50% {
+    scale: 1.015;
+    opacity: calc(0.55 + var(--aura-level) * 0.35);
+  }
 }
 
 @keyframes aura-turn {
@@ -121,7 +223,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .light {
+  .light,
+  .shards,
+  .smoke {
     animation: none;
   }
 
