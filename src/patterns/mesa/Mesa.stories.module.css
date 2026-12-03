@@ -9,6 +9,7 @@
   position: absolute;
   inset: 0;
   min-height: 0;
+  transition: filter var(--ph-duration-float) var(--ph-ease-out);
 }
 
 .top {
@@ -30,4 +31,9 @@
   align-items: flex-end;
   gap: var(--ph-gap-group);
   transform: translateX(-50%);
+}
+
+/* Mientras escucha, el lienzo cede: se apaga un punto y la luz de la voz (VoiceAura) pasa por encima. */
+.mesa[data-listening] .table {
+  filter: brightness(0.7);
 }

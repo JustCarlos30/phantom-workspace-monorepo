@@ -1,12 +1,13 @@
-import { useMemo, useState, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent, type Ref } from 'react';
 import { ComboBox, Input, ListBox, ListBoxItem } from 'react-aria-components';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Kbd } from '../../components/Kbd/Kbd';
 import { PopoverPanel } from '../../components/Popover/Popover';
+import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
-import { commandsFor, type Command, type CommandId } from './commands';
+import { commandOf, commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import styles from './Composer.module.css';
 
@@ -25,6 +26,15 @@ export interface ComposerProps {
   onSend?: (text: string) => void;
   /** Comando elegido con `/`. Sin él, dentro de un `CommandProvider` se ejecuta en el registro. */
   onCommand?: (id: CommandId) => void;
+  /**
+   * Dictado: enciende o apaga el micrófono. Sin él, no hay botón de voz. Quien monta el campo pone el
+   * reconocimiento; el campo solo enseña lo que se va oyendo.
+   */
+  onVoice?: () => void;
+  /** El micrófono está abierto. */
+  listening?: boolean;
+  /** Lo que se va oyendo: se escribe en el campo mientras hablas y queda ahí para corregir o enviar. */
+  transcript?: string;
   /** Phantom está respondiendo: el envío espera. */
   busy?: boolean;
   /** El campo, para enfocarlo desde fuera (Ctrl K). */
@@ -43,8 +53,25 @@ const slashQuery = (text: string) => (text.startsWith('/') ? text.slice(1).trim(
  *
  * @status alpha
  */
-export function Composer({ target = PHANTOM_TARGET, onClearTarget, onSend, onCommand, busy = false, inputRef, className }: ComposerProps) {
+export function Composer({
+  target = PHANTOM_TARGET,
+  onClearTarget,
+  onSend,
+  onCommand,
+  onVoice,
+  listening = false,
+  transcript,
+  busy = false,
+  inputRef,
+  className,
+}: ComposerProps) {
   const [text, setText] = useState('');
+  const voice = commandOf('voice.toggle');
+
+  /* Lo que se oye va al campo: al callar, queda ahí para corregir o enviar con Enter. */
+  useEffect(() => {
+    if (listening && transcript != null) setText(transcript);
+  }, [listening, transcript]);
   const commands = useCommands();
   const run = useRunCommand(onCommand);
   const query = slashQuery(text);
@@ -73,7 +100,7 @@ export function Composer({ target = PHANTOM_TARGET, onClearTarget, onSend, onCom
   };
 
   return (
-    <div className={cx(styles.root, className)}>
+    <div className={cx(styles.root, className)} data-listening={listening ? '' : undefined}>
       <span className={styles.target} title={`Para ${target.label}`}>
         {target.icon && <Icon name={target.icon} size="sm" />}
         <span className={styles['target-label']}>{target.label}</span>
@@ -97,7 +124,7 @@ export function Composer({ target = PHANTOM_TARGET, onClearTarget, onSend, onCom
         allowsCustomValue
         menuTrigger="input"
       >
-        <Input ref={inputRef} className={styles.input} placeholder="Pide o busca…  / comandos" onKeyDown={onKeyDown} />
+        <Input ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : 'Pide o busca…  / comandos'} onKeyDown={onKeyDown} />
         <PopoverPanel placement="top start" className={styles.popover}>
           <ListBox<Command> className={styles.list}>
             {(command) => (
@@ -110,6 +137,19 @@ export function Composer({ target = PHANTOM_TARGET, onClearTarget, onSend, onCom
           </ListBox>
         </PopoverPanel>
       </ComboBox>
+      {onVoice && (
+        <Tooltip content={listening ? 'Dejar de dictar' : voice.label} shortcut={voice.shortcut}>
+          <IconButton
+            icon={voice.icon!}
+            variant={listening ? 'secondary' : 'ghost'}
+            shape="pill"
+            size="sm"
+            aria-label={voice.label}
+            aria-pressed={listening}
+            onPress={onVoice}
+          />
+        </Tooltip>
+      )}
       <IconButton
         icon={busy ? 'stop' : 'chevron-up'}
         variant={text.trim() && query == null ? 'secondary' : 'ghost'}

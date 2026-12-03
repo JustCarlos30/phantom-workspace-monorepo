@@ -1,0 +1,58 @@
+/* El aura de la voz. Dos luces con la tinta de Titi (--ph-titi-body), sin color nuevo: una que sube desde
+   abajo, donde vive Phantom, y un canto de luz alrededor de la mesa. --voice-level (0–1) las abre. */
+.root {
+  --voice-level: 0;
+  --aura-ink: color-mix(in oklab, var(--ph-titi-body) 62%, transparent);
+  --aura-soft: color-mix(in oklab, var(--ph-titi-body) 36%, transparent);
+  --aura-rise: radial-gradient(75% 85% at 50% 100%, var(--aura-ink), transparent 72%);
+  --aura-edge: inset 0 0 calc(var(--ph-space-48) + var(--voice-level) * var(--ph-space-48)) var(--aura-soft);
+
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  box-shadow: var(--aura-edge);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ph-duration-float) var(--ph-ease-out);
+}
+
+.root[data-active] {
+  opacity: 1;
+}
+
+/* La luz que sube: crece con la voz y, sin voz, respira despacio. */
+.root::before {
+  position: absolute;
+  inset: 25% 0 0;
+  background: var(--aura-rise);
+  content: "";
+  opacity: calc(0.55 + var(--voice-level) * 0.45);
+  transform: scaleY(calc(0.6 + var(--voice-level) * 0.6));
+  transform-origin: 50% 100%;
+  transition: transform var(--ph-duration-press) linear, opacity var(--ph-duration-press) linear;
+}
+
+.root[data-active]::before {
+  animation: aura-breathe var(--ph-duration-pulse) var(--ph-ease-in-out) infinite alternate;
+}
+
+@keyframes aura-breathe {
+  from {
+    filter: brightness(0.8);
+  }
+
+  to {
+    filter: brightness(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root::before {
+    transform: none;
+    transition: none;
+  }
+
+  .root[data-active]::before {
+    animation: none;
+  }
+}

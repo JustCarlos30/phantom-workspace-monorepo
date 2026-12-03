@@ -14,6 +14,8 @@ import { needsYou, SIDEBAR_AGENT_ICON, type SidebarSession } from './model';
 import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomStep, type PhantomTurn } from './Phantom';
 import { alertOf, demoHistory, demoReply, type DemoStep } from './phantomDemo';
 import { bindCanvasView, TopBar } from './TopBar';
+import { useVoice } from './useVoice';
+import { VoiceAura } from './VoiceAura';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
 /** Con qué abre Phantom: lo que te espera, una respuesta en curso o nada. */
@@ -27,6 +29,8 @@ interface MesaProps {
   start?: Start;
   /** Abre con la conversación a la vista. */
   open?: boolean;
+  /** Abre ya escuchando, con un texto fijo: para ver el aura sin micrófono. */
+  listening?: boolean;
 }
 
 const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
@@ -49,7 +53,7 @@ const calm = (list: SidebarSession[]): SidebarSession[] =>
  * trabaja y qué te espera vive dentro de la conversación. Lo que escribes va a él, actúa en la mesa con los
  * mismos comandos que tú y te cuenta lo que se bloquea sin que preguntes.
  */
-function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
@@ -64,6 +68,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const canvas = useRef<CanvasHandle>(null);
   const composer = useRef<HTMLInputElement>(null);
   const timers = useRef<number[]>([]);
+  const aura = useRef<HTMLDivElement>(null);
+  const voice = useVoice(aura, listening ? 'abre una terminal y llévame al canvas' : undefined);
   /** Lo que hará cada paso que espera aprobación o que lleva a un sitio del lienzo. */
   const pendingActions = useRef(new Map<string, () => void>(start === 'respuesta' ? [['h4a', () => stopSession('s1')]] : []));
 
@@ -115,13 +121,14 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         if (next) setSelectedId(next.id);
       },
       'palette.open': () => composer.current?.focus(),
+      'voice.toggle': voice.toggle,
       'session.new': () => newSession(),
       'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
       'canvas.terminal': () => create('terminal', 'zsh'),
       'canvas.browser': () => create('browser', 'Nueva pestaña'),
       'canvas.note': () => create('note', 'Nota sin título'),
     }),
-    [pending, selectedId, newSession, create],
+    [pending, selectedId, newSession, create, voice.toggle],
   );
 
   /** Ejecuta un paso de Phantom en la mesa. */
@@ -243,6 +250,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         className={styles.mesa}
         data-ambient={project.ambient} data-material={material} data-satin={tone}
         data-canvas={tone === 'deep' ? 'deep' : undefined}
+        data-listening={voice.listening ? '' : undefined}
       >
         <Canvas
           className={styles.table}
@@ -252,6 +260,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           workspace={{ ...workspace, name: project.name, branch: project.branch }}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
+        <VoiceAura ref={aura} active={voice.listening} />
         <TopBar
           className={styles.top}
           projects={projects}
@@ -263,6 +272,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         />
         <div className={styles.command}>
         <Phantom
+          mood={voice.listening ? 'attention' : undefined}
           defaultOpen={open}
           alerts={alerts}
           turns={turns}
@@ -284,6 +294,9 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
               inputRef={composer}
               busy={busy}
               onSend={send}
+              onVoice={voice.toggle}
+              listening={voice.listening}
+              transcript={voice.transcript}
               target={selected ? { label: selected.title, icon: 'bot' } : PHANTOM_TARGET}
               onClearTarget={selected ? () => setSelectedId(null) : undefined}
             />
@@ -301,13 +314,14 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false },
+  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false, listening: false },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
     tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'deep', 'titi'] },
     start: { control: 'inline-radio', options: ['avisos', 'respuesta', 'calma'] },
     open: { control: 'boolean' },
+    listening: { control: 'boolean' },
   },
 } satisfies Meta<typeof Mesa>;
 
@@ -319,6 +333,8 @@ export const Default: Story = {};
 export const Playground: Story = { args: { scene: 'cargada' } };
 /** Titi abre la conversación: lo que te espera, quién trabaja, qué está en reposo, qué hay en el lienzo y lo que has pedido. */
 export const Conversacion: Story = { args: { open: true, start: 'respuesta' } };
+/** Dictando: el campo escribe lo que oye y la luz de Titi sube por todo el lienzo. Con micrófono real sigue tu volumen. */
+export const Escuchando: Story = { args: { start: 'calma', listening: true } };
 /** Nada bloqueado: Phantom reposa como un campo con Titi. Escribe «abre una terminal y una nota», o `/`. */
 export const Calma: Story = { args: { start: 'calma' } };
 /** Una respuesta en curso: pasos en la mesa y uno que espera tu aprobación. */
