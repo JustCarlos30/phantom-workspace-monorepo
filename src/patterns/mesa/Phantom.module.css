@@ -19,15 +19,6 @@
   flex-direction: column;
   padding: var(--ph-inset-sidebar);
   border-radius: var(--ph-radius-window);
-  isolation: isolate;
-}
-
-/* La niebla de la voz: bajo el contenido, fina, porque la isla es baja. */
-.voice {
-  --aura-width: var(--ph-space-2);
-
-  z-index: calc(var(--ph-z-raised) * -1);
-  border-radius: inherit;
 }
 
 /* Crece en altura sin saltos: la fila pasa de 0 a su contenido. */

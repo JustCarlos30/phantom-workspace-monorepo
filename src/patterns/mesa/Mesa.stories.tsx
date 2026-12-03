@@ -139,6 +139,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const workspace = scene === 'vacia' || content === 'sesiones' ? emptyWorkspace : defaultWorkspace;
   const pending = useMemo(() => list.filter(needsYou), [list]);
   const selected = list.find((session) => session.id === selectedId);
+  // Si hablas a una sesión, quien escucha es su nodo: la barra de Phantom no se adelanta ni repite lo dicho.
+  const hearsPhantom = voice.listening && !selected;
 
   function stopSession(id: string) {
     patch(id, stop);
@@ -373,7 +375,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         <div className={styles.command}>
           <Phantom
             onVoice={voice.toggle}
-            listening={voice.listening}
+            listening={hearsPhantom}
             defaultOpen={open}
             alerts={alerts}
             turns={turns}
@@ -395,8 +397,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
                 inputRef={composer}
                 busy={busy}
                 onSend={send}
-                listening={voice.listening}
-                transcript={voice.transcript}
+                listening={hearsPhantom}
+                transcript={hearsPhantom ? voice.transcript : undefined}
                 target={selected ? { label: selected.title, icon: SIDEBAR_AGENT_ICON[selected.agent] } : PHANTOM_TARGET}
                 onClearTarget={selected ? () => setSelectedId(null) : undefined}
               />
