@@ -68,8 +68,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const canvas = useRef<CanvasHandle>(null);
   const composer = useRef<HTMLInputElement>(null);
   const timers = useRef<number[]>([]);
-  const aura = useRef<HTMLDivElement>(null);
-  const voice = useVoice(aura, listening ? 'abre una terminal y llévame al canvas' : undefined);
+  const mesa = useRef<HTMLDivElement>(null);
+  const voice = useVoice(mesa, listening ? 'abre una terminal y llévame al canvas' : undefined);
   /** Lo que hará cada paso que espera aprobación o que lleva a un sitio del lienzo. */
   const pendingActions = useRef(new Map<string, () => void>(start === 'respuesta' ? [['h4a', () => stopSession('s1')]] : []));
 
@@ -247,6 +247,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   return (
     <CommandProvider handlers={handlers}>
       <div
+        ref={mesa}
         className={styles.mesa}
         data-ambient={project.ambient} data-material={material} data-satin={tone}
         data-canvas={tone === 'deep' ? 'deep' : undefined}
@@ -260,7 +261,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           workspace={{ ...workspace, name: project.name, branch: project.branch }}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
-        <VoiceAura ref={aura} active={voice.listening} />
+        <VoiceAura active={voice.listening} />
         <TopBar
           className={styles.top}
           projects={projects}
@@ -272,7 +273,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         />
         <div className={styles.command}>
         <Phantom
-          mood={voice.listening ? 'attention' : undefined}
+          onVoice={voice.toggle}
+          listening={voice.listening}
           defaultOpen={open}
           alerts={alerts}
           turns={turns}
@@ -294,7 +296,6 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
               inputRef={composer}
               busy={busy}
               onSend={send}
-              onVoice={voice.toggle}
               listening={voice.listening}
               transcript={voice.transcript}
               target={selected ? { label: selected.title, icon: 'bot' } : PHANTOM_TARGET}
@@ -333,7 +334,7 @@ export const Default: Story = {};
 export const Playground: Story = { args: { scene: 'cargada' } };
 /** Titi abre la conversación: lo que te espera, quién trabaja, qué está en reposo, qué hay en el lienzo y lo que has pedido. */
 export const Conversacion: Story = { args: { open: true, start: 'respuesta' } };
-/** Dictando: el campo escribe lo que oye y la luz de Titi sube por todo el lienzo. Con micrófono real sigue tu volumen. */
+/** Hablando con Phantom (pulsa a Titi o la tecla V): un canto de luz recorre toda la mesa, como Siri, y el campo escribe lo que oye. Con micrófono real sigue tu volumen. */
 export const Escuchando: Story = { args: { start: 'calma', listening: true } };
 /** Nada bloqueado: Phantom reposa como un campo con Titi. Escribe «abre una terminal y una nota», o `/`. */
 export const Calma: Story = { args: { start: 'calma' } };

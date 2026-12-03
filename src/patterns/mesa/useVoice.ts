@@ -26,17 +26,17 @@ export interface Voice {
 }
 
 /**
- * Dictado con el micrófono real: el volumen (Web Audio) se escribe como `--voice-level` en el elemento del
- * aura, sin volver a pintar React, y el texto sale del reconocimiento del navegador si lo hay. Sin permiso o
+ * Hablar con Phantom con el micrófono real: el volumen (Web Audio) se escribe como `--voice-level` en la raíz
+ * de la mesa (lo heredan el aura y Titi), sin volver a pintar React, y el texto sale del reconocimiento del navegador si lo hay. Sin permiso o
  * sin micrófono, el aura respira sola y no hay texto. `preview` abre ya escuchando con un texto fijo, para
  * ver el estado en Storybook sin micrófono.
  */
-export function useVoice(aura: RefObject<HTMLElement | null>, preview?: string): Voice {
+export function useVoice(scope: RefObject<HTMLElement | null>, preview?: string): Voice {
   const [listening, setListening] = useState(preview != null);
   const [transcript, setTranscript] = useState(preview ?? '');
   const stopRef = useRef<() => void>(() => setListening(false));
 
-  const setLevel = useCallback((level: number) => aura.current?.style.setProperty('--voice-level', level.toFixed(3)), [aura]);
+  const setLevel = useCallback((level: number) => scope.current?.style.setProperty('--voice-level', level.toFixed(3)), [scope]);
 
   const start = useCallback(async () => {
     let frame = 0;
@@ -85,8 +85,8 @@ export function useVoice(aura: RefObject<HTMLElement | null>, preview?: string):
       /* Sin micrófono o sin permiso: el aura respira sola. */
     }
 
-    const scope = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-    const Ctor = scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
+    const speech = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
+    const Ctor = speech.SpeechRecognition ?? speech.webkitSpeechRecognition;
     if (!Ctor || stopped) return;
     let heard = false;
     recognition = new Ctor();
@@ -107,6 +107,11 @@ export function useVoice(aura: RefObject<HTMLElement | null>, preview?: string):
   }, [setLevel]);
 
   useEffect(() => () => stopRef.current(), []);
+
+  /* La muestra no tiene micrófono: se queda a media voz para que el aura se vea como hablando. */
+  useEffect(() => {
+    if (preview != null) setLevel(0.5);
+  }, [preview, setLevel]);
 
   const toggle = useCallback(() => (listening ? stopRef.current() : void start()), [listening, start]);
   return { listening, transcript, toggle };

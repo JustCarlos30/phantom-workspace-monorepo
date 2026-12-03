@@ -1,4 +1,5 @@
 import { useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { Button as AriaButton } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
@@ -7,6 +8,7 @@ import { Row } from '../../components/Row/Row';
 import { Spinner } from '../../components/Spinner/Spinner';
 import type { StatusKey } from '../../components/Status/Status';
 import { Titi, type TitiMood } from '../../components/Titi/Titi';
+import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import { commandOf, type CommandId } from './commands';
 import instrument from './Instrument.module.css';
@@ -101,6 +103,13 @@ export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
   onSelect?: (id: string) => void;
   /** Pie de la conversación (uso de proveedores). */
   footer?: ReactNode;
+  /**
+   * Hablar con Phantom: Titi es el botón. Se le habla a él, como a Siri; no hay micrófono en el campo. Sin
+   * `onVoice`, Titi abre la conversación.
+   */
+  onVoice?: () => void;
+  /** Phantom te escucha. */
+  listening?: boolean;
   /** La acción de un aviso (permitir, responder, ver). */
   onAlert?: (alertId: string) => void;
   /** «Luego»: el aviso pasa al fondo de la pila. */
@@ -321,6 +330,8 @@ export function Phantom({
   selectedId = null,
   onSelect,
   footer,
+  onVoice,
+  listening = false,
   onAlert,
   onSnooze,
   onDismiss,
@@ -337,7 +348,8 @@ export function Phantom({
   const from = focusId ? turns.findIndex((turn) => turn.id === focusId) : -1;
   const exchange = from >= 0 ? turns.slice(from) : null;
   const hasLine = !open && (exchange != null || alerts.length > 0);
-  const face: TitiMood = mood ?? (busy ? 'working' : alerts.length > 0 ? 'attention' : 'idle');
+  const face: TitiMood = mood ?? (listening || alerts.length > 0 ? 'attention' : busy ? 'working' : 'idle');
+  const talk = commandOf('voice.toggle');
   const filled = groups.filter((group) => group.rows.length > 0);
 
   return (
@@ -350,6 +362,7 @@ export function Phantom({
       data-material="satin"
       data-satin="titi"
       data-view={open ? 'open' : hasLine ? 'line' : 'rest'}
+      data-listening={listening ? '' : undefined}
     >
       <div className={cx(instrument.instrument, styles.surface)} data-sheet="">
         <div className={styles.grow}>
@@ -422,22 +435,29 @@ export function Phantom({
           </div>
         </div>
         <div className={styles.bar}>
-          <button
-            type="button"
-            className={styles.titi}
-            aria-label={open ? 'Cerrar la conversación con Phantom' : 'Abrir la conversación con Phantom'}
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <Titi size="md" mood={face} live={face === 'working'} dot={false} />
-          </button>
+          <Tooltip content={onVoice ? (listening ? 'Dejar de hablar' : talk.label) : 'Conversación'} shortcut={onVoice ? talk.shortcut : undefined}>
+            <AriaButton
+              className={styles.titi}
+              aria-label={onVoice ? talk.label : 'Conversación con Phantom'}
+              aria-pressed={onVoice ? listening : undefined}
+              onPress={onVoice ?? (() => setOpen((value) => !value))}
+            >
+              <Titi size="md" mood={face} live={face === 'working'} dot={false} />
+            </AriaButton>
+          </Tooltip>
           {busy && voice != null && open && (
             <span className={styles.voice} role="status">
               {voice}
             </span>
           )}
           {composer}
-          {open && <IconButton icon="chevron-down" shape="pill" aria-label="Cerrar la conversación" onPress={() => setOpen(false)} />}
+          <IconButton
+            icon={open ? 'chevron-down' : 'chevron-up'}
+            shape="pill"
+            aria-label={open ? 'Cerrar la conversación' : 'Abrir la conversación'}
+            aria-expanded={open}
+            onPress={() => setOpen((value) => !value)}
+          />
         </div>
       </div>
     </section>

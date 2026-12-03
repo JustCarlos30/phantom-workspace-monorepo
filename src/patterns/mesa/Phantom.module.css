@@ -54,6 +54,7 @@
   border-radius: var(--ph-radius-pill);
   background: none;
   cursor: pointer;
+  outline: none;
   transition: transform var(--ph-duration-control) var(--ph-ease-spring);
 }
 
@@ -61,13 +62,18 @@
   transform: scale(1.06);
 }
 
-.titi:active {
+.titi[data-pressed] {
   transform: scale(var(--ph-press-scale));
 }
 
-.titi:focus-visible {
+.titi[data-focus-visible] {
   outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
   outline-offset: var(--ph-focus-ring-offset);
+}
+
+/* Te escucha: Titi se adelanta y late con tu voz (--voice-level lo escribe quien monta la mesa). */
+.root[data-listening] .titi {
+  transform: scale(calc(1.12 + var(--voice-level, 0) * 0.18));
 }
 
 .voice {

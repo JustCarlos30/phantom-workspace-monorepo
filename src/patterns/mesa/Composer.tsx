@@ -5,9 +5,8 @@ import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Kbd } from '../../components/Kbd/Kbd';
 import { PopoverPanel } from '../../components/Popover/Popover';
-import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
-import { commandOf, commandsFor, type Command, type CommandId } from './commands';
+import { commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import styles from './Composer.module.css';
 
@@ -26,12 +25,7 @@ export interface ComposerProps {
   onSend?: (text: string) => void;
   /** Comando elegido con `/`. Sin él, dentro de un `CommandProvider` se ejecuta en el registro. */
   onCommand?: (id: CommandId) => void;
-  /**
-   * Dictado: enciende o apaga el micrófono. Sin él, no hay botón de voz. Quien monta el campo pone el
-   * reconocimiento; el campo solo enseña lo que se va oyendo.
-   */
-  onVoice?: () => void;
-  /** El micrófono está abierto. */
+  /** Phantom te escucha (se le habla a Titi, no al campo): el campo enseña lo que se va oyendo. */
   listening?: boolean;
   /** Lo que se va oyendo: se escribe en el campo mientras hablas y queda ahí para corregir o enviar. */
   transcript?: string;
@@ -58,7 +52,6 @@ export function Composer({
   onClearTarget,
   onSend,
   onCommand,
-  onVoice,
   listening = false,
   transcript,
   busy = false,
@@ -66,7 +59,6 @@ export function Composer({
   className,
 }: ComposerProps) {
   const [text, setText] = useState('');
-  const voice = commandOf('voice.toggle');
 
   /* Lo que se oye va al campo: al callar, queda ahí para corregir o enviar con Enter. */
   useEffect(() => {
@@ -137,19 +129,6 @@ export function Composer({
           </ListBox>
         </PopoverPanel>
       </ComboBox>
-      {onVoice && (
-        <Tooltip content={listening ? 'Dejar de dictar' : voice.label} shortcut={voice.shortcut}>
-          <IconButton
-            icon={voice.icon!}
-            variant={listening ? 'secondary' : 'ghost'}
-            shape="pill"
-            size="sm"
-            aria-label={voice.label}
-            aria-pressed={listening}
-            onPress={onVoice}
-          />
-        </Tooltip>
-      )}
       <IconButton
         icon={busy ? 'stop' : 'chevron-up'}
         variant={text.trim() && query == null ? 'secondary' : 'ghost'}

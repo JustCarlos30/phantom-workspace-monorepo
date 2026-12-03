@@ -55,7 +55,7 @@ export const COMMANDS = {
   'canvas.note': { label: 'Nota', icon: 'note', shortcut: 'N', surfaces: ['dock', 'composer'] },
   'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', surfaces: ['dock', 'composer'] },
 
-  'voice.toggle': { label: 'Dictar', icon: 'mic', shortcut: 'V', surfaces: [] },
+  'voice.toggle': { label: 'Hablar con Phantom', shortcut: 'V', surfaces: [] },
 
   'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
   'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, confirm: true },
