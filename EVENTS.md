@@ -64,6 +64,7 @@ journal; solo existen los tipos expuestos (lista cerrada en `ACTIVITY_TYPES` de
 - `eventId` es estable (origen del almacén + `seq` del journal): el mismo commit
   produce siempre el mismo id, también tras reconectar. Úsalo para deduplicar.
 - `cursor` es opaco; no lo parsees. Va ligado al filtro y al almacén de origen.
+- `task.blocked` incluye `next`: el siguiente paso con comandos `phantom` concretos.
 - `payload` es una proyección acotada por lista blanca de claves del journal por
   tipo: textos de hasta 300 caracteres, rutas absolutas sustituidas por `<path>`,
   sin prompts, razonamiento ni contenido de archivos.

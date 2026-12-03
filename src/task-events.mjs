@@ -47,7 +47,7 @@ const CLOSURE = {
 };
 // Lista blanca: tipo -> claves primitivas permitidas del `data` del journal.
 const ALLOWED = {
-  'task.created': [], 'task.running': [], 'task.verifying': [], 'task.completed': ['reason'], 'task.blocked': ['reason'], 'task.cancelled': ['reason'],
+  'task.created': [], 'task.running': [], 'task.verifying': [], 'task.completed': ['reason'], 'task.blocked': ['reason', 'next'], 'task.cancelled': ['reason'],
   'task.admission_blocked': ['reason'], 'run.started': [], 'run.error': ['reason'], 'verification.recorded': ['name', 'stage', 'kind', 'passed'],
   'child.created': ['key', 'taskId'], 'child.started': ['key', 'taskId'], 'child.reused': ['key', 'taskId'], 'child.settled': ['key', 'taskId', 'status', 'runId', 'reason'],
   'child.delivery_accepted': ['key', 'taskId', 'runId', 'reused'], 'child.failed_local': ['key', 'taskId', 'runId', 'reason'], 'child.skipped': ['key', 'taskId', 'blockedBy', 'reason'],

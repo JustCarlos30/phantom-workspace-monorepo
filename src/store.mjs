@@ -7,6 +7,7 @@ import { processIdentity, processStatus } from './process-identity.mjs';
 import { projectIdentity, workspaceRoot } from './workspace.mjs';
 import { enginePolicy } from './policy.mjs';
 import { classifyBlock } from './board.mjs';
+import { nextStep } from './next-step.mjs';
 import { parseLimitWait } from './waiting.mjs';
 
 const now = () => new Date().toISOString();
@@ -301,7 +302,7 @@ export class Store {
   }
   saveTask(task) {
     task.updatedAt = now();
-    if (task.status !== 'blocked') { delete task.cause; delete task.waiting; }
+    if (task.status !== 'blocked') { delete task.cause; delete task.waiting; delete task.next; }
     this.db.prepare('UPDATE tasks SET document=? WHERE id=?').run(JSON.stringify(task), task.id);
   }
   saveRun(run) { this.db.prepare('UPDATE runs SET document=? WHERE id=?').run(JSON.stringify(run), run.id); }
@@ -471,12 +472,13 @@ export class Store {
       run.endedAt = now(); run.reason = reason; Object.assign(run, { result });
       task.status = status; task.reason = reason;
       const cause = status === 'blocked' ? classifyBlock(reason) : undefined;
-      if (cause) { task.cause = cause; run.cause = cause; }
+      const next = cause ? nextStep(cause, task, reason) : undefined;
+      if (cause) { task.cause = cause; run.cause = cause; task.next = next; run.next = next; }
       const wait = status === 'blocked' ? parseLimitWait(reason) : null;
       if (wait) task.waiting = { ...wait, since: now() }; else delete task.waiting;
       this.saveRun(run); this.saveTask(task);
       this.db.prepare('DELETE FROM leases WHERE run_id=?').run(runId);
-      this.event(task.id, runId, `task.${status}`, { reason, result, ...(cause ? { cause } : {}) });
+      this.event(task.id, runId, `task.${status}`, { reason, result, ...(cause ? { cause, next } : {}) });
       if (status === 'completed' && task.supersedes) {
         const old = this.task(task.supersedes);
         if (['blocked', 'cancelled'].includes(old.status)) {
