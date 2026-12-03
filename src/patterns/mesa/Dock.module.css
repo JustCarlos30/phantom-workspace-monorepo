@@ -1,8 +1,8 @@
-/* Las herramientas, en fila: relleno de menú y separación de pila, como cualquier barra de la mesa. */
+/* Las herramientas, en fila, con el aire de la barra superior: relleno de barra y separación en línea. */
 .root {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--ph-gap-stack);
-  padding: var(--ph-inset-menu);
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-inset-sidebar);
 }

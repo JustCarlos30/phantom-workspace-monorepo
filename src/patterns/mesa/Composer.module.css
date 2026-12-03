@@ -10,7 +10,7 @@
   box-sizing: border-box;
   min-width: var(--ph-width-popover);
   height: var(--ph-size-control);
-  padding: 0 var(--ph-inset-menu) 0 var(--ph-inset-row);
+  padding: 0 var(--ph-inset-menu) 0 var(--ph-inset-control);
   border-radius: var(--ph-radius-pill);
   background: var(--ph-fill);
   box-shadow: var(--composer-shadow);

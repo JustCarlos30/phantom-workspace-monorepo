@@ -20,7 +20,7 @@
 }
 
 /* El centro de mandos: Phantom (pedir, lo que te necesita) y el dock (crear) conviven abajo, en el centro,
-   a la misma altura y con la separación de lo relacionado. Phantom crece hacia arriba; el dock no se mueve. */
+   a la misma altura y separados como dos grupos. Phantom crece hacia arriba; el dock no se mueve. */
 .command {
   position: absolute;
   bottom: var(--ph-inset-float);
@@ -28,6 +28,6 @@
   z-index: var(--ph-z-float);
   display: flex;
   align-items: flex-end;
-  gap: var(--ph-gap-related);
+  gap: var(--ph-gap-group);
   transform: translateX(-50%);
 }
