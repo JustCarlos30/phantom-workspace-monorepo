@@ -1,4 +1,4 @@
-/* Nodo: plano elevado sobre el lienzo. El borde transparente conserva la caja que mide layout.ts. */
+/* Nodo: plano sobre el lienzo (surface + sombra de contacto); lo que flota encima es más claro. El borde transparente conserva la caja que mide layout.ts. */
 .node {
   display: flex;
   flex-direction: column;
@@ -11,7 +11,7 @@
   border: var(--ph-canvas-line-width) solid transparent;
   border-radius: var(--ph-radius-group);
   outline: none;
-  background: var(--ph-bg-elevated);
+  background: var(--ph-surface);
   box-shadow: var(--ph-shadow-raised);
   color: var(--ph-ink);
   font: var(--ph-type-support);

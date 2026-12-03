@@ -1,6 +1,7 @@
-/* El campo del dock: un pozo dentro de la píldora, con el destino delante y el envío detrás. */
+/* El campo de Phantom: en relleno, como el campo de una barra (Field variant="fill"). Dentro de lo que
+   flota no se abre un pozo: el relleno es translúcido (data-sheet) y deja ver el material. */
 .root {
-  --composer-shadow: var(--ph-recess-shadow);
+  --composer-shadow: var(--ph-sheet-relief);
 
   display: flex;
   flex: 1 1 auto;
@@ -11,12 +12,12 @@
   height: var(--ph-size-control);
   padding: 0 var(--ph-space-4) 0 var(--ph-inset-row);
   border-radius: var(--ph-radius-pill);
-  background: var(--ph-recess);
+  background: var(--ph-fill);
   box-shadow: var(--composer-shadow);
 }
 
 .root:focus-within {
-  --composer-shadow: var(--ph-recess-shadow), 0 0 0 var(--ph-focus-ring-width) var(--ph-focus-ring);
+  --composer-shadow: var(--ph-sheet-relief), 0 0 0 var(--ph-focus-ring-width) var(--ph-focus-ring);
 }
 
 /* Destino: a quién va lo que escribes. En tinta suave, sin color: no es un estado. */

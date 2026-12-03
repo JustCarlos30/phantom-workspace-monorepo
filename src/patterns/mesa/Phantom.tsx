@@ -7,6 +7,7 @@ import { Spinner } from '../../components/Spinner/Spinner';
 import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { cx } from '../../components/cx';
 import { commandOf, type CommandId } from './commands';
+import instrument from './Instrument.module.css';
 import styles from './Phantom.module.css';
 
 /** Cómo va un paso de Phantom en la mesa. */
@@ -194,7 +195,8 @@ type View = 'rest' | 'alert' | 'reply' | 'history';
  * Phantom, el corazón de la mesa: una isla que vive abajo, en el centro, y cambia de forma. En reposo es el
  * campo con Titi. Cuando algo te necesita crece y enseña la cosa (quién, qué pide y el botón que lo
  * resuelve), con lo demás asomando detrás en pila. Cuando pides algo, enseña lo que hace en la mesa, paso
- * a paso. Titi abre el historial. Es lo único con su índigo y su luz; lo demás va en neutro.
+ * a paso. Titi abre el historial. Es un instrumento en satín con el tono de Titi (`data-satin="titi"`), el único de la mesa: los demás van
+ * en neutro. Oscuro también en tema claro.
  *
  * @status alpha
  */
@@ -235,16 +237,16 @@ export function Phantom({
   };
 
   return (
-    <section {...rest} ref={ref} aria-label="Phantom" className={cx(styles.root, className)} data-theme="dark" data-view={view} data-busy={busy ? '' : undefined}>
+    <section {...rest} ref={ref} aria-label="Phantom" className={cx(styles.root, className)} data-theme="dark" data-material="satin" data-satin="titi" data-view={view}>
       {hidden > 0 && (
         <button type="button" className={styles.peeks} onClick={showAlerts} aria-label={hidden === 1 ? 'Ver el otro aviso' : `Ver los otros ${hidden} avisos`}>
-          {hidden > 1 && <span className={styles.peek} data-depth="2" />}
-          <span className={styles.peek} data-depth="1">
+          {hidden > 1 && <span className={cx(instrument.instrument, styles.peek)} data-depth="2" />}
+          <span className={cx(instrument.instrument, styles.peek)} data-depth="1">
             <span className={styles['peek-label']}>{hidden === 1 ? `${alerts.at(-1)!.title}` : `${hidden} más`}</span>
           </span>
         </button>
       )}
-      <div className={styles.surface} data-sheet="">
+      <div className={cx(instrument.instrument, styles.surface)} data-sheet="">
         <div className={styles.grow}>
           <div className={styles.body} key={view} role={view === 'rest' ? undefined : 'region'} aria-live="polite" aria-label={view === 'rest' ? undefined : 'Lo que pasa ahora'}>
             {view === 'alert' && (

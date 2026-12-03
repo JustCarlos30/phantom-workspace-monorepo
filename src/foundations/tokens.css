@@ -92,10 +92,6 @@
 
   /* Hundido: sombra interior de lo que queda bajo la superficie (campos, pistas, pozos). */
   --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.07), inset 0 0 0 1px oklch(0 0 0 / 0.08);
-  /* Hundido translúcido: un campo dentro de lo que flota. Deja pasar el material (satín, vidrio) en vez de
-     abrir un pozo opaco; sombra arriba y luz en el labio de abajo, como un corte en la superficie. */
-  --ph-recess: oklch(0.25 0.03 285 / 0.07);
-  --ph-recess-shadow: inset 0 1px 2px oklch(0 0 0 / 0.08), inset 0 -1px 0 oklch(1 0 0 / 0.8);
   /* Pista hundida y pulgar elevado de los controles deslizantes (segmentado, pestañas en cápsula). */
   --ph-track: oklch(0.915 0.004 265);
   --ph-thumb-raised: oklch(1 0 265);
@@ -156,7 +152,8 @@
 
   --ph-ambient-near: 20%;
   --ph-satin-tint: 7%;
-  --ph-satin-base: color-mix(in oklab, var(--ph-bg-elevated) 55%, var(--ph-canvas));
+  /* Misma regla que en claro: lo que flota parte del plano elevado, nunca por debajo de él. */
+  --ph-satin-base: var(--ph-bg-elevated);
   /* Índigo profundo del fondo del icono de Titi (#1a1830). */
   --ph-satin-titi: oklch(0.23 0.05 287);
   --ph-satin-ambient-amount: 18%;
@@ -178,8 +175,6 @@
   --ph-control-on-amount: 76%;
 
   --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.45), inset 0 0 0 1px oklch(1 0 0 / 0.06);
-  --ph-recess: oklch(0.05 0.03 285 / 0.42);
-  --ph-recess-shadow: inset 0 1px 2px oklch(0 0 0 / 0.4), inset 0 -1px 0 oklch(1 0 0 / 0.07);
   --ph-track: oklch(0.155 0.004 265);
   --ph-thumb-raised: oklch(0.31 0.007 265);
   --ph-titi-edge: transparent;
@@ -505,11 +500,13 @@
   --ph-radius-pill: 9999px;
 }
 
-/* Elevación, cuatro planos:
-   hundido  → --ph-well
-   plano    → --ph-surface + --ph-border
+/* Elevación, cuatro planos. En oscuro la altura se lee por la luz: cada plano es más claro que el de
+   debajo, y nada que flota puede ser más oscuro que lo que tiene debajo.
+   hundido  → --ph-well (terminales, campos de formulario)
+   plano    → --ph-surface + --ph-border; sobre el lienzo, --ph-surface + --ph-shadow-raised (los nodos)
    elevado  → --ph-bg-elevated + --ph-shadow-raised (sombra corta de contacto)
-   flotante → vidrio + --ph-shadow-float (larga y suave más contacto)
+   flotante → vidrio o satín (que parte de --ph-bg-elevated) + --ph-shadow-float (larga, con contorno)
+   Un campo dentro de lo que flota no abre un pozo: va en relleno (--ph-fill, translúcido en data-sheet).
    Lo flotante nace a --ph-float-offset de su origen. */
 :root {
   --ph-float-offset: 6px;
@@ -523,7 +520,8 @@
 
 [data-theme="dark"] {
   --ph-shadow-raised: 0 1px 2px oklch(0 0 0 / 0.5), 0 0 0 1px oklch(1 0 0 / 0.04);
-  --ph-shadow-float: 0 18px 44px oklch(0 0 0 / 0.5), 0 2px 6px oklch(0 0 0 / 0.4);
+  /* Sobre casi negro la sombra sola no se ve: un contorno oscuro por fuera separa lo que flota. */
+  --ph-shadow-float: 0 0 0 1px oklch(0 0 0 / 0.6), 0 18px 44px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.4);
 }
 
 /* Foco y selección. El aro es solo de teclado; el campo marca foco con borde fino. */
@@ -601,19 +599,4 @@
   --ph-z-modal: 210;
   --ph-z-toast: 300;
   --ph-z-tooltip: 400;
-}
-
-/* Phantom: el corazón de la mesa. Es lo único con el índigo de Titi; los instrumentos van en neutro. Como
-   una isla, es oscuro también en tema claro (su raíz declara data-theme="dark"). Tiene luz propia: brilla
-   por debajo y respira mientras trabaja. */
-:root {
-  --ph-phantom-base: oklch(0.2 0.055 284);
-  --ph-phantom-sheen: linear-gradient(to bottom, oklch(0.34 0.1 284), oklch(0.2 0.055 284) 72%);
-  --ph-phantom-rim: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(0.8 0.12 284 / 0.16);
-  --ph-phantom-shadow: 0 0 0 1px oklch(0 0 0 / 0.55), 0 22px 56px oklch(0 0 0 / 0.6), 0 4px 12px oklch(0 0 0 / 0.4);
-  --ph-phantom-light: oklch(0.58 0.24 284);
-  /* Lo que asoma detrás en la pila: el mismo material, más lejos. */
-  --ph-phantom-peek: oklch(0.27 0.075 284);
-  --ph-phantom-hairline: oklch(1 0 0 / 0.08);
-  --ph-width-phantom: 40rem;
 }

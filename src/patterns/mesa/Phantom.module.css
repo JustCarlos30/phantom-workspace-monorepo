@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: var(--ph-width-phantom);
+  width: var(--ph-width-dialog);
   max-width: calc(100vw - var(--ph-inset-window));
   color: var(--ph-ink);
 }
@@ -14,32 +14,12 @@
   position: relative;
 }
 
-/* Su luz: un halo índigo por debajo, que respira mientras trabaja. */
-.root::before {
-  position: absolute;
-  inset: 20% 4% calc(var(--ph-space-12) * -1);
-  border-radius: var(--ph-radius-pill);
-  background: var(--ph-phantom-light);
-  content: "";
-  opacity: 0.32;
-  filter: blur(38px);
-  pointer-events: none;
-}
-
-.root[data-busy]::before {
-  animation: breathe var(--ph-duration-pulse) var(--ph-ease-in-out) infinite alternate;
-}
-
+/* La superficie es un instrumento más (Instrument.module.css) en satín con el tono de Titi: el material
+   y la sombra son los del sistema; aquí solo la forma. */
 .surface {
-  --phantom-shadow: var(--ph-phantom-rim), var(--ph-phantom-shadow);
-
-  position: relative;
   display: flex;
   flex-direction: column;
   border-radius: var(--ph-radius-window);
-  background-color: var(--ph-phantom-base);
-  background-image: var(--ph-phantom-sheen);
-  box-shadow: var(--phantom-shadow);
 }
 
 /* Crece en altura sin saltos: la fila pasa de 0 a su contenido. */
@@ -119,8 +99,6 @@
 
 /* Cada capa sigue por detrás de la isla: solo asoma su borde de arriba. */
 .peek {
-  --peek-shadow: var(--ph-phantom-rim);
-
   position: absolute;
   inset: var(--ph-space-8) var(--ph-space-16) calc(var(--ph-radius-window) * -1);
   display: flex;
@@ -129,12 +107,14 @@
   box-sizing: border-box;
   padding-top: var(--ph-space-4);
   border-radius: var(--ph-radius-window) var(--ph-radius-window) 0 0;
-  background: var(--ph-phantom-peek);
-  box-shadow: var(--peek-shadow);
   transition: transform var(--ph-duration-control) var(--ph-ease-out), filter var(--ph-duration-control) var(--ph-ease-out);
 }
 
 /* Más lejos: más arriba, más estrecho y más apagado. */
+.peek[data-depth="1"] {
+  filter: brightness(0.85);
+}
+
 .peek[data-depth="2"] {
   inset: 0 var(--ph-space-32) calc(var(--ph-radius-window) * -1);
   filter: brightness(0.7);
@@ -152,7 +132,7 @@
 
 .peeks:hover .peek[data-depth="1"] {
   transform: translateY(calc(var(--ph-space-4) * -1));
-  filter: brightness(1.15);
+  filter: brightness(1);
 }
 
 .peeks:hover .peek[data-depth="2"] {
@@ -199,7 +179,7 @@
 
 /* Varios a la vista: los separa una línea de luz, no una caja. */
 .alert + .alert {
-  border-top: var(--ph-line) solid var(--ph-phantom-hairline);
+  border-top: var(--ph-line) solid var(--ph-border);
 }
 
 .alert-head {
@@ -403,16 +383,6 @@
   }
 }
 
-@keyframes breathe {
-  from {
-    opacity: 0.25;
-  }
-
-  to {
-    opacity: 0.6;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .grow,
   .titi,
@@ -420,8 +390,7 @@
     transition: none;
   }
 
-  .body,
-  .root[data-busy]::before {
+  .body {
     animation: none;
   }
 }

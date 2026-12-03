@@ -5,7 +5,7 @@ export type Material = 'glass' | 'solid' | 'satin';
 export type Tone = 'deep' | 'titi' | 'ambient' | 'neutral';
 
 /** Mesa mínima para ver un instrumento solo: el lienzo con su material y tono, como en la ventana. */
-export function Mesa({ material = 'satin', tone = 'deep', ambient = 'purple', children }: {
+export function Mesa({ material = 'satin', tone = 'neutral', ambient = 'purple', children }: {
   material?: Material;
   tone?: Tone;
   ambient?: string;
@@ -37,4 +37,4 @@ export const onMesa: Decorator = (Story) => (
 );
 
 export const MATERIALS: Material[] = ['satin', 'glass', 'solid'];
-export const TONES: Tone[] = ['deep', 'titi', 'ambient', 'neutral'];
+export const TONES: Tone[] = ['neutral', 'ambient', 'titi', 'deep'];

@@ -25,11 +25,6 @@ interface MesaProps {
   /** Tono del satín de los instrumentos. Neutro: el índigo es solo de Phantom. */
   tone?: Tone;
   start?: Start;
-  /**
-   * Profundidad (solo de esta story, aún no en los tokens): lo que flota es más claro que lo que hay debajo
-   * y proyecta una sombra que se ve sobre oscuro.
-   */
-  depth?: boolean;
 }
 
 const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
@@ -52,7 +47,7 @@ const calm = (list: SidebarSession[]): SidebarSession[] =>
  * único con el índigo de Titi. Lo que escribes va a él, actúa en la mesa con los mismos comandos que tú y
  * te cuenta lo que se bloquea sin que preguntes.
  */
-function Mesa({ scene, material, tone = 'neutral', start = 'avisos', depth = true }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral', start = 'avisos' }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
@@ -232,7 +227,6 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', depth = tru
         className={styles.mesa}
         data-ambient={project.ambient} data-material={material} data-satin={tone}
         data-canvas={tone === 'deep' ? 'deep' : undefined}
-        data-depth={depth ? '' : undefined}
       >
         <Canvas
           className={styles.table}
@@ -293,13 +287,12 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', depth: true },
+  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos' },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
     tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'deep', 'titi'] },
     start: { control: 'inline-radio', options: ['avisos', 'respuesta', 'calma'] },
-    depth: { control: 'boolean' },
   },
 } satisfies Meta<typeof Mesa>;
 

@@ -35,22 +35,3 @@
   z-index: var(--ph-z-float);
   transform: translateX(-50%);
 }
-
-/* ---------- Prueba de profundidad (data-depth) ----------
-   En oscuro, la altura se lee por la luz: lo más alto es lo más claro. Hoy está invertido: los nodos del
-   lienzo (L 0,23) son más claros que lo que flota encima (L ≈ 0,13–0,15), y la sombra negra no se ve sobre
-   un lienzo casi negro. Aquí se prueba el orden contrario sin tocar los tokens. */
-.mesa[data-depth] {
-  /* Lo que flota sube de luz y gana un contorno oscuro por fuera: el canto tiene grosor. */
-  --ph-satin-deep: linear-gradient(to bottom, oklch(34% 0.07 284deg), oklch(21.5% 0.04 284deg) 78%);
-  --ph-satin-deep-base: oklch(21.5% 0.04 284deg);
-  --ph-satin-base: oklch(23.5% 0.006 265deg);
-  --ph-glass-highlight: inset 0 1px 0 oklch(100% 0 0deg / 20%);
-  --ph-control-highlight: inset 0 1px 0 oklch(100% 0 0deg / 16%);
-  --ph-shadow-float: 0 0 0 1px oklch(0% 0 0deg / 70%), 0 28px 70px oklch(0% 0 0deg / 80%), 0 6px 16px oklch(0% 0 0deg / 55%);
-}
-
-/* El suelo baja: los nodos dejan de ser lo más claro de la pantalla. */
-.mesa[data-depth] .table {
-  --ph-bg-elevated: oklch(16.5% 0.012 282deg);
-}
