@@ -297,7 +297,7 @@ function HunkBlock({ file, hunk, mode, language, whole, gapOpen, selection, draf
             />
             <div className={styles.composerbar}>
               <span className={styles.hint}>
-                <Kbd keys={['V']} size="sm" /> decírselo a {agent}
+                <Kbd keys={['Ctrl', '↵']} size="sm" label="Control Intro" /> comentar · le llega a {agent} al pedir cambios
               </span>
               <Button size="sm" variant="ghost" onPress={onCancelComment}>
                 Cancelar

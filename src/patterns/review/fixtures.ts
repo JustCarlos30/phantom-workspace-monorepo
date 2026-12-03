@@ -329,7 +329,7 @@ export const revisitReview: Review = {
 
 export const codexReview: Review = {
   sessionId: 'push',
-  title: 'Registro de notificaciones push',
+  title: 'Service worker y suscripción',
   provider: 'codex',
   branch: 'sesion/push',
   base: 'main',
@@ -418,4 +418,11 @@ export const codexReview: Review = {
       ],
     },
   ],
+};
+
+/** La de Codex al integrar: `main.tsx` choca con lo que entró en main mientras trabajaba. */
+export const pushConflictReview: Review = {
+  ...codexReview,
+  integration: 'conflict',
+  files: codexReview.files.map((file) => (file.id === 'main' ? { ...file, conflict: true } : file)),
 };

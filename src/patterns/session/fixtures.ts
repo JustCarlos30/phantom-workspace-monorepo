@@ -393,7 +393,7 @@ export const review: Session = {
   changes: { files: 8, added: 59, removed: 25 },
   declared: { status: 'review' },
   messages: [
-    ...opening.slice(0, 1),
+    user('m1', 'Pon Onest como sans y Commit Mono como mono, empaquetadas, y que Foundations las enseñe en oscuro y claro.', '18:52'),
     {
       id: 'm2',
       role: 'assistant',
@@ -405,6 +405,82 @@ export const review: Session = {
         { type: 'tool', id: 't2', name: 'Bash', detail: 'npm run verify', status: 'done', output: 'tokens:build ✓\nlint:css ✓\ntypecheck ✓' },
         { type: 'text', text: 'Onest queda como sans y Commit Mono como mono. La escala pasa `npm run verify`; las páginas de Foundations muestran oscuro y claro.' },
       ],
+    },
+  ],
+};
+
+/** Codex terminó, pero al integrar su rama choca con main: rojo, y el verbo es ir a verla. */
+export const conflict: Session = {
+  id: 'push',
+  title: 'Service worker y suscripción',
+  provider: 'codex',
+  view: 'chat',
+  project: { ...project, branch: 'sesion/push' },
+  model: { requested: 'gpt-5.2-codex', effort: 'medium' },
+  permissionMode: 'auto',
+  updated: '6 min',
+  duration: '31 min',
+  integration: 'conflict',
+  changes: { files: 4, added: 26, removed: 2 },
+  messages: [
+    user('m1', 'Registra el service worker y guarda la suscripción en el servidor.', '18:20'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'done',
+      at: '18:51',
+      usage: { duration: '31 min' },
+      parts: [
+        { type: 'tool', id: 't1', name: 'shell', detail: 'node --test test/push.mjs', status: 'done', output: '✔ guarda la suscripción (12 ms)\n✔ sin service worker no se registra (3 ms)' },
+        { type: 'text', text: 'El service worker se registra con su ámbito y la suscripción se guarda en /push/subscriptions. La prueba pasa.' },
+      ],
+    },
+  ],
+};
+
+/** Aceptada: espera su turno en la cola de integración. */
+export const queued: Session = {
+  ...conflict,
+  id: 'queued',
+  title: 'Atajos de la mesa',
+  provider: 'claude',
+  project,
+  model: { requested: 'sonnet', observed: 'claude-sonnet-5-5', effort: 'medium' },
+  updated: '1 min',
+  duration: '22 min',
+  integration: 'queued',
+  changes: { files: 3, added: 41, removed: 12 },
+  messages: [
+    user('m1', 'Registra los atajos de la mesa en un solo sitio y que la paleta los enseñe.', '18:02'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'done',
+      at: '18:24',
+      usage: { duration: '22 min', cost: '0,62 $' },
+      parts: [{ type: 'text', text: 'Los atajos salen de commands.ts y la paleta los pinta con Kbd. Ninguno pisa a la terminal.' }],
+    },
+  ],
+};
+
+/** Ya entró en main: hecho, en neutro. */
+export const integrated: Session = {
+  ...queued,
+  id: 'integrated',
+  title: 'Iconos con Hugeicons',
+  updated: '25 min',
+  duration: '35 min',
+  integration: 'integrated',
+  changes: { files: 6, added: 118, removed: 97 },
+  messages: [
+    user('m1', 'Cambia los iconos a Hugeicons y deja el mismo nombre en todos los sitios.', '17:10'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'done',
+      at: '17:45',
+      usage: { duration: '35 min', cost: '0,94 $' },
+      parts: [{ type: 'text', text: 'Hugeicons entra con los mismos nombres; Icon resuelve cada uno y el resto del código no cambia.' }],
     },
   ],
 };
@@ -474,4 +550,4 @@ export const terminalAsking: Session = {
 export const fresh: Session = { id: 'fresh', title: 'Nueva sesión', provider: 'claude', view: 'chat', project, model: { requested: 'opus', effort: 'medium' }, permissionMode: 'auto', messages: [], updated: 'ahora', duration: '0 min' };
 
 /** Todas, en el orden «lo que te necesita primero». */
-export const allSessions: Session[] = [permission, question, blocked, review, stalled, working, delegated, verifying, coordinating, compacting, waiting, failed, finished, terminal, terminalAsking, offline, fresh];
+export const allSessions: Session[] = [permission, question, blocked, review, conflict, stalled, working, delegated, verifying, coordinating, compacting, waiting, failed, queued, integrated, finished, terminal, terminalAsking, offline, fresh];

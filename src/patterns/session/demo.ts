@@ -53,6 +53,16 @@ export function stop(session: Session): Session {
   return { ...session, running: false, compacting: false, queuePaused: (session.queue?.length ?? 0) > 0, messages };
 }
 
+/** El turno termina: lo que corría queda hecho y la respuesta acaba con lo que dice el agente. */
+export function finish(session: Session, said: string, extra: SessionPart[] = []): Session {
+  const messages = session.messages.map((message, index): SessionMessage => {
+    if (index !== session.messages.length - 1 || message.role !== 'assistant') return message;
+    const parts = message.parts.map((part): SessionPart => ((part.type === 'tool' || part.type === 'agent') && part.status === 'running' ? { ...part, status: 'done' } : part));
+    return { ...message, status: 'done', parts: [...parts, ...extra, { type: 'text', text: said }] };
+  });
+  return { ...session, running: false, unseen: true, updated: 'ahora', messages };
+}
+
 export const configure = (session: Session, patch: SessionConfig): Session => ({
   ...session,
   provider: patch.provider ?? session.provider,

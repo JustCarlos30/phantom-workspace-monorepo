@@ -34,8 +34,8 @@ const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"], [role="combobox"]'));
 
-/** El teclado es de la terminal: dentro de su raíz, la mesa no escucha nada. */
-const inTerminal = (target: EventTarget | null) => target instanceof Element && target.closest('[data-keys="terminal"]') !== null;
+/** El teclado es de quien lo pide (la terminal, la hoja de revisión): dentro de su raíz, la mesa no escucha nada. */
+const ownsKeys = (target: EventTarget | null) => target instanceof Element && target.closest('[data-keys]') !== null;
 
 const usable = (handlers: CommandHandlers, id: CommandId, ctx: CommandContext) =>
   handlers[id] != null && (commandOf(id).when?.(ctx) ?? true);
@@ -47,8 +47,8 @@ export interface CommandProviderProps {
 
 /**
  * Monta el registro de comandos en la mesa: une cada id con lo que hace y escucha sus atajos en un solo
- * sitio. Dentro de `[data-keys="terminal"]` no escucha nada, y los atajos sin modificador no valen
- * escribiendo en un campo.
+ * sitio. Dentro de una raíz con `data-keys` (la terminal, la hoja de revisión) no escucha nada, y los atajos
+ * sin modificador no valen escribiendo en un campo.
  */
 export function CommandProvider({ handlers, children }: CommandProviderProps) {
   const latest = useRef(handlers);
@@ -68,7 +68,7 @@ export function CommandProvider({ handlers, children }: CommandProviderProps) {
     let pending: { first: Chord; at: number } | null = null;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat || inTerminal(event.target)) return;
+      if (event.defaultPrevented || event.isComposing || event.repeat || ownsKeys(event.target)) return;
       const chord = chordOf(event);
       const h = latest.current;
       const fire = (id: CommandId) => {

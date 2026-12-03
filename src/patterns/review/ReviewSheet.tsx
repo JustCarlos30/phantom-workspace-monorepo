@@ -28,6 +28,8 @@ export interface ReviewSheetProps {
   onAskToResolve?: () => void;
   /** Revertir un archivo o un bloque en el worktree de la sesión. */
   onDiscard?: (target: { fileId: string; hunkId?: string }) => void;
+  /** Los archivos que llevas vistos, cada vez que cambian: la siguiente vuelta los conserva. */
+  onViewedChange?: (ids: string[]) => void;
   defaultMode?: DiffMode;
 }
 
@@ -63,7 +65,7 @@ const durationOf = (element: HTMLElement, token: string) => parseFloat(getComput
  *
  * @status alpha
  */
-export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges, onIntegrate, onAskToResolve, onDiscard, defaultMode = 'unified' }: ReviewSheetProps) {
+export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges, onIntegrate, onAskToResolve, onDiscard, onViewedChange, defaultMode = 'unified' }: ReviewSheetProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
@@ -90,6 +92,19 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
   const [confirm, setConfirm] = useState<{ fileId: string; hunkId?: string } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [warn, setWarn] = useState(false);
+
+  /* Lo que pulsaste («Pedir cambios», «Incorporar») queda desactivado: el foco pasa a la nota que cuenta qué
+     pasó, así se lee y Esc sigue recogiendo la hoja. */
+  const noteRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (outcome) noteRef.current?.focus();
+  }, [outcome]);
+
+  const viewedChange = useRef(onViewedChange);
+  viewedChange.current = onViewedChange;
+  useEffect(() => {
+    viewedChange.current?.([...viewed]);
+  }, [viewed]);
 
   const conflicts = review.files.filter((file) => file.conflict);
   const live = review.files.filter((file) => !discardedFiles.has(file.id));
@@ -249,7 +264,9 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
         ? { tone: 'working', word: 'Trabajando', reason: `Resuelve el conflicto con ${review.base}` }
         : outcome?.kind === 'queued'
           ? { tone: 'paused', word: 'En cola', reason: `Espera su turno para integrarse en ${review.base}` }
-          : { tone: 'attention', word: 'Para revisar', reason: '' };
+          : conflicts.length
+            ? { tone: 'error', word: 'Conflicto', reason: 'La rama no entró' }
+            : { tone: 'attention', word: 'Para revisar', reason: '' };
 
   const integrationLine =
     outcome?.kind === 'queued' ? (
@@ -277,6 +294,7 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
       }}
       isDismissable={false}
       className={styles.overlay}
+      data-keys="review"
     >
       <Modal ref={sheetRef} className={styles.sheet}>
         <AriaDialog className={styles.dialog} aria-label={`Revisión de ${review.title}`}>
@@ -448,9 +466,17 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
                   </Button>
                 </>
               ) : outcome?.kind === 'sent' ? (
-                <span className={styles.note}>Enviado a {agent}. Cuando termine, la revisión vuelve a estar aquí.</span>
+                <span ref={noteRef} tabIndex={-1} className={styles.note}>
+                  Enviado a {agent}. Cuando termine, la revisión vuelve a estar aquí.
+                </span>
               ) : outcome?.kind === 'resolving' ? (
-                <span className={styles.note}>Se lo pediste a {agent}.</span>
+                <span ref={noteRef} tabIndex={-1} className={styles.note}>
+                  Se lo pediste a {agent}. Vuelve cuando no choque con {review.base}.
+                </span>
+              ) : outcome?.kind === 'queued' ? (
+                <span ref={noteRef} tabIndex={-1} className={styles.note}>
+                  Aceptada: entra en {review.base} cuando le toque.
+                </span>
               ) : !comments.length && !settled ? (
                 <span className={styles.note}>Elige líneas en el margen para comentarlas.</span>
               ) : null}

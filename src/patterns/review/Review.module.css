@@ -130,6 +130,10 @@
   color: var(--ph-sys-yellow-text);
 }
 
+.state[data-tone="error"] {
+  color: var(--ph-danger);
+}
+
 .reason {
   min-width: 0;
   overflow: hidden;
@@ -937,6 +941,11 @@ button.gutter[data-focus-visible] {
   color: var(--ph-ink-3);
   font: var(--ph-type-support);
   letter-spacing: var(--ph-tracking-support);
+}
+
+/* La nota recibe el foco para leerse, no para operarla: sin anillo. */
+.note:focus {
+  outline: none;
 }
 
 .warn {
