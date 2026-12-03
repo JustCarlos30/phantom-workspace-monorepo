@@ -48,7 +48,7 @@ export async function authorize(root, spec, tool, args, dialect = opencodeDialec
   return paths;
 }
 
-export async function startGate({ store, runId, root, spec, knowledge, policyStamp, skills, assertAuthority, inheritedRules = [], dialect = opencodeDialect }) {
+export async function startGate({ store, runId, root, spec, knowledge, policyStamp, skills, assertAuthority, inheritedRules = [], dialect = opencodeDialect, clock = Date.now, idleMs = 120000 }) {
   const token = randomBytes(32).toString('hex');
   const capabilities = { knowledge: Boolean(knowledge), skills: Boolean(skills), bash: permitsBash(spec) };
   let sessionId = null, ready = false;
@@ -60,7 +60,19 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
   const pending = new Set();
   let turns = 0;
   let medidor;
+  let toolsUsed = 0, lastProgress = null, lastSignature = null, streak = 0, lastActivity = clock(), idleTimer = null, closed = false;
+  const notice = (type, data) => {
+    try { const run = store?.run(runId); if (run) store.event(run.taskId, runId, type, data); } catch { /* Aviso informativo: nunca bloquea el run. */ }
+  };
+  const armIdle = () => {
+    clearTimeout(idleTimer);
+    if (closed || !store) return;
+    idleTimer = setTimeout(() => { notice('run.idle', { idleMs: clock() - lastActivity }); armIdle(); }, idleMs);
+    idleTimer.unref?.();
+  };
+  armIdle();
   const handle = async (req, res) => {
+    lastActivity = clock(); armIdle();
     const abort = new AbortController();
     res.once('close', () => { if (!res.writableEnded) abort.abort(new Error('context_cancelled')); });
     res.setHeader('Content-Type', 'application/json');
@@ -133,6 +145,12 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         if (action?.kind === 'skill') pendingSkills.set(data.callID, { method: action.method, arguments: canonicalArguments(data.args ?? {}), args: structuredClone(data.args ?? {}), consumed: false });
         if (possibleWrite(action)) writes.set(data.callID, paths.map(file => path.relative(root, path.resolve(root, file))));
         // Durabilidad antes del efecto; la confirmación llega por separado.
+        toolsUsed++;
+        const signature = `${data.tool}\0${canonicalArguments(data.args ?? {})}`;
+        streak = signature === lastSignature ? streak + 1 : 1; lastSignature = signature;
+        if (streak === 5) notice('run.loop_suspected', { tool: data.tool, repetitions: streak });
+        const now = clock();
+        if (lastProgress === null || now - lastProgress >= 5000) { lastProgress = now; notice('run.progress', { tools: toolsUsed, lastTool: data.tool, turns }); }
         store?.event(taskId, runId, 'action.intended', data);
         if (action?.kind === 'write') {
           for (const file of paths) {
@@ -203,6 +221,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
     get turns() { return turns; },
     bind(id) { if (sessionId) throw new Error('La sesión ya está vinculada'); sessionId = id; },
     async close() {
+      closed = true; clearTimeout(idleTimer);
       server.closeAllConnections();
       await new Promise(resolve => server.close(resolve));
       await Promise.allSettled([...pending]);

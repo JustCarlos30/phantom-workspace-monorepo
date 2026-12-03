@@ -30,21 +30,39 @@ export function budgetCeiling(coordinating) {
   return { maxTurns: TASK_BUDGET_CEILING.maxTurns * factor, maxTools: TASK_BUDGET_CEILING.maxTools * factor };
 }
 
+function normalizeClassification(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('classification inválida');
+  for (const key of Object.keys(value)) if (!['mode', 'risk', 'reasons', 'docs'].includes(key)) throw new Error(`Campo de classification desconocido: ${key}`);
+  if (!['research', 'exploration', 'defined'].includes(value.mode)) throw new Error('classification.mode: research, exploration o defined');
+  if (!['low', 'medium', 'high'].includes(value.risk)) throw new Error('classification.risk: low, medium o high');
+  const list = (items, name, min, max) => {
+    if (!Array.isArray(items) || items.length < min || items.length > max || items.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 500)) {
+      throw new Error(`classification.${name} requiere de ${min} a ${max} strings no vacíos de hasta 500 caracteres`);
+    }
+    const trimmed = items.map(item => item.trim());
+    if (new Set(trimmed).size !== trimmed.length) throw new Error(`classification.${name} no admite duplicados`);
+    return trimmed;
+  };
+  return { mode: value.mode, risk: value.risk, reasons: list(value.reasons, 'reasons', 1, 5),
+    ...(value.docs !== undefined ? { docs: list(value.docs, 'docs', 0, 10) } : {}) };
+}
+
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'classification'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated', 'live'].includes(input.lane)) throw new Error('Carril: inspect, direct, coordinated o live');
-  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant']) if (input[key] !== undefined) throw new Error(`El carril live no admite ${key}`);
-  if (input.judge !== undefined && input.lane !== 'direct' && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
+  const liveJudged = input.lane === 'live' && ['medium', 'high'].includes(input.classification?.risk);
+  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant']) if (input[key] !== undefined && !(liveJudged && ['judge', 'model'].includes(key))) throw new Error(`El carril live no admite ${key}${key === 'judge' || key === 'model' ? ' sin classification.risk medium o high' : ''}`);
+  if (input.judge !== undefined && input.lane !== 'direct' && !liveJudged && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
   if (input.lane === 'direct' && input.judge !== undefined && input.git !== undefined) throw new Error('judge no se combina con git en una tarea direct');
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
   if (input.lane === 'inspect' && scope.length) throw new Error('La inspección no tiene alcance de escritura');
   if (input.lane !== 'inspect' && !scope.length) throw new Error('Falta el alcance de escritura');
   const checks = (input.checks ?? []).map((check, i) => {
-    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
+    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests', 'affected', 'affectedScope'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
     if (!check.name || !Array.isArray(check.argv) || !check.argv.length || check.argv.some(a => typeof a !== 'string' || a.includes('\0'))) {
       throw new Error(`Check ${i}: se requieren name y argv`);
     }
@@ -54,7 +72,10 @@ export function contract(input) {
     if (cwd !== '.') relativeFile(cwd);
     if (check.minPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minPassedTests requiere ejecutar node --test directamente');
     if (check.minNewPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minNewPassedTests requiere ejecutar node --test directamente');
-    return { name: check.name, kind, argv: check.argv, cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
+    if (check.affected !== undefined && typeof check.affected !== 'boolean') throw new Error('check.affected debe ser booleano');
+    if (check.affected && !isNodeTest(check.argv)) throw new Error('affected requiere ejecutar node --test directamente');
+    return { name: check.name, kind, argv: check.argv,
+      ...(check.affected ? { affected: true, affectedScope: scope } : {}), cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
       ...(isNodeTest(check.argv) ? { minPassedTests: positive(check.minPassedTests ?? 1, 'check.minPassedTests', 1000000) } : {}),
       ...(check.minNewPassedTests !== undefined ? { minNewPassedTests: positive(check.minNewPassedTests, 'check.minNewPassedTests', Number.MAX_SAFE_INTEGER) } : {}),
     };
@@ -84,6 +105,7 @@ export function contract(input) {
     ...(input.skills !== undefined ? { skills: skillRequirements(input.skills) } : {}),
     budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', ceiling.maxTurns), maxTools: positive(b.maxTools ?? 40, 'maxTools', ceiling.maxTools), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
+  if (input.classification !== undefined) result.classification = normalizeClassification(input.classification);
   if (input.coordination !== undefined) {
     if (input.lane !== 'coordinated') throw new Error('coordination requiere el carril coordinated');
     if (!checks.length) throw new Error('La coordinación requiere comprobaciones del conjunto');
@@ -176,6 +198,8 @@ export async function lintContract(input, normalized = contract(input)) {
   try {
     const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
     if (!normalized.judge && files.length) errors.push(`judge obligatorio por política (phantom.policy.json): ${files.join(', ')}`);
+    const risk = normalized.classification?.risk;
+    if (files.length && risk && risk !== 'high') errors.push(`classification.risk ${risk} insuficiente: el alcance toca rutas judgeRequired (${files.join(', ')}) y el piso es riesgo alto`);
   } catch (error) { errors.push(error.message); }
   const inspect = async (raw, spec, prefix = '') => {
     const error = message => errors.push(`${prefix}${message}`);

@@ -44,13 +44,14 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
-  live "objetivo" --workspace RUTA      Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
+  live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
+  live "objetivo" --risk medium|high --reason T... --check JSON... --require T... --model P/M [--mode M] [--doc T...]   Registrar el diff hecho: checks y judge sin ejecutor
   ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
   list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
        [--scope project|worktree]       Proyecto por defecto al indicar workspace
   migrate-projects [--dry-run]          Asignar proyecto a tareas antiguas
   show ID                              Contrato, estado y último intento
-  events ID                            Registro durable de eventos
+  events ID [--follow]                 Registro durable de eventos (--follow: línea por evento nuevo, con hijos, hasta estado terminal)
   ledger [--source LISTA] [--by CAMPO]  Consumo local (default: all, day, últimos 30 días)
        [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
@@ -128,7 +129,7 @@ Opciones:
   --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
   --json               Salida estructurada
   --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
-  --by CAMPO           ledger: day|source|model|project|session|status|kind (default day)
+  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode (default day)
   --since YYYY-MM-DD   ledger, board: fecha inicial inclusiva (default hace 30 días)
   --alerts             ledger: listar alertas en lugar de agregados
   --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db
@@ -147,24 +148,29 @@ try {
     data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
     scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
     'shell-command': { type: 'string', multiple: true },
-    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
+    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string', multiple: true }, risk: { type: 'string' }, mode: { type: 'string' }, doc: { type: 'string', multiple: true }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
     action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
     target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
     judge: { type: 'boolean' }, require: { type: 'string', multiple: true }, 'judge-model': { type: 'string' },
-    abandon: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    abandon: { type: 'boolean' }, follow: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
     validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
     execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
   } });
   const [command, argument] = positionals;
+  const reasons = values.reason;
+  if (reasons) values.reason = reasons.at(-1);
+  if ((values.risk !== undefined || values.mode !== undefined || values.doc !== undefined) && !['live', 'lane'].includes(command)) throw new Error('--risk, --mode y --doc se utilizan con live (y --risk con lane)');
+  if (values.risk !== undefined && !(values.risk === 'low' || command === 'live' && ['medium', 'high'].includes(values.risk))) throw new Error('--risk admite low (live y lane) o medium/high (solo live, con --check, --require y --model)');
+  if (values.risk === undefined && (values.mode !== undefined || values.doc !== undefined)) throw new Error('--mode y --doc requieren --risk');
   if (!command || values.help) { console.log(help); }
   else {
     if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
     const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
-    if (hasJudge && command !== 'card' && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if (hasJudge && command !== 'card' && !(command === 'live' && values.judge === undefined && values['judge-model'] === undefined) && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
     if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
@@ -373,7 +379,7 @@ try {
         const { judgePolicy, laneFor } = await import('../src/policy.mjs');
         const { workspaceRoot } = await import('../src/workspace.mjs');
         const { relativeFile } = await import('../src/contract.mjs');
-        output(laneFor(await judgePolicy(await workspaceRoot(path.resolve(values.workspace))), positionals.slice(1).map(relativeFile)));
+        output(laneFor(await judgePolicy(await workspaceRoot(path.resolve(values.workspace))), positionals.slice(1).map(relativeFile), { risk: values.risk }));
       } else if (command === 'ask') {
         if (!argument || !values.workspace) throw new Error('ask requiere texto y --workspace');
         const result = await converse({ workspace: values.workspace, text: argument, model: values.model, variant: values.variant, provider, signal: abort.signal, knowledgeFile: path.join(data, 'knowledge.sqlite'), ...communication });
@@ -453,6 +459,22 @@ try {
           output(store.migrateProjects({ dryRun: values['dry-run'] ?? false }));
         } else if (command === 'show') {
           const task = store.task(argument); output({ ...task, run: task.latestRun ? store.run(task.latestRun) : null });
+        } else if (command === 'events' && values.follow) {
+          store.task(argument);
+          const seen = new Set();
+          for (;;) {
+            const tree = new Set([argument]);
+            for (let grew = true; grew;) { grew = false; for (const t of store.list()) if (t.parentTaskId && tree.has(t.parentTaskId) && !tree.has(t.id)) { tree.add(t.id); grew = true; } }
+            const fresh = [...tree].flatMap(id => store.events(id)).filter(e => !seen.has(e.seq)).sort((x, y) => x.seq - y.seq);
+            for (const e of fresh) {
+              seen.add(e.seq);
+              const detail = ['tool', 'lastTool', 'tools', 'turns', 'repetitions', 'idleMs', 'reason', 'name', 'passed'].filter(k => e.data?.[k] !== undefined).map(k => `${k}=${e.data[k]}`).join(' ');
+              console.log(`${e.at} ${e.task_id} ${e.type}${detail ? ` ${detail}` : ''}`.trim());
+            }
+            if (['completed', 'blocked', 'cancelled'].includes(store.task(argument).status)) break;
+            if (abort.signal.aborted) break;
+            await new Promise(r => setTimeout(r, 500));
+          }
         } else if (command === 'events') output(store.events(argument));
         else if (command === 'recovery-status') {
           const { recoveryStatus } = await import('../src/recovery.mjs');
@@ -477,7 +499,14 @@ try {
         else if (command === 'live') {
           if (!argument || !values.workspace) throw new Error('live requiere objetivo y --workspace');
           const { registerLive } = await import('../src/live.mjs');
-          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal });
+          if (values.risk && !reasons?.length) throw new Error(`--risk ${values.risk} requiere al menos un --reason con la razón del riesgo`);
+          const judged = values.risk === 'medium' || values.risk === 'high';
+          if (judged && (!values.check?.length || !values.require?.length || !values.model)) throw new Error(`--risk ${values.risk} requiere al menos un --check, un --require y --model`);
+          if (!judged && (values.check || values.require || values.model)) throw new Error('--check, --require y --model en live requieren --risk medium o high');
+          const classification = values.risk ? { mode: values.mode ?? 'defined', risk: values.risk, reasons, ...(values.doc ? { docs: values.doc } : {}) } : undefined;
+          const judge = judged ? { model: values.model, variant: values.variant, provider, requirements: values.require,
+            checks: values.check.map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value) })) } : undefined;
+          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal, classification, judge });
           const run = store.run(task.latestRun);
           if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
           if (task.status !== 'completed') process.exitCode = 1;

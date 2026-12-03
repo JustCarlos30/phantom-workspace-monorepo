@@ -3,7 +3,7 @@ import path from 'node:path';
 const sources = ['phantom', 'opencode', 'codex', 'claude'];
 const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
 const tokenFields = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'];
-const groupFields = { day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind' };
+const groupFields = { day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode' };
 const emptyTokens = () => Object.fromEntries(tokenFields.map(key => [key, 0]));
 const totalTokens = tokens => tokenFields.reduce((sum, key) => sum + tokens[key], 0);
 
@@ -72,6 +72,7 @@ export function normalizeRecord(obj) {
     calls: count(obj.calls, 'calls'), tokens, maxContext: count(obj.maxContext, 'maxContext'), compacted, outcome,
     durationMs: nullableNumber(obj.durationMs, 'durationMs'), tools, imageReads: count(obj.imageReads, 'imageReads'),
     cost: nullableNumber(obj.cost, 'cost'),
+    risk: nullableString(obj.risk, 'risk'), mode: nullableString(obj.mode, 'mode'),
   };
 }
 
@@ -126,6 +127,7 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
         durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools
           : Object.fromEntries(Object.entries(run.toolOutput ?? {}).map(([name, value]) => [name, { calls: value.calls, outputBytes: value.outputBytes }])),
         imageReads: run.imageReads ?? 0, cost,
+        risk: task.contract?.classification?.risk ?? null, mode: task.contract?.classification?.mode ?? null,
       }));
     }
   }

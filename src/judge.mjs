@@ -5,12 +5,25 @@ import { modelRef, spentTokens, usage } from './opencode.mjs';
 import { claudeModel, runClaudeCode } from './claude-code.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 
-export function judgeItems(spec) {
+const TEST_FILE = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(py|go)$/;
+export const TESTS_RUBRIC = 'Calidad de los tests del parche: verifican comportamiento observable y no textos completos de mensajes ni estructura interna; no hay aserciones debilitadas ni tests eliminados sin motivo.';
+
+export function judgeItems(spec, changed = []) {
   return [
     { id: 'goal', text: spec.goal },
     ...(spec.coordination?.children ?? []).map(child => ({ id: `child:${child.key}`, text: child.goal })),
     ...(spec.judge?.requirements ?? []).map((text, i) => ({ id: `req:${i + 1}`, text })),
+    ...(changed.some(file => TEST_FILE.test(file)) ? [{ id: 'tests', text: TESTS_RUBRIC }] : []),
   ];
+}
+
+export function spentFromUsage(value) {
+  let total = 0;
+  for (const report of value?.reports ?? []) {
+    if (!report?.tokens || typeof report.tokens !== 'object') return null;
+    for (const field of ['input', 'output', 'reasoning']) if (Number.isFinite(report.tokens[field])) total += report.tokens[field];
+  }
+  return total;
 }
 
 // Resumen acotado del recibo verificado por el controlador. Lista blanca de
@@ -103,6 +116,7 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
       catch (error) {
         error.prompt = prompt;
         error.response = response.text;
+        error.spent = spentFromUsage(response.usage);
         throw error;
       }
       return { ...verdict, model, variant: variant ?? null, sessionId: response.sessionId, usage: response.usage, prompt, response: response.text };
@@ -122,6 +136,7 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
     catch (error) {
       error.prompt = prompt;
       error.response = text;
+      error.spent = spentFromUsage(usage(messages));
       throw error;
     }
     return { ...verdict, model, variant: variant ?? null, sessionId, usage: usage(messages), prompt, response: text };
