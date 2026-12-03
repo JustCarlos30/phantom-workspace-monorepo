@@ -44,25 +44,6 @@
   outline-offset: calc(var(--ph-focus-ring-width) * -1);
 }
 
-.dot {
-  --mark-color: var(--ph-tint);
-
-  flex: none;
-  width: var(--ph-size-dot);
-  height: var(--ph-size-dot);
-  border-radius: var(--ph-radius-pill);
-  background: var(--mark-color);
-}
-
-.dot[data-ambient-mark="blue"] { --mark-color: var(--ph-sys-blue); }
-.dot[data-ambient-mark="purple"] { --mark-color: var(--ph-sys-purple); }
-.dot[data-ambient-mark="pink"] { --mark-color: var(--ph-sys-pink); }
-.dot[data-ambient-mark="red"] { --mark-color: var(--ph-sys-red); }
-.dot[data-ambient-mark="orange"] { --mark-color: var(--ph-sys-orange); }
-.dot[data-ambient-mark="yellow"] { --mark-color: var(--ph-sys-yellow); }
-.dot[data-ambient-mark="green"] { --mark-color: var(--ph-sys-green); }
-.dot[data-ambient-mark="cyan"] { --mark-color: var(--ph-sys-cyan); }
-
 /* El nombre manda: cede ancho solo después de la rama. */
 .name {
   min-width: 0;
@@ -101,7 +82,7 @@
   transform: rotate(180deg);
 }
 
-/* Fila del menú de proyectos: la misma lectura que el lugar (punto, nombre, rama a la derecha). */
+/* Fila del menú de proyectos: la misma lectura que el lugar (marca, nombre, rama a la derecha). */
 .option {
   display: flex;
   align-items: center;

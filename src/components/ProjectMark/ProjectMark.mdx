@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './ProjectMark.stories';
+import { ProjectMarkSpecimen, ProjectMarkTokens, ProjectMarkUso } from './ProjectMark.docs';
+
+<Meta of={Stories} />
+
+# ProjectMark
+
+**Estado:** `alpha` · en evaluación: monograma por defecto, carpeta y avatar como alternativas.
+
+## Regla
+
+Un proyecto se marca con un cuadro de su color y algo que se lee sin color: sus iniciales (monograma), una carpeta o el avatar del repositorio. Nunca con un punto: en el sistema el punto significa estado, y un punto verde de proyecto se leería «Trabajando». Las iniciales salen del nombre (primera letra de la primera y de la última palabra: `phantom-workspace` → PW) o de `initials`.
+
+<Unstyled>
+  <ProjectMarkSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ProjectMarkUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Decorativa por defecto:** el nombre del proyecto va escrito al lado. Si va sola, pasa `label`.
+- **No solo color:** iniciales, forma de carpeta o imagen distinguen proyectos de color parecido.
+- **Contraste:** letras en `--ph-on-sys` sobre el tono vivo, el mismo par que los rellenos de sistema (Badge); la carpeta es un icono (3:1).
+
+## Tokens
+
+<Unstyled>
+  <ProjectMarkTokens />
+</Unstyled>

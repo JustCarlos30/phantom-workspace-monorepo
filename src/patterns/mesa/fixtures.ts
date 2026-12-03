@@ -43,8 +43,13 @@ export const providers: Provider[] = [
   { id: 'opencode', label: 'OpenCode', connected: false },
 ];
 
+/** Avatar de ejemplo, local (sin red): lo que daría la organización del repositorio. */
+const PHANTOM_AVATAR = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f7cff"/><stop offset="1" stop-color="#1a1f4d"/></linearGradient></defs><rect width="40" height="40" fill="url(#g)"/><path d="M12 30V16a8 8 0 0 1 16 0v14l-4-3-4 3-4-3z" fill="#fff"/><circle cx="17" cy="17" r="1.6" fill="#1a1f4d"/><circle cx="23" cy="17" r="1.6" fill="#1a1f4d"/></svg>',
+)}`;
+
 export const projects: SidebarProject[] = [
-  { id: 'phantom', name: 'phantom-workspace', branch: 'main', ambient: 'blue' },
+  { id: 'phantom', name: 'phantom-workspace', branch: 'main', ambient: 'blue', avatar: PHANTOM_AVATAR },
   { id: 'design', name: 'phantom_workspace_refactor', branch: 'sidebar', ambient: 'purple' },
   { id: 'mobile', name: 'phantom-mobile', branch: 'main', ambient: 'green' },
   { id: 'empires', name: 'pixel empires', branch: 'combate', ambient: 'orange' },

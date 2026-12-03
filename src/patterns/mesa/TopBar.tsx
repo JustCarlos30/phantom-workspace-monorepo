@@ -4,12 +4,13 @@ import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu } from '../../components/Menu/Menu';
+import { ProjectMark, type ProjectMarkVariant } from '../../components/ProjectMark/ProjectMark';
 import { Separator } from '../../components/Separator/Separator';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import { CANVAS_ZOOM_STEP, type CanvasHandle } from '../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../canvas/engine/camera';
-import type { SidebarAmbient, SidebarProject } from './model';
+import type { SidebarProject } from './model';
 import instrument from './Instrument.module.css';
 import styles from './TopBar.module.css';
 
@@ -36,6 +37,8 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   zoom?: number;
   /** Con ella se pinta la vista del lienzo. Para un `Canvas`, `bindCanvasView(ref)`. */
   onViewAction?: (action: TopBarViewAction) => void;
+  /** Cómo se marca cada proyecto: iniciales (por defecto), carpeta teñida o avatar del repositorio. */
+  mark?: ProjectMarkVariant;
   ref?: Ref<HTMLElement>;
 }
 
@@ -53,9 +56,9 @@ export function bindCanvasView(canvas: RefObject<CanvasHandle | null>) {
   };
 }
 
-/** El color del proyecto, en pequeño: un punto, no una ficha. */
-function ProjectDot({ ambient }: { ambient: SidebarAmbient }) {
-  return <span className={styles.dot} data-ambient-mark={ambient} aria-hidden="true" />;
+/** La marca del proyecto: su color en un cuadro con algo que se lee sin color (iniciales, carpeta o avatar). */
+function Mark({ project, variant }: { project: SidebarProject; variant: ProjectMarkVariant }) {
+  return <ProjectMark name={project.name} tone={project.ambient} initials={project.initials} src={project.avatar} variant={variant} />;
 }
 
 const OPEN_FOLDER = ':abrir-carpeta';
@@ -73,6 +76,7 @@ export function TopBar({
   onOpenFolder,
   zoom,
   onViewAction,
+  mark = 'monogram',
   className,
   ref,
   ...rest
@@ -93,7 +97,7 @@ export function TopBar({
           onAction={(key) => key === OPEN_FOLDER && onOpenFolder?.()}
           trigger={
             <AriaButton className={styles.place} aria-label={`${project.name}, rama ${project.branch}. Cambiar de proyecto`}>
-              <ProjectDot ambient={project.ambient} />
+              <Mark project={project} variant={mark} />
               <span className={styles.name}>{project.name}</span>
               <span className={styles.branch}>
                 <Icon name="branch" size="sm" />
@@ -113,7 +117,7 @@ export function TopBar({
             {projects.map((item) => (
               <Menu.Item key={item.id} id={item.id} textValue={`${item.name}, rama ${item.branch}`}>
                 <span className={styles.option}>
-                  <ProjectDot ambient={item.ambient} />
+                  <Mark project={item} variant={mark} />
                   <span className={styles.name}>{item.name}</span>
                   <span className={cx(styles.branch, styles.trail)}>{item.branch}</span>
                 </span>

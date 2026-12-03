@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useRef, useState } from 'react';
 import { Button } from '../../components/Button/Button';
+import type { ProjectMarkVariant } from '../../components/ProjectMark/ProjectMark';
 import type { TitiMood } from '../../components/Titi/Titi';
 import { Canvas, type CanvasHandle } from '../canvas/Canvas';
 import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
@@ -19,6 +20,8 @@ interface MesaProps {
   material: Material;
   /** Tono del satín. */
   tone?: Tone;
+  /** Marca de los proyectos en la barra superior. */
+  mark?: ProjectMarkVariant;
 }
 
 const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
@@ -41,7 +44,7 @@ function voiceOf(list: SidebarSession[]): string {
  * uno con una sola pregunta: sesiones (¿quién trabaja y quién me necesita?), barra superior (¿dónde
  * estoy?) y dock (¿qué hago ahora?). Un solo Titi por escena.
  */
-function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
+function Mesa({ scene, material, tone = 'deep', mark = 'monogram' }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
@@ -80,6 +83,7 @@ function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
         onProjectChange={setActiveProjectId}
         onOpenFolder={() => {}}
         zoom={zoom}
+        mark={mark}
         onViewAction={bindCanvasView(canvas)}
       />
       <Dock className={styles.dock} titi={!empty} mood={moodOf(list)} voice={voiceOf(list)} pending={list.filter(needsYou).length} />
@@ -97,6 +101,7 @@ const meta = {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
     tone: { control: 'inline-radio', options: ['deep', 'titi', 'ambient', 'neutral'] },
+    mark: { control: 'inline-radio', options: ['monogram', 'folder', 'avatar'] },
   },
 } satisfies Meta<typeof Mesa>;
 

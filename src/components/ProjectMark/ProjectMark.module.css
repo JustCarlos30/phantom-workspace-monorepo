@@ -1,0 +1,56 @@
+/* Marca de proyecto: cuadro de radio de marca. El color del proyecto llega por data-tone. */
+.root {
+  --mark-color: var(--ph-tint);
+  --mark-size: var(--ph-size-icon-lg);
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  overflow: hidden;
+  border-radius: var(--ph-radius-mark);
+  font: var(--ph-type-mark);
+  letter-spacing: var(--ph-tracking-micro);
+  user-select: none;
+}
+
+.root[data-size="sm"] {
+  --mark-size: var(--ph-size-icon);
+}
+
+.root[data-tone="blue"] { --mark-color: var(--ph-sys-blue); }
+.root[data-tone="purple"] { --mark-color: var(--ph-sys-purple); }
+.root[data-tone="pink"] { --mark-color: var(--ph-sys-pink); }
+.root[data-tone="red"] { --mark-color: var(--ph-sys-red); }
+.root[data-tone="orange"] { --mark-color: var(--ph-sys-orange); }
+.root[data-tone="yellow"] { --mark-color: var(--ph-sys-yellow); }
+.root[data-tone="green"] { --mark-color: var(--ph-sys-green); }
+.root[data-tone="cyan"] { --mark-color: var(--ph-sys-cyan); }
+
+/* Monograma: color fuerte en lo pequeño, letras en tinta oscura (la de los rellenos de sistema) y el brillo
+   superior de los controles, para que pese como una pieza y no como una mancha. */
+.root[data-variant="monogram"] {
+  background: var(--mark-color);
+  box-shadow: var(--ph-control-highlight);
+  color: var(--ph-on-sys);
+}
+
+/* Carpeta: solo el trazo lleva el color; sin fondo. */
+.root[data-variant="folder"] {
+  color: var(--mark-color);
+}
+
+/* Avatar: la imagen manda; un canto fino, pintado encima, la separa de cualquier fondo. */
+.root[data-variant="avatar"] {
+  outline: var(--ph-line) solid var(--ph-border);
+  outline-offset: calc(var(--ph-line) * -1);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
