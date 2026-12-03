@@ -435,7 +435,12 @@ export function Phantom({
           </div>
         </div>
         <div className={styles.bar}>
-          <Tooltip content={onVoice ? (listening ? 'Dejar de hablar' : talk.label) : 'Conversación'} shortcut={onVoice ? talk.shortcut : undefined}>
+          {/* Titi no lleva texto: su acción se dice enseguida al pasar el cursor, sin la espera habitual. */}
+          <Tooltip
+            content={onVoice ? (listening ? 'Dejar de hablar' : talk.label) : open ? 'Cerrar la conversación' : 'Abrir la conversación'}
+            shortcut={onVoice ? talk.shortcut : undefined}
+            delay={150}
+          >
             <AriaButton
               className={styles.titi}
               data-voice-origin=""
@@ -452,13 +457,15 @@ export function Phantom({
             </span>
           )}
           {composer}
-          <IconButton
-            icon={open ? 'chevron-down' : 'chevron-up'}
-            shape="pill"
-            aria-label={open ? 'Cerrar la conversación' : 'Abrir la conversación'}
-            aria-expanded={open}
-            onPress={() => setOpen((value) => !value)}
-          />
+          <Tooltip content={open ? 'Cerrar la conversación' : 'Abrir la conversación'}>
+            <IconButton
+              icon={open ? 'chevron-down' : 'chevron-up'}
+              shape="pill"
+              aria-label={open ? 'Cerrar la conversación' : 'Abrir la conversación'}
+              aria-expanded={open}
+              onPress={() => setOpen((value) => !value)}
+            />
+          </Tooltip>
         </div>
       </div>
     </section>
