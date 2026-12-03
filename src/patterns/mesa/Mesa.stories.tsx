@@ -283,38 +283,38 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           onViewAction={bindCanvasView(canvas)}
         />
         <div className={styles.command}>
-        <Phantom
-          onVoice={voice.toggle}
-          listening={voice.listening}
-          defaultOpen={open}
-          alerts={alerts}
-          turns={turns}
-          focusId={focusId}
-          busy={busy}
-          voice={doing}
-          groups={groups}
-          selectedId={selectedId}
-          onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
-          footer={usage}
-          onAlert={onAlert}
-          onSnooze={(id) => setAlerts((all) => [...all.filter((a) => a.id !== id), ...all.filter((a) => a.id === id)])}
-          onDismiss={() => setFocusId(null)}
-          onApprove={approve}
-          onReject={(stepId) => patchStep(stepId, 'rejected')}
-          onReveal={(stepId) => (pendingActions.current.get(`reveal:${stepId}`) ?? (() => canvas.current?.flyToTask('canvas-v0')))()}
-          composer={
-            <Composer
-              inputRef={composer}
-              busy={busy}
-              onSend={send}
-              listening={voice.listening}
-              transcript={voice.transcript}
-              target={selected ? { label: selected.title, icon: 'bot' } : PHANTOM_TARGET}
-              onClearTarget={selected ? () => setSelectedId(null) : undefined}
-            />
-          }
-        />
-        <Dock />
+          <Phantom
+            onVoice={voice.toggle}
+            listening={voice.listening}
+            defaultOpen={open}
+            alerts={alerts}
+            turns={turns}
+            focusId={focusId}
+            busy={busy}
+            doing={doing}
+            groups={groups}
+            selectedId={selectedId}
+            onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
+            footer={usage}
+            onAlert={onAlert}
+            onSnooze={(id) => setAlerts((all) => [...all.filter((a) => a.id !== id), ...all.filter((a) => a.id === id)])}
+            onDismiss={() => setFocusId(null)}
+            onApprove={approve}
+            onReject={(stepId) => patchStep(stepId, 'rejected')}
+            onReveal={(stepId) => (pendingActions.current.get(`reveal:${stepId}`) ?? (() => canvas.current?.flyToTask('canvas-v0')))()}
+            composer={
+              <Composer
+                inputRef={composer}
+                busy={busy}
+                onSend={send}
+                listening={voice.listening}
+                transcript={voice.transcript}
+                target={selected ? { label: selected.title, icon: 'bot' } : PHANTOM_TARGET}
+                onClearTarget={selected ? () => setSelectedId(null) : undefined}
+              />
+            }
+          />
+          <Dock />
         </div>
       </div>
     </CommandProvider>

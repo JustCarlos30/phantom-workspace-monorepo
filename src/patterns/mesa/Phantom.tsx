@@ -1,4 +1,4 @@
-import { useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -90,7 +90,7 @@ export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
   /** Phantom está respondiendo. */
   busy?: boolean;
   /** Qué hace ahora, en una frase («Nueva terminal · zsh»). */
-  voice?: ReactNode;
+  doing?: ReactNode;
   /** El campo (`Composer`). */
   composer?: ReactNode;
   /**
@@ -104,7 +104,7 @@ export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
   /** Pie de la conversación (uso de proveedores). */
   footer?: ReactNode;
   /**
-   * Hablar con Phantom: Titi es el botón. Se le habla a él, como a Siri; no hay micrófono en el campo. Sin
+   * Hablar con Phantom: Titi es el botón. Se le habla a él; no hay micrófono en el campo. Sin
    * `onVoice`, Titi abre la conversación.
    */
   onVoice?: () => void;
@@ -324,7 +324,7 @@ export function Phantom({
   turns = [],
   focusId = null,
   busy = false,
-  voice,
+  doing,
   composer,
   groups = [],
   selectedId = null,
@@ -343,6 +343,7 @@ export function Phantom({
   ...rest
 }: PhantomProps) {
   const [open, setOpen] = useState(defaultOpen);
+  const surface = useRef<HTMLDivElement>(null);
   const steps = { onApprove, onReject, onReveal };
 
   const from = focusId ? turns.findIndex((turn) => turn.id === focusId) : -1;
@@ -364,7 +365,7 @@ export function Phantom({
       data-view={open ? 'open' : hasLine ? 'line' : 'rest'}
       data-listening={listening ? '' : undefined}
     >
-      <div className={cx(instrument.instrument, styles.surface)} data-sheet="">
+      <div ref={surface} className={cx(instrument.instrument, styles.surface)} data-sheet="">
         <div className={styles.grow}>
           <div className={styles.body} key={open ? 'open' : 'line'}>
             {open ? (
@@ -453,13 +454,14 @@ export function Phantom({
               <Titi size="md" mood={face} live={face === 'working'} dot={false} />
             </AriaButton>
           </Tooltip>
-          {busy && voice != null && open && (
-            <span className={styles.voice} role="status">
-              {voice}
+          {busy && doing != null && open && (
+            <span className={styles.doing} role="status">
+              {doing}
             </span>
           )}
           {composer}
-          <Tooltip content={open ? 'Cerrar la conversación' : 'Abrir la conversación'} tone="titi">
+          {/* Su etiqueta sale sobre la isla entera, no sobre el botón: así no tapa la acción del aviso. */}
+          <Tooltip content={open ? 'Cerrar la conversación' : 'Abrir la conversación'} tone="titi" triggerRef={surface} placement="top end">
             <IconButton
               icon={open ? 'chevron-down' : 'chevron-up'}
               shape="pill"

@@ -76,7 +76,7 @@
   transform: scale(calc(1.12 + var(--voice-level, 0) * 0.18));
 }
 
-.voice {
+.doing {
   flex: none;
   max-width: var(--ph-measure-branch);
   overflow: hidden;

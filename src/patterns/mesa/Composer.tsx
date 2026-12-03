@@ -36,13 +36,13 @@ export interface ComposerProps {
   className?: string;
 }
 
-/** Phantom va sin icono: su presencia es Titi, en el dock. */
+/** Phantom va sin icono: su presencia es Titi, a su lado en la isla. */
 export const PHANTOM_TARGET: ComposerTarget = { label: 'Phantom' };
 
 const slashQuery = (text: string) => (text.startsWith('/') ? text.slice(1).trim().toLowerCase() : null);
 
 /**
- * El campo del dock: «Pide o busca…». Texto libre es un prompt para su destino; `/` abre los comandos del
+ * El campo de Phantom: «Pide o busca…». Texto libre es un prompt para su destino; `/` abre los comandos del
  * registro que valen ahora (los mismos que Phantom puede ejecutar en la mesa).
  *
  * @status alpha
