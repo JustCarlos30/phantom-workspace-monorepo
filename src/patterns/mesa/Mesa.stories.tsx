@@ -42,13 +42,15 @@ interface MesaProps {
   content?: Content;
   /** Sesión a la que hablas al abrir. */
   target?: string;
+  /** La luz de la voz: el canto de quien te escucha o el remolino entero. */
+  aura?: 'border' | 'vortex';
 }
 
 const d = demoSessions;
 /* Las sesiones son la única fuente: de ellas salen los nodos del lienzo, los avisos de Phantom y sus filas. */
 const SESSIONS: Record<Scene, Session[]> = {
   vacia: [],
-  trabajando: [d.working, d.permission, d.verifying, d.question, d.review, d.terminal],
+  trabajando: [d.working, d.permission, d.delegated, d.blocked, d.question, d.review],
   cargada: d.allSessions,
 };
 /** Lo que tapan la barra superior y el centro de mandos: «Ajustar» deja ese aire. */
@@ -75,7 +77,7 @@ const calm = (list: Session[]): Session[] => list.filter((session) => !sessionAl
  * trabaja y qué te espera vive dentro de la conversación. Lo que escribes va a él, actúa en la mesa con los
  * mismos comandos que tú y te cuenta lo que se bloquea sin que preguntes.
  */
-function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false, content = 'sesiones', target }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false, content = 'sesiones', target, aura = 'border' }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(target ?? null);
   const [zoom, setZoom] = useState<number>();
@@ -344,7 +346,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         className={styles.mesa}
         data-ambient={project.ambient} data-material={material} data-satin={tone}
         data-canvas={tone === 'deep' ? 'deep' : undefined}
-        data-listening={voice.listening ? '' : undefined}
+        data-listening={voice.listening ? aura : undefined}
       >
         <Canvas
           className={styles.table}
@@ -354,9 +356,11 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           workspace={{ ...workspace, name: project.name, branch: project.branch }}
           nodes={content === 'tareas' ? undefined : nodes}
           fitPadding={FIT_PADDING}
+          defaultCamera={content === 'sesiones' ? 'fit-width' : 'fit'}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
-        <VoiceAura active={voice.listening} />
+        {/* Te escucha Phantom: la luz recorre el canto de la ventana. Si hablas a una sesión, recorre el de su nodo. */}
+        <VoiceAura variant={aura} active={voice.listening && (aura === 'vortex' || !selected)} />
         <TopBar
           className={styles.top}
           projects={projects}
@@ -418,6 +422,7 @@ const meta = {
     start: { control: 'inline-radio', options: ['avisos', 'respuesta', 'calma'] },
     open: { control: 'boolean' },
     content: { control: 'inline-radio', options: ['sesiones', 'tareas', 'todo'], description: 'Qué hay sobre el lienzo.' },
+    aura: { control: 'inline-radio', options: ['border', 'vortex'], description: 'La luz de la voz: el canto de quien escucha o el remolino entero.' },
     target: { table: { disable: true } },
     listening: { control: 'boolean', description: 'Enciende el aura de voz sin micrófono, a media voz y con un texto fijo.' },
   },

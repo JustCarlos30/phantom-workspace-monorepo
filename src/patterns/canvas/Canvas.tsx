@@ -69,7 +69,7 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   /** Nodos libres: sesiones y lo demás que vive en el lienzo sin ser una tarea. */
   nodes?: readonly CanvasFreeNode[];
   /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
-  defaultCamera?: Camera | 'fit';
+  defaultCamera?: Camera | 'fit' | 'fit-width';
   /** Zoom inicial anclado al origen del plano. */
   defaultZoom?: number;
   /** Muestra las tareas canceladas. */
@@ -105,6 +105,8 @@ const FREE_GAP = 96;
 const FREE_MARGIN = 48;
 /** Al volar a un nodo libre se llega a la banda cercana: es donde se trabaja con él. */
 const FREE_FLY_Z = 1.25;
+/** Aire lateral del encuadre a lo ancho. */
+const FIT_WIDTH_PAD = 48;
 const EDITABLE = 'textarea, input, [contenteditable="true"]';
 
 /**
@@ -300,11 +302,22 @@ export function Canvas({
 
   useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask });
 
+  /** Encuadre a lo ancho: el contenido llena el ancho y empieza arriba; lo que no cabe queda debajo. */
+  const fitWidthCamera = useCallback(
+    (width: number): Camera => {
+      const content = withFree(layoutFor('near'));
+      const z = clampZ(Math.min(1, (width - 2 * FIT_WIDTH_PAD) / Math.max(1, content.width)));
+      return { x: (width - content.width * z) / 2, y: (fitPadding ?? FIT_WIDTH_PAD) * 0.4, z };
+    },
+    [withFree, layoutFor, fitPadding],
+  );
+
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const plane = planeRef.current;
     if (!viewport || !plane) return;
-    if (startsFit) controller.fitWith(fitCamera);
+    if (saved === undefined && defaultCamera === 'fit-width') controller.fitWith(fitWidthCamera);
+    else if (startsFit) controller.fitWith(fitCamera);
     return controller.attach(viewport, plane);
     // Solo al montar: la cámara inicial no se recalcula al cambiar props.
   }, [controller]);

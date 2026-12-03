@@ -7,13 +7,14 @@ const meta = {
   component: VoiceAura,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { active: true },
+  args: { active: true, variant: 'border' },
+  argTypes: { variant: { control: 'inline-radio', options: ['border', 'vortex'] } },
 } satisfies Meta<typeof VoiceAura>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Una mesa vacía: el aura la ocupa entera y cae hacia donde está quien escucha. */
+/** Una mesa vacía: la luz recorre su canto. Con `vortex`, la ocupa entera y cae hacia quien escucha. */
 const table = (level: number): CSSProperties =>
   ({ position: 'relative', height: '70vh', background: 'var(--ph-canvas)', '--voice-level': level }) as CSSProperties;
 
@@ -39,3 +40,6 @@ export const Niveles: Story = {
     </div>
   ),
 };
+
+/** El remolino entero: anillos que caen desde el borde de la mesa hacia Titi. */
+export const Vortex: Story = { ...Default, args: { variant: 'vortex' } };

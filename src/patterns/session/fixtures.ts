@@ -77,12 +77,27 @@ export const working: Session = {
       ],
     },
   ],
-  queue: [{ id: 'q1', text: 'Cuando acabes, documenta el patrón en DESIGN.md.' }],
+  queue: [
+    { id: 'q1', text: 'Cuando acabes, documenta el patrón en DESIGN.md.' },
+    { id: 'q2', text: 'Y añade una story con todos los estados.' },
+  ],
+  changes: {
+    files: 4,
+    added: 402,
+    removed: 21,
+    list: [
+      { path: 'src/patterns/session/model.ts', added: 312, removed: 0, kind: 'new' },
+      { path: 'src/patterns/canvas/Canvas.tsx', added: 46, removed: 9 },
+      { path: 'src/patterns/canvas/engine/useCanvasInput.ts', added: 13, removed: 0 },
+      { path: 'src/patterns/mesa/Mesa.stories.tsx', added: 31, removed: 12 },
+    ],
+  },
 };
 
 /** Permiso pendiente: la conversación se detiene hasta que respondas. Hay dos; se enseña una. */
 export const permission: Session = {
   ...working,
+  changes: undefined,
   id: 'permission',
   title: 'Migrar tokens de V3',
   permissionMode: 'ask',
@@ -110,6 +125,7 @@ export const permission: Session = {
 /** Pregunta del agente, con opciones y respuesta libre. */
 export const question: Session = {
   ...working,
+  changes: undefined,
   id: 'question',
   title: 'Balance de unidades',
   project: { name: 'pixel empires', branch: 'combate' },
@@ -150,6 +166,7 @@ export const question: Session = {
 /** Ejecución del harness verificando: fase, ronda, checks con conteos y presupuesto. */
 export const verifying: Session = {
   ...working,
+  changes: undefined,
   id: 'verifying',
   title: 'PTY resize en Wayland',
   provider: 'opencode',
@@ -173,6 +190,54 @@ export const verifying: Session = {
       { name: 'npm run typecheck', state: 'passed' },
       { name: 'node --test test/terminal-resize.mjs', state: 'running', tests: { passed: 9, total: 12 } },
       { name: 'npm run lint:css', state: 'pending' },
+    ],
+  },
+};
+
+/** Delegó en Phantom: el agente registró una tarea en el harness y espera; la tarjeta queda en el hilo. */
+export const delegated: Session = {
+  ...working,
+  id: 'delegated',
+  title: 'Retirar la barra lateral de V3',
+  updated: 'ahora',
+  duration: '22 min',
+  plan: undefined,
+  queue: [{ id: 'q1', text: 'Si pasa, incorpóralo a main.' }],
+  changes: {
+    files: 3,
+    added: 18,
+    removed: 441,
+    list: [
+      { path: 'src/patterns/sidebar/Sidebar.tsx', removed: 296, kind: 'deleted' },
+      { path: 'src/patterns/sidebar/Sidebar.module.css', removed: 133, kind: 'deleted' },
+      { path: 'src/patterns/mesa/model.ts', added: 18, removed: 12 },
+    ],
+  },
+  messages: [
+    user('m1', 'Retira la barra lateral de V3 y deja su modelo en la mesa.', '18:58'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'streaming',
+      at: '18:59',
+      parts: [
+        { type: 'text', text: 'Es un cambio acotado con checks claros: lo delego en Phantom como tarea directa y sigo cuando verifique.' },
+        { type: 'tool', id: 't1', name: 'Bash', detail: 'phantom create --workspace "$PWD" contrato.json', status: 'done', output: '{ "id": "task-c41d", "status": "ready", "lane": "direct" }' },
+        { type: 'delegation', id: 'd1', taskId: 'task-c41d', goal: 'Retirar Patterns/Sidebar y mover su modelo de datos a src/patterns/mesa/model.ts', lane: 'direct', model: 'claude-code/sonnet' },
+      ],
+    },
+  ],
+  run: {
+    taskId: 'task-c41d',
+    goal: 'Retirar Patterns/Sidebar',
+    lane: 'direct',
+    phase: 'checks',
+    round: 1,
+    activity: 'Corre npm run verify',
+    budget: { usedTokens: 64_000, maxTokens: 160_000 },
+    checks: [
+      { name: 'npm run typecheck', state: 'passed' },
+      { name: 'npm run lint:css', state: 'running' },
     ],
   },
 };
@@ -212,6 +277,28 @@ export const blocked: Session = {
   project: { name: 'phantom-mobile', branch: 'phantom/task-77be' },
   updated: '12 min',
   duration: '40 min',
+  changes: {
+    files: 2,
+    added: 96,
+    removed: 8,
+    list: [
+      { path: 'src/push/register.ts', added: 71, removed: 8 },
+      { path: 'test/push.mjs', added: 25, removed: 0, kind: 'new' },
+    ],
+  },
+  messages: [
+    user('m1', 'Añade notificaciones push en Android.', '18:20'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'done',
+      at: '18:22',
+      parts: [
+        { type: 'text', text: 'Lo delego en Phantom con las pruebas de test/push.mjs como aceptación.' },
+        { type: 'delegation', id: 'd1', taskId: 'task-77be', goal: 'Notificaciones push en Android', lane: 'direct', model: 'claude-code/sonnet', outcome: 'blocked' },
+      ],
+    },
+  ],
   run: {
     taskId: 'task-77be',
     goal: 'Notificaciones push en Android',
@@ -262,6 +349,7 @@ export const waiting: Session = {
 /** El turno falló: el error del proveedor, tal cual. */
 export const failed: Session = {
   ...working,
+  changes: undefined,
   id: 'failed',
   title: 'Estado vacío del lienzo',
   provider: 'codex',
@@ -325,10 +413,12 @@ export const review: Session = {
 export const finished: Session = { ...review, id: 'finished', title: 'Explicar el motor del lienzo', changes: undefined, declared: undefined, plan: undefined, unseen: true };
 
 /** Sin avances: la alerta `stalled` del workspace. */
-export const stalled: Session = { ...working, id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 9, updated: '9 min', queue: undefined };
+export const stalled: Session = { ...working, changes: undefined,
+  id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 9, updated: '9 min', queue: undefined };
 
 /** Compactando el contexto. */
-export const compacting: Session = { ...working, id: 'compacting', title: 'Auditoría de accesibilidad', running: false, compacting: true, context: { tokens: 171_000, window: 200_000 }, queue: undefined };
+export const compacting: Session = { ...working, changes: undefined,
+  id: 'compacting', title: 'Auditoría de accesibilidad', running: false, compacting: true, context: { tokens: 171_000, window: 200_000 }, queue: undefined };
 
 /** Sin conexión con el proveedor. */
 export const offline: Session = { ...finished, id: 'offline', title: 'Paridad de permisos en móvil', offline: true, unseen: false };
@@ -384,4 +474,4 @@ export const terminalAsking: Session = {
 export const fresh: Session = { id: 'fresh', title: 'Nueva sesión', provider: 'claude', view: 'chat', project, model: { requested: 'opus', effort: 'medium' }, permissionMode: 'auto', messages: [], updated: 'ahora', duration: '0 min' };
 
 /** Todas, en el orden «lo que te necesita primero». */
-export const allSessions: Session[] = [permission, question, blocked, review, stalled, working, verifying, coordinating, compacting, waiting, failed, finished, terminal, terminalAsking, offline, fresh];
+export const allSessions: Session[] = [permission, question, blocked, review, stalled, working, delegated, verifying, coordinating, compacting, waiting, failed, finished, terminal, terminalAsking, offline, fresh];

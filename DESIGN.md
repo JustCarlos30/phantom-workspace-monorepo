@@ -183,6 +183,9 @@ V1, V2 y V3 rehicieron tres veces la piel de la sesión sin tocar lo de debajo: 
 - **La decisión, desde cualquier zoom.** Una a la vez, siempre abajo. Lo que puede romper algo no se concede desde lejos ni desde el aviso de Phantom: su verbo es «Ver».
 - **Chat y terminal, dos vistas de un nodo.** Misma cabecera y mismo estado.
 - **La voz sigue siendo de Titi.** Con una sesión elegida, lo que dices va a ella; no hay segundo micrófono.
+- **La luz de la voz es un canto, no una pantalla** (Carlos, 2026-12-03): `VoiceAura` recorre el borde de quien te escucha, la ventana si hablas con Phantom o el nodo si hablas con una sesión, y el lienzo no se apaga. El remolino entero queda como `variant="vortex"`.
+- **Lo que se ve trabajando:** archivos modificados (línea que se abre en la lista), mensajes en espera sobre el campo, y la delegación en Phantom como tarjeta en el hilo firmada por Titi.
+- **Tamaño** (Carlos los vio pequeños): caja de 520 × 660 y la mesa abre encuadrada a lo ancho (`defaultCamera="fit-width"`), no con todo a la vista.
 - **El lienzo aloja nodos libres** (`Canvas` `nodes`): viven fuera del fundido de banda para no perder lo que escribes, y sobre lo que se desplaza la rueda es suya.
 - **No se pinta lo que no existe:** permiso dentro de una ejecución del harness, inicio de un check, diffs de Codex, razonamiento de OpenCode.
 

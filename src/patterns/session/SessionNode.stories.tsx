@@ -11,6 +11,7 @@ const SESSIONS = {
   working: fixtures.working,
   permission: fixtures.permission,
   question: fixtures.question,
+  delegated: fixtures.delegated,
   verifying: fixtures.verifying,
   coordinating: fixtures.coordinating,
   blocked: fixtures.blocked,
@@ -103,6 +104,8 @@ export const Playground: Story = {};
 export const Permission: Story = { args: { state: 'permission' } };
 /** Pregunta: opciones del agente o tu respuesta libre en el campo. */
 export const Question: Story = { args: { state: 'question' } };
+/** Delegó en Phantom: la tarjeta de la tarea en el hilo, con sus tramos, y el detalle en la franja de arriba. */
+export const Delegated: Story = { args: { state: 'delegated' } };
 /** Ejecución del harness: fase, ronda, checks con conteos y presupuesto. Abre la franja para verlos. */
 export const Verifying: Story = { args: { state: 'verifying' } };
 /** Card coordinada: una marca por hijo. */
@@ -152,6 +155,18 @@ export const EnterExit: Story = {
       </div>
     );
   },
+};
+
+/** Lo que más se ve trabajando: archivos modificados, delegación, bloqueo, cola y permiso, en la banda cercana. */
+export const Situations: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: (args) => (
+    <div style={row}>
+      {(['working', 'delegated', 'blocked', 'permission'] as SessionKey[]).map((state) => (
+        <Frame key={state} {...args} state={state} detail="near" zoom={1} />
+      ))}
+    </div>
+  ),
 };
 
 /** Todos los estados en la banda lejana: el mapa entero de un vistazo. */

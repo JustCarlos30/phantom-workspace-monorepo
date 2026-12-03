@@ -7,13 +7,16 @@ import { Button as AriaButton, Disclosure, DisclosurePanel } from 'react-aria-co
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { Spinner } from '../../components/Spinner/Spinner';
+import { Titi } from '../../components/Titi/Titi';
 import type { CanvasDetail } from '../canvas/types';
 import {
   BLOCKER_CATEGORY_LABEL,
+  changesLine,
   formatTokens,
   toolIcon,
   toolVerb,
   type AgentPart,
+  type DelegationPart,
   type PermissionPart,
   type QuestionPart,
   type RunCheck,
@@ -204,7 +207,63 @@ function blocksOf(parts: readonly SessionPart[]): Block[] {
   return blocks;
 }
 
-function Message({ message }: { message: SessionMessage }) {
+const LANE_WORD: Record<DelegationPart['lane'], string> = { direct: 'Tarea directa', coordinated: 'Card coordinada', live: 'En vivo' };
+const RUN_STEPS = ['agent', 'checks', 'judge'] as const;
+const RUN_STEP_WORD: Record<(typeof RUN_STEPS)[number], string> = { agent: 'Ejecución', checks: 'Verificación', judge: 'Juez' };
+const OUTCOME_WORD: Record<NonNullable<DelegationPart['outcome']>, string> = { completed: 'Aceptada', blocked: 'Bloqueada', cancelled: 'Cancelada' };
+
+/** En qué va cada tramo de la ejecución, según la fase viva. */
+function runStep(step: (typeof RUN_STEPS)[number], run: SessionRun | undefined, outcome: DelegationPart['outcome']): SessionPhase['status'] {
+  if (outcome === 'completed') return 'done';
+  const order = { waiting: -1, agent: 0, repair: 0, children: 0, checks: 1, judge: 2, completed: 3, blocked: -2, cancelled: -2 } as const;
+  const at = run ? order[run.phase] : -1;
+  const index = RUN_STEPS.indexOf(step);
+  if (at === -2) {
+    /* Bloqueada: lo que falló es el tramo de su categoría. */
+    const failed = run?.blocker?.category === 'judge' ? 2 : run?.blocker?.category === 'verification' ? 1 : 0;
+    return index < failed ? 'done' : index === failed ? 'blocked' : 'pending';
+  }
+  return index < at ? 'done' : index === at ? 'running' : 'pending';
+}
+
+/**
+ * Delegó en Phantom: la tarjeta de la tarea dentro del hilo. Titi la firma (es Phantom quien ejecuta); dice qué
+ * se pidió, por qué carril y en qué tramo va. El detalle entero está en la franja de arriba.
+ */
+function Delegation({ part, run }: { part: DelegationPart; run?: SessionRun }) {
+  const live = run?.taskId === part.taskId ? run : undefined;
+  const blocked = part.outcome === 'blocked' || live?.phase === 'blocked';
+  const passed = live?.checks.filter((check) => check.state === 'passed').length ?? 0;
+  return (
+    <div className={styles.delegation} data-blocked={blocked || undefined}>
+      <div className={styles.delegationhead}>
+        <Titi size="sm" dot={false} mood={blocked ? 'error' : part.outcome === 'completed' ? 'done' : live ? 'working' : 'idle'} live={live != null && !blocked} />
+        <span className={styles.verb}>Delegó en Phantom</span>
+        <span className={styles.dim}>
+          {LANE_WORD[part.lane]} · <span className={styles.mono}>{part.taskId}</span>
+        </span>
+      </div>
+      <p className={styles.prose}>{part.goal}</p>
+      <div className={styles.runsteps}>
+        {RUN_STEPS.map((step) => {
+          const status = runStep(step, live, part.outcome);
+          return (
+            <span key={step} className={styles.runstep} data-status={status}>
+              <span className={styles.tick} data-status={status} />
+              {RUN_STEP_WORD[step]}
+              {step === 'checks' && live && live.checks.length > 0 ? ` ${passed}/${live.checks.length}` : null}
+            </span>
+          );
+        })}
+      </div>
+      <p className={styles.dim}>
+        {[part.outcome ? OUTCOME_WORD[part.outcome] : live?.activity, live && live.round > 1 ? `ronda ${live.round}` : null, part.model].filter(Boolean).join(' · ')}
+      </p>
+    </div>
+  );
+}
+
+function Message({ message, run }: { message: SessionMessage; run?: SessionRun }) {
   if (message.role === 'user') {
     const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
     return <div className={styles.mine}>{text}</div>;
@@ -237,6 +296,7 @@ function Message({ message }: { message: SessionMessage }) {
           );
         }
         if (part.type === 'permission' || part.type === 'question') return <Resolved key={block.key} part={part} />;
+        if (part.type === 'delegation') return <Delegation key={block.key} part={part} run={run} />;
         return null;
       })}
       {message.status === 'stopped' ? <p className={styles.notice}>Respuesta detenida</p> : null}
@@ -284,7 +344,7 @@ export function SessionThread({ session, empty }: { session: Session; empty?: Re
         }}
       >
         {session.messages.map((message) => (
-          <Message key={message.id} message={message} />
+          <Message key={message.id} message={message} run={session.run} />
         ))}
       </div>
       {away ? (
@@ -430,6 +490,45 @@ export function SessionProgress({ session }: { session: Session }) {
     </Disclosure>
   );
 }
+
+/* ---------- Archivos modificados ---------- */
+
+/** Lo que la sesión ha tocado hasta ahora: una línea que se abre en la lista de archivos con sus líneas. */
+export function SessionChangesStrip({ session }: { session: Session }) {
+  const changes = session.changes;
+  if (!changes) return null;
+  return (
+    <Disclosure className={styles.progress}>
+      <AriaButton slot="trigger" className={styles.progresshead} isDisabled={!changes.list?.length}>
+        <Icon name="file" size="sm" className={styles.stepicon} />
+        <span className={styles.progressline}>
+          {changes.files} {changes.files === 1 ? 'archivo modificado' : 'archivos modificados'}
+        </span>
+        <span className={styles.diff}>
+          <span className={styles.add}>+{changes.added}</span> <span className={styles.del}>−{changes.removed}</span>
+        </span>
+        <Icon name="chevron-right" size="sm" className={styles.chevron} />
+      </AriaButton>
+      <DisclosurePanel className={styles.progressbody}>
+        {changes.list?.map((file) => (
+          <div key={file.path} className={styles.step}>
+            <span className={styles.object} title={file.path}>
+              {file.path}
+            </span>
+            {file.kind ? <span className={styles.dim}>{file.kind === 'new' ? 'nuevo' : 'borrado'}</span> : null}
+            {file.added != null || file.removed != null ? (
+              <span className={styles.diff}>
+                <span className={styles.add}>+{file.added ?? 0}</span> <span className={styles.del}>−{file.removed ?? 0}</span>
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </DisclosurePanel>
+    </Disclosure>
+  );
+}
+
+export { changesLine };
 
 /* ---------- La decisión ---------- */
 

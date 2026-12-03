@@ -25,14 +25,14 @@
   --ph-canvas-far-support-line-height: 28px;
 
   /* Nodo de sesión: su caja no cambia entre bandas. Debe coincidir con SESSION_NODE_SIZE. */
-  --ph-canvas-session-width: 440px;
-  --ph-canvas-session-height: 560px;
+  --ph-canvas-session-width: 520px;
+  --ph-canvas-session-height: 660px;
 
   /* Detalle mid: texto en unidades del plano, legible (≥ micro) desde z = 0,6. */
-  --ph-canvas-mid-title-size: 24px;
-  --ph-canvas-mid-title-line-height: 30px;
-  --ph-canvas-mid-text-size: 19px;
-  --ph-canvas-mid-text-line-height: 26px;
+  --ph-canvas-mid-title-size: 26px;
+  --ph-canvas-mid-title-line-height: 32px;
+  --ph-canvas-mid-text-size: 20px;
+  --ph-canvas-mid-text-line-height: 28px;
 
   /* Marcas de estado y controles a la escala del plano en mid y far. */
   --ph-canvas-mid-mark: 12px;

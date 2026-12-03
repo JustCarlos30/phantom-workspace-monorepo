@@ -165,7 +165,23 @@ export interface NoticePart {
   text: string;
 }
 
-export type SessionPart = TextPart | ThinkingPart | ToolPart | AgentPart | PermissionPart | QuestionPart | NoticePart;
+/**
+ * Delegó en Phantom: el agente registró una tarea o una card en el harness y espera su resultado. El detalle
+ * vivo (fase, checks, bloqueo) está en `session.run`; aquí queda en el hilo cuándo y qué delegó.
+ */
+export interface DelegationPart {
+  type: 'delegation';
+  id: string;
+  taskId: string;
+  goal: string;
+  lane: 'direct' | 'coordinated' | 'live';
+  /** Modelo del ejecutor (`claude-code/sonnet`). */
+  model?: string;
+  /** Cómo acabó, si acabó. Completada no es integrada. */
+  outcome?: 'completed' | 'blocked' | 'cancelled';
+}
+
+export type SessionPart = TextPart | ThinkingPart | ToolPart | AgentPart | PermissionPart | QuestionPart | NoticePart | DelegationPart;
 
 export type MessageStatus = 'streaming' | 'done' | 'error' | 'stopped';
 
@@ -321,13 +337,31 @@ export interface Session {
   /** Estado que el propio agente declaró (`terminal.agent.report`). */
   declared?: { status: 'review' | 'blocked'; reason?: string };
   /** Cambios que dejó el trabajo. */
-  changes?: { files: number; added: number; removed: number };
+  changes?: SessionChanges;
   /** La última respuesta terminó y aún no la has visto. */
   unseen?: boolean;
   /** Hace cuánto cambió («2 min») y cuánto lleva («1 h 12 min»). */
   updated?: string;
   duration?: string;
 }
+
+/** Un archivo que la sesión tocó. Codex solo da la ruta: sin líneas. */
+export interface ChangedFile {
+  path: string;
+  added?: number;
+  removed?: number;
+  /** Recién creado o borrado. */
+  kind?: 'new' | 'deleted';
+}
+
+export interface SessionChanges {
+  files: number;
+  added: number;
+  removed: number;
+  list?: ChangedFile[];
+}
+
+export const changesLine = (changes: SessionChanges) => `${changes.files} ${changes.files === 1 ? 'archivo' : 'archivos'} · +${changes.added} −${changes.removed}`;
 
 /* ---------- El estado, en un solo sitio ---------- */
 
@@ -513,7 +547,7 @@ export function sessionState(session: Session): SessionState {
       kind: 'review',
       tone: 'attention',
       word: 'Para revisar',
-      reason: changes ? `${changes.files} ${changes.files === 1 ? 'archivo' : 'archivos'} · +${changes.added} −${changes.removed}` : session.declared?.reason,
+      reason: changes ? changesLine(changes) : session.declared?.reason,
       action: { id: 'review', label: 'Revisar' },
       needsYou: true,
     };

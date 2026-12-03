@@ -88,7 +88,44 @@
   }
 }
 
+/* Variante de canto: solo el borde de quien escucha. La luz gira por detrás de una máscara que deja ver el
+   canto (--aura-width) y nada del interior. */
+.root[data-variant="border"] {
+  box-sizing: border-box;
+  padding: var(--aura-width, var(--ph-space-6));
+  border-radius: inherit;
+  mask:
+    linear-gradient(var(--ph-ink) 0 0) content-box exclude,
+    linear-gradient(var(--ph-ink) 0 0);
+}
+
+.root[data-variant="border"][data-active] {
+  opacity: calc(0.6 + var(--aura-level) * 0.4);
+}
+
+.light {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  aspect-ratio: 1;
+  background: var(--aura-light);
+  translate: -50% -50%;
+  animation: aura-turn 3.6s linear infinite;
+}
+
+@keyframes aura-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .light {
+    animation: none;
+  }
+
+
   .swirl {
     transition: none;
   }

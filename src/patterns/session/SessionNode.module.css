@@ -609,6 +609,62 @@
   white-space: pre-wrap;
 }
 
+/* ---------- Delegó en Phantom: la tarea dentro del hilo ---------- */
+
+.delegation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-8);
+  padding: var(--ph-inset-row);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-well);
+}
+
+.delegation[data-blocked] {
+  border-color: var(--ph-danger);
+}
+
+.delegationhead {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.delegationhead .dim {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runsteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-gap-related);
+}
+
+.runstep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.runstep[data-status="done"],
+.runstep[data-status="running"] {
+  color: var(--ph-ink);
+}
+
+.runstep[data-status="blocked"] {
+  color: var(--ph-danger);
+}
+
 /* ---------- El muelle: lo que te pide, una cosa a la vez ---------- */
 
 .dock {
@@ -867,6 +923,21 @@
   white-space: nowrap;
 }
 
+/* Hechos de un vistazo: archivos tocados y mensajes en espera. */
+.nowfacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-space-20);
+  color: var(--ph-ink-2);
+}
+
+.nowfacts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-8);
+  white-space: pre;
+}
+
 .nowmeta {
   margin: 0;
   overflow: hidden;
@@ -908,6 +979,22 @@
   gap: var(--ph-gap-related);
   margin: 0;
   color: var(--ph-ink);
+}
+
+/* El vórtice en el canto: por encima del contenido, sin recibir el puntero. Más ancho cuanto más lejos. */
+.voice {
+  --aura-width: var(--ph-space-4);
+
+  z-index: var(--ph-z-raised);
+  border-radius: inherit;
+}
+
+.node[data-detail="mid"] .voice {
+  --aura-width: var(--ph-space-6);
+}
+
+.node[data-detail="far"] .voice {
+  --aura-width: var(--ph-space-12);
 }
 
 /* Late con tu voz: --voice-level (0–1) lo escribe quien monta la mesa, sin volver a pintar React. */

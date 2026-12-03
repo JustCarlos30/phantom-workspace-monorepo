@@ -16,6 +16,8 @@ El aura de la voz dice, en toda la mesa, que **Phantom te escucha**: un vórtice
 
 ## Concepto
 
+- **Un canto, no una pantalla** (2026-12-03). Por defecto (`variant="border"`) la luz recorre el borde de quien te escucha: la ventana si hablas con Phantom, el nodo si hablas con una sesión. Ocupa a su contenedor posicionado, hereda su radio y su grosor es `--aura-width`. Lo que sigue describe `variant="vortex"`, el remolino entero.
+
 - **Hacia dentro.** Se le habla a Titi, y la luz va hacia él: los anillos nacen en el borde de la mesa, giran cada vez más deprisa y se apagan al llegar. Al callar, todo el remolino se recoge en Titi.
 - **Sigue la voz sin volver a pintar.** Hereda tres propiedades de un ancestro, que quien monta la mesa escribe con `style.setProperty`: `--voice-level` (0 a 1, el volumen), `--voice-x` y `--voice-y` (dónde está Titi; por defecto, abajo en el centro). `useVoice` escribe el volumen con el micrófono real.
 - **Sin color nuevo.** Los colores de sistema que ya existen, en brazos de luz.

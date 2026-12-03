@@ -9,6 +9,7 @@ import { StatusDot } from '../../components/Status/Status';
 import { Titi } from '../../components/Titi/Titi';
 import { cx } from '../../components/cx';
 import '../canvas/canvas.tokens.css';
+import { VoiceAura } from '../mesa/VoiceAura';
 import type { CanvasDetail } from '../canvas/types';
 import {
   contextShare,
@@ -30,10 +31,10 @@ import {
   type SessionView,
 } from './model';
 import styles from './SessionNode.module.css';
-import { PlanTicks, progressLine, SessionDecision, SessionProgress, SessionThread, ticksOf, type DecisionHandlers } from './SessionParts';
+import { changesLine, PlanTicks, progressLine, SessionChangesStrip, SessionDecision, SessionProgress, SessionThread, ticksOf, type DecisionHandlers } from './SessionParts';
 
 /** Caja del nodo en unidades del plano. La misma en las tres bandas: al cruzar una, nada se mueve de sitio. */
-export const SESSION_NODE_SIZE = { width: 440, height: 560 } as const;
+export const SESSION_NODE_SIZE = { width: 520, height: 660 } as const;
 
 export type SessionPresence = 'entering' | 'present' | 'leaving';
 
@@ -359,6 +360,7 @@ export function SessionNode({
       <div className={styles.glance}>
         {ear ?? (state.reason ? <p className={styles.glancetext}>{state.reason}</p> : null)}
         {ticks ? <PlanTicks phases={ticks} /> : null}
+        {session.changes && state.kind !== 'review' ? <p className={styles.nowmeta}>{changesLine(session.changes)}</p> : null}
         {state.needsYou || state.action ? <SessionDecision session={session} state={state} detail="far" pending={pending} {...handlers} /> : null}
       </div>
     );
@@ -398,8 +400,23 @@ export function SessionNode({
             <p className={styles.nowmeta}>{line}</p>
           </section>
         ) : null}
+        {session.changes || session.queue?.length ? (
+          <div className={styles.nowfacts}>
+            {session.changes ? (
+              <span>
+                <Icon name="file" size="lg" className={styles.stepicon} /> {session.changes.files} <span className={styles.add}>+{session.changes.added}</span>{' '}
+                <span className={styles.del}>−{session.changes.removed}</span>
+              </span>
+            ) : null}
+            {session.queue?.length ? (
+              <span>
+                <Icon name="clock" size="lg" className={styles.stepicon} /> {session.queue.length} en espera
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         <div className={styles.nowmeta}>
-          {[SESSION_PROVIDER_LABEL[session.provider], session.model ? modelLine(session) : null, session.duration].filter(Boolean).join(' · ')}
+          {[session.run ? 'Phantom' : null, SESSION_PROVIDER_LABEL[session.provider], session.model ? modelLine(session) : null, session.duration].filter(Boolean).join(' · ')}
         </div>
         <SessionDecision session={session} state={state} detail="mid" pending={pending} {...handlers} />
       </div>
@@ -413,6 +430,7 @@ export function SessionNode({
         ) : (
           <SessionThread session={session} empty={fresh ? <Welcome session={session} providers={providers} onConfigure={onConfigure} /> : <p className={styles.dim}>Sin conversación todavía.</p>} />
         )}
+        {state.kind !== 'review' ? <SessionChangesStrip session={session} /> : null}
         <SessionDecision session={session} state={state} detail="near" pending={pending} {...handlers} />
         {session.view === 'chat' ? (
           <SessionComposer
@@ -457,6 +475,8 @@ export function SessionNode({
       }}
     >
       {head}
+      {/* Te escucha: el vórtice de la voz recorre el canto del nodo. */}
+      <VoiceAura variant="border" active={listening} className={styles.voice} />
       {body}
     </article>
   );

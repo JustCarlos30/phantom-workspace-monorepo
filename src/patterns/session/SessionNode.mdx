@@ -21,14 +21,15 @@ Una sesión es un agente (o una terminal) trabajando en el lienzo. El nodo respo
 - **Lo que te pide se resuelve desde cualquier zoom.** Una decisión a la vez, siempre abajo («1 de N»). Lo que puede romper algo no se concede desde lejos: su verbo pasa a ser «Ver».
 - **Amarillo y rojo solo si te bloquea.** Terminar no es pedirte nada: va en neutro. Esperar cuota tampoco: es una espera con hora.
 - **Chat y terminal son vistas del mismo nodo.** Una cabecera y un estado; cambia el cuerpo.
-- **Se le habla a Titi.** Con una sesión elegida, lo que dices va a ella: su campo lo escribe y el nodo lo enseña en cualquier banda.
+- **Se le habla a Titi.** Con una sesión elegida, lo que dices va a ella: su campo lo escribe, el nodo lo enseña en cualquier banda y la luz de la voz (`VoiceAura`) recorre su canto.
+- **Delegar en Phantom se ve en el hilo.** Cuando el agente registra una tarea en el harness, queda una tarjeta firmada por Titi con qué pidió, el carril y sus tramos (ejecución, verificación, juez); el detalle vivo está en la franja de arriba y, si se bloquea, en el muelle.
 
 ## Las tres bandas
 
 | Banda | Zoom | Cuenta | Lo que te pide |
 | --- | --- | --- | --- |
 | Lejos | < 60 % | Marca del agente, título, palabra del estado, qué pide o qué hace, marcas del plan | El verbo (o «Ver» si es peligroso) |
-| Media | 60–120 % | «Ahora» (el paso en curso), lo último que dijo, plan o checks, agente y modelo | La decisión con sus opciones |
+| Media | 60–120 % | «Ahora» (el paso en curso), lo último que dijo, plan o checks, archivos tocados y mensajes en espera, agente y modelo | La decisión con sus opciones |
 | Cerca | ≥ 120 % | Conversación entera, plan o ejecución desplegable, campo con modelo, permisos y contexto | La decisión completa, con motivo, objeto y «siempre» |
 
 En media y lejos el texto va en unidades del plano (`--ph-canvas-mid-*`, `--ph-canvas-far-*`) y los botones también (`--ph-canvas-*-control`): un `Button` normal no se alcanza a esa escala.
@@ -83,8 +84,9 @@ La primera regla que se cumple gana.
 1. Cabecera: marca del agente, título y la línea de estado (palabra, motivo, hace cuánto).
 2. Franja de plan o ejecución (cerca): marcas, fase o ronda, presupuesto; se abre para ver fases, hijos y checks.
 3. Cuerpo: conversación o terminal (cerca), «ahora» (media), motivo (lejos).
-4. Muelle: la decisión pendiente, o el bloqueo, o los cambios para revisar.
-5. Campo (cerca): mensajes en espera, texto, enviar / poner en espera / detener, y debajo modelo y esfuerzo, permisos y contexto.
+4. Archivos modificados (cerca): una línea con el total, que se abre en la lista con las líneas de cada archivo.
+5. Muelle: la decisión pendiente, o el bloqueo, o los cambios para revisar.
+6. Campo (cerca): mensajes en espera, texto, enviar / poner en espera / detener, y debajo modelo y esfuerzo, permisos y contexto.
 
 ## Movimiento
 
