@@ -92,6 +92,24 @@
    una deformada por un ruido distinto, que entran desde el canto. La voz las mueve: cada ola avanza hacia
    dentro y se enciende con --aura-level, la fina más que la ancha. --aura-width es la unidad de fondo. */
 .root[data-variant="border"] {
+  /* Una sola familia, la de Titi: violeta, índigo y azul, con un velo lila. Nada de arcoíris. */
+  --aura-violet: var(--ph-sys-purple);
+  --aura-indigo: color-mix(in oklab, var(--ph-sys-purple), var(--ph-sys-blue));
+  --aura-veil: color-mix(in oklab, var(--ph-sys-purple) 55%, var(--ph-titi-body));
+  --aura-light: conic-gradient(
+    transparent,
+    var(--aura-violet) 10%,
+    var(--aura-indigo) 22%,
+    transparent 34%,
+    transparent 40%,
+    var(--ph-sys-blue) 50%,
+    var(--aura-indigo) 58%,
+    transparent 68%,
+    var(--aura-veil) 78%,
+    var(--aura-violet) 88%,
+    transparent
+  );
+
   border-radius: inherit;
 }
 

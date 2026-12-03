@@ -981,11 +981,12 @@
   color: var(--ph-ink);
 }
 
-/* El vórtice en el canto: por encima del contenido, sin recibir el puntero. Más ancho cuanto más lejos. */
+/* La niebla de la voz: sobre el fondo del nodo y bajo su contenido, para que no choque con textos ni botones.
+   Más ancha cuanto más lejos. */
 .voice {
   --aura-width: var(--ph-space-4);
 
-  z-index: var(--ph-z-raised);
+  z-index: calc(var(--ph-z-raised) * -1);
   border-radius: inherit;
 }
 
