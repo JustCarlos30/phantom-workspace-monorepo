@@ -11,7 +11,8 @@ import type { MenuItemTone } from '../../components/Menu/Menu';
 import type { StatusKey } from '../../components/Status/Status';
 
 /**
- * Dónde aparece un comando además de su atajo. `composer`: la lista de `/` del campo del dock, que es también
+ * Dónde aparece un comando además de su atajo. `dock`: las herramientas de crear. `composer`: la lista de `/`
+ * del campo de Phantom, que es también
  * lo que Phantom puede hacer en la mesa (sus pasos son estos mismos ids).
  */
 export type CommandSurface = 'dock' | 'row-menu' | 'composer';
@@ -46,13 +47,13 @@ const hasSession = (ctx: CommandContext) => ctx.session != null;
  * lienzo con foco y la barra superior solo las enseña.
  */
 export const COMMANDS = {
-  'inbox.next': { label: 'Ir a lo que te necesita', icon: 'inbox', shortcut: 'G, N', surfaces: ['dock', 'composer'] },
-  'palette.open': { label: 'Pide o busca', icon: 'search', shortcut: 'Ctrl K', surfaces: ['dock'] },
+  'inbox.next': { label: 'Ir a lo que te necesita', icon: 'inbox', shortcut: 'G, N', surfaces: ['composer'] },
+  'palette.open': { label: 'Pide o busca', icon: 'search', shortcut: 'Ctrl K', surfaces: [] },
+  /* Crear en el lienzo: las herramientas del dock, en este orden; «Nueva sesión» es la acción principal. */
+  'canvas.terminal': { label: 'Terminal', icon: 'terminal', shortcut: 'T', surfaces: ['dock', 'composer'] },
+  'canvas.browser': { label: 'Navegador', icon: 'browser', shortcut: 'B', surfaces: ['dock', 'composer'] },
+  'canvas.note': { label: 'Nota', icon: 'note', shortcut: 'N', surfaces: ['dock', 'composer'] },
   'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', surfaces: ['dock', 'composer'] },
-
-  'canvas.terminal': { label: 'Nueva terminal', icon: 'terminal', shortcut: 'T', surfaces: ['composer'] },
-  'canvas.browser': { label: 'Nuevo navegador', icon: 'browser', shortcut: 'B', surfaces: ['composer'] },
-  'canvas.note': { label: 'Nueva nota', icon: 'note', shortcut: 'N', surfaces: ['composer'] },
 
   'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
   'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, confirm: true },

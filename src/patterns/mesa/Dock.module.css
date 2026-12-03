@@ -1,43 +1,8 @@
+/* Las herramientas, en fila: relleno de menú y separación de pila, como cualquier barra de la mesa. */
 .root {
   display: inline-flex;
-  align-items: center;
-  gap: var(--ph-gap-related);
-  padding: var(--ph-inset-menu);
-}
-
-.presence {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ph-gap-inline);
-  min-width: 0;
-  padding-left: var(--ph-gap-inline);
-}
-
-/* La voz de Titi: mono, en tinta suave; dice el paso en curso, no el estado. */
-.voice {
-  max-width: var(--ph-measure-narrow);
-  overflow: hidden;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-code);
-  letter-spacing: var(--ph-tracking-code);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.actions {
-  display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--ph-gap-stack);
-}
-
-.badged {
-  position: relative;
-  display: inline-flex;
-}
-
-.badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  pointer-events: none;
+  padding: var(--ph-inset-menu);
 }

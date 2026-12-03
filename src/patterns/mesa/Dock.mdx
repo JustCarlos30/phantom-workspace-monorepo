@@ -7,7 +7,7 @@ import * as DockStories from './Dock.stories';
 
 ## Propósito y estado
 
-El dock de la mesa responde **¿qué hago ahora?** Lleva el único Titi de la escena y su voz, la bandeja con lo que te necesita, la búsqueda y la acción principal.
+El dock de la mesa responde **¿qué creo?** Son las herramientas, como la barra inferior de Figma: terminal, navegador y nota en el lienzo, y «Nueva sesión».
 
 **Estado:** `alpha`
 
@@ -16,35 +16,30 @@ El dock de la mesa responde **¿qué hago ahora?** Lleva el único Titi de la es
 
 ## Concepto
 
-- **Un Titi por escena.** Titi va aquí con el ánimo de lo más urgente (te necesita › trabajando › reposo). Cuando el lienzo está vacío, el Titi de la escena es el grande del lienzo y el dock va con `titi={false}`.
-- **La voz dice el paso, no el estado.** «Escribiendo · Barra de la mesa», «Esperándote», «Todo en orden». La cuenta de lo que te necesita va solo en la bandeja.
-- **Una acción principal.** «Nueva sesión» es el único botón primario de la mesa.
-- **Del registro de comandos.** Nombre, icono y atajo de cada botón salen de `commands.ts` (ADR 0007). El dock solo emite ids con `onCommand`; dentro de un `CommandProvider`, sin `onCommand`, los ejecuta el registro.
-- **Centro de mandos en construcción.** Ver «El dock como centro de mandos» en `DESIGN.md`: vienen el composer, las herramientas de crear y la presencia de Titi como bandeja.
+- **Crear, no pedir.** Pedir a un agente y lo que te necesita son de `Phantom`, que vive a su lado. El dock no lleva Titi, voz ni bandeja.
+- **Una acción principal.** «Nueva sesión» es el único botón en tinta de la mesa.
+- **Del registro de comandos.** Las herramientas son los comandos de la superficie `dock` (ADR 0007), en el orden del registro; nombre, icono y atajo salen de ahí. El dock solo emite ids con `onCommand`; dentro de un `CommandProvider`, sin `onCommand`, los ejecuta el registro y solo se ofrecen los que tienen manejador.
 
 ## Cuándo usar / cuándo no
 
-- **Usar cuando:** el lienzo ocupa la ventana y hace falta la presencia del agente y la acción principal.
-- **No usar cuando:** se necesita el detalle de una sesión (su panel) o la lista completa (la barra).
+- **Usar cuando:** el lienzo ocupa la ventana y hace falta crear en él.
+- **No usar cuando:** se pide algo en lenguaje natural o se resuelve un aviso (eso es `Phantom`).
 
 ## Anatomía
 
-1. Presencia: `Titi` md y su voz en mono.
-2. Bandeja (`inbox.next`): `IconButton` con `Badge` de atención y `Tooltip` con su atajo. Se retira en la fase de presencia.
-3. Buscar: `IconButton` con `Tooltip` y su atajo.
-4. Nueva sesión (`session.new`): `Button` primario en píldora, con su atajo en el tooltip.
+1. Herramientas: un `IconButton` en píldora por comando, con `Tooltip` y su atajo.
+2. Nueva sesión (`session.new`): `Button` primario en píldora.
 
 ## Variantes y estados
 
-`Idle`, `Attention` y `WithoutTiti` fijan los casos; `Matrix` cruza los seis ánimos de Titi con los tres materiales.
+`Matrix` muestra los tres materiales.
 
 <Stories />
 
 ## Accesibilidad
 
-- **Roles:** el dock es una `section` «Dock»; la voz es un `status` que se anuncia sin robar el foco.
-- **Nombres:** la bandeja dice en su nombre cuántas sesiones te necesitan; el Badge es decorativo (`aria-hidden`).
-- **Movimiento:** Titi solo flota y parpadea sin movimiento reducido.
+- **Roles:** el dock es una `section` «Crear».
+- **Nombres:** cada herramienta lleva el nombre del comando; el atajo va en el tooltip.
 
 ## Props
 
@@ -52,6 +47,4 @@ El dock de la mesa responde **¿qué hago ahora?** Lleva el único Titi de la es
 
 ## Tokens usados
 
-- Medidas: `--ph-inset-menu`, `--ph-gap-related`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-measure-narrow`, `--ph-radius-pill`.
-- Texto: `--ph-ink-2`, `--ph-type-code`, `--ph-tracking-code`.
-- Titi: `--ph-size-titi-md`, `--ph-titi-*`.
+- Medidas: `--ph-inset-menu`, `--ph-gap-stack`, `--ph-radius-pill`.

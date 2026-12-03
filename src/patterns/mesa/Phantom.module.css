@@ -11,9 +11,15 @@
 
 /* La superficie es un instrumento más (Instrument.module.css) en satín con el tono de Titi: el material
    y la sombra son los del sistema; aquí solo la forma. */
+
+/* Espacios por regla: la superficie lleva relleno de menú y separa con gap; nada de dentro lleva margen.
+   Radio de ventana: con relleno de menú, lo de dentro queda concéntrico en radio de panel. */
 .surface {
+  --phantom-inner-radius: calc(var(--ph-radius-window) - var(--ph-inset-menu));
+
   display: flex;
   flex-direction: column;
+  padding: var(--ph-inset-menu);
   border-radius: var(--ph-radius-window);
 }
 
@@ -40,7 +46,7 @@
   display: flex;
   align-items: center;
   gap: var(--ph-gap-inline);
-  padding: var(--ph-space-6) var(--ph-space-6) var(--ph-space-6) var(--ph-inset-row);
+  padding-left: var(--ph-gap-inline);
 }
 
 .titi {
@@ -55,7 +61,7 @@
 }
 
 .titi:hover {
-  transform: translateY(calc(var(--ph-space-2) * -1)) scale(1.06);
+  transform: scale(1.06);
 }
 
 .titi:active {
@@ -84,8 +90,9 @@
   display: flex;
   align-items: center;
   gap: var(--ph-gap-inline);
-  min-height: var(--ph-size-control);
-  padding: var(--ph-space-6) var(--ph-space-6) 0 var(--ph-inset-group);
+  box-sizing: content-box;
+  height: var(--ph-size-control);
+  padding: 0 0 var(--ph-inset-menu) var(--ph-inset-row);
   color: var(--ph-ink-2);
   font: var(--ph-type-control);
   letter-spacing: var(--ph-tracking-control);
@@ -148,7 +155,7 @@
 .word {
   display: inline-flex;
   align-items: center;
-  gap: var(--ph-space-4);
+  gap: var(--ph-gap-stack);
   color: var(--ph-sys-yellow-text);
 }
 
@@ -158,9 +165,12 @@
 
 /* ---------- Abierta: la conversación, que es también la mesa ---------- */
 
+/* Se separa de la barra con la misma separación que hay entre sus grupos. */
 .talk {
   display: flex;
   flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding-bottom: var(--ph-gap-related);
 }
 
 .scroll {
@@ -168,9 +178,12 @@
   flex-direction: column;
   gap: var(--ph-gap-related);
   max-height: 56vh;
-  padding: var(--ph-inset-menu);
   overflow-y: auto;
   overscroll-behavior: contain;
+
+  /* La misma barra fina que la de sesiones: solo el pulgar, sin carril. */
+  scrollbar-color: var(--ph-border-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .group {
@@ -203,8 +216,8 @@
 .alert {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-space-4);
-  padding: var(--ph-space-8) var(--ph-space-4) var(--ph-space-8) var(--ph-inset-row);
+  gap: var(--ph-gap-stack);
+  padding: var(--ph-gap-inline) 0 var(--ph-gap-inline) var(--ph-inset-row);
 }
 
 .alert + .alert {
@@ -221,6 +234,7 @@
 }
 
 .alert-title {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -228,8 +242,7 @@
 
 .alert-meta {
   flex: none;
-  margin-left: auto;
-  padding-right: var(--ph-space-8);
+  padding-right: var(--ph-inset-row);
   color: var(--ph-ink-3);
   font: var(--ph-type-support);
 }
@@ -249,18 +262,17 @@
 }
 
 .ask .word {
-  margin-right: var(--ph-gap-inline);
   vertical-align: bottom;
 }
 
 .actions {
   display: flex;
   flex: none;
-  gap: var(--ph-space-4);
+  gap: var(--ph-gap-stack);
 }
 
 .footer {
-  padding: var(--ph-space-8) var(--ph-inset-group);
+  padding: var(--ph-gap-inline) var(--ph-inset-row) 0;
   border-top: var(--ph-line) solid var(--ph-border);
   color: var(--ph-ink-3);
   font: var(--ph-type-support);
@@ -274,14 +286,14 @@
   flex-direction: column;
   gap: var(--ph-gap-related);
   margin: 0;
-  padding: var(--ph-space-4) var(--ph-inset-row) var(--ph-space-8);
+  padding: 0 var(--ph-inset-row);
   list-style: none;
 }
 
 .turn {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-space-4);
+  gap: var(--ph-gap-stack);
 }
 
 .text {
@@ -297,9 +309,8 @@
 }
 
 .turn[data-role="user"] .text::before {
-  margin-right: var(--ph-gap-inline);
   color: var(--ph-ink-3);
-  content: "›";
+  content: "› ";
 }
 
 .thinking {
@@ -309,7 +320,7 @@
 .steps {
   display: flex;
   flex-direction: column;
-  margin: 0 0 0 calc(var(--ph-inset-row) * -1);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -327,8 +338,8 @@
   gap: var(--ph-gap-inline);
   box-sizing: border-box;
   min-width: 0;
-  min-height: var(--ph-size-control-sm);
-  padding: 0 var(--ph-inset-row);
+  min-height: var(--ph-size-row);
+  padding: 0;
   border: 0;
   border-radius: var(--ph-radius-control);
   background: none;
@@ -391,7 +402,7 @@
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(var(--ph-space-8));
+    transform: translateY(var(--ph-float-offset));
   }
 }
 

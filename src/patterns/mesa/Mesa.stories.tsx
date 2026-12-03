@@ -6,6 +6,7 @@ import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
 import { commandOf } from './commands';
 import { CommandProvider, type CommandHandlers } from './CommandProvider';
 import { Composer, PHANTOM_TARGET } from './Composer';
+import { Dock } from './Dock';
 import { busySessions, MAP_KIND, mapItems as someMapItems, projects, providers, sessions as someSessions, type MapItem } from './fixtures';
 import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
@@ -260,8 +261,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           zoom={zoom}
           onViewAction={bindCanvasView(canvas)}
         />
+        <div className={styles.command}>
         <Phantom
-          className={styles.phantom}
           defaultOpen={open}
           alerts={alerts}
           turns={turns}
@@ -288,6 +289,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
             />
           }
         />
+        <Dock />
+        </div>
       </div>
     </CommandProvider>
   );

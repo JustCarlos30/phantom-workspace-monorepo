@@ -204,7 +204,7 @@ function Alert({ alert, onAlert, onSnooze }: { alert: PhantomAlert } & Pick<Phan
           <span className={styles.word}>
             {alert.status === 'error' && <Icon name="error" size="sm" />}
             {alert.word}
-          </span>
+          </span>{' '}
           {alert.ask}
         </p>
         <span className={styles.actions}>

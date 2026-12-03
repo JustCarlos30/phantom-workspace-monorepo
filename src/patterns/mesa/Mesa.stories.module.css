@@ -19,11 +19,15 @@
   transform: translateX(-50%);
 }
 
-/* Phantom: abajo, en el centro. La isla crece hacia arriba. */
-.phantom {
+/* El centro de mandos: Phantom (pedir, lo que te necesita) y el dock (crear) conviven abajo, en el centro,
+   a la misma altura y con la separación de lo relacionado. Phantom crece hacia arriba; el dock no se mueve. */
+.command {
   position: absolute;
   bottom: var(--ph-inset-float);
   left: 50%;
   z-index: var(--ph-z-float);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ph-gap-related);
   transform: translateX(-50%);
 }
