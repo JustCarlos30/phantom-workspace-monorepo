@@ -7,7 +7,7 @@ import * as TopBarStories from './TopBar.stories';
 
 ## Propósito y estado
 
-La barra superior de la mesa responde **¿dónde estoy?** Es el único sitio con el proyecto activo y su rama; a la derecha, la vista del lienzo.
+La barra superior de la mesa responde **¿dónde estoy?** en dos ejes: en qué proyecto (con su marca y su rama) y a qué distancia miras el lienzo.
 
 **Estado:** `alpha`
 
@@ -16,32 +16,57 @@ La barra superior de la mesa responde **¿dónde estoy?** Es el único sitio con
 
 ## Concepto
 
-- **Un solo lugar.** El proyecto, con su color en un punto (no en una ficha), su nombre y su rama. Pulsar abre el menú de proyectos y «Abrir carpeta…».
-- **Vista del lienzo.** Alejar, acercar y ajustar; nada más.
-- **Píldora.** Relleno de menú y radio de píldora; los controles de dentro usan los estados de la hoja (`data-sheet`).
+- **Un solo lugar.** El proyecto, con su marca (`ProjectMark`: carpeta en su color; nunca un punto, que significa estado), su nombre y su rama. Pulsar abre el menú de proyectos: cada fila se lee igual que el lugar (marca, nombre, rama a la derecha) y el activo lleva el check de la selección. «Abrir carpeta…» (con `+`, para no confundirse con un proyecto) aparece si se pasa `onOpenFolder`.
+- **Vista del lienzo como en Figma o Miro.** «− 100 % +»: el porcentaje es real (llega del `Canvas`) y abre el menú de vista con Acercar, Alejar, Ajustar todo y Tamaño real, cada uno con la tecla del lienzo. En los límites del zoom se apaga el botón de ese lado.
+- **No registra teclas.** Las teclas (+, −, 1, 0) son las del lienzo con foco; la barra solo las enseña en tooltips y menú. El teclado pertenece a la terminal.
+- **Hermana de la barra de sesiones.** Mismo material, radio de grupo y relleno de barra lateral (`--ph-inset-sidebar`); lugar y controles llevan radio de control. Su fila queda a la altura del filtro de la barra y el brillo del satín es el mismo tramo de luz (`--ph-satin-size`). Estados de la hoja (`data-sheet`).
+- **Compacta.** Declara `data-density="compact"` (44 px de alto): es interfaz alrededor del lienzo y se mira de reojo. Pasar otro `data-density` la cambia.
+
+## Conectarla al lienzo
+
+```tsx
+const canvas = useRef<CanvasHandle>(null);
+const [zoom, setZoom] = useState<number>();
+
+<Canvas handleRef={canvas} onZoomChange={setZoom} … />
+<TopBar
+  projects={projects}
+  activeProjectId={projectId}
+  onProjectChange={setProjectId}
+  onOpenFolder={openFolder}
+  zoom={zoom}
+  onViewAction={bindCanvasView(canvas)}
+/>
+```
+
+- `onProjectChange` solo recibe ids de `projects`: «Abrir carpeta…» va por `onOpenFolder`.
+- `onViewAction(action)` recibe `'zoom-in' | 'zoom-out' | 'fit' | 'actual-size'`. `bindCanvasView(ref)` lo traduce a `CanvasHandle` con el mismo paso que el lienzo (`CANVAS_ZOOM_STEP`).
+- `Canvas` avisa con `onZoomChange` solo cuando cambia el porcentaje entero, no en cada fotograma.
+- Sin `onViewAction`, la barra pinta solo el lugar.
 
 ## Cuándo usar / cuándo no
 
-- **Usar cuando:** el lienzo ocupa la ventana y hace falta saber en qué proyecto se está.
-- **No usar cuando:** se navega entre sesiones (eso es la barra) o se busca algo (eso es el dock).
+- **Usar cuando:** el lienzo ocupa la ventana y hace falta saber en qué proyecto y a qué zoom se está.
+- **No usar cuando:** se navega entre sesiones (eso es la barra de sesiones) o se busca algo (eso es el dock).
 
 ## Anatomía
 
-1. Lugar: punto del proyecto, nombre, rama con su icono y chevron. Abre un `Menu`.
+1. Lugar: `ProjectMark` del proyecto, nombre, rama con su icono y chevron (gira con el menú abierto). Abre un `Menu` con selección.
 2. `Separator` vertical.
-3. Vista: `IconButton` alejar y acercar, `Button` ghost «Ajustar».
+3. Vista: `IconButton` alejar, `Button` ghost con el porcentaje (abre un `Menu`) e `IconButton` acercar; los dos con `Tooltip` y su tecla.
 
 ## Variantes y estados
 
-`Default` y `Playground` cambian el proyecto activo; `SingleProject` cubre un solo proyecto; `Matrix`, materiales y tonos del satín.
+`Default`; `Playground` con estado (cambiar de proyecto y de zoom responde); `SingleProject`; `PlaceOnly` sin vista; `LongNames` (la rama cede antes que el nombre); `ZoomLimits` (10 % y 400 %); `Matrix`, materiales y tonos del satín.
 
 <Stories />
 
 ## Accesibilidad
 
-- **Roles:** la barra es un `header`; el lugar es un botón con nombre «proyecto, rama X. Cambiar de proyecto» que abre un menú (React Aria); la vista es un `group` «Vista del lienzo».
-- **Teclado:** `Tab` entre lugar y controles; `Enter` o `Espacio` abren el menú y las flechas lo recorren.
-- **Foco:** aro de 2 px hacia dentro con los tokens de foco.
+- **Roles:** el lugar es un botón con nombre «proyecto, rama X. Cambiar de proyecto» que abre un menú; los proyectos son una sección de selección única (React Aria anuncia el elegido). La vista es un `group` «Vista del lienzo»; el porcentaje es un botón «Zoom 100 %. Opciones de vista».
+- **Teclado:** `Tab` entre lugar y controles; `Enter` o `Espacio` abren los menús y las flechas los recorren.
+- **Texto que no cabe:** nombre y rama se cortan con elipsis; el nombre accesible del lugar y de cada fila lleva los dos completos.
+- **Foco:** aro de 2 px hacia dentro con los tokens de foco. Con movimiento reducido, el chevron no anima.
 
 ## Props
 
@@ -49,6 +74,7 @@ La barra superior de la mesa responde **¿dónde estoy?** Es el único sitio con
 
 ## Tokens usados
 
-- Medidas: `--ph-inset-menu`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-size-control-sm`, `--ph-size-dot`, `--ph-radius-pill`.
+- Medidas: `--ph-inset-sidebar`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-gap-related`, `--ph-size-control-sm`, `--ph-radius-group`, `--ph-radius-control`, `--ph-measure-narrow` (nombre), `--ph-measure-branch` (rama), `--ph-measure-meta` (rama en el menú).
 - Estados: `--ph-fill`, `--ph-fill-hover`, `--ph-state-relief` (translúcidos dentro de `data-sheet`), `--ph-focus-ring(-width)`.
-- Color del proyecto: `--ph-sys-*` según `data-ambient-mark`.
+- Movimiento: `--ph-duration-control`, `--ph-ease-out`.
+- Marca del proyecto: la de `ProjectMark` (`--ph-sys-*`).

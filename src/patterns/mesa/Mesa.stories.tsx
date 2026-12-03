@@ -10,7 +10,7 @@ import { busySessions, mapItems, projects, providers, sessions as someSessions }
 import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
 import { SessionRail } from './SessionRail';
-import { TopBar } from './TopBar';
+import { bindCanvasView, TopBar } from './TopBar';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
 
@@ -44,6 +44,7 @@ function voiceOf(list: SidebarSession[]): string {
 function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number>();
   const canvas = useRef<CanvasHandle>(null);
   const list = SESSIONS[scene];
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0]!;
@@ -59,6 +60,7 @@ function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
         className={styles.table}
         chrome="none"
         handleRef={canvas}
+        onZoomChange={setZoom}
         workspace={{ ...workspace, name: project.name, branch: project.branch }}
         emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
       />
@@ -75,10 +77,10 @@ function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
         className={styles.top}
         projects={projects}
         activeProjectId={activeProjectId}
-        onProjectChange={(id) => projects.some((item) => item.id === id) && setActiveProjectId(id)}
-        onZoomIn={() => canvas.current?.zoomBy(1.2)}
-        onZoomOut={() => canvas.current?.zoomBy(1 / 1.2)}
-        onFit={() => canvas.current?.fit()}
+        onProjectChange={setActiveProjectId}
+        onOpenFolder={() => {}}
+        zoom={zoom}
+        onViewAction={bindCanvasView(canvas)}
       />
       <Dock className={styles.dock} titi={!empty} mood={moodOf(list)} voice={voiceOf(list)} pending={list.filter(needsYou).length} />
     </div>

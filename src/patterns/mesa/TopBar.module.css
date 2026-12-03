@@ -1,8 +1,11 @@
+/* Hermana de la barra de sesiones: su mismo material, radio de grupo y relleno de barra lateral, y
+   controles de radio de control. Así su fila queda a la misma altura que el filtro de la barra. */
 .root {
   display: inline-flex;
   align-items: center;
   gap: var(--ph-gap-inline);
-  padding: var(--ph-inset-menu);
+  max-width: 100%;
+  padding: var(--ph-inset-sidebar);
 }
 
 .place {
@@ -13,7 +16,7 @@
   height: var(--ph-size-control-sm);
   padding: 0 var(--ph-inset-row);
   border: 0;
-  border-radius: var(--ph-radius-pill);
+  border-radius: var(--ph-radius-control);
   outline: none;
   background: transparent;
   color: var(--ph-ink);
@@ -26,7 +29,8 @@
 }
 
 /* Los mismos estados que un botón fantasma: relleno y relieve del ámbito (data-sheet en el instrumento). */
-.place[data-hovered] {
+.place[data-hovered],
+.place[aria-expanded="true"] {
   background: var(--ph-fill);
   box-shadow: var(--ph-state-relief);
 }
@@ -40,27 +44,10 @@
   outline-offset: calc(var(--ph-focus-ring-width) * -1);
 }
 
-/* El color del proyecto, en pequeño: un punto, no una ficha. */
-.dot {
-  --mark-color: var(--ph-tint);
-
-  flex: none;
-  width: var(--ph-size-dot);
-  height: var(--ph-size-dot);
-  border-radius: var(--ph-radius-pill);
-  background: var(--mark-color);
-}
-
-.dot[data-ambient-mark="blue"] { --mark-color: var(--ph-sys-blue); }
-.dot[data-ambient-mark="purple"] { --mark-color: var(--ph-sys-purple); }
-.dot[data-ambient-mark="pink"] { --mark-color: var(--ph-sys-pink); }
-.dot[data-ambient-mark="red"] { --mark-color: var(--ph-sys-red); }
-.dot[data-ambient-mark="orange"] { --mark-color: var(--ph-sys-orange); }
-.dot[data-ambient-mark="yellow"] { --mark-color: var(--ph-sys-yellow); }
-.dot[data-ambient-mark="green"] { --mark-color: var(--ph-sys-green); }
-.dot[data-ambient-mark="cyan"] { --mark-color: var(--ph-sys-cyan); }
-
+/* El nombre manda: cede ancho solo después de la rama. */
 .name {
+  min-width: 0;
+  max-width: var(--ph-measure-narrow);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -68,16 +55,50 @@
 
 .branch {
   display: inline-flex;
+  flex-shrink: 2;
   align-items: center;
   gap: var(--ph-gap-stack);
+  min-width: 0;
+  max-width: var(--ph-measure-branch);
   color: var(--ph-ink-3);
   font: var(--ph-type-code);
   letter-spacing: var(--ph-tracking-code);
   white-space: nowrap;
 }
 
+.clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .chev {
+  flex: none;
   color: var(--ph-ink-3);
+  transition: transform var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.place[aria-expanded="true"] .chev {
+  transform: rotate(180deg);
+}
+
+/* Fila del menú de proyectos: la misma lectura que el lugar (marca, nombre, rama a la derecha). */
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.option .name {
+  flex: 1;
+}
+
+.trail {
+  overflow: hidden;
+  max-width: var(--ph-measure-meta);
+  margin-left: var(--ph-gap-related);
+  text-overflow: ellipsis;
 }
 
 /* La línea mide lo que un icono, centrada en la píldora: sin margen propio. */
@@ -87,6 +108,22 @@
 
 .view {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--ph-gap-stack);
+}
+
+/* Cifras tabulares y ancho fijo: el porcentaje no empuja a sus vecinos al cambiar. */
+.zoom {
+  display: inline-block;
+  min-width: calc(var(--ph-size-control-sm) + var(--ph-gap-inline));
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place,
+  .chev {
+    transition: none;
+  }
 }

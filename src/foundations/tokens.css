@@ -455,6 +455,11 @@
   --ph-inset-float: 0.75rem;
   /* Ancho máximo de un dato de apoyo a la derecha de una fila (repositorio, hora). */
   --ph-measure-meta: 4.5rem;
+  /* Ancho máximo de la rama junto al nombre del proyecto (barra superior). */
+  --ph-measure-branch: 9rem;
+  /* Tamaño del brillo del satín: el alto de la ventana, para que los instrumentos de la mesa compartan la
+     misma luz sea cual sea su alto. */
+  --ph-satin-size: 100% 100vh;
 
   /* Barra lateral: ancho abierto y ancho de riel contraído. */
   --ph-width-sidebar: 17.5rem;
@@ -475,6 +480,7 @@
   --ph-size-control: 2rem;
   --ph-size-control-sm: 1.75rem;
   --ph-size-row: 1.75rem;
+  --ph-size-row-comfortable: 2rem;
   --ph-inset-row: 0.5rem;
   --ph-inset-control: 0.75rem;
   --ph-inset-sidebar: 0.5rem;

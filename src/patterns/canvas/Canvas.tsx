@@ -43,6 +43,8 @@ export interface CanvasHandle {
   fit(): void;
   /** Acerca (factor > 1) o aleja (factor < 1) desde el centro. */
   zoomBy(factor: number): void;
+  /** Lleva el zoom a `z` (1 = 100 %) desde el centro. */
+  zoomTo(z: number): void;
   getCamera(): Camera;
 }
 
@@ -67,9 +69,13 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   emptyActions?: ReactNode;
   /** `header` pinta la cabecera propia; `none` la quita cuando la app pone su barra superior encima. */
   chrome?: 'header' | 'none';
+  /** Avisa cuando cambia el zoom (1 = 100 %), redondeado al porcentaje entero: para la barra que lo enseñe fuera. */
+  onZoomChange?: (zoom: number) => void;
 }
 
-const ZOOM_STEP = 1.2;
+/** Paso de acercar y alejar: el mismo para botones, teclas y quien controle el lienzo desde fuera. */
+export const CANVAS_ZOOM_STEP = 1.2;
+const ZOOM_STEP = CANVAS_ZOOM_STEP;
 const REGION_RADIUS = 10;
 /** Margen de culling, en pantallas por lado. */
 const CULL_MARGIN = 1;
@@ -99,6 +105,7 @@ export function Canvas({
   handleRef,
   emptyActions,
   chrome = 'header',
+  onZoomChange,
   className,
   ...rest
 }: CanvasProps) {
@@ -214,7 +221,13 @@ export function Canvas({
 
   useImperativeHandle(
     handleRef,
-    () => ({ flyToTask, fit, zoomBy: (factor: number) => controller.zoomBy(factor), getCamera: controller.get }),
+    () => ({
+      flyToTask,
+      fit,
+      zoomBy: (factor: number) => controller.zoomBy(factor),
+      zoomTo: (z: number) => controller.zoomTo(z),
+      getCamera: controller.get,
+    }),
     [flyToTask, fit, controller],
   );
 
@@ -229,14 +242,23 @@ export function Canvas({
     // Solo al montar: la cámara inicial no se recalcula al cambiar props.
   }, [controller]);
 
-  useEffect(
-    () =>
-      controller.onFrame((camera) => {
-        if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${Math.round(camera.z * 100)}%`;
-        store?.set(workspaceId, { camera });
-      }),
-    [controller, store, workspaceId],
-  );
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+
+  useEffect(() => {
+    // Por porcentaje entero: durante una animación de zoom no hay un aviso por fotograma.
+    const percent = (z: number) => Math.round(z * 100);
+    let last = percent(controller.get().z);
+    onZoomChangeRef.current?.(last / 100);
+    return controller.onFrame((camera) => {
+      if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${Math.round(camera.z * 100)}%`;
+      store?.set(workspaceId, { camera });
+      if (percent(camera.z) !== last) {
+        last = percent(camera.z);
+        onZoomChangeRef.current?.(last / 100);
+      }
+    });
+  }, [controller, store, workspaceId]);
 
   useEffect(() => {
     const root = rootRef.current;

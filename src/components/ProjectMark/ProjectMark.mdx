@@ -1,0 +1,40 @@
+import { Meta, Unstyled, Primary, Controls } from '@storybook/addon-docs/blocks';
+import * as Stories from './ProjectMark.stories';
+import { ProjectMarkSpecimen, ProjectMarkTokens, ProjectMarkUso } from './ProjectMark.docs';
+
+<Meta of={Stories} />
+
+# ProjectMark
+
+**Estado:** `alpha`
+
+## Regla
+
+Un proyecto o repositorio se marca con una carpeta en su color (decisión de Carlos, 2026-12-03, frente al monograma y al avatar). Nunca con un punto: en el sistema el punto significa estado, y un punto verde de proyecto se leería «Trabajando». La carpeta va siempre junto al nombre, que es lo que distingue a dos proyectos de color parecido.
+
+<Unstyled>
+  <ProjectMarkSpecimen />
+</Unstyled>
+
+## Uso
+
+<Unstyled>
+  <ProjectMarkUso />
+</Unstyled>
+
+## Pruébalo
+
+<Primary />
+<Controls />
+
+## Accesibilidad
+
+- **Decorativa por defecto:** el nombre del proyecto va escrito al lado. Si va sola, pasa `label`.
+- **No solo color:** lo que distingue un proyecto de otro es su nombre; el color acompaña.
+- **Contraste:** el trazo en el tono vivo cumple 3:1 de componente de UI sobre los fondos de los dos temas.
+
+## Tokens
+
+<Unstyled>
+  <ProjectMarkTokens />
+</Unstyled>
