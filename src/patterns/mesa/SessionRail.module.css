@@ -35,13 +35,96 @@
   mask-image: linear-gradient(to bottom, var(--ph-ink) calc(100% - var(--ph-space-24)), transparent);
 }
 
-/* El motivo de quien te necesita: en tinta secundaria; el color ya está en el punto. */
-.reason {
+.quiet {
+  color: var(--ph-ink-3);
+}
+
+/* Tarjeta de detalle: nace del canto de la barra a la altura de su fila. Solo informa: el puntero la
+   atraviesa. */
+.preview {
+  width: var(--ph-measure-narrow);
+  pointer-events: none;
+}
+
+.preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-group);
+}
+
+.preview-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  min-width: 0;
+}
+
+.preview-title {
+  margin: 0;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  overflow-wrap: anywhere;
+}
+
+.preview-where {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Datos como en la ventana de información de macOS: etiqueta en gris a la izquierda, valor a la derecha. */
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ph-gap-inline) var(--ph-gap-related);
+  margin: 0;
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.fact-label {
+  color: var(--ph-ink-3);
+}
+
+.fact-value {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ph-ink);
+}
+
+.fact-agent {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.fact-icon {
   color: var(--ph-ink-2);
 }
 
-.quiet {
-  color: var(--ph-ink-3);
+/* Plan: la barra y la cuenta en una línea. */
+.fact-plan {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.plan-bar {
+  flex: 1;
+}
+
+.plan-count {
+  flex: none;
+  color: var(--ph-ink-2);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Vacío y sin coincidencias: una frase alineada con el texto de las cabeceras. */

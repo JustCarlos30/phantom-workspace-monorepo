@@ -37,7 +37,7 @@ export function DisclosureSpecimen() {
         </ThemePair>
       </Section>
 
-      <Section id="disclosure-acordeon" title="Acordeón" lede="Varias secciones hermanas en un plano con borde: la cabecera encaja en el radio del grupo. Por defecto solo una abierta; `allowsMultipleExpanded` deja varias. `plain` las apila sin plano; `divided` las separa con una línea fina, para dentro de un panel o instrumento que ya tiene plano. `sidebar` son las secciones de una barra lateral, como en Finder: separadas por aire, cabecera pequeña en gris y el chevron al final, que sale en hover o con la sección cerrada. `inset: none` quita la sangría del contenido cuando es una lista de filas con su propio relleno.">
+      <Section id="disclosure-acordeon" title="Acordeón" lede="Varias secciones hermanas en un plano con borde: la cabecera encaja en el radio del grupo. Por defecto solo una abierta; `allowsMultipleExpanded` deja varias. `plain` las apila sin plano; `divided` las separa con una línea fina, para dentro de un panel o instrumento que ya tiene plano. `sidebar` son las secciones de una barra lateral, como en Finder: separadas por aire, cabecera pequeña en gris y el chevron al final, que sale en hover o con la sección cerrada; con `meta` (un conteo), el conteo va al final y cede su sitio al chevron en hover. `inset: none` quita la sangría del contenido cuando es una lista de filas con su propio relleno.">
         <ThemePair>
           <Rows>
             <div style={ancho}>
@@ -79,10 +79,10 @@ export function DisclosureSpecimen() {
             </div>
             <div style={ancho}>
               <DisclosureGroup variant="sidebar" allowsMultipleExpanded defaultExpandedKeys={['necesitan']}>
-                <Disclosure id="necesitan" title="Te necesitan" inset="none">
+                <Disclosure id="necesitan" title="Te necesitan" meta={2} inset="none">
                   Dos sesiones esperan tu respuesta.
                 </Disclosure>
-                <Disclosure id="reposo" title="En reposo" inset="none">
+                <Disclosure id="reposo" title="En reposo" meta={3} inset="none">
                   Tres sesiones en pausa o terminadas.
                 </Disclosure>
               </DisclosureGroup>
@@ -118,7 +118,7 @@ export function DisclosureTokens() {
         ['ink · ink-2 · ink-3 · ink-disabled', '.20 · .45 · .56 · .72', '.96 · .74 · .60 · .42', 'Título; contenido; chevron y dato; deshabilitada.'],
         ['surface · border · line', 'blanco · negro 10% · 1px', '.185 · blanco 10% · 1px', 'Plano del acordeón y línea entre secciones.'],
         ['size-row-comfortable · inset-row · gap-inline', '2,5 · 0,75 · 0,5 rem', 'igual (relleno 0,5 en compacta)', 'Altura, relleno y separación de la cabecera.'],
-        ['size-row · type-micro · gap-related', '2 rem · 12/16 · 0,75 rem', 'igual (0,5 entre secciones en compacta)', 'Variante sidebar: cabecera de sección y aire entre secciones.'],
+        ['size-row · type-micro · gap-group', '2 rem · 12/16 · 1,25 rem', 'igual', 'Variante sidebar: cabecera de sección, su conteo y aire entre secciones.'],
         ['radius-group · inset-menu · radius-control', '0,875 · 0,25 · 0,625 rem', 'igual', 'Acordeón, su relleno y la cabecera: concéntricos.'],
         ['type-control · type-body · type-support', '500 14/20 · 400 14/20 · 400 13/18', 'igual', 'Título, contenido y dato.'],
         ['duration-float · duration-exit', '280 · 140 ms', 'igual', 'Abrir y cerrar: salir es más rápido.'],

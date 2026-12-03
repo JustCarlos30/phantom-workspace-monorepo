@@ -154,9 +154,10 @@
 
 /* Barra lateral (como Finder): secciones separadas por aire, sin líneas. La cabecera es un título de sección
    en ink-3 sin relleno de hover; el chevron va al final y solo aparece en hover, con foco o con la sección
-   cerrada, que es cuando avisa de que hay algo dentro. */
+   cerrada, que es cuando avisa de que hay algo dentro. Con `meta` (un conteo), el dato ocupa el final y ya
+   avisa de lo que hay dentro: en hover y con foco cede su sitio al chevron. */
 .group[data-variant="sidebar"] {
-  gap: var(--ph-gap-related);
+  gap: var(--ph-gap-group);
 }
 
 .group[data-variant="sidebar"] > .root > .heading > .trigger {
@@ -188,6 +189,17 @@
 .group[data-variant="sidebar"] > .root > .heading > .trigger[data-hovered] .chevron,
 .group[data-variant="sidebar"] > .root > .heading > .trigger[data-focus-visible] .chevron {
   opacity: 1;
+}
+
+.group[data-variant="sidebar"] > .root > .heading .meta {
+  font: var(--ph-type-micro);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.group[data-variant="sidebar"] > .root > .heading > .trigger:has(> .meta):not([data-hovered], [data-focus-visible]) > .chevron,
+.group[data-variant="sidebar"] > .root > .heading > .trigger:is([data-hovered], [data-focus-visible]) > .meta {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -69,6 +69,69 @@
   margin: 0 var(--ph-space-4);
 }
 
+/* Estado sobre el icono. Atención y error: una marca en la esquina de arriba a la derecha; el icono se
+   recorta alrededor para que la marca tenga aire sobre cualquier fondo (hover, selección, vidrio).
+   Trabajando: el icono respira. Reposo: el icono solo. */
+.mark {
+  --mark-size: var(--ph-space-6);
+  --mark-out: var(--ph-space-2);
+  --mark-air: var(--ph-space-2);
+  --mark-color: transparent;
+
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.mark[data-status="attention"] {
+  --mark-color: var(--ph-attention);
+}
+
+.mark[data-status="error"] {
+  --mark-color: var(--ph-sys-red);
+}
+
+.mark[data-status="attention"]::after,
+.mark[data-status="error"]::after {
+  position: absolute;
+  top: calc(var(--mark-out) * -1);
+  right: calc(var(--mark-out) * -1);
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border-radius: var(--ph-radius-pill);
+  background: var(--mark-color);
+  content: "";
+}
+
+.mark[data-status="attention"] > .icon,
+.mark[data-status="error"] > .icon {
+  --mark-center-x: calc(100% + var(--mark-out) - var(--mark-size) / 2);
+  --mark-center-y: calc(var(--mark-size) / 2 - var(--mark-out));
+  --mark-cut: calc(var(--mark-size) / 2 + var(--mark-air));
+
+  mask-image: radial-gradient(
+    circle at var(--mark-center-x) var(--mark-center-y),
+    transparent var(--mark-cut),
+    var(--ph-ink) calc(var(--mark-cut) + var(--ph-line))
+  );
+}
+
+.mark[data-live] > .icon {
+  animation: breathe var(--ph-duration-pulse) var(--ph-ease-in-out) infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-live] > .icon {
+    animation: none;
+  }
+}
+
 .text {
   flex: 1;
   min-width: 0;
