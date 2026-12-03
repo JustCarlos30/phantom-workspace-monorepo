@@ -178,9 +178,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 
-  /* La misma barra fina que la de sesiones: solo el pulgar, sin carril. */
-  scrollbar-color: var(--ph-border-strong) transparent;
-  scrollbar-width: thin;
+  /* Sin barra a la vista (como las pestañas): que hay más lo dice el contenido, que se desvanece en los
+     bordes. Se desplaza con rueda, gesto y teclado. */
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, var(--ph-ink) var(--ph-gap-related), var(--ph-ink) calc(100% - var(--ph-gap-group)), transparent);
 }
 
 .group {
