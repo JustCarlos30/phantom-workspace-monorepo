@@ -61,7 +61,7 @@ export function Dock({
   const create = commandOf('session.new');
   const inboxName = pending ? `${inbox.label}: ${pending}` : `${inbox.label}: nada pendiente`;
   return (
-    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="" data-composer={composer ? '' : undefined}>
+    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="" data-composer={composer ? '' : undefined} data-mood={mood}>
       {titi && (
         <span className={styles.presence}>
           {onPresencePress ? (
@@ -72,10 +72,10 @@ export function Dock({
               aria-expanded={presenceExpanded}
               onClick={onPresencePress}
             >
-              <Titi size="md" mood={mood} live={mood === 'working'} />
+              <Titi size="md" mood={mood} live={mood === 'working'} dot={false} />
             </button>
           ) : (
-            <Titi size="md" mood={mood} live={mood === 'working'} />
+            <Titi size="md" mood={mood} live={mood === 'working'} dot={false} />
           )}
           {voice != null && (
             <span className={styles.voice} role="status">
@@ -86,12 +86,14 @@ export function Dock({
       )}
       {composer}
       <span className={styles.actions}>
+        {!composer && (
         <span className={styles.badged}>
           <Tooltip content={pending ? `${inbox.label} · ${pending}` : `${inbox.label} · nada pendiente`} shortcut={inbox.shortcut}>
             <IconButton icon={inbox.icon!} shape="pill" aria-label={inboxName} onPress={() => run?.(inbox.id)} />
           </Tooltip>
           {pending > 0 && <Badge tone="attention" count={pending} className={styles.badge} aria-hidden="true" />}
         </span>
+        )}
         {!composer && (
           <Tooltip content={search.label} shortcut={search.shortcut}>
             <IconButton icon={search.icon!} shape="pill" aria-label={search.label} onPress={() => run?.(search.id)} />

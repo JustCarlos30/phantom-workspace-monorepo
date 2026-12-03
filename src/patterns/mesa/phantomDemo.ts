@@ -3,7 +3,8 @@
  * comandos. No es el agente: sirve para ver la mesa entera (pedir, ver los pasos, aprobar) con fixtures.
  */
 import type { CommandId } from './commands';
-import type { PhantomTurn } from './PhantomSheet';
+import type { PhantomAlert, PhantomTurn } from './PhantomSheet';
+import type { SidebarSession } from './model';
 
 export interface DemoStep {
   command?: CommandId;
@@ -46,6 +47,40 @@ export function demoReply(prompt: string, working?: { id: string; title: string 
   }
   const asks = steps.some((step) => step.confirm);
   return { text: asks ? 'Hecho lo que no rompe nada. Detener corta su trabajo: ¿lo hago?' : 'Listo, ya está en la mesa.', steps };
+}
+
+/** Qué pide cada sesión bloqueada, en una frase, y el verbo que la desbloquea. Maqueta. */
+const ASKS: Record<string, { detail: string; action: string }> = {
+  s2: { detail: 'Quiere ejecutar npm run tokens:build en phantom-workspace.', action: 'Permitir' },
+  s4: { detail: 'typecheck: 2 errores en pty/resize.ts.', action: 'Ver' },
+  s7: { detail: '¿Subo el coste de la caballería o bajo su ataque?', action: 'Responder' },
+  s5: { detail: 'Quiere instalar firebase-admin.', action: 'Permitir' },
+};
+
+export function alertOf(session: SidebarSession): PhantomAlert {
+  const ask = ASKS[session.id] ?? { detail: undefined, action: session.status === 'error' ? 'Ver' : 'Responder' };
+  return {
+    id: `a-${session.id}`,
+    sessionId: session.id,
+    title: session.title,
+    status: session.status === 'error' ? 'error' : 'attention',
+    word: session.word ?? (session.status === 'error' ? 'Error' : 'Te necesita'),
+    detail: ask.detail,
+    action: ask.action,
+  };
+}
+
+/** Lo primero que dice Phantom al abrir la mesa: lo que ya estaba bloqueado. */
+export function digestTurn(blocked: SidebarSession[]): PhantomTurn {
+  if (blocked.length === 0) return { id: 'digest', role: 'phantom', at: 'al abrir', text: 'Nada bloqueado. Te aviso aquí en cuanto algo te necesite.' };
+  const n = blocked.length;
+  return {
+    id: 'digest',
+    role: 'phantom',
+    at: 'al abrir',
+    text: n === 1 ? 'Una cosa te espera:' : `${n} cosas te esperan:`,
+    alerts: blocked.map(alertOf),
+  };
 }
 
 /** Una conversación ya empezada, para la story que abre con historia. */

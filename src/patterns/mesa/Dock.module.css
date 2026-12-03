@@ -39,6 +39,11 @@
   outline-offset: var(--ph-focus-ring-offset);
 }
 
+/* Te necesita: la voz lo dice con su palabra y en el amarillo de texto; Titi lo dice con la cara. */
+.root[data-mood="attention"] .voice {
+  color: var(--ph-sys-yellow-text);
+}
+
 /* Con el campo, la voz cede sitio: el campo es lo que manda en el dock. */
 .root[data-composer] .voice {
   max-width: var(--ph-measure-branch);

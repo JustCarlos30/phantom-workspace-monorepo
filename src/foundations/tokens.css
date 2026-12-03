@@ -92,6 +92,10 @@
 
   /* Hundido: sombra interior de lo que queda bajo la superficie (campos, pistas, pozos). */
   --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.07), inset 0 0 0 1px oklch(0 0 0 / 0.08);
+  /* Hundido translúcido: un campo dentro de lo que flota. Deja pasar el material (satín, vidrio) en vez de
+     abrir un pozo opaco; sombra arriba y luz en el labio de abajo, como un corte en la superficie. */
+  --ph-recess: oklch(0.25 0.03 285 / 0.07);
+  --ph-recess-shadow: inset 0 1px 2px oklch(0 0 0 / 0.08), inset 0 -1px 0 oklch(1 0 0 / 0.8);
   /* Pista hundida y pulgar elevado de los controles deslizantes (segmentado, pestañas en cápsula). */
   --ph-track: oklch(0.915 0.004 265);
   --ph-thumb-raised: oklch(1 0 265);
@@ -174,6 +178,8 @@
   --ph-control-on-amount: 76%;
 
   --ph-well-shadow: inset 0 1px 2px oklch(0 0 0 / 0.45), inset 0 0 0 1px oklch(1 0 0 / 0.06);
+  --ph-recess: oklch(0.05 0.03 285 / 0.42);
+  --ph-recess-shadow: inset 0 1px 2px oklch(0 0 0 / 0.4), inset 0 -1px 0 oklch(1 0 0 / 0.07);
   --ph-track: oklch(0.155 0.004 265);
   --ph-thumb-raised: oklch(0.31 0.007 265);
   --ph-titi-edge: transparent;

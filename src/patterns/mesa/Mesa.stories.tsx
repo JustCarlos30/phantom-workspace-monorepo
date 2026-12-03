@@ -12,7 +12,7 @@ import { busySessions, mapItems as someMapItems, projects, providers, sessions a
 import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
 import { needsYou, type SidebarSession } from './model';
-import { demoHistory, demoReply, type DemoStep } from './phantomDemo';
+import { alertOf, demoHistory, demoReply, digestTurn, type DemoStep } from './phantomDemo';
 import { PhantomSheet, type PhantomStep, type PhantomTurn } from './PhantomSheet';
 import { SessionRail } from './SessionRail';
 import { bindCanvasView, TopBar } from './TopBar';
@@ -33,6 +33,8 @@ const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someS
 /** Ritmo de la maqueta: cuánto tarda Phantom en pensar y en cada paso. */
 const THINK_MS = 700;
 const STEP_MS = 550;
+/** Cuándo se bloquea algo nuevo en la maqueta, para ver el aviso llegar sin preguntar. */
+const LIVE_BLOCK_MS = 8000;
 
 function moodOf(list: SidebarSession[]): TitiMood {
   if (list.some(needsYou)) return 'attention';
@@ -62,7 +64,11 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
   const [zoom, setZoom] = useState<number>();
   const [list, setList] = useState<SidebarSession[]>(SESSIONS[scene]);
   const [created, setCreated] = useState<MapItem[]>([]);
-  const [turns, setTurns] = useState<PhantomTurn[]>(conversation ? demoHistory : []);
+  /* Phantom abre con lo que ya estaba bloqueado: la conversación es también la bandeja. */
+  const [turns, setTurns] = useState<PhantomTurn[]>(() => {
+    const digest = digestTurn(SESSIONS[scene].filter(needsYou).slice(0, 3));
+    return conversation ? [digest, ...demoHistory] : [digest];
+  });
   const [sheetOpen, setSheetOpen] = useState(conversation);
   const [busy, setBusy] = useState(false);
   const [doing, setDoing] = useState<string | null>(null);
@@ -73,6 +79,26 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
   const approvals = useRef(new Map<string, () => void>(conversation ? [['h4a', () => stopSession('s1')]] : []));
 
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+
+  /* Algo se bloquea mientras trabajas: Phantom lo cuenta sin que preguntes. La hoja no se abre sola (no
+     roba la atención); lo dicen la cara de Titi y la voz del dock. */
+  useEffect(() => {
+    if (scene === 'vacia') return;
+    const t = window.setTimeout(() => {
+      let blocked: SidebarSession | undefined;
+      setList((all) =>
+        all.map((session) => {
+          if (session.id !== 's5' || session.status !== 'working') return session;
+          blocked = { ...session, status: 'attention', word: 'Permiso', updated: 'ahora' };
+          return blocked;
+        }),
+      );
+      window.setTimeout(() => {
+        if (blocked) setTurns((all) => [...all, { id: uid('b'), role: 'phantom', at: 'ahora', alerts: [alertOf(blocked!)] }]);
+      });
+    }, LIVE_BLOCK_MS);
+    return () => window.clearTimeout(t);
+  }, [scene]);
   const later = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
 
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0]!;
@@ -188,8 +214,47 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
     });
   };
 
+  const openAlerts = turns.flatMap((turn) => turn.alerts ?? []).filter((alert) => !alert.resolved);
+  const resolveAlert = (sessionId: string) =>
+    setTurns((all) =>
+      all.map((turn) =>
+        turn.alerts?.some((a) => a.sessionId === sessionId && !a.resolved)
+          ? { ...turn, alerts: turn.alerts.map((a) => (a.sessionId === sessionId ? { ...a, resolved: true } : a)) }
+          : turn,
+      ),
+    );
+  const unblock = (sessionId: string) => {
+    setList((all) => all.map((session) => (session.id === sessionId ? { ...session, status: 'working', word: undefined, updated: 'ahora' } : session)));
+    resolveAlert(sessionId);
+  };
+  /* La acción del aviso: permitir desbloquea ahí mismo; responder o ver lleva a la sesión y el campo pasa a
+     hablarle a ella. */
+  const onAlert = (alertId: string) => {
+    const alert = openAlerts.find((a) => a.id === alertId);
+    if (!alert) return;
+    if (alert.action === 'Permitir') return unblock(alert.sessionId);
+    setSelectedId(alert.sessionId);
+    composer.current?.focus();
+  };
+  /* Con una sesión bloqueada como destino, lo que escribes es su respuesta. */
+  const sendTo = (text: string) => {
+    if (selected && openAlerts.some((a) => a.sessionId === selected.id)) {
+      setSheetOpen(true);
+      setTurns((all) => [...all, { id: uid('u'), role: 'user', text: `${selected.title} · ${text}` }, { id: uid('p'), role: 'phantom', text: 'Se lo paso. Sigue trabajando.' }]);
+      unblock(selected.id);
+      setSelectedId(null);
+      return;
+    }
+    send(text);
+  };
+
   const items = scene === 'vacia' ? created : [...someMapItems, ...created];
   const mood: TitiMood = busy ? 'working' : moodOf(list);
+  const voice =
+    doing ??
+    (openAlerts.length > 0
+      ? `${openAlerts.length} te ${openAlerts.length === 1 ? 'espera' : 'esperan'}`
+      : voiceOf(list));
 
   return (
     <CommandProvider handlers={handlers}>
@@ -229,9 +294,8 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
             <PhantomSheet
               turns={turns}
               busy={busy}
-              mood={mood}
               onCollapse={() => setSheetOpen(false)}
-              onClear={() => setTurns([])}
+              onAlert={onAlert}
               onApprove={approve}
               onReject={(stepId) => patchStep(stepId, 'rejected')}
               onReveal={(stepId) => (approvals.current.get(`reveal:${stepId}`) ?? (() => canvas.current?.flyToTask('canvas-v0')))()}
@@ -240,7 +304,7 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
           <Dock
             titi={!empty}
             mood={mood}
-            voice={doing ?? voiceOf(list)}
+            voice={voice}
             pending={pending.length}
             onPresencePress={() => setSheetOpen((open) => !open)}
             presenceExpanded={sheetOpen}
@@ -248,7 +312,7 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
               <Composer
                 inputRef={composer}
                 busy={busy}
-                onSend={send}
+                onSend={sendTo}
                 target={selected ? { label: selected.title, icon: 'bot' } : PHANTOM_TARGET}
                 onClearTarget={selected ? () => setSelectedId(null) : undefined}
               />

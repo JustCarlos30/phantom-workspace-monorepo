@@ -32,7 +32,8 @@ export interface ComposerProps {
   className?: string;
 }
 
-export const PHANTOM_TARGET: ComposerTarget = { label: 'Phantom', icon: 'sparkles' };
+/** Phantom va sin icono: su presencia es Titi, en el dock. */
+export const PHANTOM_TARGET: ComposerTarget = { label: 'Phantom' };
 
 const slashQuery = (text: string) => (text.startsWith('/') ? text.slice(1).trim().toLowerCase() : null);
 
@@ -111,7 +112,7 @@ export function Composer({ target = PHANTOM_TARGET, onClearTarget, onSend, onCom
       </ComboBox>
       <IconButton
         icon={busy ? 'stop' : 'chevron-up'}
-        variant={text.trim() && query == null ? 'primary' : 'ghost'}
+        variant={text.trim() && query == null ? 'secondary' : 'ghost'}
         shape="pill"
         size="sm"
         aria-label={busy ? `${target.label} está respondiendo` : `Enviar a ${target.label}`}

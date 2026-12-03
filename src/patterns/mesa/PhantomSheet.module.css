@@ -1,17 +1,20 @@
-/* La hoja de Phantom: vidrio sobre la mesa, sube del dock. El dock sigue en satín: lo que responde flota. */
+/* La hoja de Phantom: sube del dock y mide lo que él. Vidrio teñido por el proyecto (lo que flota recoge el
+   ambiente); el dock sigue en satín. Sin Titi propio: el de la escena va en el dock. */
 .root {
   --sheet-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
 
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: var(--ph-width-dialog);
-  max-width: calc(100vw - var(--ph-inset-window));
+
+  /* Mide lo que el dock: no aporta ancho al centro de mandos, solo lo ocupa. */
+  width: 0;
+  min-width: 100%;
   max-height: 60vh;
   overflow: hidden;
   border: var(--ph-line) solid var(--ph-border);
   border-radius: var(--ph-radius-panel);
-  background: var(--ph-glass-bg);
+  background: var(--ph-glass-tinted-bg);
   box-shadow: var(--sheet-shadow);
   color: var(--ph-ink);
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
@@ -35,26 +38,33 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--ph-gap-inline);
+  gap: var(--ph-gap-related);
   padding: var(--ph-inset-menu) var(--ph-inset-menu) var(--ph-inset-menu) var(--ph-inset-group);
-  border-bottom: var(--ph-line) solid var(--ph-border);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
 .title {
+  color: var(--ph-ink);
   font: var(--ph-type-control);
   letter-spacing: var(--ph-tracking-control);
+}
+
+.calm {
+  color: var(--ph-ink-3);
 }
 
 .spacer {
   flex: 1 1 auto;
 }
 
+/* Un registro, no un chat: todo alineado a la izquierda, lo tuyo marcado con «›». */
 .log {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-group);
   margin: 0;
-  padding: var(--ph-inset-group);
+  padding: 0 var(--ph-inset-group) var(--ph-inset-group);
   overflow-y: auto;
   list-style: none;
   overscroll-behavior: contain;
@@ -64,16 +74,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-related);
-  max-width: 85%;
 }
 
-/* Lo tuyo a la derecha, en un relleno; lo de Phantom a la izquierda, en tinta sobre el vidrio. */
-.turn[data-role="user"] {
-  align-self: flex-end;
-}
-
-.turn[data-role="phantom"] {
-  align-self: flex-start;
+.at {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
 }
 
 .text {
@@ -84,16 +90,20 @@
 }
 
 .turn[data-role="user"] .text {
-  padding: var(--ph-space-6) var(--ph-inset-row);
-  border-radius: var(--ph-radius-group);
-  background: var(--ph-fill);
+  color: var(--ph-ink-2);
+}
+
+.turn[data-role="user"] .text::before {
+  margin-right: var(--ph-gap-inline);
+  color: var(--ph-ink-3);
+  content: "›";
 }
 
 .thinking {
   color: var(--ph-ink-3);
 }
 
-.steps {
+.list {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-stack);
@@ -102,27 +112,26 @@
   list-style: none;
 }
 
+/* ---------- Pasos ---------- */
+
 .step {
   display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-inline);
 }
 
-/* Un paso: icono del comando, qué y sobre qué, y su marca. En mono, como la voz de Titi. */
 .step-row {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: var(--ph-gap-inline);
   box-sizing: border-box;
-  width: 100%;
   min-height: var(--ph-size-row);
   padding: 0 var(--ph-inset-row);
   border: 0;
   border-radius: var(--ph-radius-control);
-  background: var(--ph-sheet-relief);
+  background: none;
   color: var(--ph-ink-2);
-  font: var(--ph-type-code);
-  letter-spacing: var(--ph-tracking-code);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
   text-align: start;
 }
 
@@ -142,6 +151,7 @@
 .step-text {
   display: flex;
   flex: 1 1 auto;
+  align-items: baseline;
   gap: var(--ph-gap-inline);
   min-width: 0;
 }
@@ -151,37 +161,86 @@
   color: var(--ph-ink);
 }
 
+/* El objeto (ruta, URL, título) en mono: es un nombre, no una frase. */
 .step-label {
   overflow: hidden;
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.step[data-status="running"] .step-row {
-  color: var(--ph-ink);
+.mark {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
 }
 
 .step[data-status="error"] .step-row {
   color: var(--ph-sys-red-text);
 }
 
-.step[data-status="rejected"] .step-row {
+.step[data-status="rejected"] .step-label {
   color: var(--ph-ink-3);
   text-decoration: line-through;
 }
 
-/* Lo que destruye o corta: espera aquí, con su verbo en el botón. */
+/* Lo que destruye o corta espera aquí, en relieve, con su verbo en el botón. */
 .step[data-status="approval"] .step-row {
-  --step-edge: inset 0 0 0 var(--ph-line) var(--ph-border-strong);
-
-  color: var(--ph-ink);
-  box-shadow: var(--step-edge);
+  padding-right: var(--ph-space-4);
+  background: var(--ph-fill);
+  box-shadow: var(--ph-sheet-relief);
 }
 
-.approval {
+.actions {
   display: flex;
-  gap: var(--ph-gap-inline);
-  padding-left: var(--ph-inset-row);
+  flex: none;
+  gap: var(--ph-gap-stack);
+}
+
+/* ---------- Avisos: lo que se bloqueó ---------- */
+
+.alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-2);
+  padding: var(--ph-space-6) var(--ph-space-4) var(--ph-space-6) var(--ph-inset-row);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-fill);
+  box-shadow: var(--ph-sheet-relief);
+}
+
+.alert[data-resolved] {
+  background: none;
+  box-shadow: none;
+}
+
+.alert-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-height: var(--ph-size-control-sm);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.alert-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert[data-resolved] .alert-title {
+  color: var(--ph-ink-3);
+}
+
+.alert-detail {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
 @keyframes sheet-in {
