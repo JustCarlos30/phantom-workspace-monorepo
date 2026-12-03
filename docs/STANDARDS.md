@@ -13,6 +13,7 @@ Cada dato tiene un solo sitio. Si dos documentos se contradicen, manda el de est
 | Normas de construcción | este documento |
 | Decisiones transversales y su historia | `docs/adr/` |
 | Producto, usuarios y compromisos de marca | `PRODUCT.md` |
+| Qué falta frente a la app y el harness | `docs/INVENTARIO.md` |
 | Registro de iconos | `src/components/Icon/icons.ts` |
 | Componentes | `src/components/<Nombre>/` |
 
