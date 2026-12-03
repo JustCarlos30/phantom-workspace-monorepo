@@ -322,7 +322,7 @@ const meta = {
     tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'deep', 'titi'] },
     start: { control: 'inline-radio', options: ['avisos', 'respuesta', 'calma'] },
     open: { control: 'boolean' },
-    listening: { control: 'boolean' },
+    listening: { control: 'boolean', description: 'Enciende el aura de voz sin micrófono, a media voz y con un texto fijo.' },
   },
 } satisfies Meta<typeof Mesa>;
 

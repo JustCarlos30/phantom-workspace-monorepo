@@ -108,9 +108,21 @@ export function useVoice(scope: RefObject<HTMLElement | null>, preview?: string)
 
   useEffect(() => () => stopRef.current(), []);
 
-  /* La muestra no tiene micrófono: se queda a media voz para que el aura se vea como hablando. */
+  /* La muestra no tiene micrófono: sigue a quien la enciende y la apaga (el control de Storybook) y se
+     queda a media voz para que el aura se vea como hablando. */
+  const mounted = useRef(false);
   useEffect(() => {
-    if (preview != null) setLevel(0.5);
+    if (preview != null) {
+      setListening(true);
+      setTranscript(preview);
+      setLevel(0.5);
+    } else if (mounted.current) {
+      stopRef.current();
+      setListening(false);
+      setTranscript('');
+      setLevel(0);
+    }
+    mounted.current = true;
   }, [preview, setLevel]);
 
   const toggle = useCallback(() => (listening ? stopRef.current() : void start()), [listening, start]);
