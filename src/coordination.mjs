@@ -5,7 +5,7 @@ import { workspaceRoot, projectIdentity, boundedPath, snapshot, changes, diff, a
 import { captureFiles, createWorktree, applyFiles, assertSnapshot, afterFiles } from './worktrees.mjs';
 import { planReuse, assertDelivery as assertDeliveryState, receiptOf } from './coordination-resume.mjs';
 import { prepareContext, deliveryFor, withoutBodies } from './delegation-context.mjs';
-import { check, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
+import { check, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { SkillSession } from './skills.mjs';
 import { modelRef } from './opencode.mjs';
@@ -259,6 +259,7 @@ export async function executeCoordinated(store, taskId, options) {
     const expected = afterFiles(base, combined);
     await assertSnapshot(integrationRoot, expected);
     const combinedChecks = await timed('integration_verification', () => performChecks(integrationRoot, spec.checks, true));
+    const integrationDependencies = (() => { try { return JSON.stringify(spec.checks.map(item => dependencyFingerprint(integrationRoot, item.cwd))); } catch { return null; } })();
     const stable = (await snapshot(integrationRoot)).hash === integrated.hash;
     const integrationProof = { stage: 'integration', passed: stable && combinedChecks.every(r => r.passed), stable, snapshot: integrated.hash, children: receipts, checks: combinedChecks };
     await save('integration-checks.json', integrationProof); store.evidence(run.id, integrationProof);
@@ -302,7 +303,13 @@ export async function executeCoordinated(store, taskId, options) {
       beforeWrite: async (file, value) => { await authority(); store.event(taskId, run.id, 'integration.file_intended', { file, before: base.entries[file] ?? null, after: value && entryOf(value) }); },
       afterWrite: async file => { published = true; store.event(taskId, run.id, 'integration.file_observed', { file }); if (knowledge) await knowledge.invalidate(root, [file]); },
     }));
-    const results = await timed('verification_0', () => performChecks(root, spec.checks, true));
+    // Contenido publicado idéntico al verificado y misma huella de dependencias: se reutilizan los resultados del conjunto integrado.
+    const dependencies = (workspace) => { try { return JSON.stringify(spec.checks.map(item => dependencyFingerprint(workspace, item.cwd))); } catch { return null; } };
+    const rootDependencies = dependencies(root);
+    const reusable = integrationDependencies !== null && integrationDependencies === rootDependencies && (await snapshot(root)).hash === expected.hash;
+    const origin = { stage: 'integration_verification', snapshot: expected.hash, reason: 'published_content_identical' };
+    if (reusable) store.event(taskId, run.id, 'verification.reused', origin);
+    const results = reusable ? combinedChecks.map(result => ({ ...result, reusedFrom: origin })) : await timed('verification_0', () => performChecks(root, spec.checks, true));
     const final = await snapshot(root);
     const proof = { stage: 'publication', workspace: root, round: 0, passed: final.hash === expected.hash && results.every(r => r.passed), stable: final.hash === expected.hash, snapshot: final.hash, changed: Object.keys(combined), checks: results, children: receipts, patch };
     const file = await save('verification-0.json', proof); store.evidence(run.id, { ...proof, file });

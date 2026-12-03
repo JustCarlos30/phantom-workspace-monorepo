@@ -415,7 +415,9 @@ delivery-CLAVE.json              intento, snapshot y archivos entregados
 integration-checks.json          aceptación del conjunto aislado
 judge.json                      veredicto del judge opcional
 publication.json                intención o publicación verificada
-verification-0.json             checks en el workspace principal
+verification-0.json             checks en el workspace principal; si el contenido publicado y la huella de dependencias
+                                coinciden con integration_verification se reutilizan sus resultados (`reusedFrom`,
+                                evento `verification.reused`) en lugar de ejecutarlos otra vez
 revision-0/task.patch            cambio atribuible a la card
 usage.json, timings.json
 children/run_ID/                 evidencia completa de cada intento hijo
