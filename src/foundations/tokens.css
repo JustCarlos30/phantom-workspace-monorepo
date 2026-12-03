@@ -69,11 +69,15 @@
   --ph-ambient-near: 9%;
   --ph-satin-tint: 6%;
   --ph-satin-base: var(--ph-bg-elevated);
+  /* Caída del brillo del satín profundo, en longitud y no en porcentaje: la luz baja igual desde el canto de
+     arriba en cualquier instrumento. En %, una píldora de 3 rem pasaba del índigo al negro en su propio alto y
+     se leía negra junto a la barra de sesiones. */
+  --ph-satin-falloff: 40rem;
   /* Tonos del satín: índigo de Titi (lavanda pálida en claro) y cuánto tiñe el color del proyecto. */
   --ph-satin-titi: oklch(0.955 0.022 290);
   --ph-satin-ambient-amount: 9%;
   /* Profundo: en claro, lavanda que baja a blanco. */
-  --ph-satin-deep: linear-gradient(to bottom, oklch(0.95 0.025 288), oklch(0.99 0.006 288) 75%);
+  --ph-satin-deep: linear-gradient(to bottom, oklch(0.95 0.025 288), oklch(0.99 0.006 288) var(--ph-satin-falloff));
   --ph-satin-deep-base: oklch(0.99 0.006 288);
   --ph-satin-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.9), oklch(0 0 0 / 0.06));
   --ph-ambient-far: 5%;
@@ -157,7 +161,7 @@
   --ph-satin-titi: oklch(0.23 0.05 287);
   --ph-satin-ambient-amount: 18%;
   /* Profundo: índigo de Titi arriba que cae a un negro azulado. */
-  --ph-satin-deep: linear-gradient(to bottom, oklch(0.25 0.06 284), oklch(0.13 0.022 284) 78%);
+  --ph-satin-deep: linear-gradient(to bottom, oklch(0.25 0.06 284), oklch(0.13 0.022 284) var(--ph-satin-falloff));
   --ph-satin-deep-base: oklch(0.13 0.022 284);
   --ph-satin-edge: linear-gradient(to bottom, oklch(1 0 0 / 0.11), oklch(1 0 0 / 0.02));
   --ph-ambient-far: 11%;
