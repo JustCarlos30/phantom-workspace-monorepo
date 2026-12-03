@@ -26,6 +26,11 @@ interface MesaProps {
   tone?: Tone;
   /** Abre con una conversación ya empezada y la hoja de Phantom a la vista. */
   conversation?: boolean;
+  /**
+   * Prueba de profundidad (solo de esta story, no toca los tokens): lo que flota es más claro que lo que
+   * hay debajo, proyecta sombra que se ve sobre oscuro, y el lienzo retrocede cuando Phantom habla.
+   */
+  depth?: boolean;
 }
 
 const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
@@ -58,7 +63,7 @@ const uid = (prefix: string) => `${prefix}${++seq}`;
  * estoy?) y dock (¿qué hago ahora?). El dock es el centro de mandos: lo que escribes va a Phantom, que
  * actúa en la mesa con los mismos comandos que tú. Un solo Titi por escena.
  */
-function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProps) {
+function Mesa({ scene, material, tone = 'deep', conversation = false, depth = false }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
@@ -262,6 +267,8 @@ function Mesa({ scene, material, tone = 'deep', conversation = false }: MesaProp
         className={styles.mesa}
         data-ambient={project.ambient} data-material={material} data-satin={tone}
         data-canvas={tone === 'deep' ? 'deep' : undefined}
+        data-depth={depth ? '' : undefined}
+        data-phantom={sheetOpen ? 'open' : undefined}
       >
         <Canvas
           className={styles.table}
@@ -329,12 +336,13 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'deep', conversation: false },
+  args: { scene: 'trabajando', material: 'satin', tone: 'deep', conversation: false, depth: false },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
     tone: { control: 'inline-radio', options: ['deep', 'titi', 'ambient', 'neutral'] },
     conversation: { control: 'boolean' },
+    depth: { control: 'boolean' },
   },
 } satisfies Meta<typeof Mesa>;
 
@@ -346,6 +354,8 @@ export const Default: Story = {};
 export const Playground: Story = { args: { scene: 'cargada' } };
 /** Conversación con Phantom ya empezada: pasos hechos y uno que espera tu aprobación. */
 export const Phantom: Story = { args: { conversation: true } };
+/** La misma conversación con la prueba de profundidad: compárala con `Phantom`. */
+export const Profundidad: Story = { args: { conversation: true, depth: true } };
 /** Proyecto recién abierto: el Titi grande es el de la escena; el dock no lleva otro. */
 export const Vacia: Story = { args: { scene: 'vacia' } };
 /** Más de veinte sesiones: cada sección muestra unas filas y lo que no cabe se desplaza en la barra. */
