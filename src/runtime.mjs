@@ -72,6 +72,11 @@ export function repairPrompt(results, round, maxRepairs) {
   return `La verificación falló. Repara únicamente dentro del contrato vigente. Intento de reparación ${round}/${maxRepairs}.\n${JSON.stringify({ diagnostics, output }).slice(0, 16000)}`;
 }
 
+export function judgeRepairPrompt(verdicts, round, maxRepairs) {
+  const failed = verdicts.filter(verdict => verdict.status !== 'met');
+  return `El judge no acreditó todos los ítems. Repara únicamente dentro del contrato vigente. Intento de reparación ${round}/${maxRepairs}.\n${JSON.stringify({ judge: failed }).slice(0, 16000)}`;
+}
+
 async function prepareEngine(options) {
   if (claudeModel(options.model) !== null) {
     const engine = await startClaudeCode({ root: options.root, gate: options.gate, lane: options.lane, model: claudeModel(options.model),
@@ -338,7 +343,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       const verificationEnd = stamp();
       timings.phases.push({ name: `verification_${round}`, startMs: verificationStart, endMs: verificationEnd, durationMs: verificationEnd - verificationStart, status: passed ? 'completed' : 'failed' });
       if (passed) {
-        await stop();
+        const repairable = Boolean(spec.judge) && spec.lane === 'direct' && round < spec.budget.maxRepairs;
+        if (!repairable) await stop();
         stopSignal.throwIfAborted();
         if (knowledge) await knowledge.assertPolicy(root, spec.scope, policyStamp);
         await assertAuthority?.();
@@ -347,23 +353,37 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         if (final.hash !== verified.hash) throw new Error('El workspace cambió después de verificar; la evidencia quedó obsoleta');
         if (spec.judge) {
           const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
-          const items = judgeItems(spec);
+          const items = judgeItems(spec, changed);
           const verification = verificationSummary({ root, snapshot: verified.hash, checks: results });
           const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
           const judgeModel = spec.judge.model ?? model;
           const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
           store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash });
-          let result;
-          try {
-            result = await timed('judge', () => (judge ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-              model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
-          } catch (error) {
-            if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
-            if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
-            const message = error instanceof Error ? error.message : String(error);
-            throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+          let result, parsed;
+          const judgeBudget = spec.judge.budget, judgeStart = Date.now();
+          let judgeSpent = 0, attemptSpec = spec;
+          for (let attempt = 0; ; attempt++) {
+            try {
+              result = await timed('judge', () => (judge ?? runJudge)({ root, spec: attemptSpec, items, changed, patch: text.slice(0, 60000), truncated, verification,
+                model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
+              parsed = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+              break;
+            } catch (error) {
+              if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
+              if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
+              const message = error instanceof Error ? error.message : String(error);
+              const remaining = judgeBudget.timeoutMs - (Date.now() - judgeStart);
+              if (Number.isFinite(error?.spent)) judgeSpent += error.spent;
+              const tokensLeft = judgeBudget.maxTokens === undefined ? Infinity : Number.isFinite(error?.spent) ? judgeBudget.maxTokens - judgeSpent : 0;
+              if (attempt === 0 && message.startsWith('judge_invalid_verdict') && remaining > 0 && tokensLeft > 0) {
+                attemptSpec = { ...spec, judge: { ...spec.judge, budget: { ...judgeBudget, timeoutMs: remaining, ...(judgeBudget.maxTokens === undefined ? {} : { maxTokens: tokensLeft }) } } };
+                store.event(taskId, run.id, 'judge.retry', { reason: 'invalid_verdict' });
+                continue;
+              }
+              throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+            }
           }
-          const { passed, verdicts, summary } = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+          const { passed, verdicts, summary } = parsed;
           try {
             if ((await snapshot(root)).hash !== verified.hash) throw new Error('El workspace cambió después de verificar');
           } catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
@@ -374,7 +394,17 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
           const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
           store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet });
+          if (!passed && repairable) {
+            store.phase(run.id, 'running');
+            prompt = judgeRepairPrompt(verdicts, round + 1, spec.budget.maxRepairs);
+            continue;
+          }
           if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
+        }
+        if (repairable) {
+          await stop();
+          final = await snapshot(root);
+          if (final.hash !== verified.hash) throw new Error('El workspace cambió después de verificar; la evidencia quedó obsoleta');
         }
         final = await commitGit(root, spec, final);
         if (spec.git) {
