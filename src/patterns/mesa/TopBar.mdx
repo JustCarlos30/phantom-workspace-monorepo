@@ -19,7 +19,7 @@ La barra superior de la mesa responde **¿dónde estoy?** en dos ejes: en qué p
 - **Un solo lugar.** El proyecto, con su color en un punto (no en una ficha), su nombre y su rama. Pulsar abre el menú de proyectos: cada fila se lee igual que el lugar (punto, nombre, rama a la derecha) y el activo lleva el check de la selección. «Abrir carpeta…» aparece si se pasa `onOpenFolder`.
 - **Vista del lienzo como en Figma o Miro.** «− 100 % +»: el porcentaje es real (llega del `Canvas`) y abre el menú de vista con Acercar, Alejar, Ajustar todo y Tamaño real, cada uno con la tecla del lienzo. En los límites del zoom se apaga el botón de ese lado.
 - **No registra teclas.** Las teclas (+, −, 1, 0) son las del lienzo con foco; la barra solo las enseña en tooltips y menú. El teclado pertenece a la terminal.
-- **Píldora concéntrica.** Relleno de menú y radio de píldora; lugar y controles son píldoras dentro de la hoja (`data-sheet`).
+- **Hermana de la barra de sesiones.** Mismo material, radio de grupo y relleno de barra lateral (`--ph-inset-sidebar`); lugar y controles llevan radio de control. Su fila queda a la altura del filtro de la barra y el brillo del satín es el mismo tramo de luz (`--ph-satin-size`). Estados de la hoja (`data-sheet`).
 
 ## Conectarla al lienzo
 
@@ -73,7 +73,7 @@ const [zoom, setZoom] = useState<number>();
 
 ## Tokens usados
 
-- Medidas: `--ph-inset-menu`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-gap-related`, `--ph-size-control-sm`, `--ph-size-dot`, `--ph-radius-pill`, `--ph-measure-narrow` (nombre), `--ph-measure-branch` (rama), `--ph-measure-meta` (rama en el menú).
+- Medidas: `--ph-inset-sidebar`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-gap-related`, `--ph-size-control-sm`, `--ph-size-dot`, `--ph-radius-group`, `--ph-radius-control`, `--ph-measure-narrow` (nombre), `--ph-measure-branch` (rama), `--ph-measure-meta` (rama en el menú).
 - Estados: `--ph-fill`, `--ph-fill-hover`, `--ph-state-relief` (translúcidos dentro de `data-sheet`), `--ph-focus-ring(-width)`.
 - Movimiento: `--ph-duration-control`, `--ph-ease-out`.
 - Color del proyecto: `--ph-sys-*` según `data-ambient-mark`.

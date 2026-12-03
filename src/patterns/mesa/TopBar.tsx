@@ -85,7 +85,7 @@ export function TopBar({
   };
 
   return (
-    <header {...rest} ref={ref} className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
+    <header {...rest} ref={ref} className={cx(instrument.instrument, styles.root, className)} data-sheet="">
       {project && (
         <Menu
           aria-label="Proyectos"
@@ -135,14 +135,14 @@ export function TopBar({
           <Separator orientation="vertical" className={styles.sep} />
           <div className={styles.view} role="group" aria-label="Vista del lienzo">
             <Tooltip content={VIEW['zoom-out'].label} shortcut={VIEW['zoom-out'].shortcut} placement="bottom">
-              <IconButton icon="minus" size="sm" shape="pill" aria-label="Alejar" isDisabled={zoom != null && zoom <= MIN_Z} onPress={() => onViewAction('zoom-out')} />
+              <IconButton icon="minus" size="sm" aria-label="Alejar" isDisabled={zoom != null && zoom <= MIN_Z} onPress={() => onViewAction('zoom-out')} />
             </Tooltip>
             <Menu
               aria-label="Vista del lienzo"
               placement="bottom"
               onAction={(key) => onViewAction(key as TopBarViewAction)}
               trigger={
-                <Button variant="ghost" size="sm" shape="pill" aria-label={`Zoom ${zoomText}. Opciones de vista`}>
+                <Button variant="ghost" size="sm" aria-label={`Zoom ${zoomText}. Opciones de vista`}>
                   <span className={styles.zoom}>{zoomText}</span>
                 </Button>
               }
@@ -159,7 +159,7 @@ export function TopBar({
               ]}
             />
             <Tooltip content={VIEW['zoom-in'].label} shortcut={VIEW['zoom-in'].shortcut} placement="bottom">
-              <IconButton icon="plus" size="sm" shape="pill" aria-label="Acercar" isDisabled={zoom != null && zoom >= MAX_Z} onPress={() => onViewAction('zoom-in')} />
+              <IconButton icon="plus" size="sm" aria-label="Acercar" isDisabled={zoom != null && zoom >= MAX_Z} onPress={() => onViewAction('zoom-in')} />
             </Tooltip>
           </div>
         </>

@@ -457,6 +457,9 @@
   --ph-measure-meta: 4.5rem;
   /* Ancho máximo de la rama junto al nombre del proyecto (barra superior). */
   --ph-measure-branch: 9rem;
+  /* Tamaño del brillo del satín: el alto de la ventana, para que los instrumentos de la mesa compartan la
+     misma luz sea cual sea su alto. */
+  --ph-satin-size: 100% 100vh;
 
   /* Barra lateral: ancho abierto y ancho de riel contraído. */
   --ph-width-sidebar: 17.5rem;

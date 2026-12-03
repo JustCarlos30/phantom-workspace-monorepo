@@ -1,10 +1,11 @@
-/* Píldora con relleno de menú: lugar y vista son píldoras de control, concéntricas con la barra. */
+/* Hermana de la barra de sesiones: su mismo material, radio de grupo y relleno de barra lateral, y
+   controles de radio de control. Así su fila queda a la misma altura que el filtro de la barra. */
 .root {
   display: inline-flex;
   align-items: center;
   gap: var(--ph-gap-inline);
   max-width: 100%;
-  padding: var(--ph-inset-menu);
+  padding: var(--ph-inset-sidebar);
 }
 
 .place {
@@ -15,7 +16,7 @@
   height: var(--ph-size-control-sm);
   padding: 0 var(--ph-inset-row);
   border: 0;
-  border-radius: var(--ph-radius-pill);
+  border-radius: var(--ph-radius-control);
   outline: none;
   background: transparent;
   color: var(--ph-ink);

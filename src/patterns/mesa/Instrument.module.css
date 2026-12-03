@@ -46,6 +46,10 @@
 
   background-color: var(--satin-base);
   background-image: var(--ph-satin-sheen);
+
+  /* El brillo mide lo que la ventana, no lo que el instrumento: la barra superior y el dock, bajos, toman
+     el mismo tramo de luz que la cabecera de la barra de sesiones en vez de comprimir todo el degradado. */
+  background-size: var(--ph-satin-size);
   backdrop-filter: none;
 }
 

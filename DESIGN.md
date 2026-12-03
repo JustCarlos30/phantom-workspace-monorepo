@@ -125,7 +125,7 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 
 - **Satín profundo por defecto** (`data-material="satin"`, `data-satin="deep"`): el índigo de Titi cae a un negro azulado, con el brillo y el canto del Badge. El lienzo lo sigue con `data-canvas="deep"`.
 - **Ámbitos en `tokens.css`**, como `data-density`: `data-sheet` (estados translúcidos con relieve dentro de lo que flota y se queda), `data-dots="plain"` (puntos sin halo) y `data-canvas="deep"`. Ningún patrón sobrescribe el interior de un componente.
-- **Instrumentos:** `Patterns/Mesa/SessionRail`, `Patterns/Mesa/TopBar` y `Patterns/Mesa/Dock`. La barra superior y el dock son píldoras con relleno de menú (concéntricas con sus controles); la barra de sesiones es una caja de panel con `--ph-inset-sidebar`. A la orilla de la ventana, `--ph-inset-float`.
+- **Instrumentos:** `Patterns/Mesa/SessionRail`, `Patterns/Mesa/TopBar` y `Patterns/Mesa/Dock`. El dock es una píldora con relleno de menú (concéntrica con sus controles); la barra de sesiones y la barra superior son cajas de grupo con `--ph-inset-sidebar` (la superior se alinea con la cabecera de la de sesiones, 2026-12-03). A la orilla de la ventana, `--ph-inset-float`.
 
 ### Barra de sesiones como Finder (2026-12-02)
 
@@ -150,6 +150,7 @@ Carlos pidió alinearla con la mesa y mejorar su UX y DX. Eligió la vista de Fi
 
 - **Dos respuestas a «¿dónde estoy?».** Proyecto (punto, nombre, rama) y distancia al lienzo: «− 100 % +», con el porcentaje real del `Canvas`. El porcentaje abre el menú de vista (Acercar, Alejar, Ajustar todo, Tamaño real) con las teclas del lienzo; la barra las enseña pero no las registra.
 - **Menú de proyectos como el lugar.** Cada fila: punto, nombre y rama a la derecha; el activo con el check de la selección. «Abrir carpeta…» aparte y solo si hay manejador.
+- **Alineada con la barra de sesiones** (2026-12-03, Carlos): mismo material, radio de grupo, `--ph-inset-sidebar` y controles de radio de control; su fila queda a la altura del filtro. El brillo del satín se reparte sobre el alto de la ventana (`--ph-satin-size`), no sobre el del instrumento, para que barras y dock compartan la luz.
 - **API.** `zoom` y `onViewAction(action)` sustituyen a `onZoomIn`/`onZoomOut`/`onFit`; `bindCanvasView(ref)` la conecta a un `Canvas`, que gana `onZoomChange` (por porcentaje entero), `zoomTo` y `CANVAS_ZOOM_STEP`. Token nuevo: `--ph-measure-branch`.
 
 ## Pendiente
