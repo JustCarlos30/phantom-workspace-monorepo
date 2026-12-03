@@ -44,7 +44,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
-  live "objetivo" --workspace RUTA      Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
+  live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
   ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
   list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
        [--scope project|worktree]       Proyecto por defecto al indicar workspace
@@ -147,7 +147,7 @@ try {
     data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
     scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
     'shell-command': { type: 'string', multiple: true },
-    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string' }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
+    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string', multiple: true }, risk: { type: 'string' }, mode: { type: 'string' }, doc: { type: 'string', multiple: true }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
     action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
     target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
@@ -159,6 +159,11 @@ try {
     execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
   } });
   const [command, argument] = positionals;
+  const reasons = values.reason;
+  if (reasons) values.reason = reasons.at(-1);
+  if ((values.risk !== undefined || values.mode !== undefined || values.doc !== undefined) && !['live', 'lane'].includes(command)) throw new Error('--risk, --mode y --doc se utilizan con live (y --risk con lane)');
+  if (values.risk !== undefined && values.risk !== 'low') throw new Error('--risk solo admite low; para riesgo medio o alto usa una tarea direct con classification');
+  if (values.risk === undefined && (values.mode !== undefined || values.doc !== undefined)) throw new Error('--mode y --doc requieren --risk low');
   if (!command || values.help) { console.log(help); }
   else {
     if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
@@ -373,7 +378,7 @@ try {
         const { judgePolicy, laneFor } = await import('../src/policy.mjs');
         const { workspaceRoot } = await import('../src/workspace.mjs');
         const { relativeFile } = await import('../src/contract.mjs');
-        output(laneFor(await judgePolicy(await workspaceRoot(path.resolve(values.workspace))), positionals.slice(1).map(relativeFile)));
+        output(laneFor(await judgePolicy(await workspaceRoot(path.resolve(values.workspace))), positionals.slice(1).map(relativeFile), { risk: values.risk }));
       } else if (command === 'ask') {
         if (!argument || !values.workspace) throw new Error('ask requiere texto y --workspace');
         const result = await converse({ workspace: values.workspace, text: argument, model: values.model, variant: values.variant, provider, signal: abort.signal, knowledgeFile: path.join(data, 'knowledge.sqlite'), ...communication });
@@ -477,7 +482,9 @@ try {
         else if (command === 'live') {
           if (!argument || !values.workspace) throw new Error('live requiere objetivo y --workspace');
           const { registerLive } = await import('../src/live.mjs');
-          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal });
+          if (values.risk === 'low' && !reasons?.length) throw new Error('--risk low requiere al menos un --reason con la razón del riesgo bajo');
+          const classification = values.risk === 'low' ? { mode: values.mode ?? 'defined', risk: 'low', reasons, ...(values.doc ? { docs: values.doc } : {}) } : undefined;
+          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal, classification });
           const run = store.run(task.latestRun);
           if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
           if (task.status !== 'completed') process.exitCode = 1;

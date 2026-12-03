@@ -30,26 +30,32 @@ export function liveChanges(root) {
   return [...new Set([...list(git(root, ['diff', '--name-only', '--no-renames', '-z', 'HEAD'])), ...list(git(root, ['ls-files', '--others', '--exclude-standard', '-z']))])].sort();
 }
 
-export async function registerLive(store, { goal, workspace, artifacts, signal } = {}) {
+export async function registerLive(store, { goal, workspace, artifacts, signal, classification } = {}) {
   const root = await workspaceRoot(workspace), policy = await judgePolicy(root);
   const changed = liveChanges(root);
   if (!changed.length) throw new Error('No hay cambios respecto a HEAD que registrar');
   const head = headEntries(root, changed);
-  const routed = laneFor(policy, changed), refused = [];
+  const lowRequested = classification?.risk === 'low', lowRisk = lowRequested && policy.live?.lowRisk === true;
+  const routed = laneFor(policy, changed, { risk: lowRequested ? 'low' : undefined }), refused = [];
   for (const file of changed) {
     let link = head[file]?.mode === '120000';
     try { link ||= (await lstat(path.join(root, file))).isSymbolicLink(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if (!routed.files.live.includes(file)) refused.push(`${file} (fuera de live.paths)`);
+    if (!routed.files.live.includes(file)) refused.push(`${file} (${routed.files.judge.includes(file) ? 'judgeRequired' : 'fuera de live.paths'})`);
     else if (link) refused.push(`${file} (enlace simbólico)`);
     else if (file.split('/').some(part => ['AGENTS.md', 'phantom.policy.json'].includes(part))) refused.push(`${file} (archivo protegido)`);
   }
-  if (refused.length) throw new Error(`El registro live no admite: ${refused.join(', ')}`);
+  if (refused.length) {
+    const next = lowRisk ? 'Los archivos judgeRequired, protegidos y enlaces simbólicos nunca se registran con live: usa una tarea direct con judge.'
+      : lowRequested ? 'La política no tiene live.lowRisk: true; actívalo en phantom.policy.json o usa una tarea direct.'
+        : 'Añade las rutas a live.paths, usa --risk low con live.lowRisk en la política, o usa una tarea direct.';
+    throw new Error(`El registro live no admite: ${refused.join(', ')}. ${next}`);
+  }
   if (!artifacts || inside(root, path.resolve(artifacts))) throw new Error('La evidencia debe estar fuera del workspace');
   await mkdir(artifacts, { recursive: true, mode: 0o700 });
   const artifactRoot = await realpath(artifacts);
   if (inside(root, artifactRoot)) throw new Error('La evidencia debe estar fuera del workspace');
 
-  const task = store.create({ goal, lane: 'live', workspace: root, scope: changed, checks: policy.live.checks ?? [] }), spec = task.contract;
+  const task = store.create({ goal, lane: 'live', workspace: root, scope: changed, checks: policy.live.checks ?? [], ...(classification ? { classification } : {}) }), spec = task.contract;
   const originals = {}, base = { revision: git(root, ['rev-parse', 'HEAD']).trim(), entries: {} };
   for (const file of spec.scope) {
     const entry = head[file];
