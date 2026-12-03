@@ -85,7 +85,7 @@ export function TopBar({
   };
 
   return (
-    <header {...rest} ref={ref} className={cx(instrument.instrument, styles.root, className)} data-sheet="">
+    <header data-density="compact" {...rest} ref={ref} className={cx(instrument.instrument, styles.root, className)} data-sheet="">
       {project && (
         <Menu
           aria-label="Proyectos"
