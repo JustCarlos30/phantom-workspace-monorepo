@@ -21,9 +21,12 @@ export type RowSize = 'default' | 'comfortable';
 interface RowParts {
   /** Icono antes del texto. */
   icon?: IconName;
-  /** Punto de estado antes del texto. El color va en el punto, nunca en la fila. */
+  /**
+   * Estado. Sin icono, es un punto antes del texto. Con icono, va en el icono: una marca en la esquina si
+   * pide atención o falló, y el icono respira mientras trabaja (`live`). El color nunca va en la fila.
+   */
   status?: StatusKey;
-  /** Pulso lento del punto mientras trabaja. */
+  /** Pulso lento del punto (o respiro del icono) mientras trabaja. */
   live?: boolean;
   /** Dato a la derecha: conteo, hora, atajo. Cede su sitio a las acciones en hover y foco. */
   meta?: ReactNode;
@@ -34,8 +37,13 @@ interface RowParts {
 function Parts({ icon, status, live, meta, children }: RowParts & { children?: ReactNode }) {
   return (
     <>
-      {status && <StatusDot status={status} live={live} className={styles.dot} />}
-      {icon && <Icon name={icon} className={styles.icon} />}
+      {status && !icon && <StatusDot status={status} live={live} className={styles.dot} />}
+      {icon && status && (
+        <span className={styles.mark} data-status={status} data-live={live && status === 'working' ? '' : undefined}>
+          <Icon name={icon} className={styles.icon} />
+        </span>
+      )}
+      {icon && !status && <Icon name={icon} className={styles.icon} />}
       <span className={styles.text}>{children}</span>
       {meta != null && <span className={styles.meta}>{meta}</span>}
     </>

@@ -137,6 +137,13 @@ Carlos la vio genérica y apretada frente a macOS: el relleno de menú (4 px) pe
 - **Filtro sin losa.** `Field`/`SearchField` `variant="fill"`: relleno suave sin hueco ni borde en reposo.
 - **Lo que no cabe se desplaza** y se funde al llegar al pie; «Mostrar N más» despliega ahí mismo en lugar de mandar a la búsqueda.
 
+Ajuste del mismo día: el punto de estado no decía de quién era la sesión y todo seguía apretado. Ahora:
+
+- **Marca del agente en lugar del punto.** Claude, Codex y OpenCode entran al registro de iconos como marcas rellenas (Simple Icons, CC0), en gris y algo más pequeñas que la caja para pesar como un trazo; una terminal lleva su icono. `Row` con `icon` y `status` pone el estado en el icono: señal amarilla o roja en la esquina (el icono se recorta alrededor) y respiro mientras trabaja.
+- **Solo el título; el detalle, al pasar.** La fila ya no lleva dato a la derecha. Una tarjeta (`PopoverPanel` no modal, anclada al canto de la barra) cuenta estado y motivo, repositorio y rama, agente, cuánto lleva, cuándo cambió y el plan. Sale a los 600 ms como un tooltip, al momento al recorrer la lista y con el teclado.
+- **Conteo en las cabeceras**, al final; en hover cede su sitio al chevron.
+- **Más aire.** Filas cómodas (2,5 rem) y `--ph-gap-group` entre secciones.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).

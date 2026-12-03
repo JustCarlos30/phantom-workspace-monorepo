@@ -2,6 +2,7 @@
  * Modelo de datos de la mesa: proyectos y sesiones de agentes. Estado: alpha.
  * Agrupa por estado con el orden «lo que te necesita primero», heredado de V3.
  */
+import type { IconName } from '../../components/Icon/icons';
 import { STATUS_LABEL, type StatusKey } from '../../components/Status/Status';
 
 export type SidebarAmbient = 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'cyan';
@@ -23,6 +24,14 @@ export const SIDEBAR_AGENT_LABEL: Record<SidebarAgent, string> = {
   terminal: 'Terminal',
 };
 
+/** La marca de cada agente; una terminal lleva el icono de terminal. */
+export const SIDEBAR_AGENT_ICON: Record<SidebarAgent, IconName> = {
+  claude: 'claude',
+  codex: 'codex',
+  opencode: 'opencode',
+  terminal: 'terminal',
+};
+
 export interface SidebarSession {
   id: string;
   projectId: string;
@@ -33,6 +42,8 @@ export interface SidebarSession {
   word?: string;
   /** Hace cuánto cambió, ya formateado («3 min»). */
   updated?: string;
+  /** Cuánto lleva abierta, ya formateado («1 h 12 min»); si terminó, cuánto duró. */
+  duration?: string;
   /** Progreso del plan de la card, si tiene. */
   plan?: { done: number; total: number };
 }

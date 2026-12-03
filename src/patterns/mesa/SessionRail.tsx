@@ -1,24 +1,26 @@
-import { useMemo, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
+import { useEffect, useMemo, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Badge } from '../../components/Badge/Badge';
 import { Disclosure, DisclosureGroup } from '../../components/Disclosure/Disclosure';
+import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuItemData } from '../../components/Menu/Menu';
-import { Meter } from '../../components/ProgressBar/ProgressBar';
+import { Meter, ProgressBar } from '../../components/ProgressBar/ProgressBar';
 import { RowItem, RowList } from '../../components/Row/Row';
 import { SearchField } from '../../components/SearchField/SearchField';
-import { STATUS_LABEL } from '../../components/Status/Status';
+import { Status } from '../../components/Status/Status';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import type { IconName } from '../../components/Icon/icons';
 import {
   groupByState,
-  needsYou,
   sessionWord,
+  SIDEBAR_AGENT_ICON,
   SIDEBAR_AGENT_LABEL,
   type SidebarProject,
   type SidebarSession,
 } from './model';
 import { MAP_KIND, type MapItem, type Provider } from './fixtures';
+import { PREVIEW_ATTR, RailPreview, useRailPreview } from './RailPreview';
 import instrument from './Instrument.module.css';
 import styles from './SessionRail.module.css';
 
@@ -61,9 +63,6 @@ const BLOCK: Record<RailBlock, { label: string; icon: IconName }> = {
   map: { label: 'En el mapa', icon: 'layers' },
 };
 
-/** Una palabra de estado más larga que esto cede su sitio a la del estado («Error»): el título manda. */
-const SHORT_WORD = 12;
-
 const MORE = ':mas';
 
 interface ListEntry {
@@ -71,10 +70,8 @@ interface ListEntry {
   /** Nombre completo para lectores de pantalla: lo que la fila calla a la vista. */
   label: string;
   text: string;
-  node: ReactNode;
-  meta?: ReactNode;
+  icon: IconName;
   status?: SidebarSession['status'];
-  icon?: IconName;
   actions?: ReactNode;
 }
 
@@ -93,6 +90,7 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
   return (
     <RowList
       aria-label={label}
+      size="comfortable"
       selectionMode="single"
       selectedKeys={selectedId ? [selectedId] : []}
       onSelectionChange={(keys) => {
@@ -108,13 +106,14 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
           key={item.id}
           id={item.id}
           aria-label={item.label}
-          status={item.status}
           icon={item.icon}
+          status={item.status}
+          live={item.status === 'working'}
           textValue={item.text}
-          meta={item.meta}
           actions={item.actions}
+          data-preview={item.id}
         >
-          {item.node}
+          {item.text}
         </RowItem>
       ))}
       {toggle ? (
@@ -131,32 +130,82 @@ function actionsFor(session: SidebarSession): MenuItemData[] {
   return [
     { id: 'open', label: 'Abrir', icon: 'external' },
     running ? { id: 'stop', label: 'Detener', icon: 'stop' } : { id: 'resume', label: 'Reanudar', icon: 'play' },
-    { id: 'rename', label: 'Renombrar' },
+    { id: 'rename', label: 'Renombrar', icon: 'edit' },
     { id: 'archive', label: 'Archivar', icon: 'trash', tone: 'danger' },
   ];
 }
 
 const since = (updated?: string) => (updated ? (updated === 'ahora' ? 'ahora' : `hace ${updated}`) : '');
 
-/** El dato de la derecha, uno solo: el motivo si te necesita, el plan si trabaja con uno, si no el tiempo. */
-function sessionMeta(session: SidebarSession): ReactNode {
-  if (needsYou(session)) {
-    const word = sessionWord(session);
-    return <span className={styles.reason}>{word.length <= SHORT_WORD ? word : STATUS_LABEL[session.status]}</span>;
-  }
-  if (session.status === 'working' && session.plan) return `${session.plan.done}/${session.plan.total}`;
-  return session.updated;
-}
+/** «Lleva 1 h 12 min» mientras sigue abierta; «Duró 40 min» si terminó. */
+const lasted = (session: SidebarSession) => (session.status === 'done' ? 'Duró' : 'Lleva');
 
 const matches = (query: string, ...fields: (string | undefined)[]) =>
   fields.some((field) => field?.toLocaleLowerCase().includes(query));
 
+/** Lo que la fila de una sesión calla: estado y su motivo, dónde, quién, cuánto lleva y el plan. */
+function SessionDetail({ session, project }: { session: SidebarSession; project?: SidebarProject }) {
+  const where = project ? `${project.name} · ${project.branch}` : '';
+  return (
+    <>
+      <div className={styles['preview-head']}>
+        <p className={styles['preview-title']}>{session.title}</p>
+        {where ? <p className={styles['preview-where']}>{where}</p> : null}
+      </div>
+      <dl className={styles.facts}>
+        <dt className={styles['fact-label']}>Estado</dt>
+        <dd className={styles['fact-value']}>
+          <Status status={session.status} live={session.status === 'working'}>
+            {sessionWord(session)}
+          </Status>
+        </dd>
+        <dt className={styles['fact-label']}>Agente</dt>
+        <dd className={cx(styles['fact-value'], styles['fact-agent'])}>
+          <Icon name={SIDEBAR_AGENT_ICON[session.agent]} size="sm" className={styles['fact-icon']} />
+          {SIDEBAR_AGENT_LABEL[session.agent]}
+        </dd>
+        {session.duration ? (
+          <>
+            <dt className={styles['fact-label']}>{lasted(session)}</dt>
+            <dd className={styles['fact-value']}>{session.duration}</dd>
+          </>
+        ) : null}
+        {session.updated ? (
+          <>
+            <dt className={styles['fact-label']}>Cambió</dt>
+            <dd className={styles['fact-value']}>{since(session.updated)}</dd>
+          </>
+        ) : null}
+        {session.plan ? (
+          <>
+            <dt className={styles['fact-label']}>Plan</dt>
+            <dd className={cx(styles['fact-value'], styles['fact-plan'])}>
+              <ProgressBar aria-label="Plan" size="sm" value={session.plan.done} maxValue={session.plan.total} className={styles['plan-bar']} />
+              <span className={styles['plan-count']}>{`${session.plan.done} de ${session.plan.total}`}</span>
+            </dd>
+          </>
+        ) : null}
+      </dl>
+    </>
+  );
+}
+
+function MapDetail({ item, project }: { item: MapItem; project?: SidebarProject }) {
+  return (
+    <div className={styles['preview-head']}>
+      <p className={styles['preview-title']}>{item.title}</p>
+      <p className={styles['preview-where']}>{project ? `${MAP_KIND[item.kind].label} · ${project.name}` : MAP_KIND[item.kind].label}</p>
+    </div>
+  );
+}
+
 /**
- * Barra de la mesa, con la forma de la barra lateral de Finder: secciones con título pequeño en gris
- * (Te necesitan, Trabajando, En reposo, En el mapa), filas de una línea con un solo dato a la derecha,
- * un filtro arriba y el uso de los proveedores al pie. Agrupa por estado: sesiones de varios
- * repositorios conviven; el repositorio y el agente van en el nombre accesible y en el menú de la fila.
- * Se contrae a un riel con un botón por sección.
+ * Barra de la mesa, con la forma de la barra lateral de Finder: secciones con título pequeño en gris y su
+ * conteo (Te necesitan, Trabajando, En reposo, En el mapa), filas de una línea con la marca del agente y el
+ * título, un filtro arriba y el uso de los proveedores al pie. El estado va en la marca: una señal en la
+ * esquina si te necesita, un respiro si trabaja. El resto (motivo, repositorio, cuánto lleva, plan) sale en
+ * una tarjeta al dejar el puntero sobre la fila o al llegar con el teclado. Se contrae a un riel con un botón
+ * por sección.
  *
  * @status alpha
  */
@@ -180,7 +229,10 @@ export function SessionRail({
 }: SessionRailProps) {
   const [collapsedState, setCollapsedState] = useState(defaultCollapsed);
   const collapsed = collapsedProp ?? collapsedState;
+  const preview = useRailPreview();
+  const { hide } = preview;
   const setCollapsed = (next: boolean) => {
+    hide();
     if (collapsedProp === undefined) setCollapsedState(next);
     onCollapsedChange?.(next);
   };
@@ -189,37 +241,43 @@ export function SessionRail({
   const [filter, setFilter] = useState(defaultFilter);
   const query = filter.trim().toLocaleLowerCase();
 
-  const repoOf = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
+  /* Si cambian las sesiones, la fila de la tarjeta puede haber cambiado de sección o desaparecido. */
+  useEffect(hide, [sessions, mapItems, collapsed, hide]);
+
+  const projectOf = useMemo(() => new Map(projects.map((project) => [project.id, project])), [projects]);
+  const repoOf = (projectId: string) => projectOf.get(projectId)?.name ?? '';
   const shownSessions = query
-    ? sessions.filter((s) => matches(query, s.title, repoOf.get(s.projectId), SIDEBAR_AGENT_LABEL[s.agent], sessionWord(s)))
+    ? sessions.filter((s) => matches(query, s.title, repoOf(s.projectId), SIDEBAR_AGENT_LABEL[s.agent], sessionWord(s)))
     : sessions;
   const shownMap = query
-    ? mapItems.filter((item) => matches(query, item.title, repoOf.get(item.projectId), MAP_KIND[item.kind].label))
+    ? mapItems.filter((item) => matches(query, item.title, repoOf(item.projectId), MAP_KIND[item.kind].label))
     : mapItems;
   const groups = new Map(groupByState(shownSessions).map((group) => [group.id, group.sessions]));
   const count = (key: RailBlock) => (key === 'map' ? shownMap.length : (groups.get(key)?.length ?? 0));
   const attentionCount = count('attention');
-  const toggleAll = (key: RailBlock) =>
+  const toggleAll = (key: RailBlock) => {
+    hide();
     setShowAll((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+  };
 
   const sessionItems = (list: SidebarSession[]): ListEntry[] =>
     list.map((session) => {
-      const repo = repoOf.get(session.projectId) ?? '';
+      const repo = repoOf(session.projectId);
       const agent = SIDEBAR_AGENT_LABEL[session.agent];
       const plan = session.plan ? `, plan ${session.plan.done} de ${session.plan.total}` : '';
+      const duration = session.duration ? `, ${lasted(session).toLocaleLowerCase()} ${session.duration}` : '';
       const when = since(session.updated);
       return {
         id: session.id,
+        icon: SIDEBAR_AGENT_ICON[session.agent],
         status: session.status,
-        label: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${when ? `, ${when}` : ''}`,
+        label: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${duration}${when ? `, cambió ${when}` : ''}`,
         text: session.title,
-        node: session.title,
-        meta: sessionMeta(session),
         actions: onSessionAction ? (
           <Menu
             aria-label={`Acciones de ${session.title}`}
@@ -235,9 +293,8 @@ export function SessionRail({
   const mapEntries: ListEntry[] = shownMap.map((item) => ({
     id: item.id,
     icon: MAP_KIND[item.kind].icon,
-    label: `${MAP_KIND[item.kind].label}: ${item.title}, ${repoOf.get(item.projectId) ?? ''}`,
+    label: `${MAP_KIND[item.kind].label}: ${item.title}, ${repoOf(item.projectId)}`,
     text: item.title,
-    node: item.title,
   }));
 
   /* Riel: un botón por sección; al pulsarlo se abre la barra con esa sección abierta. */
@@ -286,6 +343,10 @@ export function SessionRail({
   const expandedKeys = query ? new Set<RailBlock>([...expanded, ...visible]) : expanded;
   const nothing = visible.length === 0;
 
+  const previewId = preview.row?.getAttribute(PREVIEW_ATTR);
+  const previewSession = previewId ? sessions.find((s) => s.id === previewId) : undefined;
+  const previewMap = previewId && !previewSession ? mapItems.find((item) => item.id === previewId) : undefined;
+
   return (
     <nav
       {...rest}
@@ -302,7 +363,10 @@ export function SessionRail({
           size="sm"
           variant="fill"
           value={filter}
-          onChange={setFilter}
+          onChange={(value) => {
+            hide();
+            setFilter(value);
+          }}
           className={styles.filter}
         />
         <Tooltip content="Contraer barra">
@@ -310,7 +374,7 @@ export function SessionRail({
         </Tooltip>
       </div>
 
-      <div className={styles.body}>
+      <div className={styles.body} {...preview.handlers}>
         {nothing ? (
           <p className={styles.empty}>
             {query
@@ -322,10 +386,13 @@ export function SessionRail({
             variant="sidebar"
             allowsMultipleExpanded
             expandedKeys={expandedKeys}
-            onExpandedChange={(keys) => setExpanded(new Set([...keys].map(String) as RailBlock[]))}
+            onExpandedChange={(keys) => {
+              hide();
+              setExpanded(new Set([...keys].map(String) as RailBlock[]));
+            }}
           >
             {visible.map((key) => (
-              <Disclosure key={key} id={key} title={BLOCK[key].label} headingLevel={2} inset="none">
+              <Disclosure key={key} id={key} title={BLOCK[key].label} meta={count(key)} headingLevel={2} inset="none">
                 <List
                   label={BLOCK[key].label}
                   rowsPerBlock={rowsPerBlock}
@@ -355,6 +422,11 @@ export function SessionRail({
           )}
         </section>
       ) : null}
+
+      <RailPreview row={previewSession || previewMap ? preview.row : null} swapped={preview.swapped} onClose={hide}>
+        {previewSession ? <SessionDetail session={previewSession} project={projectOf.get(previewSession.projectId)} /> : null}
+        {previewMap ? <MapDetail item={previewMap} project={projectOf.get(previewMap.projectId)} /> : null}
+      </RailPreview>
     </nav>
   );
 }

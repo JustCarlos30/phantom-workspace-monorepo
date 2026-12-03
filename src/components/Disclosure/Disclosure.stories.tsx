@@ -56,6 +56,7 @@ export const Matrix: Story = {
       <DisclosureGroup variant="sidebar" allowsMultipleExpanded defaultExpandedKeys={['a']}>
         <Disclosure id="a" title="Sidebar, abierta" inset="none">Cabecera pequeña; el chevron sale en hover.</Disclosure>
         <Disclosure id="b" title="Sidebar, cerrada" inset="none">El chevron se queda visible mientras está cerrada.</Disclosure>
+        <Disclosure id="c" title="Sidebar, con conteo" meta={3} inset="none">El conteo cede su sitio al chevron en hover.</Disclosure>
       </DisclosureGroup>
       <DisclosureGroup defaultExpandedKeys={['a']}>
         <Disclosure id="a" icon="terminal" title="Contained, una abierta">Primera.</Disclosure>

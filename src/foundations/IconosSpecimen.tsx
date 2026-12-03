@@ -40,6 +40,7 @@ const NOMBRES: Record<IconName, string> = {
   more: 'Más opciones',
   info: 'Información',
   copy: 'Copiar',
+  edit: 'Editar',
   trash: 'Papelera',
   user: 'Usuario',
   lock: 'Candado',
@@ -61,6 +62,9 @@ const NOMBRES: Record<IconName, string> = {
   plug: 'Conexión',
   activity: 'Actividad',
   gauge: 'Uso',
+  claude: 'Claude',
+  codex: 'Codex',
+  opencode: 'OpenCode',
 };
 
 const GRUPOS: { title: string; items: IconName[] }[] = [
@@ -71,9 +75,11 @@ const GRUPOS: { title: string; items: IconName[] }[] = [
   { title: 'Git y código', items: ['branch', 'terminal', 'code'] },
   { title: 'Lienzo y proveedores', items: ['layers', 'browser', 'note', 'plug', 'activity', 'gauge'] },
   { title: 'Sesiones y agentes', items: ['bot', 'sparkles', 'play', 'pause', 'stop', 'clock'] },
-  { title: 'Acciones', items: ['plus', 'minus', 'x', 'copy', 'trash', 'download', 'refresh', 'search'] },
+  { title: 'Acciones', items: ['plus', 'minus', 'x', 'copy', 'edit', 'trash', 'download', 'refresh', 'search'] },
   { title: 'Estado y avisos', items: ['check', 'success', 'error', 'warning', 'info', 'bell', 'lock', 'eye'] },
   { title: 'Interfaz', items: ['settings', 'more', 'user'] },
+  /* Las marcas no son iconografía sino la firma de cada agente: rellenas, en la tinta del texto. */
+  { title: 'Marcas de agentes', items: ['claude', 'codex', 'opencode'] },
 ];
 
 /** Lo que haya en el registro y aún no tenga grupo aparece al final: el catálogo nunca omite un icono. */
@@ -119,7 +125,7 @@ export function IconosFamilia() {
       <Section
         id="ico-catalogo"
         title="Los iconos de Phantom"
-        lede={`Una sola familia, agrupada por uso; el nombre humano va debajo de cada icono y, en mono, el que se escribe en <Icon name>. Son los ${ICON_NAMES.length} del registro.`}
+        lede={`Una sola familia, agrupada por uso; el nombre humano va debajo de cada icono y, en mono, el que se escribe en <Icon name>. Son los ${ICON_NAMES.length} del registro. La única excepción a la familia son las marcas de los agentes: rellenas, porque son su firma, dibujadas más pequeñas para pesar como un trazo y en la tinta del texto.`}
       >
         <ThemePair>
           <Catalogo size={size} />
@@ -169,7 +175,7 @@ export function IconosFamiliaUso() {
               <Icon name="settings" size="lg" />
             </div>
           ),
-          texto: 'Mezclar con otra familia: un glifo relleno junto a iconos de línea rompe el conjunto.',
+          texto: 'Mezclar con otra familia: un glifo relleno junto a iconos de línea rompe el conjunto. Solo las marcas de los agentes van rellenas.',
         },
         {
           ejemplo: (

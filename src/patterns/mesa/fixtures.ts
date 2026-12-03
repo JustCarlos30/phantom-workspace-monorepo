@@ -51,14 +51,14 @@ export const projects: SidebarProject[] = [
 ];
 
 export const sessions: SidebarSession[] = [
-  { id: 's1', projectId: 'design', title: 'Barra lateral con primitivas', agent: 'claude', status: 'working', updated: 'ahora', plan: { done: 2, total: 5 } },
-  { id: 's2', projectId: 'phantom', title: 'Migrar tokens de V3', agent: 'claude', status: 'attention', word: 'Permiso', updated: '2 min' },
-  { id: 's3', projectId: 'design', title: 'Estado vacío del lienzo', agent: 'opencode', status: 'done', word: 'Terminó', updated: '8 min' },
-  { id: 's4', projectId: 'phantom', title: 'PTY resize en Wayland', agent: 'codex', status: 'error', word: 'Falló un check', updated: '12 min' },
-  { id: 's5', projectId: 'mobile', title: 'Notificaciones push', agent: 'claude', status: 'working', updated: '1 min' },
-  { id: 's6', projectId: 'phantom', title: 'Servidor de desarrollo', agent: 'terminal', status: 'paused', updated: '1 h' },
-  { id: 's7', projectId: 'empires', title: 'Balance de unidades', agent: 'claude', status: 'attention', word: 'Pregunta', updated: '25 min' },
-  { id: 's8', projectId: 'design', title: 'Tipografía Onest y Commit Mono', agent: 'claude', status: 'done', word: 'Terminó', updated: '3 h', plan: { done: 4, total: 4 } },
+  { id: 's1', projectId: 'design', title: 'Barra lateral con primitivas', agent: 'claude', status: 'working', updated: 'ahora', duration: '1 h 12 min', plan: { done: 2, total: 5 } },
+  { id: 's2', projectId: 'phantom', title: 'Migrar tokens de V3', agent: 'claude', status: 'attention', word: 'Permiso', updated: '2 min', duration: '25 min' },
+  { id: 's3', projectId: 'design', title: 'Estado vacío del lienzo', agent: 'opencode', status: 'done', word: 'Terminó', updated: '8 min', duration: '40 min' },
+  { id: 's4', projectId: 'phantom', title: 'PTY resize en Wayland', agent: 'codex', status: 'error', word: 'Falló un check', updated: '12 min', duration: '18 min', plan: { done: 3, total: 6 } },
+  { id: 's5', projectId: 'mobile', title: 'Notificaciones push', agent: 'claude', status: 'working', updated: '1 min', duration: '6 min' },
+  { id: 's6', projectId: 'phantom', title: 'Servidor de desarrollo', agent: 'terminal', status: 'paused', updated: '1 h', duration: '2 h 5 min' },
+  { id: 's7', projectId: 'empires', title: 'Balance de unidades', agent: 'claude', status: 'attention', word: 'Pregunta', updated: '25 min', duration: '52 min' },
+  { id: 's8', projectId: 'design', title: 'Tipografía Onest y Commit Mono', agent: 'claude', status: 'done', word: 'Terminó', updated: '3 h', duration: '3 h 20 min', plan: { done: 4, total: 4 } },
 ];
 
 /** Más de veinte sesiones, para ver la barra y el riel bajo carga. */

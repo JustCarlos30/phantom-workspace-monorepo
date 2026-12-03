@@ -10,7 +10,7 @@ import { RowSpecimen, RowTokens, RowUso } from './Row.docs';
 
 ## Regla
 
-La fila es neutra: el texto la identifica, el punto dice el estado y el dato va en gris a la derecha. Seleccionar es rellenar con el color del proyecto, sin borde. Las acciones aparecen al pasar el puntero o llegar con el teclado y ocupan el sitio del dato. `Row` es una fila suelta que se queda marcada; `RowList` es la lista con flechas y selección única o múltiple.
+La fila es neutra: el texto la identifica, el punto dice el estado y el dato va en gris a la derecha. Con icono y estado, el estado va en el icono: una marca amarilla o roja en su esquina si pide atención o falló, y un respiro lento mientras trabaja. Seleccionar es rellenar con el color del proyecto, sin borde. Las acciones aparecen al pasar el puntero o llegar con el teclado y ocupan el sitio del dato. `Row` es una fila suelta que se queda marcada; `RowList` es la lista con flechas y selección única o múltiple.
 
 <Unstyled>
   <RowSpecimen />
@@ -33,7 +33,8 @@ La fila es neutra: el texto la identifica, el punto dice el estado y el dato va 
 - **RowList:** es un `listbox`: un solo tabulador entra en la lista, las flechas, `Inicio` y `Fin` mueven el foco, escribir salta a la fila que empieza así, `Espacio` o `Enter` seleccionan. Necesita `aria-label`.
 - **Acciones en RowList:** dentro de una opción no se alcanzan con teclado; toda acción de fila debe existir también en un menú contextual o en un atajo.
 - **Foco:** aro de 2 px hacia dentro, solo con teclado.
-- **Estado:** el punto es decorativo; si el estado importa al lector de pantalla, inclúyelo en `textValue` o `aria-label`.
+- **Estado:** el punto y la marca del icono son decorativos; si el estado importa al lector de pantalla, inclúyelo en `textValue` o `aria-label`.
+- **Movimiento:** con movimiento reducido, el punto no pulsa y el icono no respira.
 
 ## Tokens
 

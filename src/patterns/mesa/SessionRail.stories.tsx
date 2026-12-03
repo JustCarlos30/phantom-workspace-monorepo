@@ -31,6 +31,13 @@ export const Busy: Story = { args: { sessions: busySessions } };
 /** Todas las secciones abiertas: también reposo y mapa. */
 export const AllOpen: Story = { args: { defaultExpanded: ['attention', 'working', 'rest', 'map'] } };
 
+/** Tarjeta de detalle: con el puntero sobre una fila sale lo que la fila calla (motivo, repositorio, cuánto lleva, plan). */
+export const Detail: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(await canvas.findByRole('option', { name: /^Barra lateral con primitivas/ }));
+  },
+};
+
 /** Acciones por fila: «Más» al pasar el ratón o con foco (abrir, detener o reanudar, renombrar, archivar). */
 export const WithActions: Story = { args: { onSessionAction: fn() } };
 /** Filtro escrito: solo quedan las secciones con coincidencias, abiertas. */

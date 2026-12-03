@@ -62,6 +62,13 @@ export function RowSpecimen() {
               <Row size="comfortable" status="working" live meta="12 min">Primitivas de estructura y apoyo</Row>
               <Row size="comfortable" status="attention" meta="2 min" defaultSelected>Arreglar el arranque en frío</Row>
             </div>
+            <div style={pila}>
+              <span style={etiqueta}>Estado en el icono</span>
+              <Row size="comfortable" icon="claude" status="working" live>Barra lateral con primitivas</Row>
+              <Row size="comfortable" icon="claude" status="attention">Migrar tokens de V3</Row>
+              <Row size="comfortable" icon="codex" status="error" defaultSelected>PTY resize en Wayland</Row>
+              <Row size="comfortable" icon="terminal" status="paused">Servidor de desarrollo</Row>
+            </div>
           </Rows>
         </ThemePair>
       </Section>
@@ -104,6 +111,8 @@ export function RowTokens() {
         ['fill · fill-press', '.925 · .875', '.26 · .235', 'Hover y pulsado.'],
         ['selection', '= tint-soft', 'igual', 'Seleccionada, sin borde.'],
         ['tint', '= color del proyecto', 'igual', 'Icono de la fila seleccionada.'],
+        ['attention · sys-red · space-6', 'amarillo · rojo · 0,375 rem', 'igual', 'Marca de estado en la esquina del icono.'],
+        ['duration-pulse', '2240 ms', 'igual', 'Respiro del icono (o pulso del punto) mientras trabaja.'],
         ['ink · ink-2 · ink-3 · ink-disabled', '.20 · .45 · .56 · .72', '.96 · .74 · .60 · .42', 'Texto, icono, dato y deshabilitada.'],
         ['size-row · size-row-comfortable', '2 · 2,5 rem (compacta 1,75)', 'igual', 'Altura por tamaño y densidad.'],
         ['inset-row · gap-inline', '0,75 · 0,5 rem', 'igual', 'Relleno lateral y separación entre partes.'],
