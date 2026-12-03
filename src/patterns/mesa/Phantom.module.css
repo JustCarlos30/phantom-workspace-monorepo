@@ -1,0 +1,427 @@
+/* Phantom: la isla. Una sola superficie que crece hacia arriba desde el campo y vuelve a él. Es lo único
+   con el índigo de Titi y con luz propia; los instrumentos de alrededor van en neutro. */
+.root {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--ph-width-phantom);
+  max-width: calc(100vw - var(--ph-inset-window));
+  color: var(--ph-ink);
+}
+
+/* Ancla del halo y de la pila. Sin especificidad: quien coloque la isla (absolute, fixed) manda. */
+:where(.root) {
+  position: relative;
+}
+
+/* Su luz: un halo índigo por debajo, que respira mientras trabaja. */
+.root::before {
+  position: absolute;
+  inset: 20% 4% calc(var(--ph-space-12) * -1);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-phantom-light);
+  content: "";
+  opacity: 0.32;
+  filter: blur(38px);
+  pointer-events: none;
+}
+
+.root[data-busy]::before {
+  animation: breathe var(--ph-duration-pulse) var(--ph-ease-in-out) infinite alternate;
+}
+
+.surface {
+  --phantom-shadow: var(--ph-phantom-rim), var(--ph-phantom-shadow);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ph-radius-window);
+  background-color: var(--ph-phantom-base);
+  background-image: var(--ph-phantom-sheen);
+  box-shadow: var(--phantom-shadow);
+}
+
+/* Crece en altura sin saltos: la fila pasa de 0 a su contenido. */
+.grow {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--ph-duration-float) var(--ph-ease-out);
+}
+
+.root:not([data-view="rest"]) .grow {
+  grid-template-rows: 1fr;
+}
+
+.body {
+  min-height: 0;
+  overflow: hidden;
+  animation: rise var(--ph-duration-float) var(--ph-ease-out);
+}
+
+/* ---------- La barra: Titi y el campo ---------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-space-6) var(--ph-space-6) var(--ph-space-6) var(--ph-inset-row);
+}
+
+.titi {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ph-radius-pill);
+  background: none;
+  cursor: pointer;
+  transition: transform var(--ph-duration-control) var(--ph-ease-spring);
+}
+
+.titi:hover {
+  transform: translateY(calc(var(--ph-space-2) * -1)) scale(1.06);
+}
+
+.titi:active {
+  transform: scale(var(--ph-press-scale));
+}
+
+.titi:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.voice {
+  flex: none;
+  max-width: var(--ph-measure-branch);
+  overflow: hidden;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- La pila: lo que asoma detrás ---------- */
+
+.peeks {
+  position: relative;
+  display: block;
+  height: var(--ph-space-32);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* Cada capa sigue por detrás de la isla: solo asoma su borde de arriba. */
+.peek {
+  --peek-shadow: var(--ph-phantom-rim);
+
+  position: absolute;
+  inset: var(--ph-space-8) var(--ph-space-16) calc(var(--ph-radius-window) * -1);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  padding-top: var(--ph-space-4);
+  border-radius: var(--ph-radius-window) var(--ph-radius-window) 0 0;
+  background: var(--ph-phantom-peek);
+  box-shadow: var(--peek-shadow);
+  transition: transform var(--ph-duration-control) var(--ph-ease-out), filter var(--ph-duration-control) var(--ph-ease-out);
+}
+
+/* Más lejos: más arriba, más estrecho y más apagado. */
+.peek[data-depth="2"] {
+  inset: 0 var(--ph-space-32) calc(var(--ph-radius-window) * -1);
+  filter: brightness(0.7);
+}
+
+.peek-label {
+  max-width: 70%;
+  overflow: hidden;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.peeks:hover .peek[data-depth="1"] {
+  transform: translateY(calc(var(--ph-space-4) * -1));
+  filter: brightness(1.15);
+}
+
+.peeks:hover .peek[data-depth="2"] {
+  transform: translateY(calc(var(--ph-space-6) * -1));
+}
+
+.peeks:hover .peek-label {
+  color: var(--ph-ink);
+}
+
+.peeks:focus-visible {
+  outline: none;
+}
+
+.peeks:focus-visible .peek[data-depth="1"] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+/* ---------- Avisos: la cosa, no la cuenta ---------- */
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--ph-size-control-sm);
+  padding: var(--ph-space-8) var(--ph-space-8) 0 var(--ph-inset-panel);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-6);
+  padding: var(--ph-inset-group) var(--ph-inset-group) var(--ph-space-8) var(--ph-inset-panel);
+}
+
+/* Varios a la vista: los separa una línea de luz, no una caja. */
+.alert + .alert {
+  border-top: var(--ph-line) solid var(--ph-phantom-hairline);
+}
+
+.alert-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.alert-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert-meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--ph-ink-3);
+}
+
+/* Lo que pide es el contenido: va grande, en tinta. La palabra del estado lo abre, en su color. */
+.ask {
+  margin: 0;
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+  text-wrap: balance;
+}
+
+.word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  margin-right: var(--ph-gap-inline);
+  color: var(--ph-sys-yellow-text);
+  vertical-align: bottom;
+}
+
+.alert[data-status="error"] .word {
+  color: var(--ph-sys-red-text);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--ph-space-4);
+}
+
+/* ---------- Conversación: lo que hace en la mesa ---------- */
+
+.exchange {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.close {
+  position: absolute;
+  top: var(--ph-space-8);
+  right: var(--ph-space-8);
+}
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  margin: 0;
+  padding: var(--ph-inset-group) var(--ph-space-48) var(--ph-space-8) var(--ph-inset-panel);
+  list-style: none;
+}
+
+.scroll {
+  max-height: 46vh;
+  padding-top: var(--ph-space-8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+}
+
+.text {
+  margin: 0;
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  white-space: pre-wrap;
+}
+
+/* Lo tuyo: en tinta suave tras «›». Un registro, no burbujas. */
+.turn[data-role="user"] .text {
+  color: var(--ph-ink-2);
+}
+
+.turn[data-role="user"] .text::before {
+  margin-right: var(--ph-gap-inline);
+  color: var(--ph-ink-3);
+  content: "›";
+}
+
+.thinking {
+  padding: var(--ph-space-4) var(--ph-space-48) var(--ph-space-8) 0;
+  color: var(--ph-ink-3);
+}
+
+.exchange > .thinking {
+  padding-left: var(--ph-inset-panel);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 0 calc(var(--ph-inset-row) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.step-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--ph-size-control-sm);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  background: none;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  text-align: start;
+}
+
+.step-button {
+  cursor: pointer;
+}
+
+.step-button:hover {
+  background: var(--ph-sheet-hover);
+  color: var(--ph-ink);
+}
+
+.step-button:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.step-text {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.step-verb {
+  flex: none;
+  color: var(--ph-ink);
+}
+
+/* El objeto (ruta, URL, título) en mono: es un nombre, no una frase. */
+.step-label {
+  overflow: hidden;
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+}
+
+.step[data-status="error"] .step-row {
+  color: var(--ph-sys-red-text);
+}
+
+.step[data-status="rejected"] .step-label {
+  color: var(--ph-ink-3);
+  text-decoration: line-through;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ph-space-8));
+  }
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.25;
+  }
+
+  to {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grow,
+  .titi,
+  .peek {
+    transition: none;
+  }
+
+  .body,
+  .root[data-busy]::before {
+    animation: none;
+  }
+}

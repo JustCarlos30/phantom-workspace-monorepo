@@ -3,8 +3,8 @@
  * comandos. No es el agente: sirve para ver la mesa entera (pedir, ver los pasos, aprobar) con fixtures.
  */
 import type { CommandId } from './commands';
-import type { PhantomAlert, PhantomTurn } from './PhantomSheet';
-import type { SidebarSession } from './model';
+import { SIDEBAR_AGENT_ICON, SIDEBAR_AGENT_LABEL, type SidebarSession } from './model';
+import type { PhantomAlert, PhantomTurn } from './Phantom';
 
 export interface DemoStep {
   command?: CommandId;
@@ -50,36 +50,27 @@ export function demoReply(prompt: string, working?: { id: string; title: string 
 }
 
 /** Qué pide cada sesión bloqueada, en una frase, y el verbo que la desbloquea. Maqueta. */
-const ASKS: Record<string, { detail: string; action: string }> = {
-  s2: { detail: 'Quiere ejecutar npm run tokens:build en phantom-workspace.', action: 'Permitir' },
-  s4: { detail: 'typecheck: 2 errores en pty/resize.ts.', action: 'Ver' },
-  s7: { detail: '¿Subo el coste de la caballería o bajo su ataque?', action: 'Responder' },
-  s5: { detail: 'Quiere instalar firebase-admin.', action: 'Permitir' },
+const ASKS: Record<string, { ask: string; action: string }> = {
+  s2: { ask: 'Quiere ejecutar npm run tokens:build en phantom-workspace.', action: 'Permitir' },
+  s4: { ask: 'typecheck: 2 errores en pty/resize.ts.', action: 'Ver' },
+  s7: { ask: '¿Subo el coste de la caballería o bajo su ataque?', action: 'Responder' },
+  s5: { ask: 'Quiere instalar firebase-admin.', action: 'Permitir' },
 };
 
 export function alertOf(session: SidebarSession): PhantomAlert {
-  const ask = ASKS[session.id] ?? { detail: undefined, action: session.status === 'error' ? 'Ver' : 'Responder' };
+  const base = session.id.replace(/^b\d+$/, '');
+  const known = ASKS[session.id] ?? ASKS[base];
   return {
     id: `a-${session.id}`,
     sessionId: session.id,
     title: session.title,
     status: session.status === 'error' ? 'error' : 'attention',
     word: session.word ?? (session.status === 'error' ? 'Error' : 'Te necesita'),
-    detail: ask.detail,
-    action: ask.action,
-  };
-}
-
-/** Lo primero que dice Phantom al abrir la mesa: lo que ya estaba bloqueado. */
-export function digestTurn(blocked: SidebarSession[]): PhantomTurn {
-  if (blocked.length === 0) return { id: 'digest', role: 'phantom', at: 'al abrir', text: 'Nada bloqueado. Te aviso aquí en cuanto algo te necesite.' };
-  const n = blocked.length;
-  return {
-    id: 'digest',
-    role: 'phantom',
-    at: 'al abrir',
-    text: n === 1 ? 'Una cosa te espera:' : `${n} cosas te esperan:`,
-    alerts: blocked.map(alertOf),
+    ask: known?.ask,
+    action: known?.action ?? (session.status === 'error' ? 'Ver' : 'Responder'),
+    icon: SIDEBAR_AGENT_ICON[session.agent],
+    agent: SIDEBAR_AGENT_LABEL[session.agent],
+    at: session.updated,
   };
 }
 

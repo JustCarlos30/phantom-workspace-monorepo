@@ -24,15 +24,6 @@ export interface DockProps extends HTMLAttributes<HTMLElement> {
    * ejecuta en el registro. Nombre, icono y atajo de cada botón salen del registro (`commands.ts`).
    */
   onCommand?: (id: CommandId) => void;
-  /**
-   * El campo «Pide o busca…» (`Composer`). Con él, el dock es el centro de mandos: el campo sustituye a la
-   * búsqueda y lo escrito va a Phantom.
-   */
-  composer?: ReactNode;
-  /** Titi abre o repliega la conversación con Phantom. Sin él, Titi solo acompaña. */
-  onPresencePress?: () => void;
-  /** La conversación está abierta. */
-  presenceExpanded?: boolean;
   ref?: Ref<HTMLElement>;
 }
 
@@ -42,41 +33,17 @@ export interface DockProps extends HTMLAttributes<HTMLElement> {
  *
  * @status alpha
  */
-export function Dock({
-  mood = 'idle',
-  titi = true,
-  voice,
-  pending = 0,
-  onCommand,
-  composer,
-  onPresencePress,
-  presenceExpanded,
-  className,
-  ref,
-  ...rest
-}: DockProps) {
+export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onCommand, className, ref, ...rest }: DockProps) {
   const run = useRunCommand(onCommand);
   const inbox = commandOf('inbox.next');
   const search = commandOf('palette.open');
   const create = commandOf('session.new');
   const inboxName = pending ? `${inbox.label}: ${pending}` : `${inbox.label}: nada pendiente`;
   return (
-    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="" data-composer={composer ? '' : undefined} data-mood={mood}>
+    <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
       {titi && (
         <span className={styles.presence}>
-          {onPresencePress ? (
-            <button
-              type="button"
-              className={styles['titi-button']}
-              aria-label={presenceExpanded ? 'Replegar Phantom' : 'Abrir Phantom'}
-              aria-expanded={presenceExpanded}
-              onClick={onPresencePress}
-            >
-              <Titi size="md" mood={mood} live={mood === 'working'} dot={false} />
-            </button>
-          ) : (
-            <Titi size="md" mood={mood} live={mood === 'working'} dot={false} />
-          )}
+          <Titi size="md" mood={mood} live={mood === 'working'} />
           {voice != null && (
             <span className={styles.voice} role="status">
               {voice}
@@ -84,21 +51,16 @@ export function Dock({
           )}
         </span>
       )}
-      {composer}
       <span className={styles.actions}>
-        {!composer && (
         <span className={styles.badged}>
           <Tooltip content={pending ? `${inbox.label} · ${pending}` : `${inbox.label} · nada pendiente`} shortcut={inbox.shortcut}>
             <IconButton icon={inbox.icon!} shape="pill" aria-label={inboxName} onPress={() => run?.(inbox.id)} />
           </Tooltip>
           {pending > 0 && <Badge tone="attention" count={pending} className={styles.badge} aria-hidden="true" />}
         </span>
-        )}
-        {!composer && (
-          <Tooltip content={search.label} shortcut={search.shortcut}>
-            <IconButton icon={search.icon!} shape="pill" aria-label={search.label} onPress={() => run?.(search.id)} />
-          </Tooltip>
-        )}
+        <Tooltip content={search.label} shortcut={search.shortcut}>
+          <IconButton icon={search.icon!} shape="pill" aria-label={search.label} onPress={() => run?.(search.id)} />
+        </Tooltip>
         <Tooltip content={create.label} shortcut={create.shortcut}>
           <Button variant="primary" shape="pill" icon={create.icon} onPress={() => run?.(create.id)}>
             {create.label}

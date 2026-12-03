@@ -24,31 +24,6 @@
   white-space: nowrap;
 }
 
-/* Titi como botón: abre la conversación. Sin relleno propio, con el anillo de foco de la casa. */
-.titi-button {
-  display: inline-flex;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ph-radius-pill);
-  background: none;
-  cursor: pointer;
-}
-
-.titi-button:focus-visible {
-  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
-  outline-offset: var(--ph-focus-ring-offset);
-}
-
-/* Te necesita: la voz lo dice con su palabra y en el amarillo de texto; Titi lo dice con la cara. */
-.root[data-mood="attention"] .voice {
-  color: var(--ph-sys-yellow-text);
-}
-
-/* Con el campo, la voz cede sitio: el campo es lo que manda en el dock. */
-.root[data-composer] .voice {
-  max-width: var(--ph-measure-branch);
-}
-
 .actions {
   display: inline-flex;
   align-items: center;

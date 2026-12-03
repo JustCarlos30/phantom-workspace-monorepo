@@ -602,3 +602,18 @@
   --ph-z-toast: 300;
   --ph-z-tooltip: 400;
 }
+
+/* Phantom: el corazón de la mesa. Es lo único con el índigo de Titi; los instrumentos van en neutro. Como
+   una isla, es oscuro también en tema claro (su raíz declara data-theme="dark"). Tiene luz propia: brilla
+   por debajo y respira mientras trabaja. */
+:root {
+  --ph-phantom-base: oklch(0.2 0.055 284);
+  --ph-phantom-sheen: linear-gradient(to bottom, oklch(0.34 0.1 284), oklch(0.2 0.055 284) 72%);
+  --ph-phantom-rim: inset 0 1px 0 oklch(1 0 0 / 0.22), inset 0 0 0 1px oklch(0.8 0.12 284 / 0.16);
+  --ph-phantom-shadow: 0 0 0 1px oklch(0 0 0 / 0.55), 0 22px 56px oklch(0 0 0 / 0.6), 0 4px 12px oklch(0 0 0 / 0.4);
+  --ph-phantom-light: oklch(0.58 0.24 284);
+  /* Lo que asoma detrás en la pila: el mismo material, más lejos. */
+  --ph-phantom-peek: oklch(0.27 0.075 284);
+  --ph-phantom-hairline: oklch(1 0 0 / 0.08);
+  --ph-width-phantom: 40rem;
+}
