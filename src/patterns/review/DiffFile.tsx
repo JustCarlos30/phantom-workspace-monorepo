@@ -53,8 +53,10 @@ export interface DiffFileProps {
   selection: LineSelection | null;
   draft: string;
   comments: readonly ReviewComment[];
-  /** Quién recibe lo que digas (para el atajo de voz). */
+  /** Quién recibe los comentarios (lo dice la pista del campo). */
   agent: string;
+  /** Solo se lee: sin elegir líneas para comentar ni descartar. */
+  readOnly?: boolean;
   onToggleOpen: () => void;
   onToggleViewed: (viewed: boolean) => void;
   onSelectLine: (hunkId: string, index: number, extend: boolean) => void;
@@ -130,6 +132,7 @@ export function DiffFile({
   draft,
   comments,
   agent,
+  readOnly = false,
   onToggleOpen,
   onToggleViewed,
   onSelectLine,
@@ -157,7 +160,7 @@ export function DiffFile({
   const menu = [
     { id: 'copy', label: 'Copiar ruta', icon: 'copy' as const },
     { id: 'open', label: 'Abrir en el editor', icon: 'external' as const },
-    { id: 'discard-section', items: [{ id: 'discard', label: 'Descartar cambios del archivo', icon: 'trash' as const, tone: 'danger' as const, isDisabled: discarded }] },
+    ...(readOnly ? [] : [{ id: 'discard-section', items: [{ id: 'discard', label: 'Descartar cambios del archivo', icon: 'trash' as const, tone: 'danger' as const, isDisabled: discarded }] }]),
   ];
 
   return (
@@ -214,6 +217,7 @@ export function DiffFile({
                 draft={draft}
                 comments={comments.filter((comment) => comment.hunkId === hunk.id)}
                 agent={agent}
+                readOnly={readOnly}
                 onSelectLine={(index, extend) => onSelectLine(hunk.id, index, extend)}
                 onDraft={onDraft}
                 onComment={onComment}
@@ -241,6 +245,7 @@ interface HunkBlockProps {
   draft: string;
   comments: readonly ReviewComment[];
   agent: string;
+  readOnly: boolean;
   onSelectLine: (index: number, extend: boolean) => void;
   onDraft: (text: string) => void;
   onComment: () => void;
@@ -250,7 +255,7 @@ interface HunkBlockProps {
   onDiscard: () => void;
 }
 
-function HunkBlock({ file, hunk, mode, language, whole, gapOpen, selection, draft, comments, agent, onSelectLine, onDraft, onComment, onCancelComment, onRemoveComment, onExpandGap, onDiscard }: HunkBlockProps) {
+function HunkBlock({ file, hunk, mode, language, whole, gapOpen, selection, draft, comments, agent, readOnly, onSelectLine, onDraft, onComment, onCancelComment, onRemoveComment, onExpandGap, onDiscard }: HunkBlockProps) {
   const marks = useMemo(() => (whole ? new Map<number, [number, number]>() : changedWords(hunk.lines)), [hunk.lines, whole]);
   const low = selection ? Math.min(selection.anchor, selection.focus) : -1;
   const high = selection ? Math.max(selection.anchor, selection.focus) : -1;
@@ -337,7 +342,7 @@ function HunkBlock({ file, hunk, mode, language, whole, gapOpen, selection, draf
 
   /* El margen de números es el sitio donde se elige: clic elige una línea, Mayús + clic extiende. */
   const gutter = (line: DiffLine, index: number | undefined, side?: 'old' | 'new') =>
-    index == null ? (
+    index == null || readOnly ? (
       <span className={styles.gutter} data-side={side}>
         {numbers(line, side)}
       </span>
@@ -386,7 +391,7 @@ function HunkBlock({ file, hunk, mode, language, whole, gapOpen, selection, draf
           ) : (
             <span className={styles.why} />
           )}
-          {whole ? null : (
+          {whole || readOnly ? null : (
             <Button size="sm" variant="ghost" icon="trash" className={styles.hunkdiscard} onPress={onDiscard}>
               Descartar bloque
             </Button>

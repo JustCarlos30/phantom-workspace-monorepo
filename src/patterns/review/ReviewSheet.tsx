@@ -30,6 +30,13 @@ export interface ReviewSheetProps {
   onDiscard?: (target: { fileId: string; hunkId?: string }) => void;
   /** Los archivos que llevas vistos, cada vez que cambian: la siguiente vuelta los conserva. */
   onViewedChange?: (ids: string[]) => void;
+  /**
+   * La sesión no espera tu decisión (trabaja, en cola, integrada): la hoja enseña los cambios con su estado,
+   * sin comentar, descartar ni incorporar.
+   */
+  readOnly?: { tone: StatusKey; word: string; reason?: string };
+  /** Ruta del archivo en el que abre (el paso que lo editó, por ejemplo). */
+  openAt?: string;
   defaultMode?: DiffMode;
 }
 
@@ -65,7 +72,20 @@ const durationOf = (element: HTMLElement, token: string) => parseFloat(getComput
  *
  * @status alpha
  */
-export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges, onIntegrate, onAskToResolve, onDiscard, onViewedChange, defaultMode = 'unified' }: ReviewSheetProps) {
+export function ReviewSheet({
+  review,
+  isOpen,
+  origin,
+  onClose,
+  onRequestChanges,
+  onIntegrate,
+  onAskToResolve,
+  onDiscard,
+  onViewedChange,
+  readOnly,
+  openAt,
+  defaultMode = 'unified',
+}: ReviewSheetProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
@@ -118,7 +138,14 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
     const sheet = sheetRef.current;
     if (!sheet) return;
     sheet.animate(growFrames(sheet, origin), { duration: durationOf(sheet, '--ph-duration-float') * 1.6, easing: getComputedStyle(sheet).getPropertyValue('--ph-ease-out').trim() || 'ease-out' });
-    /* Solo al abrir: el origen no cambia mientras la hoja está encima. */
+    /* Abre en el archivo pedido: desplegado y arriba del todo. */
+    const target = openAt ? review.files.find((item) => item.path === openAt) : undefined;
+    if (target) {
+      setOpenOverride((current) => ({ ...current, [target.id]: true }));
+      setActive(target.id);
+      requestAnimationFrame(() => codeRef.current?.querySelector<HTMLElement>(`[data-file="${target.id}"]`)?.scrollIntoView({ block: 'start' }));
+    }
+    /* Solo al abrir: el origen y el archivo no cambian mientras la hoja está encima. */
   }, [isOpen]);
 
   /* Vuelve al nodo, más deprisa de lo que entró. */
@@ -257,8 +284,9 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
   const confirmNotes = confirm ? comments.filter((comment) => (confirm.hunkId ? comment.hunkId === confirm.hunkId : comment.fileId === confirm.fileId)).length : 0;
 
   /* El estado de la cabecera sigue al de la sesión: lo que hiciste aquí cambia lo que es. */
-  const state: { tone: StatusKey; word: string; reason: string } =
-    outcome?.kind === 'sent'
+  const state: { tone: StatusKey; word: string; reason: string } = readOnly
+    ? { tone: readOnly.tone, word: readOnly.word, reason: readOnly.reason ?? '' }
+    : outcome?.kind === 'sent'
       ? { tone: 'working', word: 'Trabajando', reason: `Corrige ${outcome.count} ${outcome.count === 1 ? 'comentario' : 'comentarios'}` }
       : outcome?.kind === 'resolving'
         ? { tone: 'working', word: 'Trabajando', reason: `Resuelve el conflicto con ${review.base}` }
@@ -419,6 +447,7 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
               {order.map((file) => (
                 <DiffFile
                   key={file.id}
+                  readOnly={readOnly != null}
                   file={file}
                   mode={mode}
                   viewed={viewed.has(file.id)}
@@ -453,53 +482,59 @@ export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges,
                   {check.name}
                 </span>
               ))}
-              {integrationLine}
+              {readOnly ? null : integrationLine}
             </div>
-            <div className={styles.verdict}>
-              {warn ? (
-                <>
-                  <span className={styles.warn}>
-                    {comments.length === 1 ? 'Tienes 1 comentario sin enviar' : `Tienes ${comments.length} comentarios sin enviar`}
+            {readOnly ? (
+              <div className={styles.verdict}>
+                <span className={styles.note}>Solo lectura: ahora no hay nada que decidir.</span>
+              </div>
+            ) : (
+              <div className={styles.verdict}>
+                {warn ? (
+                  <>
+                    <span className={styles.warn}>
+                      {comments.length === 1 ? 'Tienes 1 comentario sin enviar' : `Tienes ${comments.length} comentarios sin enviar`}
+                    </span>
+                    <Button size="sm" variant="ghost" onPress={() => integrate(true)}>
+                      Incorporar igual
+                    </Button>
+                  </>
+                ) : outcome?.kind === 'sent' ? (
+                  <span ref={noteRef} tabIndex={-1} className={styles.note}>
+                    Enviado a {agent}. Cuando termine, la revisión vuelve a estar aquí.
                   </span>
-                  <Button size="sm" variant="ghost" onPress={() => integrate(true)}>
-                    Incorporar igual
+                ) : outcome?.kind === 'resolving' ? (
+                  <span ref={noteRef} tabIndex={-1} className={styles.note}>
+                    Se lo pediste a {agent}. Vuelve cuando no choque con {review.base}.
+                  </span>
+                ) : outcome?.kind === 'queued' ? (
+                  <span ref={noteRef} tabIndex={-1} className={styles.note}>
+                    Aceptada: entra en {review.base} cuando le toque.
+                  </span>
+                ) : !comments.length && !settled ? (
+                  <span className={styles.note}>Elige líneas en el margen para comentarlas.</span>
+                ) : null}
+                <Button variant="secondary" isDisabled={!comments.length || settled} onPress={requestChanges}>
+                  {comments.length ? `Pedir cambios (${comments.length})` : 'Pedir cambios'}
+                </Button>
+                {conflicts.length ? (
+                  <Button
+                    variant="primary"
+                    isDisabled={settled}
+                    onPress={() => {
+                      onAskToResolve?.();
+                      setOutcome({ kind: 'resolving' });
+                    }}
+                  >
+                    Pedir que lo resuelva
                   </Button>
-                </>
-              ) : outcome?.kind === 'sent' ? (
-                <span ref={noteRef} tabIndex={-1} className={styles.note}>
-                  Enviado a {agent}. Cuando termine, la revisión vuelve a estar aquí.
-                </span>
-              ) : outcome?.kind === 'resolving' ? (
-                <span ref={noteRef} tabIndex={-1} className={styles.note}>
-                  Se lo pediste a {agent}. Vuelve cuando no choque con {review.base}.
-                </span>
-              ) : outcome?.kind === 'queued' ? (
-                <span ref={noteRef} tabIndex={-1} className={styles.note}>
-                  Aceptada: entra en {review.base} cuando le toque.
-                </span>
-              ) : !comments.length && !settled ? (
-                <span className={styles.note}>Elige líneas en el margen para comentarlas.</span>
-              ) : null}
-              <Button variant="secondary" isDisabled={!comments.length || settled} onPress={requestChanges}>
-                {comments.length ? `Pedir cambios (${comments.length})` : 'Pedir cambios'}
-              </Button>
-              {conflicts.length ? (
-                <Button
-                  variant="primary"
-                  isDisabled={settled}
-                  onPress={() => {
-                    onAskToResolve?.();
-                    setOutcome({ kind: 'resolving' });
-                  }}
-                >
-                  Pedir que lo resuelva
-                </Button>
-              ) : (
-                <Button variant="primary" isDisabled={settled || outcome?.kind === 'sent'} onPress={() => integrate()}>
-                  Incorporar
-                </Button>
-              )}
-            </div>
+                ) : (
+                  <Button variant="primary" isDisabled={settled || outcome?.kind === 'sent'} onPress={() => integrate()}>
+                    Incorporar
+                  </Button>
+                )}
+              </div>
+            )}
           </footer>
 
           <ConfirmDialog

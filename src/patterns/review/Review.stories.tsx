@@ -42,7 +42,7 @@ function Frame({ review: key, mode, open }: FrameProps) {
   const review = REVIEWS[key];
   const node = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<Session>(() => sessionOf(review));
-  const [sheet, setSheet] = useState<{ open: boolean; origin: DOMRect | null }>({ open: false, origin: null });
+  const [sheet, setSheet] = useState<{ open: boolean; origin: DOMRect | null; openAt?: string }>({ open: false, origin: null });
 
   useLayoutEffect(() => {
     setSession(sessionOf(review));
@@ -59,6 +59,7 @@ function Frame({ review: key, mode, open }: FrameProps) {
           onAction={(action) => {
             if (action === 'review') setSheet({ open: true, origin: node.current?.getBoundingClientRect() ?? null });
           }}
+          onOpenChanges={(path) => setSheet({ open: true, origin: node.current?.getBoundingClientRect() ?? null, openAt: path })}
         />
       </div>
       <ReviewSheet
@@ -67,6 +68,7 @@ function Frame({ review: key, mode, open }: FrameProps) {
         defaultMode={mode}
         isOpen={sheet.open}
         origin={sheet.origin}
+        openAt={sheet.openAt}
         onClose={() => setSheet({ open: false, origin: null })}
         onRequestChanges={(_comments, message) => setSession((current) => send(current, message))}
         onAskToResolve={() => setSession((current) => send(current, `Resuelve el conflicto con ${review.base} y vuelve a pasar los checks.`))}

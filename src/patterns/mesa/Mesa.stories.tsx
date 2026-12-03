@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/Button/Button';
 import { IconButton } from '../../components/IconButton/IconButton';
+import type { StatusKey } from '../../components/Status/Status';
 import { Canvas, type CanvasFreeNode, type CanvasHandle } from '../canvas/Canvas';
 import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
 import { afterChanges, afterResolving, remainingChanges, type ReviewPass } from '../review/demo';
@@ -124,7 +125,9 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const voice = useVoice(mesa, listening ? 'abre una terminal y llévame al canvas' : undefined);
   /* La revisión de cada sesión que la tiene, y la que está abierta (con el marco de su nodo al abrir). */
   const [rounds, setRounds] = useState<Record<string, ReviewRound>>(() => Object.fromEntries(Object.entries(REVIEWS).map(([id, review]) => [id, roundOf(review)])));
-  const [reviewing, setReviewing] = useState<{ id: string; origin: DOMRect | null } | null>(null);
+  const [reviewing, setReviewing] = useState<{ id: string; origin: DOMRect | null; openAt?: string; readOnly?: { tone: StatusKey; word: string; reason?: string } } | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const roundsRef = useRef(rounds);
   roundsRef.current = rounds;
   const reviewingRef = useRef(reviewing);
@@ -238,11 +241,17 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
 
   /* ---------- Revisar: la hoja nace del nodo y lo que decides vuelve a la sesión ---------- */
 
-  /** Abre la hoja desde el nodo tal como está en pantalla. Sin nodo a la vista (solo tareas), aparece. */
-  const openReview = (id: string) => {
+  /**
+   * Abre la hoja desde el nodo tal como está en pantalla (sin nodo a la vista, aparece), en un archivo si se
+   * pide. Si la sesión no espera tu decisión (trabaja, en cola, integrada), la hoja solo enseña.
+   */
+  const openReview = (id: string, openAt?: string) => {
+    const session = liveRef.current.find((item) => item.id === id);
+    const state = session ? sessionState(session) : undefined;
+    const decides = state?.kind === 'review' || session?.integration === 'conflict';
     const node = mesa.current?.querySelector(`[data-task-id="${CSS.escape(id)}"]`);
     setSelectedId(id);
-    setReviewing({ id, origin: node?.getBoundingClientRect() ?? null });
+    setReviewing({ id, origin: node?.getBoundingClientRect() ?? null, openAt, readOnly: decides || !state ? undefined : { tone: state.tone, word: state.word, reason: state.reason } });
   };
 
   /** Desde un aviso: la vista vuela al nodo y la hoja nace de él al llegar. */
@@ -424,6 +433,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
               onStop={() => stopSession(session.id)}
               onConfigure={(change) => patch(session.id, (current) => configure(current, change))}
               onQueueRemove={(id) => patch(session.id, (current) => removeQueued(current, id))}
+              onOpenChanges={REVIEWS[session.id] ? (path) => openReview(session.id, path) : undefined}
               actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
             />
           ),
@@ -531,6 +541,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
               review={round.review}
               isOpen={reviewing?.id === session.id}
               origin={reviewing?.id === session.id ? reviewing.origin : null}
+              openAt={reviewing?.id === session.id ? reviewing.openAt : undefined}
+              readOnly={reviewing?.id === session.id ? reviewing.readOnly : undefined}
               onClose={closeReview}
               onRequestChanges={(comments, message) => requestChanges(session.id, comments, message)}
               onAskToResolve={() => askToResolve(session.id)}
