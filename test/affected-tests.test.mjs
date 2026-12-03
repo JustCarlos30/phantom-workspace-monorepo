@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
 import { affectedTests } from '../src/affected-tests.mjs';
-import { check, checkCacheKey } from '../src/checks.mjs';
+import { check, checkCacheKey, evaluateCheckBaseline, evaluateCheckGrowth } from '../src/checks.mjs';
 import { contract } from '../src/contract.mjs';
 
 const put = async (root, files) => {
@@ -81,6 +81,42 @@ test('sin affected el check corre todo y sin evidencia de reducción; el contrat
   assert.deepEqual(make([{ name: 'x', argv: ['node', '--test', 't.mjs'], affected: true }]).checks[0].affectedScope, ['src/a.mjs']);
   assert.throws(() => make([{ name: 'x', argv: ['npm', 'test'], affected: true }]), /node --test directamente/);
   assert.equal(make([{ name: 'x', argv: ['node', '--test', 't.mjs'] }]).checks[0].affected, undefined);
+});
+
+const growthSpec = (extra = {}) => spec(['test/*.test.mjs'], { kind: 'acceptance', minNewPassedTests: 1, ...extra });
+async function baseOf(root, s) {
+  const result = evaluateCheckBaseline(await check(root, s), s);
+  return { result, baseline: [{ name: s.name, cwd: s.cwd, argv: s.argv, ...result }] };
+}
+
+test('minNewPassedTests: un test afectado nuevo tras la base cuenta como nuevo sobre el mismo conjunto reducido', async t => {
+  const root = await project(t);
+  const s = growthSpec();
+  const { result: base, baseline } = await baseOf(root, s);
+  assert.equal(base.affected.reduced, true);
+  assert.equal(base.tests.counts.passed, 2);
+  await put(root, { 'test/nuevo.test.mjs': `import '../src/a.mjs';\n${body('nuevo')}` });
+  const final = evaluateCheckGrowth(await check(root, s), s, baseline);
+  assert.equal(final.affected.reduced, true);
+  assert.equal(final.tests.counts.passed, 3);
+  assert.equal(final.tests.baselinePassedTests, 2);
+  assert.equal(final.passed, true, final.stdout);
+});
+
+test('minNewPassedTests: tests existentes o nuevos no afectados no inflan ni reducen el recuento', async t => {
+  const root = await project(t);
+  const s = growthSpec();
+  const { baseline } = await baseOf(root, s);
+  await put(root, { 'test/otro-no-afectado.test.mjs': `import '../src/other.mjs';\n${body('otro')}` });
+  const final = evaluateCheckGrowth(await check(root, s), s, baseline);
+  assert.equal(final.tests.counts.passed, 2);
+  assert.equal(final.tests.baselinePassedTests, 2);
+  assert.equal(final.passed, false);
+  assert.equal(final.error, 'insufficient_new_tests');
+  await put(root, { 'test/nuevo.test.mjs': `import '../src/a.mjs';\n${body('nuevo')}` });
+  const again = evaluateCheckGrowth(await check(root, s), s, baseline);
+  assert.equal(again.tests.counts.passed, 3);
+  assert.equal(again.passed, true, again.stdout);
 });
 
 test('la clave de caché distingue la ejecución reducida de la completa', async t => {
