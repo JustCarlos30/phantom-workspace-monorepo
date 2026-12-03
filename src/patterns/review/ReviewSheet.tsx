@@ -1,0 +1,494 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Dialog as AriaDialog, Button as AriaButton, Heading, Modal, ModalOverlay } from 'react-aria-components';
+import { Button } from '../../components/Button/Button';
+import { ConfirmDialog } from '../../components/Dialog/Dialog';
+import { Icon } from '../../components/Icon/Icon';
+import { IconButton } from '../../components/IconButton/IconButton';
+import { ProgressBar } from '../../components/ProgressBar/ProgressBar';
+import { SegmentedControl, type SegmentedOption } from '../../components/SegmentedControl/SegmentedControl';
+import { StatusDot, type StatusKey } from '../../components/Status/Status';
+import { SESSION_PROVIDER_ICON, SESSION_PROVIDER_LABEL } from '../session/model';
+import { DiffFile, type DiffMode, type LineSelection, type ReviewComment } from './DiffFile';
+import { fileDir, fileName, fileStats, linesLabel, reviewGroups, reviewTotals, riskOf, type Review, type ReviewFile } from './model';
+import styles from './Review.module.css';
+
+export type { ReviewComment } from './DiffFile';
+
+export interface ReviewSheetProps {
+  review: Review;
+  isOpen: boolean;
+  /** El nodo del que nace, en pantalla. La hoja crece desde su marco y vuelve a él al cerrar. */
+  origin?: DOMRect | null;
+  onClose: () => void;
+  /** «Pedir cambios»: los comentarios van a la sesión en un solo mensaje. */
+  onRequestChanges?: (comments: ReviewComment[], message: string) => void;
+  /** «Incorporar»: aceptar e integrar la rama. */
+  onIntegrate?: () => void;
+  /** Con conflicto: pedir a la sesión que lo resuelva. */
+  onAskToResolve?: () => void;
+  /** Revertir un archivo o un bloque en el worktree de la sesión. */
+  onDiscard?: (target: { fileId: string; hunkId?: string }) => void;
+  defaultMode?: DiffMode;
+}
+
+const MODES: SegmentedOption<DiffMode>[] = [
+  { id: 'unified', label: 'Unificado' },
+  { id: 'split', label: 'Dividido' },
+];
+
+type Outcome = { kind: 'sent'; count: number } | { kind: 'queued' } | { kind: 'resolving' };
+
+const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Fotogramas del nacimiento: un recorte que va del marco del nodo a la hoja entera. Sin nodo, aparece. */
+function growFrames(sheet: HTMLElement, origin: DOMRect | null | undefined): Keyframe[] {
+  if (!origin || reduced()) return [{ opacity: 0 }, { opacity: 1 }];
+  const to = sheet.getBoundingClientRect();
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const from = parseFloat(getComputedStyle(sheet).getPropertyValue('--ph-radius-panel')) * rem || 0;
+  const end = getComputedStyle(sheet).borderTopLeftRadius;
+  const inset = [origin.top - to.top, to.right - origin.right, to.bottom - origin.bottom, origin.left - to.left].map((value) => `${Math.max(0, value)}px`).join(' ');
+  return [
+    { clipPath: `inset(${inset} round ${from}px)`, opacity: 0.85 },
+    { clipPath: `inset(0px 0px 0px 0px round ${end})`, opacity: 1 },
+  ];
+}
+
+const durationOf = (element: HTMLElement, token: string) => parseFloat(getComputedStyle(element).getPropertyValue(token)) || 0;
+
+/**
+ * La hoja de revisión: nace del nodo de la sesión, sobre la mesa atenuada. Arriba quién y cómo está; a la
+ * izquierda el índice en el orden de la historia (lo arriesgado primero); en el centro el código; abajo la
+ * franja de decisión: checks, «Pedir cambios» e «Incorporar». Esc la recoge en el nodo.
+ *
+ * @status alpha
+ */
+export function ReviewSheet({ review, isOpen, origin, onClose, onRequestChanges, onIntegrate, onAskToResolve, onDiscard, defaultMode = 'unified' }: ReviewSheetProps) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const codeRef = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+
+  const groups = useMemo(() => reviewGroups(review), [review]);
+  const order = useMemo(() => groups.flatMap((group) => group.files), [groups]);
+  const totals = useMemo(() => reviewTotals(review), [review]);
+  const agent = SESSION_PROVIDER_LABEL[review.provider];
+
+  const [mode, setMode] = useState<DiffMode>(defaultMode);
+  const [viewed, setViewed] = useState<ReadonlySet<string>>(
+    () => new Set((review.viewed ?? []).filter((id) => !review.files.find((file) => file.id === id)?.changedSinceViewed)),
+  );
+  const [openOverride, setOpenOverride] = useState<Record<string, boolean>>({});
+  const [selection, setSelection] = useState<LineSelection | null>(null);
+  const [draft, setDraft] = useState('');
+  const [comments, setComments] = useState<ReviewComment[]>([]);
+  const [discardedFiles, setDiscardedFiles] = useState<ReadonlySet<string>>(new Set());
+  const [discardedHunks, setDiscardedHunks] = useState<ReadonlySet<string>>(new Set());
+  const [gaps, setGaps] = useState<ReadonlySet<string>>(new Set());
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(groups.filter((group) => group.folded).map((group) => group.id)));
+  const [active, setActive] = useState<string | undefined>(order[0]?.id);
+  const [confirm, setConfirm] = useState<{ fileId: string; hunkId?: string } | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [warn, setWarn] = useState(false);
+
+  const conflicts = review.files.filter((file) => file.conflict);
+  const live = review.files.filter((file) => !discardedFiles.has(file.id));
+  const seen = live.filter((file) => viewed.has(file.id)).length;
+  const isOpenFile = (file: ReviewFile) => openOverride[file.id] ?? !(viewed.has(file.id) || file.generated || file.kind === 'deleted');
+
+  /* Nace del nodo. */
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    closing.current = false;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    sheet.animate(growFrames(sheet, origin), { duration: durationOf(sheet, '--ph-duration-float') * 1.6, easing: getComputedStyle(sheet).getPropertyValue('--ph-ease-out').trim() || 'ease-out' });
+    /* Solo al abrir: el origen no cambia mientras la hoja está encima. */
+  }, [isOpen]);
+
+  /* Vuelve al nodo, más deprisa de lo que entró. */
+  const requestClose = () => {
+    const sheet = sheetRef.current;
+    if (closing.current) return;
+    closing.current = true;
+    const duration = sheet ? durationOf(sheet, '--ph-duration-exit') * 1.6 : 0;
+    if (!sheet || duration === 0) return onClose();
+    const run = sheet.animate(growFrames(sheet, origin).reverse(), { duration, easing: 'ease-in', fill: 'forwards' });
+    overlayRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' });
+    run.finished.then(onClose, onClose);
+  };
+
+  /* El archivo que tienes delante se marca en el índice. */
+  useEffect(() => {
+    const root = codeRef.current;
+    if (!isOpen || !root) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const top = root.getBoundingClientRect().top;
+      let current = order[0]?.id;
+      for (const section of root.querySelectorAll<HTMLElement>('[data-file]')) {
+        if (section.getBoundingClientRect().top - top <= 64) current = section.dataset.file;
+        else break;
+      }
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    update();
+    return () => {
+      root.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [isOpen, order]);
+
+  const goTo = (id: string) => {
+    setOpenOverride((current) => ({ ...current, [id]: true }));
+    requestAnimationFrame(() => {
+      codeRef.current?.querySelector<HTMLElement>(`[data-file="${id}"]`)?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+    });
+  };
+
+  const toggleViewed = (id: string, value: boolean) => {
+    setViewed((current) => {
+      const next = new Set(current);
+      if (value) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+    /* Marcar como visto pliega el archivo (y desmarcar lo despliega): manda el estado, no lo que tocaste antes. */
+    setOpenOverride((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const selectLine = (fileId: string, hunkId: string, index: number, extend: boolean) => {
+    setSelection((current) => {
+      if (extend && current && current.fileId === fileId && current.hunkId === hunkId) return { ...current, focus: index };
+      if (current && current.fileId === fileId && current.hunkId === hunkId && current.anchor === index && current.focus === index) return null;
+      return { fileId, hunkId, anchor: index, focus: index };
+    });
+    if (!extend) setDraft('');
+  };
+
+  /* Al cerrar el campo o quitar un comentario, el foco vuelve a la línea (antes de que el campo desaparezca). */
+  const focusLine = (fileId: string, hunkId: string, index: number) =>
+    codeRef.current?.querySelector<HTMLElement>(`[data-file="${fileId}"] [data-hunk="${hunkId}"] [data-line="${index}"]`)?.focus();
+
+  const cancelComment = () => {
+    if (selection) focusLine(selection.fileId, selection.hunkId, Math.max(selection.anchor, selection.focus));
+    setSelection(null);
+    setDraft('');
+  };
+
+  const removeComment = (id: string) => {
+    const comment = comments.find((item) => item.id === id);
+    if (comment) focusLine(comment.fileId, comment.hunkId, comment.at);
+    setComments((current) => current.filter((item) => item.id !== id));
+  };
+
+  const addComment = () => {
+    if (!selection || !draft.trim()) return;
+    const file = review.files.find((item) => item.id === selection.fileId);
+    const hunk = file?.hunks.find((item) => item.id === selection.hunkId);
+    if (!file || !hunk) return;
+    const low = Math.min(selection.anchor, selection.focus);
+    const high = Math.max(selection.anchor, selection.focus);
+    focusLine(file.id, hunk.id, high);
+    setComments((current) => [...current, { id: `c${current.length}-${hunk.id}-${high}`, fileId: file.id, hunkId: hunk.id, at: high, label: linesLabel(hunk.lines, low, high), text: draft.trim() }]);
+    setSelection(null);
+    setDraft('');
+    setOutcome(null);
+  };
+
+  const message = (list: ReviewComment[]) =>
+    list
+      .map((comment) => {
+        const file = review.files.find((item) => item.id === comment.fileId);
+        return `En ${file ? fileName(file.path) : comment.fileId}, ${comment.label}: ${comment.text}`;
+      })
+      .join('\n');
+
+  const requestChanges = () => {
+    if (!comments.length) return;
+    onRequestChanges?.(comments, message(comments));
+    setOutcome({ kind: 'sent', count: comments.length });
+    setComments([]);
+    setWarn(false);
+  };
+
+  const integrate = (force = false) => {
+    if (comments.length && !force) return setWarn(true);
+    onIntegrate?.();
+    setOutcome({ kind: 'queued' });
+    setWarn(false);
+  };
+
+  const discard = () => {
+    if (!confirm) return;
+    const { fileId, hunkId } = confirm;
+    if (hunkId) setDiscardedHunks((current) => new Set(current).add(hunkId));
+    else setDiscardedFiles((current) => new Set(current).add(fileId));
+    setComments((current) => current.filter((comment) => (hunkId ? comment.hunkId !== hunkId : comment.fileId !== fileId)));
+    setSelection((current) => (current && current.fileId === fileId && (!hunkId || current.hunkId === hunkId) ? null : current));
+    onDiscard?.(confirm);
+  };
+
+  const confirmFile = confirm ? review.files.find((file) => file.id === confirm.fileId) : undefined;
+  const confirmNotes = confirm ? comments.filter((comment) => (confirm.hunkId ? comment.hunkId === confirm.hunkId : comment.fileId === confirm.fileId)).length : 0;
+
+  /* El estado de la cabecera sigue al de la sesión: lo que hiciste aquí cambia lo que es. */
+  const state: { tone: StatusKey; word: string; reason: string } =
+    outcome?.kind === 'sent'
+      ? { tone: 'working', word: 'Trabajando', reason: `Corrige ${outcome.count} ${outcome.count === 1 ? 'comentario' : 'comentarios'}` }
+      : outcome?.kind === 'resolving'
+        ? { tone: 'working', word: 'Trabajando', reason: `Resuelve el conflicto con ${review.base}` }
+        : outcome?.kind === 'queued'
+          ? { tone: 'paused', word: 'En cola', reason: `Espera su turno para integrarse en ${review.base}` }
+          : { tone: 'attention', word: 'Para revisar', reason: '' };
+
+  const integrationLine =
+    outcome?.kind === 'queued' ? (
+      <span className={styles.integration}>
+        <Icon name="clock" size="sm" /> En cola para integrar en {review.base}
+      </span>
+    ) : conflicts.length ? (
+      <span className={styles.integration} data-tone="error">
+        <Icon name="error" size="sm" /> Choca con {review.base} en {conflicts.map((file) => fileName(file.path)).join(', ')}
+      </span>
+    ) : review.integration === 'ready' ? (
+      <span className={styles.integration}>
+        <Icon name="branch" size="sm" /> Lista para integrar en {review.base}
+      </span>
+    ) : null;
+
+  const settled = outcome?.kind === 'queued' || outcome?.kind === 'resolving';
+
+  return (
+    <ModalOverlay
+      ref={overlayRef}
+      isOpen={isOpen}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+      isDismissable={false}
+      className={styles.overlay}
+    >
+      <Modal ref={sheetRef} className={styles.sheet}>
+        <AriaDialog className={styles.dialog} aria-label={`Revisión de ${review.title}`}>
+          <header className={styles.head}>
+            <div className={styles.titleline}>
+              <Icon name={SESSION_PROVIDER_ICON[review.provider]} className={styles.brand} label={agent} />
+              <Heading slot="title" level={2} className={styles.title}>
+                {review.title}
+              </Heading>
+              <span className={styles.branch}>
+                <Icon name="branch" size="sm" />
+                {review.branch}
+                <span className={styles.base}>→ {review.base}</span>
+              </span>
+              <div className={styles.tools}>
+                <SegmentedControl aria-label="Vista del diff" size="sm" options={MODES} value={mode} onChange={setMode} />
+                <IconButton icon="x" size="sm" aria-label="Cerrar la revisión (Esc)" onPress={requestClose} />
+              </div>
+            </div>
+            <div className={styles.stateline}>
+              <span className={styles.state} data-tone={state.tone}>
+                {state.tone === 'paused' ? <StatusDot status="paused" /> : <StatusDot status={state.tone} live={state.tone === 'working'} />}
+                {state.word}
+              </span>
+              <span className={styles.reason}>
+                {state.reason ? (
+                  state.reason
+                ) : (
+                  <>
+                    {totals.files} archivos · <span className={styles.add}>+{totals.added}</span> <span className={styles.del}>−{totals.removed}</span>
+                  </>
+                )}
+              </span>
+              <span className={styles.progress}>
+                <ProgressBar aria-label="Archivos vistos" value={seen} maxValue={Math.max(1, live.length)} size="sm" className={styles.progressbar} />
+                {seen} de {live.length} vistos
+              </span>
+            </div>
+          </header>
+
+          <div className={styles.body}>
+            <nav className={styles.index} aria-label="Archivos de la revisión">
+              {review.goal ? (
+                <section className={styles.goal}>
+                  <p className={styles.label}>Lo que pediste</p>
+                  <p className={styles.goaltext}>{review.goal}</p>
+                </section>
+              ) : null}
+              {groups.map((group) => {
+                const closed = folded.has(group.id);
+                return (
+                  <section key={group.id} className={styles.group} data-risk={group.id === 'risk' || undefined}>
+                    <AriaButton
+                      className={styles.grouphead}
+                      aria-expanded={!closed}
+                      onPress={() =>
+                        setFolded((current) => {
+                          const next = new Set(current);
+                          if (closed) next.delete(group.id);
+                          else next.add(group.id);
+                          return next;
+                        })
+                      }
+                    >
+                      {group.id === 'risk' ? <Icon name="warning" size="sm" className={styles.riskicon} /> : null}
+                      <span className={styles.grouptitle}>{group.title}</span>
+                      {group.status === 'done' ? <Icon name="check" size="sm" className={styles.groupdone} label="Fase hecha" /> : null}
+                      <span className={styles.groupcount}>{group.files.length}</span>
+                      <Icon name="chevron-right" size="sm" className={styles.groupchevron} />
+                    </AriaButton>
+                    {closed ? null : (
+                      <ul className={styles.list}>
+                        {group.files.map((file) => {
+                          const { added, removed } = fileStats(file);
+                          const risk = group.id === 'risk' ? riskOf(file) : undefined;
+                          const isViewed = viewed.has(file.id);
+                          const gone = discardedFiles.has(file.id);
+                          const notes = comments.filter((comment) => comment.fileId === file.id).length;
+                          return (
+                            <li key={file.id}>
+                              <AriaButton
+                                className={styles.filerow}
+                                data-active={active === file.id || undefined}
+                                data-viewed={isViewed || undefined}
+                                data-discarded={gone || undefined}
+                                aria-current={active === file.id ? 'location' : undefined}
+                                aria-label={`${file.path}${isViewed ? ', visto' : ''}${risk ? `, ${risk}` : ''}${notes ? `, ${notes} comentarios` : ''}`}
+                                onPress={() => goTo(file.id)}
+                              >
+                                <span className={styles.seenmark}>{isViewed ? <Icon name="check" size="sm" /> : <span className={styles.ring} />}</span>
+                                <span className={styles.rowname}>
+                                  <span className={styles.rowfile}>{fileName(file.path)}</span>
+                                  {group.id.startsWith('dir:') ? null : <span className={styles.rowdir}>{fileDir(file.path)}</span>}
+                                </span>
+                                {notes ? (
+                                  <span className={styles.rownotes}>
+                                    <Icon name="user" size="sm" />
+                                    {notes}
+                                  </span>
+                                ) : risk ? (
+                                  <span className={styles.rowrisk} data-tone={risk === 'conflicto' ? 'error' : risk === 'fuera de alcance' ? 'attention' : undefined}>
+                                    {risk}
+                                  </span>
+                                ) : (
+                                  <span className={styles.rowcounts}>
+                                    {added ? <span className={styles.add}>+{added}</span> : null}
+                                    {removed ? <span className={styles.del}>−{removed}</span> : null}
+                                  </span>
+                                )}
+                              </AriaButton>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </section>
+                );
+              })}
+            </nav>
+
+            <div className={styles.code} ref={codeRef}>
+              {order.map((file) => (
+                <DiffFile
+                  key={file.id}
+                  file={file}
+                  mode={mode}
+                  viewed={viewed.has(file.id)}
+                  open={isOpenFile(file)}
+                  discarded={discardedFiles.has(file.id)}
+                  discardedHunks={discardedHunks}
+                  expandedGaps={gaps}
+                  selection={selection}
+                  draft={draft}
+                  comments={comments.filter((comment) => comment.fileId === file.id)}
+                  agent={agent}
+                  onToggleOpen={() => setOpenOverride((current) => ({ ...current, [file.id]: !isOpenFile(file) }))}
+                  onToggleViewed={(value) => toggleViewed(file.id, value)}
+                  onSelectLine={(hunkId, index, extend) => selectLine(file.id, hunkId, index, extend)}
+                  onDraft={setDraft}
+                  onComment={addComment}
+                  onCancelComment={cancelComment}
+                  onRemoveComment={removeComment}
+                  onExpandGap={(hunkId) => setGaps((current) => new Set(current).add(hunkId))}
+                  onDiscard={(hunkId) => setConfirm({ fileId: file.id, hunkId })}
+                />
+              ))}
+              <p className={styles.end}>{seen === live.length ? 'Lo has visto todo.' : `Fin de los cambios · te ${live.length - seen === 1 ? 'queda 1 archivo' : `quedan ${live.length - seen} archivos`} por ver`}</p>
+            </div>
+          </div>
+
+          <footer className={styles.dock}>
+            <div className={styles.proof}>
+              {review.checks?.map((check) => (
+                <span key={check.name} className={styles.check} data-state={check.state}>
+                  <Icon name={check.state === 'passed' ? 'check' : check.state === 'failed' ? 'error' : 'clock'} size="sm" label={check.state === 'passed' ? 'Pasó' : check.state === 'failed' ? 'Falló' : 'Pendiente'} />
+                  {check.name}
+                </span>
+              ))}
+              {integrationLine}
+            </div>
+            <div className={styles.verdict}>
+              {warn ? (
+                <>
+                  <span className={styles.warn}>
+                    {comments.length === 1 ? 'Tienes 1 comentario sin enviar' : `Tienes ${comments.length} comentarios sin enviar`}
+                  </span>
+                  <Button size="sm" variant="ghost" onPress={() => integrate(true)}>
+                    Incorporar igual
+                  </Button>
+                </>
+              ) : outcome?.kind === 'sent' ? (
+                <span className={styles.note}>Enviado a {agent}. Cuando termine, la revisión vuelve a estar aquí.</span>
+              ) : outcome?.kind === 'resolving' ? (
+                <span className={styles.note}>Se lo pediste a {agent}.</span>
+              ) : !comments.length && !settled ? (
+                <span className={styles.note}>Elige líneas en el margen para comentarlas.</span>
+              ) : null}
+              <Button variant="secondary" isDisabled={!comments.length || settled} onPress={requestChanges}>
+                {comments.length ? `Pedir cambios (${comments.length})` : 'Pedir cambios'}
+              </Button>
+              {conflicts.length ? (
+                <Button
+                  variant="primary"
+                  isDisabled={settled}
+                  onPress={() => {
+                    onAskToResolve?.();
+                    setOutcome({ kind: 'resolving' });
+                  }}
+                >
+                  Pedir que lo resuelva
+                </Button>
+              ) : (
+                <Button variant="primary" isDisabled={settled || outcome?.kind === 'sent'} onPress={() => integrate()}>
+                  Incorporar
+                </Button>
+              )}
+            </div>
+          </footer>
+
+          <ConfirmDialog
+            isOpen={confirm != null}
+            onOpenChange={(open) => {
+              if (!open) setConfirm(null);
+            }}
+            tone="danger"
+            title={confirm?.hunkId ? `¿Descartar este bloque de ${confirmFile ? fileName(confirmFile.path) : ''}?` : `¿Descartar los cambios de ${confirmFile ? fileName(confirmFile.path) : ''}?`}
+            description={`En el worktree de la sesión vuelve a estar como en ${review.base}.${confirmNotes ? ` ${confirmNotes === 1 ? 'Su comentario se quita' : `Sus ${confirmNotes} comentarios se quitan`}.` : ''}`}
+            confirmLabel={confirm?.hunkId ? 'Descartar bloque' : 'Descartar archivo'}
+            onConfirm={discard}
+          />
+        </AriaDialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}

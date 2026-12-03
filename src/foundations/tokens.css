@@ -54,6 +54,8 @@
   --ph-sys-pink-text: oklch(0.5 0.17 5);
 
   --ph-soft-amount: 16%;
+  --ph-diff-line-amount: 6%;
+  --ph-diff-word-amount: 22%;
 
   --ph-ansi-black: var(--ph-ink);
   --ph-ansi-white: var(--ph-ink-3);
@@ -138,6 +140,8 @@
   --ph-sys-pink-text: oklch(0.8 0.14 5);
 
   --ph-soft-amount: 24%;
+  --ph-diff-line-amount: 7%;
+  --ph-diff-word-amount: 28%;
 
   --ph-ansi-black: var(--ph-fill);
   --ph-ansi-white: var(--ph-ink-2);
@@ -267,6 +271,15 @@
   --ph-diff-add-bg: var(--ph-sys-green-soft);
   --ph-diff-del: var(--ph-sys-red-text);
   --ph-diff-del-bg: var(--ph-sys-red-soft);
+  /* Revisión (propuesta 2026-12-03): color fuerte en lo pequeño. La línea apenas se tiñe (lavado
+     translúcido, sirve sobre well y surface), la palabra cambiada lleva más del mismo tono y el canto
+     del margen va en vivo. */
+  --ph-diff-add-line: color-mix(in oklab, var(--ph-sys-green) var(--ph-diff-line-amount), transparent);
+  --ph-diff-del-line: color-mix(in oklab, var(--ph-sys-red) var(--ph-diff-line-amount), transparent);
+  --ph-diff-add-word: color-mix(in oklab, var(--ph-sys-green) var(--ph-diff-word-amount), transparent);
+  --ph-diff-del-word: color-mix(in oklab, var(--ph-sys-red) var(--ph-diff-word-amount), transparent);
+  --ph-diff-add-edge: var(--ph-sys-green);
+  --ph-diff-del-edge: var(--ph-sys-red);
 
   --ph-syntax-keyword: var(--ph-ansi-magenta);
   --ph-syntax-string: var(--ph-ansi-green);

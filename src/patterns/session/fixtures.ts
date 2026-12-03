@@ -390,7 +390,7 @@ export const review: Session = {
     { id: 'p2', title: 'Escala tipográfica', status: 'done' },
     { id: 'p3', title: 'Páginas de Foundations', status: 'done' },
   ],
-  changes: { files: 7, added: 214, removed: 96 },
+  changes: { files: 8, added: 59, removed: 25 },
   declared: { status: 'review' },
   messages: [
     ...opening.slice(0, 1),
@@ -401,7 +401,7 @@ export const review: Session = {
       at: '19:40',
       usage: { duration: '48 min', cost: '2,10 $' },
       parts: [
-        { type: 'tool', id: 't1', name: 'Edit', detail: 'src/foundations/tokens.css', status: 'done', diff: { added: 38, removed: 22 } },
+        { type: 'tool', id: 't1', name: 'Edit', detail: 'src/foundations/tokens.css', status: 'done', diff: { added: 8, removed: 6 } },
         { type: 'tool', id: 't2', name: 'Bash', detail: 'npm run verify', status: 'done', output: 'tokens:build ✓\nlint:css ✓\ntypecheck ✓' },
         { type: 'text', text: 'Onest queda como sans y Commit Mono como mono. La escala pasa `npm run verify`; las páginas de Foundations muestran oscuro y claro.' },
       ],
