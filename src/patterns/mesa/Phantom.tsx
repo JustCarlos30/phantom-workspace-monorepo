@@ -3,7 +3,9 @@ import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
+import { Row } from '../../components/Row/Row';
 import { Spinner } from '../../components/Spinner/Spinner';
+import type { StatusKey } from '../../components/Status/Status';
 import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { cx } from '../../components/cx';
 import { commandOf, type CommandId } from './commands';
@@ -55,7 +57,26 @@ export interface PhantomTurn {
   steps?: PhantomStep[];
 }
 
-export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
+/** Una fila de la mesa dentro de la conversación: una sesión o algo del lienzo. */
+export interface PhantomRow {
+  id: string;
+  title: string;
+  icon: IconName;
+  status?: StatusKey;
+  /** Dato a la derecha («2 de 5», «1 h 12 min»). */
+  meta?: string;
+}
+
+/** Un grupo de filas («Trabajando», «En reposo», «En el mapa»). */
+export interface PhantomGroup {
+  id: string;
+  label: string;
+  rows: PhantomRow[];
+}
+
+export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'children' | 'onSelect'> {
+  /** Abre con la conversación a la vista. */
+  defaultOpen?: boolean;
   /** Ánimo de Titi. Por defecto sale de lo que hay: trabajando si responde, atento si algo te espera. */
   mood?: TitiMood;
   /** Lo que te espera, lo más urgente primero. El primero va al frente; el resto asoma detrás. */
@@ -70,6 +91,16 @@ export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
   voice?: ReactNode;
   /** El campo (`Composer`). */
   composer?: ReactNode;
+  /**
+   * La mesa dentro de la conversación: lo que antes vivía en la barra lateral (quién trabaja, qué está en
+   * reposo, qué hay en el lienzo). Lo que te necesita no va aquí: son los avisos.
+   */
+  groups?: readonly PhantomGroup[];
+  /** Fila elegida: el campo pasa a hablarle a ella. */
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
+  /** Pie de la conversación (uso de proveedores). */
+  footer?: ReactNode;
   /** La acción de un aviso (permitir, responder, ver). */
   onAlert?: (alertId: string) => void;
   /** «Luego»: el aviso pasa al fondo de la pila. */
@@ -168,39 +199,117 @@ function Alert({ alert, onAlert, onSnooze }: { alert: PhantomAlert } & Pick<Phan
         <span className={styles['alert-title']}>{alert.title}</span>
         <span className={styles['alert-meta']}>{[alert.agent, alert.at].filter(Boolean).join(' · ')}</span>
       </header>
-      <p className={styles.ask}>
-        <span className={styles.word}>
-          {alert.status === 'error' && <Icon name="error" size="sm" />}
-          {alert.word}
-        </span>
-        {alert.ask}
-      </p>
-      <footer className={styles.actions}>
-        {onSnooze && (
-          <Button size="sm" shape="pill" variant="ghost" onPress={() => onSnooze(alert.id)}>
-            Luego
+      <div className={styles['alert-foot']}>
+        <p className={styles.ask}>
+          <span className={styles.word}>
+            {alert.status === 'error' && <Icon name="error" size="sm" />}
+            {alert.word}
+          </span>
+          {alert.ask}
+        </p>
+        <span className={styles.actions}>
+          {onSnooze && (
+            <Button size="sm" shape="pill" variant="ghost" onPress={() => onSnooze(alert.id)}>
+              Luego
+            </Button>
+          )}
+          <Button size="sm" shape="pill" variant="secondary" onPress={() => onAlert?.(alert.id)}>
+            {alert.action}
           </Button>
-        )}
-        <Button size="sm" shape="pill" variant="primary" onPress={() => onAlert?.(alert.id)}>
-          {alert.action}
-        </Button>
-      </footer>
+        </span>
+      </div>
     </article>
   );
 }
 
-type View = 'rest' | 'alert' | 'reply' | 'history';
+/** La línea: lo único que la isla enseña sin abrirse. Un aviso o lo que Phantom hace ahora, en una fila. */
+function Line({
+  alert,
+  more,
+  exchange,
+  busy,
+  onAlert,
+  onOpen,
+  onDismiss,
+  onApprove,
+  onReject,
+}: {
+  alert?: PhantomAlert;
+  more: number;
+  exchange: readonly PhantomTurn[] | null;
+  busy: boolean;
+  onOpen: () => void;
+} & Pick<PhantomProps, 'onAlert' | 'onDismiss' | 'onApprove' | 'onReject'>) {
+  if (exchange) {
+    const reply = exchange.filter((turn) => turn.role === 'phantom').at(-1);
+    const stepsDone = reply?.steps ?? [];
+    const waiting = stepsDone.find((step) => step.status === 'approval');
+    const current = waiting ?? stepsDone.at(-1);
+    const command = current?.command ? commandOf(current.command) : undefined;
+    return (
+      <div className={styles.line} data-kind="reply">
+        {busy && <Spinner size="sm" />}
+        <button type="button" className={styles['line-text']} onClick={onOpen} title="Abrir la conversación">
+          {waiting || busy || !reply?.text ? (
+            current ? (
+              <>
+                <span className={styles['line-strong']}>{command?.label ?? 'Yendo a'}</span>
+                <span className={styles['line-mono']}>{current.label}</span>
+              </>
+            ) : (
+              <span className={styles['line-quiet']}>Pensando…</span>
+            )
+          ) : (
+            <span>{reply.text}</span>
+          )}
+        </button>
+        {waiting ? (
+          <>
+            <Button size="sm" shape="pill" variant="ghost" onPress={() => onReject?.(waiting.id)}>
+              Ahora no
+            </Button>
+            <Button size="sm" shape="pill" variant={command?.tone === 'danger' ? 'danger' : 'primary'} onPress={() => onApprove?.(waiting.id)}>
+              {command?.label ?? 'Aprobar'}
+            </Button>
+          </>
+        ) : (
+          !busy && onDismiss && <IconButton icon="x" size="sm" shape="pill" aria-label="Cerrar la respuesta" onPress={onDismiss} />
+        )}
+      </div>
+    );
+  }
+  if (!alert) return null;
+  return (
+    <div className={styles.line} data-kind="alert" data-status={alert.status}>
+      {alert.icon && <Icon name={alert.icon} size="sm" />}
+      <button type="button" className={styles['line-text']} onClick={onOpen} title="Abrir la conversación">
+        <span className={styles.word}>{alert.word}</span>
+        <span className={styles['line-strong']}>{alert.title}</span>
+        {alert.ask && <span className={styles['line-quiet']}>{alert.ask}</span>}
+      </button>
+      {more > 0 && (
+        <Button size="sm" shape="pill" variant="ghost" onPress={onOpen} aria-label={more === 1 ? 'Ver el otro aviso' : `Ver los otros ${more} avisos`}>
+          {`+${more}`}
+        </Button>
+      )}
+      <Button size="sm" shape="pill" variant="primary" onPress={() => onAlert?.(alert.id)}>
+        {alert.action}
+      </Button>
+    </div>
+  );
+}
 
 /**
- * Phantom, el corazón de la mesa: una isla que vive abajo, en el centro, y cambia de forma. En reposo es el
- * campo con Titi. Cuando algo te necesita crece y enseña la cosa (quién, qué pide y el botón que lo
- * resuelve), con lo demás asomando detrás en pila. Cuando pides algo, enseña lo que hace en la mesa, paso
- * a paso. Titi abre el historial. Es un instrumento en satín con el tono de Titi (`data-satin="titi"`), el único de la mesa: los demás van
- * en neutro. Oscuro también en tema claro.
+ * Phantom, el corazón de la mesa: una isla pequeña abajo, en el centro. Cerrada es una píldora (Titi y el
+ * campo) y, si pasa algo, una sola línea encima: el aviso con su botón o lo que Phantom hace ahora. Titi la
+ * abre: dentro está la conversación, que es también la mesa (lo que te espera, quién trabaja, qué está en
+ * reposo, qué hay en el lienzo) y lo que has pedido. Es un instrumento en satín con el tono de Titi
+ * (`data-satin="titi"`), el único de la mesa: los demás van en neutro. Oscuro también en tema claro.
  *
  * @status alpha
  */
 export function Phantom({
+  defaultOpen = false,
   mood,
   alerts = [],
   turns = [],
@@ -208,6 +317,10 @@ export function Phantom({
   busy = false,
   voice,
   composer,
+  groups = [],
+  selectedId = null,
+  onSelect,
+  footer,
   onAlert,
   onSnooze,
   onDismiss,
@@ -218,79 +331,93 @@ export function Phantom({
   ref,
   ...rest
 }: PhantomProps) {
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [spread, setSpread] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const steps = { onApprove, onReject, onReveal };
 
   const from = focusId ? turns.findIndex((turn) => turn.id === focusId) : -1;
   const exchange = from >= 0 ? turns.slice(from) : null;
-  const view: View = historyOpen ? 'history' : exchange ? 'reply' : alerts.length > 0 ? 'alert' : 'rest';
-  const shown = view === 'alert' ? (spread ? alerts : alerts.slice(0, 1)) : [];
-  /* Avisos que no se ven ahora: asoman detrás, como una pila. */
-  const hidden = alerts.length - shown.length;
+  const hasLine = !open && (exchange != null || alerts.length > 0);
   const face: TitiMood = mood ?? (busy ? 'working' : alerts.length > 0 ? 'attention' : 'idle');
-
-  const showAlerts = () => {
-    setHistoryOpen(false);
-    onDismiss?.();
-    setSpread(view === 'alert');
-  };
+  const filled = groups.filter((group) => group.rows.length > 0);
 
   return (
-    <section {...rest} ref={ref} aria-label="Phantom" className={cx(styles.root, className)} data-theme="dark" data-material="satin" data-satin="titi" data-view={view}>
-      {hidden > 0 && (
-        <button type="button" className={styles.peeks} onClick={showAlerts} aria-label={hidden === 1 ? 'Ver el otro aviso' : `Ver los otros ${hidden} avisos`}>
-          {hidden > 1 && <span className={cx(instrument.instrument, styles.peek)} data-depth="2" />}
-          <span className={cx(instrument.instrument, styles.peek)} data-depth="1">
-            <span className={styles['peek-label']}>{hidden === 1 ? `${alerts.at(-1)!.title}` : `${hidden} más`}</span>
-          </span>
-        </button>
-      )}
+    <section
+      {...rest}
+      ref={ref}
+      aria-label="Phantom"
+      className={cx(styles.root, className)}
+      data-theme="dark"
+      data-material="satin"
+      data-satin="titi"
+      data-view={open ? 'open' : hasLine ? 'line' : 'rest'}
+    >
       <div className={cx(instrument.instrument, styles.surface)} data-sheet="">
         <div className={styles.grow}>
-          <div className={styles.body} key={view} role={view === 'rest' ? undefined : 'region'} aria-live="polite" aria-label={view === 'rest' ? undefined : 'Lo que pasa ahora'}>
-            {view === 'alert' && (
-              <div className={styles.alerts}>
-                {spread && alerts.length > 1 && (
-                  <div className={styles.caption}>
-                    <span>Te esperan</span>
-                    <Button size="sm" shape="pill" variant="ghost" onPress={() => setSpread(false)}>
-                      Recoger
-                    </Button>
-                  </div>
-                )}
-                {shown.map((alert) => (
-                  <Alert key={alert.id} alert={alert} onAlert={onAlert} onSnooze={alerts.length > 1 ? onSnooze : undefined} />
-                ))}
-              </div>
-            )}
-            {view === 'reply' && exchange && (
-              <div className={styles.exchange}>
-                <ol className={styles.log}>
-                  <Turns turns={exchange} {...steps} />
-                  {busy && exchange.length === 1 && (
-                    <li className={styles.turn} data-role="phantom">
-                      <p className={cx(styles.text, styles.thinking)}>Pensando…</p>
-                    </li>
+          <div className={styles.body} key={open ? 'open' : 'line'}>
+            {open ? (
+              <div className={styles.talk} role="region" aria-label="Conversación con Phantom">
+                <div className={styles.scroll}>
+                  {alerts.length > 0 && (
+                    <section className={styles.group} aria-label="Te esperan">
+                      <h3 className={styles.caption}>Te esperan</h3>
+                      {alerts.map((alert) => (
+                        <Alert key={alert.id} alert={alert} onAlert={onAlert} onSnooze={alerts.length > 1 ? onSnooze : undefined} />
+                      ))}
+                    </section>
                   )}
-                </ol>
-                {onDismiss && !busy && <IconButton className={styles.close} icon="x" size="sm" shape="pill" aria-label="Cerrar la respuesta" onPress={onDismiss} />}
-              </div>
-            )}
-            {view === 'history' && (
-              <div className={styles.exchange}>
-                <div className={styles.caption}>
-                  <span>Historial</span>
+                  {filled.map((group) => (
+                    <section key={group.id} className={styles.group} aria-label={group.label}>
+                      <h3 className={styles.caption}>{group.label}</h3>
+                      <div className={styles.rows}>
+                        {group.rows.map((row) => (
+                          <Row
+                            key={row.id}
+                            icon={row.icon}
+                            status={row.status}
+                            live={row.status === 'working'}
+                            meta={row.meta}
+                            isSelected={row.id === selectedId}
+                            onChange={() => onSelect?.(row.id)}
+                          >
+                            {row.title}
+                          </Row>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                  {turns.length > 0 && (
+                    <section className={styles.group} aria-label="Lo que has pedido">
+                      <h3 className={styles.caption}>Lo que has pedido</h3>
+                      <ol className={styles.log}>
+                        <Turns turns={turns} {...steps} />
+                        {busy && turns.at(-1)?.role === 'user' && (
+                          <li className={styles.turn} data-role="phantom">
+                            <p className={cx(styles.text, styles.thinking)}>Pensando…</p>
+                          </li>
+                        )}
+                      </ol>
+                    </section>
+                  )}
+                  {alerts.length === 0 && filled.length === 0 && turns.length === 0 && (
+                    <p className={cx(styles.text, styles.thinking, styles.empty)}>Nada en marcha. Escribe abajo o usa / para los comandos.</p>
+                  )}
                 </div>
-                {turns.length > 0 ? (
-                  <ol className={cx(styles.log, styles.scroll)}>
-                    <Turns turns={turns} {...steps} />
-                  </ol>
-                ) : (
-                  <p className={cx(styles.text, styles.thinking)}>Aún no has pedido nada. Escribe abajo o usa / para los comandos.</p>
-                )}
-                <IconButton className={styles.close} icon="chevron-down" size="sm" shape="pill" aria-label="Cerrar el historial" onPress={() => setHistoryOpen(false)} />
+                {footer && <footer className={styles.footer}>{footer}</footer>}
               </div>
+            ) : (
+              hasLine && (
+                <Line
+                  alert={alerts[0]}
+                  more={alerts.length - 1}
+                  exchange={exchange}
+                  busy={busy}
+                  onAlert={onAlert}
+                  onOpen={() => setOpen(true)}
+                  onDismiss={onDismiss}
+                  onApprove={onApprove}
+                  onReject={onReject}
+                />
+              )
             )}
           </div>
         </div>
@@ -298,18 +425,19 @@ export function Phantom({
           <button
             type="button"
             className={styles.titi}
-            aria-label={historyOpen ? 'Cerrar el historial de Phantom' : 'Historial de Phantom'}
-            aria-expanded={historyOpen}
-            onClick={() => setHistoryOpen((open) => !open)}
+            aria-label={open ? 'Cerrar la conversación con Phantom' : 'Abrir la conversación con Phantom'}
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
           >
             <Titi size="md" mood={face} live={face === 'working'} dot={false} />
           </button>
-          {busy && voice != null && (
+          {busy && voice != null && open && (
             <span className={styles.voice} role="status">
               {voice}
             </span>
           )}
           {composer}
+          {open && <IconButton icon="chevron-down" shape="pill" aria-label="Cerrar la conversación" onPress={() => setOpen(false)} />}
         </div>
       </div>
     </section>

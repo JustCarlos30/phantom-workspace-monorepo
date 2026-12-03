@@ -6,13 +6,12 @@ import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
 import { commandOf } from './commands';
 import { CommandProvider, type CommandHandlers } from './CommandProvider';
 import { Composer, PHANTOM_TARGET } from './Composer';
-import { busySessions, mapItems as someMapItems, projects, providers, sessions as someSessions, type MapItem } from './fixtures';
+import { busySessions, MAP_KIND, mapItems as someMapItems, projects, providers, sessions as someSessions, type MapItem } from './fixtures';
 import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
-import { needsYou, type SidebarSession } from './model';
-import { Phantom, type PhantomAlert, type PhantomStep, type PhantomTurn } from './Phantom';
+import { needsYou, SIDEBAR_AGENT_ICON, type SidebarSession } from './model';
+import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomStep, type PhantomTurn } from './Phantom';
 import { alertOf, demoHistory, demoReply, type DemoStep } from './phantomDemo';
-import { SessionRail } from './SessionRail';
 import { bindCanvasView, TopBar } from './TopBar';
 
 type Scene = 'vacia' | 'trabajando' | 'cargada';
@@ -25,6 +24,8 @@ interface MesaProps {
   /** Tono del satín de los instrumentos. Neutro: el índigo es solo de Phantom. */
   tone?: Tone;
   start?: Start;
+  /** Abre con la conversación a la vista. */
+  open?: boolean;
 }
 
 const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
@@ -42,12 +43,12 @@ const calm = (list: SidebarSession[]): SidebarSession[] =>
   list.map((session) => (needsYou(session) ? { ...session, status: 'working', word: undefined } : session));
 
 /**
- * La mesa: el lienzo ocupa toda la ventana y es el único fondo. Encima flotan los instrumentos, en neutro:
- * sesiones (¿quién trabaja?) y barra superior (¿dónde estoy?). Abajo, en el centro, Phantom: el corazón, lo
- * único con el índigo de Titi. Lo que escribes va a él, actúa en la mesa con los mismos comandos que tú y
- * te cuenta lo que se bloquea sin que preguntes.
+ * La mesa: el lienzo ocupa toda la ventana y es el único fondo. Arriba, la barra superior en neutro (¿dónde
+ * estoy?). Abajo, en el centro, Phantom: el corazón, lo único con el índigo de Titi. Sin barra lateral: quién
+ * trabaja y qué te espera vive dentro de la conversación. Lo que escribes va a él, actúa en la mesa con los
+ * mismos comandos que tú y te cuenta lo que se bloquea sin que preguntes.
  */
-function Mesa({ scene, material, tone = 'neutral', start = 'avisos' }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
@@ -220,6 +221,20 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos' }: MesaProps
   };
 
   const items = scene === 'vacia' ? created : [...someMapItems, ...created];
+  /* Lo que vivía en la barra lateral, dentro de la conversación. Lo que te necesita no va aquí: son los avisos. */
+  const sessionRow = (session: SidebarSession) => ({
+    id: session.id,
+    title: session.title,
+    icon: SIDEBAR_AGENT_ICON[session.agent],
+    status: session.status,
+    meta: session.plan ? `${session.plan.done} de ${session.plan.total}` : session.duration,
+  });
+  const groups: PhantomGroup[] = [
+    { id: 'working', label: 'Trabajando', rows: list.filter((session) => session.status === 'working').slice(0, 6).map(sessionRow) },
+    { id: 'rest', label: 'En reposo', rows: list.filter((session) => !needsYou(session) && session.status !== 'working').slice(0, 6).map(sessionRow) },
+    { id: 'map', label: 'En el lienzo', rows: items.map((item) => ({ id: item.id, title: item.title, icon: MAP_KIND[item.kind].icon })) },
+  ];
+  const usage = providers.map((provider) => (provider.connected && provider.percent != null ? `${provider.label} ${provider.percent} %` : `${provider.label} sin conectar`)).join(' · ');
 
   return (
     <CommandProvider handlers={handlers}>
@@ -236,15 +251,6 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos' }: MesaProps
           workspace={{ ...workspace, name: project.name, branch: project.branch }}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
-        <SessionRail
-          className={styles.rail}
-          projects={projects}
-          sessions={list}
-          mapItems={items}
-          providers={providers}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-        />
         <TopBar
           className={styles.top}
           projects={projects}
@@ -256,11 +262,16 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos' }: MesaProps
         />
         <Phantom
           className={styles.phantom}
+          defaultOpen={open}
           alerts={alerts}
           turns={turns}
           focusId={focusId}
           busy={busy}
           voice={doing}
+          groups={groups}
+          selectedId={selectedId}
+          onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
+          footer={usage}
           onAlert={onAlert}
           onSnooze={(id) => setAlerts((all) => [...all.filter((a) => a.id !== id), ...all.filter((a) => a.id === id)])}
           onDismiss={() => setFocusId(null)}
@@ -287,26 +298,29 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos' },
+  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
     tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'deep', 'titi'] },
     start: { control: 'inline-radio', options: ['avisos', 'respuesta', 'calma'] },
+    open: { control: 'boolean' },
   },
 } satisfies Meta<typeof Mesa>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Algo te espera: Phantom enseña la cosa al frente y el resto asoma detrás. A los 8 s se bloquea otra. */
+/** Algo te espera: una línea sobre la píldora con el aviso y su botón. A los 8 s se bloquea otra. Titi abre la conversación. */
 export const Default: Story = {};
 export const Playground: Story = { args: { scene: 'cargada' } };
+/** Titi abre la conversación: lo que te espera, quién trabaja, qué está en reposo, qué hay en el lienzo y lo que has pedido. */
+export const Conversacion: Story = { args: { open: true, start: 'respuesta' } };
 /** Nada bloqueado: Phantom reposa como un campo con Titi. Escribe «abre una terminal y una nota», o `/`. */
 export const Calma: Story = { args: { start: 'calma' } };
 /** Una respuesta en curso: pasos en la mesa y uno que espera tu aprobación. */
 export const Respuesta: Story = { args: { start: 'respuesta' } };
 /** Proyecto recién abierto. */
 export const Vacia: Story = { args: { scene: 'vacia' } };
-/** Más de veinte sesiones: cada sección muestra unas filas y lo que no cabe se desplaza en la barra. */
+/** Más de veinte sesiones. */
 export const Cargada: Story = { args: { scene: 'cargada' } };

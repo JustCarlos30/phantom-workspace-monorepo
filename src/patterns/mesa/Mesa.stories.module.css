@@ -11,14 +11,6 @@
   min-height: 0;
 }
 
-.rail {
-  position: absolute;
-  top: var(--ph-inset-float);
-  bottom: var(--ph-inset-float);
-  left: var(--ph-inset-float);
-  z-index: var(--ph-z-float);
-}
-
 .top {
   position: absolute;
   top: var(--ph-inset-float);

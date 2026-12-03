@@ -1,5 +1,5 @@
-/* Phantom: la isla. Una sola superficie que crece hacia arriba desde el campo y vuelve a él. Es lo único
-   con el índigo de Titi y con luz propia; los instrumentos de alrededor van en neutro. */
+/* Phantom: la isla. Pequeña: una píldora (Titi y el campo) y, si pasa algo, una sola línea encima. Titi la
+   abre y crece hacia arriba con la conversación. */
 .root {
   display: flex;
   flex-direction: column;
@@ -7,11 +7,6 @@
   width: var(--ph-width-dialog);
   max-width: calc(100vw - var(--ph-inset-window));
   color: var(--ph-ink);
-}
-
-/* Ancla del halo y de la pila. Sin especificidad: quien coloque la isla (absolute, fixed) manda. */
-:where(.root) {
-  position: relative;
 }
 
 /* La superficie es un instrumento más (Instrument.module.css) en satín con el tono de Titi: el material
@@ -83,78 +78,102 @@
   white-space: nowrap;
 }
 
-/* ---------- La pila: lo que asoma detrás ---------- */
+/* ---------- La línea: un aviso o lo que hace ahora, en una fila ---------- */
 
-.peeks {
-  position: relative;
-  display: block;
-  height: var(--ph-space-32);
-  margin: 0;
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-height: var(--ph-size-control);
+  padding: var(--ph-space-6) var(--ph-space-6) 0 var(--ph-inset-group);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+/* El texto de la línea abre la conversación: ahí está entero. */
+.line-text {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
   padding: 0;
   border: 0;
+  border-radius: var(--ph-radius-control);
   background: none;
   color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-/* Cada capa sigue por detrás de la isla: solo asoma su borde de arriba. */
-.peek {
-  position: absolute;
-  inset: var(--ph-space-8) var(--ph-space-16) calc(var(--ph-radius-window) * -1);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  box-sizing: border-box;
-  padding-top: var(--ph-space-4);
-  border-radius: var(--ph-radius-window) var(--ph-radius-window) 0 0;
-  transition: transform var(--ph-duration-control) var(--ph-ease-out), filter var(--ph-duration-control) var(--ph-ease-out);
+.line-text > * {
+  flex: none;
 }
 
-/* Más lejos: más arriba, más estrecho y más apagado. */
-.peek[data-depth="1"] {
-  filter: brightness(0.85);
-}
-
-.peek[data-depth="2"] {
-  inset: 0 var(--ph-space-32) calc(var(--ph-radius-window) * -1);
-  filter: brightness(0.7);
-}
-
-.peek-label {
-  max-width: 70%;
+.line-text > :last-child {
+  flex: 0 1 auto;
   overflow: hidden;
-  color: var(--ph-ink-2);
-  font: var(--ph-type-micro);
-  letter-spacing: var(--ph-tracking-micro);
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.peeks:hover .peek[data-depth="1"] {
-  transform: translateY(calc(var(--ph-space-4) * -1));
-  filter: brightness(1);
-}
-
-.peeks:hover .peek[data-depth="2"] {
-  transform: translateY(calc(var(--ph-space-6) * -1));
-}
-
-.peeks:hover .peek-label {
-  color: var(--ph-ink);
-}
-
-.peeks:focus-visible {
-  outline: none;
-}
-
-.peeks:focus-visible .peek[data-depth="1"] {
+.line-text:focus-visible {
   outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
   outline-offset: var(--ph-focus-ring-offset);
 }
 
-/* ---------- Avisos: la cosa, no la cuenta ---------- */
+.line-strong {
+  color: var(--ph-ink);
+}
 
-.alerts {
+.line-quiet {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  transition: color var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.line-mono {
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.line-text:hover .line-quiet {
+  color: var(--ph-ink);
+}
+
+/* La palabra del estado, en su color de texto: color y palabra, nunca solo color. */
+.word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  color: var(--ph-sys-yellow-text);
+}
+
+[data-status="error"] .word {
+  color: var(--ph-sys-red-text);
+}
+
+/* ---------- Abierta: la conversación, que es también la mesa ---------- */
+
+.talk {
+  display: flex;
+  flex-direction: column;
+}
+
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  max-height: 56vh;
+  padding: var(--ph-inset-menu);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.group {
   display: flex;
   flex-direction: column;
 }
@@ -162,22 +181,32 @@
 .caption {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: var(--ph-size-control-sm);
-  padding: var(--ph-space-8) var(--ph-space-8) 0 var(--ph-inset-panel);
+  height: var(--ph-size-row);
+  margin: 0;
+  padding: 0 var(--ph-inset-row);
   color: var(--ph-ink-3);
   font: var(--ph-type-micro);
   letter-spacing: var(--ph-tracking-micro);
 }
 
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.empty {
+  padding: var(--ph-inset-row);
+}
+
+/* Un aviso entero: quién, qué pide y cómo se resuelve. Separados por una línea, no por cajas. */
 .alert {
   display: flex;
   flex-direction: column;
-  gap: var(--ph-space-6);
-  padding: var(--ph-inset-group) var(--ph-inset-group) var(--ph-space-8) var(--ph-inset-panel);
+  gap: var(--ph-space-4);
+  padding: var(--ph-space-8) var(--ph-space-4) var(--ph-space-8) var(--ph-inset-row);
 }
 
-/* Varios a la vista: los separa una línea de luz, no una caja. */
 .alert + .alert {
   border-top: var(--ph-line) solid var(--ph-border);
 }
@@ -186,9 +215,9 @@
   display: flex;
   align-items: center;
   gap: var(--ph-gap-inline);
-  color: var(--ph-ink-2);
-  font: var(--ph-type-support);
-  letter-spacing: var(--ph-tracking-support);
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
 }
 
 .alert-title {
@@ -200,65 +229,53 @@
 .alert-meta {
   flex: none;
   margin-left: auto;
+  padding-right: var(--ph-space-8);
   color: var(--ph-ink-3);
+  font: var(--ph-type-support);
 }
 
-/* Lo que pide es el contenido: va grande, en tinta. La palabra del estado lo abre, en su color. */
-.ask {
-  margin: 0;
-  font: var(--ph-type-headline);
-  letter-spacing: var(--ph-tracking-headline);
-  text-wrap: balance;
-}
-
-.word {
-  display: inline-flex;
+.alert-foot {
+  display: flex;
   align-items: center;
-  gap: var(--ph-space-4);
-  margin-right: var(--ph-gap-inline);
-  color: var(--ph-sys-yellow-text);
-  vertical-align: bottom;
+  gap: var(--ph-gap-inline);
 }
 
-.alert[data-status="error"] .word {
-  color: var(--ph-sys-red-text);
+.ask {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+}
+
+.ask .word {
+  margin-right: var(--ph-gap-inline);
+  vertical-align: bottom;
 }
 
 .actions {
   display: flex;
   flex: none;
-  justify-content: flex-end;
   gap: var(--ph-space-4);
 }
 
-/* ---------- Conversación: lo que hace en la mesa ---------- */
-
-.exchange {
-  position: relative;
-  display: flex;
-  flex-direction: column;
+.footer {
+  padding: var(--ph-space-8) var(--ph-inset-group);
+  border-top: var(--ph-line) solid var(--ph-border);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
 }
 
-.close {
-  position: absolute;
-  top: var(--ph-space-8);
-  right: var(--ph-space-8);
-}
+/* ---------- Lo que has pedido ---------- */
 
 .log {
   display: flex;
   flex-direction: column;
   gap: var(--ph-gap-related);
   margin: 0;
-  padding: var(--ph-inset-group) var(--ph-space-48) var(--ph-space-8) var(--ph-inset-panel);
+  padding: var(--ph-space-4) var(--ph-inset-row) var(--ph-space-8);
   list-style: none;
-}
-
-.scroll {
-  max-height: 46vh;
-  padding-top: var(--ph-space-8);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .turn {
@@ -286,12 +303,7 @@
 }
 
 .thinking {
-  padding: var(--ph-space-4) var(--ph-space-48) var(--ph-space-8) 0;
   color: var(--ph-ink-3);
-}
-
-.exchange > .thinking {
-  padding-left: var(--ph-inset-panel);
 }
 
 .steps {
@@ -386,7 +398,7 @@
 @media (prefers-reduced-motion: reduce) {
   .grow,
   .titi,
-  .peek {
+  .line-quiet {
     transition: none;
   }
 
