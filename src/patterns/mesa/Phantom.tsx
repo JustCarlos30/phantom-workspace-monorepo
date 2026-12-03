@@ -438,6 +438,7 @@ export function Phantom({
           <Tooltip content={onVoice ? (listening ? 'Dejar de hablar' : talk.label) : 'Conversación'} shortcut={onVoice ? talk.shortcut : undefined}>
             <AriaButton
               className={styles.titi}
+              data-voice-origin=""
               aria-label={onVoice ? talk.label : 'Conversación con Phantom'}
               aria-pressed={onVoice ? listening : undefined}
               onPress={onVoice ?? (() => setOpen((value) => !value))}

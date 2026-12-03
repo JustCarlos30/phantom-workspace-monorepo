@@ -70,6 +70,17 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const timers = useRef<number[]>([]);
   const mesa = useRef<HTMLDivElement>(null);
   const voice = useVoice(mesa, listening ? 'abre una terminal y llévame al canvas' : undefined);
+
+  /* El vórtice cae hacia Titi: al empezar a escuchar se anota dónde está. */
+  useEffect(() => {
+    const root = mesa.current;
+    const origin = root?.querySelector('[data-voice-origin]');
+    if (!voice.listening || !root || !origin) return;
+    const box = root.getBoundingClientRect();
+    const at = origin.getBoundingClientRect();
+    root.style.setProperty('--voice-x', `${at.left + at.width / 2 - box.left}px`);
+    root.style.setProperty('--voice-y', `${at.top + at.height / 2 - box.top}px`);
+  }, [voice.listening]);
   /** Lo que hará cada paso que espera aprobación o que lleva a un sitio del lienzo. */
   const pendingActions = useRef(new Map<string, () => void>(start === 'respuesta' ? [['h4a', () => stopSession('s1')]] : []));
 
@@ -334,7 +345,7 @@ export const Default: Story = {};
 export const Playground: Story = { args: { scene: 'cargada' } };
 /** Titi abre la conversación: lo que te espera, quién trabaja, qué está en reposo, qué hay en el lienzo y lo que has pedido. */
 export const Conversacion: Story = { args: { open: true, start: 'respuesta' } };
-/** Hablando con Phantom (pulsa a Titi o la tecla V): un canto de luz recorre toda la mesa, como Siri, y el campo escribe lo que oye. Con micrófono real sigue tu volumen. */
+/** Hablando con Phantom (pulsa a Titi o la tecla V): un vórtice de luz cae desde el borde de la mesa hacia Titi y el campo escribe lo que oye. Con micrófono real sigue tu volumen. */
 export const Escuchando: Story = { args: { start: 'calma', listening: true } };
 /** Nada bloqueado: Phantom reposa como un campo con Titi. Escribe «abre una terminal y una nota», o `/`. */
 export const Calma: Story = { args: { start: 'calma' } };

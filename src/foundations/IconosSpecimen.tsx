@@ -46,6 +46,7 @@ const NOMBRES: Record<IconName, string> = {
   lock: 'Candado',
   download: 'Descargar',
   'chevron-up': 'Flecha arriba',
+  'arrow-up': 'Enviar',
   'chevron-left': 'Flecha izquierda',
   minus: 'Quitar',
   refresh: 'Actualizar',
@@ -70,7 +71,7 @@ const NOMBRES: Record<IconName, string> = {
 const GRUPOS: { title: string; items: IconName[] }[] = [
   {
     title: 'Navegación y archivos',
-    items: ['folder', 'file', 'inbox', 'external', 'sidebar', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right'],
+    items: ['folder', 'file', 'inbox', 'external', 'sidebar', 'arrow-up', 'chevron-up', 'chevron-down', 'chevron-left', 'chevron-right'],
   },
   { title: 'Git y código', items: ['branch', 'terminal', 'code'] },
   { title: 'Lienzo y proveedores', items: ['layers', 'browser', 'note', 'plug', 'activity', 'gauge'] },

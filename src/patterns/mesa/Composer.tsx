@@ -6,7 +6,7 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Kbd } from '../../components/Kbd/Kbd';
 import { PopoverPanel } from '../../components/Popover/Popover';
 import { cx } from '../../components/cx';
-import { commandsFor, type Command, type CommandId } from './commands';
+import { commandOf, commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import styles from './Composer.module.css';
 
@@ -73,6 +73,8 @@ export function Composer({
     () => commandsFor('composer').filter((command) => onCommand != null || commands?.can(command.id)),
     [commands, onCommand],
   );
+  /* El atajo de hablar se enseña en el propio campo, si la mesa sabe escuchar. */
+  const talk = commands?.can('voice.toggle') ? commandOf('voice.toggle').shortcut : undefined;
   const matches = query == null ? [] : available.filter((command) => command.label.toLowerCase().includes(query));
 
   const send = () => {
@@ -116,7 +118,7 @@ export function Composer({
         allowsCustomValue
         menuTrigger="input"
       >
-        <Input ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : 'Pide o busca…  / comandos'} onKeyDown={onKeyDown} />
+        <Input ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : `Pide o busca…  / comandos${talk ? `  ${talk} hablar` : ''}`} onKeyDown={onKeyDown} />
         <PopoverPanel placement="top start" className={styles.popover}>
           <ListBox<Command> className={styles.list}>
             {(command) => (
@@ -130,7 +132,7 @@ export function Composer({
         </PopoverPanel>
       </ComboBox>
       <IconButton
-        icon={busy ? 'stop' : 'chevron-up'}
+        icon={busy ? 'stop' : 'arrow-up'}
         variant={text.trim() && query == null ? 'secondary' : 'ghost'}
         shape="pill"
         size="sm"

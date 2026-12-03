@@ -1,21 +1,23 @@
-/* El aura de la voz, con el formato de Siri: un canto de luz que recorre el borde de toda la mesa y late
-   con la voz, y su resplandor hacia dentro. Los colores son los de sistema que ya existen, girando.
-   --voice-level (0–1) lo hereda de quien monta la mesa: ensancha el canto y abre el resplandor. */
-@property --aura-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
+/* El aura de la voz: un vórtice. Anillos de luz nacen en el borde de la mesa y caen girando hacia Titi,
+   que es quien escucha; al callar, todo se recoge en él. Los colores son los de sistema que ya existen.
+   --voice-x / --voice-y (dónde está Titi) y --voice-level (0–1) los hereda de quien monta la mesa. */
 .root {
   --aura-level: var(--voice-level, 0);
+  --aura-x: var(--voice-x, 50%);
+  --aura-y: var(--voice-y, 100%);
   --aura-light: conic-gradient(
-    from var(--aura-angle),
-    var(--ph-sys-purple),
-    var(--ph-sys-blue),
-    var(--ph-sys-cyan),
-    var(--ph-sys-pink),
-    var(--ph-sys-purple)
+    transparent,
+    var(--ph-sys-purple) 10%,
+    transparent 20%,
+    transparent 28%,
+    var(--ph-sys-blue) 36%,
+    transparent 46%,
+    transparent 52%,
+    var(--ph-sys-cyan) 60%,
+    transparent 70%,
+    transparent 78%,
+    var(--ph-sys-pink) 88%,
+    transparent
   );
 
   position: absolute;
@@ -27,58 +29,71 @@
 }
 
 .root[data-active] {
-  opacity: 1;
+  opacity: calc(0.3 + var(--aura-level) * 0.4);
 }
 
-/* Las dos capas son anillos: el degradado solo se ve en su relleno (la máscara vacía el centro). */
-.root::before,
-.root::after {
+/* Todo el remolino se recoge en Titi al callar y sale de él al empezar. */
+.swirl {
   position: absolute;
   inset: 0;
+  transform-origin: var(--aura-x) var(--aura-y);
+  scale: 0;
+  transition: scale var(--ph-duration-float) var(--ph-ease-out);
+}
+
+.root[data-active] .swirl {
+  scale: 1;
+}
+
+/* Un anillo: brazos de luz en corona. Quieto, cada uno más adentro que el anterior (--aura-i, 0–5). */
+.ring {
+  position: absolute;
+  top: var(--aura-y);
+  left: var(--aura-x);
+  width: 240vmax;
+  height: 240vmax;
+  border-radius: var(--ph-radius-pill);
   background: var(--aura-light);
-  content: "";
-  mask:
-    linear-gradient(var(--ph-ink) 0 0) content-box exclude,
-    linear-gradient(var(--ph-ink) 0 0);
-  transition: padding var(--ph-duration-press) linear, opacity var(--ph-duration-press) linear;
+  translate: -50% -50%;
+  rotate: calc(var(--aura-i) * 47deg);
+  scale: calc(1 - var(--aura-i) / 6);
+  mask: radial-gradient(closest-side, transparent 64%, var(--ph-ink) 78%, transparent 92%);
 }
 
-/* El canto: fino y nítido, pegado al borde. */
-.root::before {
-  padding: calc(var(--ph-space-2) + var(--aura-level) * var(--ph-space-4));
+.root[data-active] .ring {
+  animation: aura-sink 4.2s cubic-bezier(0.5, 0, 0.9, 0.6) infinite;
+  animation-delay: calc(var(--aura-i) * -0.7s);
 }
 
-/* El resplandor: la misma luz, que entra en la mesa y se desvanece. No se desenfoca (la máscara recortaría
-   el desenfoque en un marco duro): la máscara misma es el desvanecido, desde cada borde hacia dentro. */
-.root::after {
-  --aura-reach: calc(var(--ph-space-16) + var(--aura-level) * var(--ph-space-32));
+/* Cae hacia dentro girando, cada vez más deprisa, y se apaga al llegar. */
+@keyframes aura-sink {
+  0% {
+    opacity: 0;
+    rotate: calc(var(--aura-i) * 47deg);
+    scale: 1;
+  }
 
-  padding: 0;
-  opacity: calc(0.5 + var(--aura-level) * 0.4);
-  mask:
-    linear-gradient(to right, var(--ph-ink), transparent var(--aura-reach), transparent calc(100% - var(--aura-reach)), var(--ph-ink)),
-    linear-gradient(to bottom, var(--ph-ink), transparent var(--aura-reach), transparent calc(100% - var(--aura-reach)), var(--ph-ink));
-}
+  18% {
+    opacity: 1;
+  }
 
-.root[data-active]::before,
-.root[data-active]::after {
-  animation: aura-turn 6s linear infinite;
-}
+  80% {
+    opacity: 1;
+  }
 
-@keyframes aura-turn {
-  to {
-    --aura-angle: 360deg;
+  100% {
+    opacity: 0;
+    rotate: calc(var(--aura-i) * 47deg + 300deg);
+    scale: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .root::before,
-  .root::after {
+  .swirl {
     transition: none;
   }
 
-  .root[data-active]::before,
-  .root[data-active]::after {
+  .root[data-active] .ring {
     animation: none;
   }
 }
