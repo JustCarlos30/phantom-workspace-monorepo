@@ -152,7 +152,8 @@
 
   --ph-ambient-near: 20%;
   --ph-satin-tint: 7%;
-  --ph-satin-base: color-mix(in oklab, var(--ph-bg-elevated) 55%, var(--ph-canvas));
+  /* Misma regla que en claro: lo que flota parte del plano elevado, nunca por debajo de él. */
+  --ph-satin-base: var(--ph-bg-elevated);
   /* Índigo profundo del fondo del icono de Titi (#1a1830). */
   --ph-satin-titi: oklch(0.23 0.05 287);
   --ph-satin-ambient-amount: 18%;
@@ -499,11 +500,13 @@
   --ph-radius-pill: 9999px;
 }
 
-/* Elevación, cuatro planos:
-   hundido  → --ph-well
-   plano    → --ph-surface + --ph-border
+/* Elevación, cuatro planos. En oscuro la altura se lee por la luz: cada plano es más claro que el de
+   debajo, y nada que flota puede ser más oscuro que lo que tiene debajo.
+   hundido  → --ph-well (terminales, campos de formulario)
+   plano    → --ph-surface + --ph-border; sobre el lienzo, --ph-surface + --ph-shadow-raised (los nodos)
    elevado  → --ph-bg-elevated + --ph-shadow-raised (sombra corta de contacto)
-   flotante → vidrio + --ph-shadow-float (larga y suave más contacto)
+   flotante → vidrio o satín (que parte de --ph-bg-elevated) + --ph-shadow-float (larga, con contorno)
+   Un campo dentro de lo que flota no abre un pozo: va en relleno (--ph-fill, translúcido en data-sheet).
    Lo flotante nace a --ph-float-offset de su origen. */
 :root {
   --ph-float-offset: 6px;
@@ -517,7 +520,8 @@
 
 [data-theme="dark"] {
   --ph-shadow-raised: 0 1px 2px oklch(0 0 0 / 0.5), 0 0 0 1px oklch(1 0 0 / 0.04);
-  --ph-shadow-float: 0 18px 44px oklch(0 0 0 / 0.5), 0 2px 6px oklch(0 0 0 / 0.4);
+  /* Sobre casi negro la sombra sola no se ve: un contorno oscuro por fuera separa lo que flota. */
+  --ph-shadow-float: 0 0 0 1px oklch(0 0 0 / 0.6), 0 18px 44px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.4);
 }
 
 /* Foco y selección. El aro es solo de teclado; el campo marca foco con borde fino. */

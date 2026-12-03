@@ -1,0 +1,424 @@
+/* Phantom: la isla. Pequeña: una píldora (Titi y el campo) y, si pasa algo, una sola línea encima. Titi la
+   abre y crece hacia arriba con la conversación. */
+.root {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--ph-width-dialog);
+  max-width: calc(100vw - var(--ph-inset-window));
+  color: var(--ph-ink);
+}
+
+/* La superficie es un instrumento más (Instrument.module.css) en satín con el tono de Titi: el material
+   y la sombra son los del sistema; aquí solo la forma. */
+
+/* Espacios por regla: la superficie lleva el relleno de las barras de la mesa (el de la barra superior) y
+   separa con gap; nada de dentro lleva margen. */
+.surface {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ph-inset-sidebar);
+  border-radius: var(--ph-radius-window);
+}
+
+/* Crece en altura sin saltos: la fila pasa de 0 a su contenido. */
+.grow {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--ph-duration-float) var(--ph-ease-out);
+}
+
+.root:not([data-view="rest"]) .grow {
+  grid-template-rows: 1fr;
+}
+
+.body {
+  min-height: 0;
+  overflow: hidden;
+  animation: rise var(--ph-duration-float) var(--ph-ease-out);
+}
+
+/* ---------- La barra: Titi y el campo ---------- */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+}
+
+.titi {
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ph-radius-pill);
+  background: none;
+  cursor: pointer;
+  outline: none;
+  transition: transform var(--ph-duration-control) var(--ph-ease-spring);
+}
+
+.titi:hover {
+  transform: scale(1.06);
+}
+
+.titi[data-pressed] {
+  transform: scale(var(--ph-press-scale));
+}
+
+.titi[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+/* Te escucha: Titi se adelanta y late con tu voz (--voice-level lo escribe quien monta la mesa). */
+.root[data-listening] .titi {
+  transform: scale(calc(1.12 + var(--voice-level, 0) * 0.18));
+}
+
+.doing {
+  flex: none;
+  max-width: var(--ph-measure-branch);
+  overflow: hidden;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- La línea: un aviso o lo que hace ahora, en una fila ---------- */
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: content-box;
+  height: var(--ph-size-control);
+  padding: 0 0 var(--ph-gap-inline);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+/* El texto de la línea abre la conversación: ahí está entero. */
+.line-text {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.line-text > * {
+  flex: none;
+}
+
+.line-text > :last-child {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.line-text:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.line-strong {
+  color: var(--ph-ink);
+}
+
+.line-quiet {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  transition: color var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.line-mono {
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.line-text:hover .line-quiet {
+  color: var(--ph-ink);
+}
+
+/* La palabra del estado, en su color de texto: color y palabra, nunca solo color. */
+.word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-stack);
+  color: var(--ph-sys-yellow-text);
+}
+
+[data-status="error"] .word {
+  color: var(--ph-sys-red-text);
+}
+
+/* ---------- Abierta: la conversación, que es también la mesa ---------- */
+
+/* Se separa de la barra con la misma separación que hay entre sus grupos. */
+.talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding-bottom: var(--ph-gap-related);
+}
+
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  max-height: 56vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  /* Sin barra a la vista (como las pestañas): que hay más lo dice el contenido, que se desvanece en los
+     bordes. Se desplaza con rueda, gesto y teclado. */
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, var(--ph-ink) var(--ph-gap-related), var(--ph-ink) calc(100% - var(--ph-gap-group)), transparent);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  height: var(--ph-size-row);
+  margin: 0;
+  padding: 0 var(--ph-inset-row);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.empty {
+  padding: var(--ph-inset-row);
+}
+
+/* Un aviso entero: quién, qué pide y cómo se resuelve. Separados por una línea, no por cajas. */
+.alert {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-gap-related) 0 var(--ph-gap-related) var(--ph-inset-row);
+}
+
+.alert + .alert {
+  border-top: var(--ph-line) solid var(--ph-border);
+}
+
+.alert-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.alert-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert-meta {
+  flex: none;
+  padding-right: var(--ph-inset-row);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+}
+
+.alert-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.ask {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+}
+
+.ask .word {
+  vertical-align: bottom;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--ph-gap-stack);
+}
+
+.footer {
+  padding: var(--ph-gap-related) var(--ph-inset-row) 0;
+  border-top: var(--ph-line) solid var(--ph-border);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+/* ---------- Lo que has pedido ---------- */
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  margin: 0;
+  padding: 0 var(--ph-inset-row);
+  list-style: none;
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.text {
+  margin: 0;
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  white-space: pre-wrap;
+}
+
+/* Lo tuyo: en tinta suave tras «›». Un registro, no burbujas. */
+.turn[data-role="user"] .text {
+  color: var(--ph-ink-2);
+}
+
+.turn[data-role="user"] .text::before {
+  color: var(--ph-ink-3);
+  content: "› ";
+}
+
+.thinking {
+  color: var(--ph-ink-3);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.step-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--ph-size-row);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  background: none;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  text-align: start;
+}
+
+.step-button {
+  cursor: pointer;
+}
+
+.step-button:hover {
+  background: var(--ph-sheet-hover);
+  color: var(--ph-ink);
+}
+
+.step-button:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.step-text {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.step-verb {
+  flex: none;
+  color: var(--ph-ink);
+}
+
+/* El objeto (ruta, URL, título) en mono: es un nombre, no una frase. */
+.step-label {
+  overflow: hidden;
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mark {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+}
+
+.step[data-status="error"] .step-row {
+  color: var(--ph-sys-red-text);
+}
+
+.step[data-status="rejected"] .step-label {
+  color: var(--ph-ink-3);
+  text-decoration: line-through;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ph-float-offset));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grow,
+  .titi,
+  .line-quiet {
+    transition: none;
+  }
+
+  .body {
+    animation: none;
+  }
+}

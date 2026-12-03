@@ -1,0 +1,52 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as ComposerStories from './Composer.stories';
+
+<Meta of={ComposerStories} />
+
+<Title />
+
+## Propósito y estado
+
+El campo de Phantom responde **¿qué pido?** Texto libre es un prompt para su destino; `/` abre los comandos del registro que valen ahora.
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Un destino delante.** Por defecto, Phantom (sin icono: su presencia es Titi). Con una sesión elegida, el campo le habla a ella y la × lo devuelve a Phantom.
+- **`/` es el registro.** La lista son los comandos de la superficie `composer` (ADR 0007): los mismos que Phantom puede ejecutar en la mesa, con su nombre, icono y atajo. Con `onCommand` se ofrecen todos; sin él, dentro de un `CommandProvider`, solo los que tienen manejador.
+- **La voz no es del campo.** Se le habla a Titi; el campo solo enseña la tecla («V hablar», si la mesa sabe escuchar), dice «Te escucho…» y escribe lo que se oye, que queda para corregir o enviar.
+- **En relleno, no en pozo.** Dentro de lo que flota el campo es `--ph-fill`, translúcido, y deja ver el material.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** se monta `Phantom`: va en su prop `composer`.
+- **No usar cuando:** hace falta un campo de formulario (`TextField`) o un buscador de una lista.
+
+## Anatomía
+
+1. Destino: a quién va lo que escribes.
+2. Campo: `ComboBox`; con `/`, la lista de comandos sale hacia arriba.
+3. Enviar: flecha hacia arriba; en relleno cuando hay texto. Mientras Phantom responde, espera.
+
+## Variantes y estados
+
+<Stories />
+
+## Accesibilidad
+
+- **Nombre:** «Pide a Phantom o escribe / para un comando» (con el destino que toque).
+- **Teclado:** Enter envía; con `/`, flechas y Enter eligen un comando; Escape con el campo vacío lo suelta.
+
+## Props
+
+<ArgTypes of={ComposerStories} />
+
+## Tokens usados
+
+- Color: `--ph-fill`, `--ph-ink`, `--ph-ink-2`, `--ph-ink-3`, `--ph-sheet-hover`, `--ph-sheet-press`, `--ph-sheet-relief`, `--ph-focus-ring`.
+- Medidas: `--ph-size-control`, `--ph-size-row`, `--ph-inset-control`, `--ph-inset-menu`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-radius-pill`, `--ph-radius-group`, `--ph-width-popover`, `--ph-width-menu`, `--ph-measure-branch`.
+- Tipografía: `--ph-type-control`, `--ph-type-support`.

@@ -2,7 +2,7 @@
    para que tinta, borde y brillo salgan del oscuro. Más opaco que el vidrio de un menú: el texto
    micro se lee sobre cualquier fondo. */
 .root {
-  --tooltip-shadow: var(--ph-glass-highlight), var(--ph-shadow-raised);
+  --tooltip-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
   --tooltip-origin: center;
 
   display: inline-flex;
@@ -21,6 +21,11 @@
   letter-spacing: var(--ph-tracking-micro);
   backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
   transform-origin: var(--trigger-anchor-point, var(--tooltip-origin));
+}
+
+/* Sobre Phantom, la etiqueta es de su material: el índigo de Titi, un paso más claro porque flota encima. */
+.root[data-satin="titi"] {
+  background: color-mix(in oklab, var(--ph-ink) 9%, var(--ph-satin-titi));
 }
 
 @supports not (backdrop-filter: blur(1px)) {

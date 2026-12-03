@@ -9,14 +9,7 @@
   position: absolute;
   inset: 0;
   min-height: 0;
-}
-
-.rail {
-  position: absolute;
-  top: var(--ph-inset-float);
-  bottom: var(--ph-inset-float);
-  left: var(--ph-inset-float);
-  z-index: var(--ph-z-float);
+  transition: filter var(--ph-duration-float) var(--ph-ease-out);
 }
 
 .top {
@@ -27,10 +20,20 @@
   transform: translateX(-50%);
 }
 
-.dock {
+/* El centro de mandos: Phantom (pedir, lo que te necesita) y el dock (crear) conviven abajo, en el centro,
+   a la misma altura y separados como dos grupos. Phantom crece hacia arriba; el dock no se mueve. */
+.command {
   position: absolute;
   bottom: var(--ph-inset-float);
   left: 50%;
   z-index: var(--ph-z-float);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ph-gap-group);
   transform: translateX(-50%);
+}
+
+/* Mientras escucha, el lienzo cede: se apaga un punto y la luz de la voz (VoiceAura) pasa por encima. */
+.mesa[data-listening] .table {
+  filter: brightness(0.7);
 }

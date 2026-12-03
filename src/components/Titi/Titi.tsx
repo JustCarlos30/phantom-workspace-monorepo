@@ -16,6 +16,11 @@ export interface TitiProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'childr
   /** Flota y parpadea mientras trabaja. Con movimiento reducido queda quieto. */
   live?: boolean;
   /**
+   * Punto de estado en la esquina. Sin él, la cara sola dice el ánimo y la palabra la pone quien lo
+   * contiene (el dock, con su voz). Por defecto, sí.
+   */
+  dot?: boolean;
+  /**
    * Nombre accesible (por ejemplo, el de la sesión). Sin él, Titi es decorativo y la pieza que lo
    * acompaña debe decir el estado en palabras.
    */
@@ -67,10 +72,10 @@ function Eyes({ mood }: { mood: TitiMood }) {
  *
  * @status alpha
  */
-export function Titi({ size = 'md', mood = 'idle', live = false, label, className, ...rest }: TitiProps) {
+export function Titi({ size = 'md', mood = 'idle', live = false, dot = true, label, className, ...rest }: TitiProps) {
   const named = label != null && label !== '';
   // «Listo» no lleva punto: la cara ya sonríe y la palabra va al lado, como pide el contrato de color.
-  const showDot = mood !== 'idle' && mood !== 'done' && size !== 'xl';
+  const showDot = dot && mood !== 'idle' && mood !== 'done' && size !== 'xl';
   return (
     <span
       {...rest}

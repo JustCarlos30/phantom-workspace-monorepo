@@ -1,0 +1,79 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as PhantomStories from './Phantom.stories';
+
+<Meta of={PhantomStories} />
+
+<Title />
+
+## Propósito y estado
+
+Phantom es el corazón de la mesa: responde **¿qué pido?** y **¿qué me necesita?** Una isla pequeña abajo, en el centro, junto al `Dock`.
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **El único con acento.** Es un instrumento en satín con el tono de Titi (`data-satin="titi"`); los demás van en neutro. Oscuro también en tema claro.
+- **Pequeño: píldora y una línea.** Recogido es Titi y el campo (`Composer`). Si pasa algo, una sola línea encima: el aviso (la palabra del estado y qué pide, `+N` y el verbo que lo resuelve) o lo que Phantom hace ahora.
+- **La cosa, no la cuenta.** Lo que te necesita se dice entero, sin contador ni punto. Un solo Titi, sin punto: la cara dice el ánimo.
+- **La conversación es también la mesa.** El cheurón abre la isla hacia arriba: «Te esperan» (avisos enteros, con «Luego»), los grupos de la mesa (`groups`: quién trabaja, qué está en reposo, qué hay en el lienzo) y «Lo que has pedido», con pasos que son ids del registro de comandos (ADR 0007).
+- **Aprobar lo que corta.** Un comando con `confirm` espera en su paso: «Ahora no» y su verbo.
+- **Se le habla a Titi.** Con `onVoice`, Titi es el botón de hablar (`voice.toggle`, tecla V): se adelanta y late con `--voice-level`. Sin `onVoice`, Titi abre la conversación.
+- **Acción en relleno.** La única acción en tinta de la mesa es «Nueva sesión», en el dock.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** se monta la mesa; uno solo por ventana.
+- **No usar cuando:** se crea en el lienzo (eso es el `Dock`) o se habla con una sesión concreta dentro de su nodo.
+
+## Anatomía
+
+1. Línea (recogido): icono del agente, palabra del estado, lo que pide, `+N`, acción.
+2. Conversación (abierto): avisos, grupos de la mesa, lo pedido y el pie.
+3. Barra: Titi, el campo y el cheurón que abre y cierra.
+
+## Montarlo en la mesa
+
+```tsx
+const mesa = useRef<HTMLDivElement>(null);
+const voice = useVoice(mesa);
+
+<div ref={mesa}>
+  <Canvas … />
+  <VoiceAura active={voice.listening} />
+  <Phantom
+    alerts={alerts}
+    turns={turns}
+    onVoice={voice.toggle}
+    listening={voice.listening}
+    composer={<Composer onSend={send} listening={voice.listening} transcript={voice.transcript} />}
+  />
+  <Dock />
+</div>
+```
+
+## Variantes y estados
+
+<Stories />
+
+## Accesibilidad
+
+- **Roles:** `section` «Phantom»; la conversación es una región con nombre.
+- **Titi:** botón con nombre y `aria-pressed` mientras escucha; su etiqueta dice la acción y la tecla al pasar el cursor o enfocarlo.
+- **Cheurón:** `aria-expanded`.
+- **Estado:** color y palabra, nunca solo color.
+
+## Props
+
+<ArgTypes of={PhantomStories} />
+
+## Tokens usados
+
+- Material: satín de `Instrument` con `data-satin="titi"` (`--ph-satin-titi`, `--ph-shadow-float`).
+- Color: `--ph-ink`, `--ph-ink-2`, `--ph-ink-3`, `--ph-border`, `--ph-sheet-hover`, `--ph-sys-yellow-text`, `--ph-sys-red-text`, `--ph-focus-ring`.
+- Medidas: `--ph-inset-sidebar`, `--ph-inset-row`, `--ph-inset-window`, `--ph-gap-stack`, `--ph-gap-inline`, `--ph-gap-related`, `--ph-gap-group`, `--ph-radius-window`, `--ph-radius-control`, `--ph-radius-pill`, `--ph-size-control`, `--ph-size-row`, `--ph-width-dialog`, `--ph-measure-branch`.
+- Tipografía: `--ph-type-control`, `--ph-type-body`, `--ph-type-support`, `--ph-type-micro`, `--ph-type-code`.
+- Movimiento: `--ph-duration-control`, `--ph-duration-float`, `--ph-ease-out`, `--ph-ease-spring`, `--ph-press-scale`.
