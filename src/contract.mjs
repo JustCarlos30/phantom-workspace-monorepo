@@ -61,7 +61,7 @@ export function contract(input) {
   if (input.lane === 'inspect' && scope.length) throw new Error('La inspección no tiene alcance de escritura');
   if (input.lane !== 'inspect' && !scope.length) throw new Error('Falta el alcance de escritura');
   const checks = (input.checks ?? []).map((check, i) => {
-    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
+    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests', 'affected', 'affectedScope'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
     if (!check.name || !Array.isArray(check.argv) || !check.argv.length || check.argv.some(a => typeof a !== 'string' || a.includes('\0'))) {
       throw new Error(`Check ${i}: se requieren name y argv`);
     }
@@ -71,7 +71,10 @@ export function contract(input) {
     if (cwd !== '.') relativeFile(cwd);
     if (check.minPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minPassedTests requiere ejecutar node --test directamente');
     if (check.minNewPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minNewPassedTests requiere ejecutar node --test directamente');
-    return { name: check.name, kind, argv: check.argv, cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
+    if (check.affected !== undefined && typeof check.affected !== 'boolean') throw new Error('check.affected debe ser booleano');
+    if (check.affected && !isNodeTest(check.argv)) throw new Error('affected requiere ejecutar node --test directamente');
+    return { name: check.name, kind, argv: check.argv,
+      ...(check.affected ? { affected: true, affectedScope: scope } : {}), cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
       ...(isNodeTest(check.argv) ? { minPassedTests: positive(check.minPassedTests ?? 1, 'check.minPassedTests', 1000000) } : {}),
       ...(check.minNewPassedTests !== undefined ? { minNewPassedTests: positive(check.minNewPassedTests, 'check.minNewPassedTests', Number.MAX_SAFE_INTEGER) } : {}),
     };

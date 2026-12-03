@@ -6,6 +6,7 @@ import path from 'node:path';
 import { boundedPath } from './workspace.mjs';
 import { checkedArgv, isNodeTest, testEvidence } from './test-report.mjs';
 import { stopProcess } from './managed-process.mjs';
+import { reduceNodeTestArgv } from './affected-tests.mjs';
 
 export { stopProcess };
 
@@ -38,7 +39,8 @@ export function checkCacheKey(snapshot, spec, root = null) {
   const dependencies = typeof root === 'string' ? dependencyFingerprint(root, spec.cwd) : root;
   const entries = Object.fromEntries(Object.entries(snapshot.entries).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
   return createHash('sha256').update(JSON.stringify({ entries, name: spec.name, argv: spec.argv,
-    cwd: spec.cwd, timeoutMs: spec.timeoutMs, minPassedTests: spec.minPassedTests, nodeVersion: process.version, dependencies })).digest('hex');
+    cwd: spec.cwd, timeoutMs: spec.timeoutMs, minPassedTests: spec.minPassedTests, nodeVersion: process.version, dependencies,
+    ...(spec.affected ? { affected: spec.affectedScope ?? [] } : {}) })).digest('hex');
 }
 
 const cacheable = result => !result.error || (!result.error.startsWith('process_guard') &&
@@ -122,7 +124,9 @@ export function evaluateCheckGrowth(result, spec, baseline) {
 export async function check(root, spec, signal, tracker) {
   const { absolute: cwd } = await boundedPath(root, spec.cwd);
   const startedAt = Date.now();
-  const argv = checkedArgv(spec.argv);
+  const plan = spec.affected ? await reduceNodeTestArgv(realpathSync(root), cwd, spec.argv, spec.affectedScope ?? []) : null;
+  const affected = plan && { reduced: plan.reduced, files: plan.files, total: plan.total };
+  const argv = checkedArgv(plan?.argv ?? spec.argv);
   const env = { ...process.env, CI: '1' };
   // Un verificador es un runner independiente, aunque Phantom se pruebe dentro de node:test.
   delete env.NODE_TEST_CONTEXT;
@@ -148,9 +152,9 @@ export async function check(root, spec, signal, tracker) {
       if (guarded?.error) error ??= `process_guard: ${guarded.error}`;
       if (guarded?.receipt?.targetExit) { exitCode = guarded.code === 0 ? guarded.receipt.targetExit.code : guarded.code; exitSignal = guarded.receipt.targetExit.signal ?? guarded.signal; }
       else if (guarded) { exitCode = null; error ??= 'process_guard: comando sin desenlace confirmado'; }
-      const tests = isNodeTest(spec.argv) ? testEvidence(stdout, spec.minPassedTests ?? 1) : null;
+      const tests = isNodeTest(spec.argv) ? testEvidence(stdout, affected?.reduced ? 1 : spec.minPassedTests ?? 1) : null;
       if (!error && tests && !tests.passed) error = tests.error;
-      resolve({ name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: exitCode === 0 && !error && !exitSignal, exitCode, signal: exitSignal, error, tests, stdout: stdout.slice(0, limit), stderr: stderr.slice(0, limit), durationMs: Date.now() - startedAt });
+      resolve({ name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: exitCode === 0 && !error && !exitSignal, exitCode, signal: exitSignal, error, tests, ...(affected ? { affected } : {}), stdout: stdout.slice(0, limit), stderr: stderr.slice(0, limit), durationMs: Date.now() - startedAt });
     };
     if (managed) {
       managed.closed.then(result => done(result.code, result.signal, result));
