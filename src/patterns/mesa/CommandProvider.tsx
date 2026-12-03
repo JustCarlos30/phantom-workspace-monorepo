@@ -1,0 +1,117 @@
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import {
+  chordOf,
+  commandIds,
+  commandOf,
+  hasModifier,
+  parseShortcut,
+  sameChord,
+  type Chord,
+  type CommandContext,
+  type CommandId,
+} from './commands';
+
+/** Lo que hace cada comando. Lo pone quien monta la mesa; un comando sin manejador no se ofrece. */
+export type CommandHandlers = Partial<Record<CommandId, (ctx: CommandContext) => void>>;
+
+interface CommandsValue {
+  /** ¿Se puede ejecutar ahora? Tiene manejador y su `when` vale. */
+  can: (id: CommandId, ctx?: CommandContext) => boolean;
+  run: (id: CommandId, ctx?: CommandContext) => void;
+}
+
+const Commands = createContext<CommandsValue | null>(null);
+
+/** Tiempo para el segundo paso de una secuencia («G, N»). */
+const SEQUENCE_WINDOW = 1000;
+
+/** Atajos del registro, leídos una vez. */
+const BOUND = commandIds
+  .map((id) => ({ id, steps: parseShortcut(commandOf(id).shortcut ?? '') }))
+  .filter((entry) => entry.steps[0]?.key);
+
+const typing = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"], [role="combobox"]'));
+
+/** El teclado es de la terminal: dentro de su raíz, la mesa no escucha nada. */
+const inTerminal = (target: EventTarget | null) => target instanceof Element && target.closest('[data-keys="terminal"]') !== null;
+
+const usable = (handlers: CommandHandlers, id: CommandId, ctx: CommandContext) =>
+  handlers[id] != null && (commandOf(id).when?.(ctx) ?? true);
+
+export interface CommandProviderProps {
+  handlers: CommandHandlers;
+  children: ReactNode;
+}
+
+/**
+ * Monta el registro de comandos en la mesa: une cada id con lo que hace y escucha sus atajos en un solo
+ * sitio. Dentro de `[data-keys="terminal"]` no escucha nada, y los atajos sin modificador no valen
+ * escribiendo en un campo.
+ */
+export function CommandProvider({ handlers, children }: CommandProviderProps) {
+  const latest = useRef(handlers);
+  latest.current = handlers;
+
+  const value = useMemo<CommandsValue>(
+    () => ({
+      can: (id, ctx = {}) => usable(handlers, id, ctx),
+      run: (id, ctx = {}) => {
+        if (usable(handlers, id, ctx)) handlers[id]!(ctx);
+      },
+    }),
+    [handlers],
+  );
+
+  useEffect(() => {
+    let pending: { first: Chord; at: number } | null = null;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || inTerminal(event.target)) return;
+      const chord = chordOf(event);
+      const h = latest.current;
+      const fire = (id: CommandId) => {
+        event.preventDefault();
+        h[id]!({});
+      };
+
+      /* Segundo paso de una secuencia. */
+      const first = pending && Date.now() - pending.at < SEQUENCE_WINDOW ? pending.first : null;
+      pending = null;
+      if (first) {
+        const hit = BOUND.find(
+          (b) => b.steps.length === 2 && sameChord(b.steps[0]!, first) && sameChord(b.steps[1]!, chord) && usable(h, b.id, {}),
+        );
+        if (hit) return fire(hit.id);
+      }
+
+      if (!hasModifier(chord) && typing(event.target)) return;
+      const hit = BOUND.find((b) => sameChord(b.steps[0]!, chord) && usable(h, b.id, {}));
+      if (!hit) return;
+      if (hit.steps.length === 1) return fire(hit.id);
+      pending = { first: chord, at: Date.now() };
+      event.preventDefault();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  return <Commands.Provider value={value}>{children}</Commands.Provider>;
+}
+
+/** El registro montado, o `null` fuera de un `CommandProvider` (Storybook de una pieza suelta). */
+export function useCommands() {
+  return useContext(Commands);
+}
+
+/**
+ * Cómo ejecuta un instrumento sus comandos: con su callback si lo tiene; si no, en el registro montado.
+ * Devuelve `undefined` cuando no hay ninguno de los dos.
+ */
+export function useRunCommand(onCommand?: (id: CommandId) => void) {
+  const commands = useCommands();
+  if (onCommand) return onCommand;
+  return commands ? (id: CommandId) => commands.run(id) : undefined;
+}

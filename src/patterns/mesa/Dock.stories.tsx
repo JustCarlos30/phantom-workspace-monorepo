@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { fn } from 'storybook/test';
 import type { TitiMood } from '../../components/Titi/Titi';
 import { Dock } from './Dock';
 import { MATERIALS, Mesa, onMesa } from './Mesa.decorators';
@@ -17,7 +18,7 @@ const meta = {
   component: Dock,
   tags: ['!autodocs'],
   decorators: [onMesa],
-  args: { mood: 'working', voice: 'Escribiendo · Barra de la mesa', pending: 0, titi: true },
+  args: { mood: 'working', voice: 'Escribiendo · Barra de la mesa', pending: 0, titi: true, onCommand: fn() },
   argTypes: {
     mood: { control: 'select', options: MOODS.map((item) => item.mood) },
     voice: { control: 'text' },

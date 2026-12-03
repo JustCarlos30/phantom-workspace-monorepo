@@ -155,6 +155,15 @@ Carlos pidió alinearla con la mesa y mejorar su UX y DX. Eligió la vista de Fi
 - **Carpeta en lugar del punto** (2026-12-03, Carlos): el punto significa estado, así que un proyecto verde se leía «Trabajando». Se compararon monograma, carpeta teñida y avatar; Carlos eligió la carpeta. `ProjectMark` es una carpeta en el color del proyecto, siempre junto al nombre. «Abrir carpeta…» lleva `+` para no confundirse con un proyecto.
 - **API.** `zoom` y `onViewAction(action)` sustituyen a `onZoomIn`/`onZoomOut`/`onFit`; `bindCanvasView(ref)` la conecta a un `Canvas`, que gana `onZoomChange` (por porcentaje entero), `zoomTo` y `CANVAS_ZOOM_STEP`. Token nuevo: `--ph-measure-branch`.
 
+## El dock como centro de mandos (2026-12-03)
+
+Carlos eligió el dock como núcleo de la interacción, como la barra inferior de Figma y Miro. Responde a tres verbos más la presencia: **pedir** a un agente, **crear** en el lienzo e **ir** a algo, con Titi diciendo qué pasa. El dock es global y no cambia con la selección; lo contextual irá junto al objeto. Plan por fases:
+
+1. **Alineación con la barra de sesiones (hecha).** Material, luz y medidas las resuelve «Barra superior: lugar y vista» (`--ph-satin-size`, instrumentos compactos, dock de 44 px). Aquí, la tarjeta al pasar de la barra pasa a ser `HoverCard` (`src/patterns/mesa/HoverCard.tsx`), lista para que la reutilice el dock: nace del canto de su instrumento.
+2. **Registro de comandos (hecho).** Nombre, icono, atajo y superficies de cada acción en un solo sitio (ADR 0007). El dock y el menú de las filas ya leen de él. La vista del lienzo se queda en la barra superior: sus teclas son del lienzo con foco.
+3. **Composer y paleta.** Un campo «Pide o busca…»: texto libre es un prompt con destino (`→ Nueva sesión · Claude` o la sesión elegida), `/` comandos, `@` referencias, dictado por voz. Los resultados salen hacia arriba en vidrio; el dock sigue en satín. «Nueva sesión» pasa a ser lo que hace `Enter`.
+4. **Herramientas y presencia.** Terminal (T), navegador (B), nota (N) y sesión de agente (A) en el dock. La bandeja se retira: Titi en atención dice «N te necesitan · Responder» y lleva a la siguiente (G, N); la lista completa sigue en la barra de sesiones.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).

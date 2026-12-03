@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/Button/Button';
 import type { TitiMood } from '../../components/Titi/Titi';
 import { Canvas, type CanvasHandle } from '../canvas/Canvas';
 import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
 import { needsYou, type SidebarSession } from './model';
+import { CommandProvider, type CommandHandlers } from './CommandProvider';
 import { Dock } from './Dock';
 import { busySessions, mapItems, projects, providers, sessions as someSessions } from './fixtures';
 import type { Material, Tone } from './Mesa.decorators';
@@ -50,40 +51,56 @@ function Mesa({ scene, material, tone = 'deep' }: MesaProps) {
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0]!;
   const workspace = scene === 'vacia' ? emptyWorkspace : defaultWorkspace;
   const empty = workspace.tasks.length === 0;
+  const pending = useMemo(() => list.filter(needsYou), [list]);
+  /* Lo que hace cada comando en esta escena. Lo que la escena no puede simular no tiene manejador y no se
+     ofrece (por ejemplo, detener una sesión). */
+  const handlers = useMemo<CommandHandlers>(
+    () => ({
+      'inbox.next': () => {
+        const at = pending.findIndex((session) => session.id === selectedId);
+        const next = pending[(at + 1) % pending.length];
+        if (next) setSelectedId(next.id);
+      },
+      'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
+    }),
+    [pending, selectedId],
+  );
   return (
-    <div
-      className={styles.mesa}
-      data-ambient={project.ambient} data-material={material} data-satin={tone}
-      data-canvas={tone === 'deep' ? 'deep' : undefined}
-    >
-      <Canvas
-        className={styles.table}
-        chrome="none"
-        handleRef={canvas}
-        onZoomChange={setZoom}
-        workspace={{ ...workspace, name: project.name, branch: project.branch }}
-        emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
-      />
-      <SessionRail
-        className={styles.rail}
-        projects={projects}
-        sessions={list}
-        mapItems={scene === 'vacia' ? [] : mapItems}
-        providers={providers}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-      />
-      <TopBar
-        className={styles.top}
-        projects={projects}
-        activeProjectId={activeProjectId}
-        onProjectChange={setActiveProjectId}
-        onOpenFolder={() => {}}
-        zoom={zoom}
-        onViewAction={bindCanvasView(canvas)}
-      />
-      <Dock className={styles.dock} titi={!empty} mood={moodOf(list)} voice={voiceOf(list)} pending={list.filter(needsYou).length} />
-    </div>
+    <CommandProvider handlers={handlers}>
+      <div
+        className={styles.mesa}
+        data-ambient={project.ambient} data-material={material} data-satin={tone}
+        data-canvas={tone === 'deep' ? 'deep' : undefined}
+      >
+        <Canvas
+          className={styles.table}
+          chrome="none"
+          handleRef={canvas}
+          onZoomChange={setZoom}
+          workspace={{ ...workspace, name: project.name, branch: project.branch }}
+          emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
+        />
+        <SessionRail
+          className={styles.rail}
+          projects={projects}
+          sessions={list}
+          mapItems={scene === 'vacia' ? [] : mapItems}
+          providers={providers}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+        />
+        <TopBar
+          className={styles.top}
+          projects={projects}
+          activeProjectId={activeProjectId}
+          onProjectChange={setActiveProjectId}
+          onOpenFolder={() => {}}
+          zoom={zoom}
+          onViewAction={bindCanvasView(canvas)}
+        />
+        <Dock className={styles.dock} titi={!empty} mood={moodOf(list)} voice={voiceOf(list)} pending={pending.length} />
+      </div>
+    </CommandProvider>
   );
 }
 
