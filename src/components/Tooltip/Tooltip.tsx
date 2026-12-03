@@ -29,6 +29,8 @@ export interface TooltipProps
   content: ReactNode;
   /** Atajo de teclado, a la derecha del texto. */
   shortcut?: string;
+  /** Tono del material: neutro, o el índigo de Titi cuando nombra un control de Phantom. */
+  tone?: 'neutral' | 'titi';
   /** El control al que acompaña. Debe poder recibir foco (`Button`, `IconButton`…). */
   children: ReactElement;
   className?: string;
@@ -43,6 +45,7 @@ export interface TooltipProps
 export function Tooltip({
   content,
   shortcut,
+  tone = 'neutral',
   children,
   className,
   placement = 'top',
@@ -68,7 +71,7 @@ export function Tooltip({
     >
       {children}
       {/* Oscuro en los dos temas: el fondo es `--ph-tooltip-bg` y el tema local hace que tinta y borde salgan del oscuro. */}
-      <AriaTooltip {...rest} placement={placement} offset={offset} className={cx(styles.root, className)} style={STACK} data-theme="dark">
+      <AriaTooltip {...rest} placement={placement} offset={offset} className={cx(styles.root, className)} style={STACK} data-theme="dark" data-satin={tone}>
         <Content content={content} shortcut={shortcut} />
       </AriaTooltip>
     </TooltipTrigger>

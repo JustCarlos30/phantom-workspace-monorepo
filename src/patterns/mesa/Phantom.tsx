@@ -277,7 +277,7 @@ function Line({
             <Button size="sm" shape="pill" variant="ghost" onPress={() => onReject?.(waiting.id)}>
               Ahora no
             </Button>
-            <Button size="sm" shape="pill" variant={command?.tone === 'danger' ? 'danger' : 'primary'} onPress={() => onApprove?.(waiting.id)}>
+            <Button size="sm" shape="pill" variant={command?.tone === 'danger' ? 'danger' : 'secondary'} onPress={() => onApprove?.(waiting.id)}>
               {command?.label ?? 'Aprobar'}
             </Button>
           </>
@@ -291,17 +291,17 @@ function Line({
   return (
     <div className={styles.line} data-kind="alert" data-status={alert.status}>
       {alert.icon && <Icon name={alert.icon} size="sm" />}
-      <button type="button" className={styles['line-text']} onClick={onOpen} title="Abrir la conversación">
+      {/* Recogido no cabe todo: manda lo que desatasca (qué pide); de quién es, al pasar el cursor y al abrir. */}
+      <button type="button" className={styles['line-text']} onClick={onOpen} title={`${alert.title} · abrir la conversación`}>
         <span className={styles.word}>{alert.word}</span>
-        <span className={styles['line-strong']}>{alert.title}</span>
-        {alert.ask && <span className={styles['line-quiet']}>{alert.ask}</span>}
+        <span className={styles['line-strong']}>{alert.ask ?? alert.title}</span>
       </button>
       {more > 0 && (
         <Button size="sm" shape="pill" variant="ghost" onPress={onOpen} aria-label={more === 1 ? 'Ver el otro aviso' : `Ver los otros ${more} avisos`}>
           {`+${more}`}
         </Button>
       )}
-      <Button size="sm" shape="pill" variant="primary" onPress={() => onAlert?.(alert.id)}>
+      <Button size="sm" shape="pill" variant="secondary" onPress={() => onAlert?.(alert.id)}>
         {alert.action}
       </Button>
     </div>
@@ -440,6 +440,8 @@ export function Phantom({
             content={onVoice ? (listening ? 'Dejar de hablar' : talk.label) : open ? 'Cerrar la conversación' : 'Abrir la conversación'}
             shortcut={onVoice ? talk.shortcut : undefined}
             delay={150}
+            placement="left"
+            tone="titi"
           >
             <AriaButton
               className={styles.titi}
@@ -457,7 +459,7 @@ export function Phantom({
             </span>
           )}
           {composer}
-          <Tooltip content={open ? 'Cerrar la conversación' : 'Abrir la conversación'}>
+          <Tooltip content={open ? 'Cerrar la conversación' : 'Abrir la conversación'} tone="titi">
             <IconButton
               icon={open ? 'chevron-down' : 'chevron-up'}
               shape="pill"
