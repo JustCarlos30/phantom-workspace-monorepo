@@ -15,9 +15,16 @@ export interface VoiceAuraProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
 
 const RINGS = [0, 1, 2, 3, 4, 5];
 
+/** Las olas de la niebla: del frente ancho y difuso al fino y vivo. Frecuencias bajas, para que ondulen en largo. */
+const WAVES = [
+  { seed: 3, from: '0.004 0.007', to: '0.007 0.004', dur: '23s', scale: 150, blur: 16 },
+  { seed: 11, from: '0.006 0.011', to: '0.011 0.006', dur: '17s', scale: 120, blur: 9 },
+  { seed: 29, from: '0.01 0.016', to: '0.016 0.009', dur: '11s', scale: 80, blur: 5 },
+];
+
 /**
- * El aura de la voz. Por defecto es un portal en el canto de quien te escucha: humo de color que entra desde el borde como
- * niebla, cruzado por realces de facetas duras. Rodea a la ventana si
+ * El aura de la voz. Por defecto es niebla en el canto de quien te escucha: tres olas de color, sin borde ni figura,
+ * que entran desde la orilla y avanzan con la voz. Rodea a la ventana si
  * hablas con Phantom, el nodo si hablas con una sesión; ocupa a su contenedor posicionado y hereda su radio.
  * Con `variant="vortex"` es el remolino entero: mientras hablas, anillos de luz nacen en el borde de la mesa y caen girando
  * hacia Titi, que es quien escucha; al callar, todo se recoge en él. Va sobre el lienzo y bajo los
@@ -33,32 +40,25 @@ export function VoiceAura({ active = false, variant = 'border', className, ref, 
     const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return (
       <div {...rest} ref={ref} className={cx(styles.root, className)} data-variant="border" data-active={active ? '' : undefined} aria-hidden="true">
-        {active ? (
-          <>
-            {/* El humo: ruido que deforma la luz y la deshace en volutas; se mueve despacio, como niebla. */}
-            <svg className={styles.defs} focusable="false">
-              <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
-                <feTurbulence type="fractalNoise" baseFrequency="0.009 0.016" numOctaves="3" seed="7" result="noise">
-                  {still ? null : <animate attributeName="baseFrequency" dur="17s" values="0.009 0.016;0.017 0.008;0.011 0.02;0.009 0.016" repeatCount="indefinite" />}
-                </feTurbulence>
-                <feDisplacementMap in="SourceGraphic" in2="noise" scale="90" xChannelSelector="R" yChannelSelector="G" />
-                <feGaussianBlur stdDeviation="9" />
-              </filter>
-            </svg>
-            <span className={styles.smoke} style={{ filter: `url(#${filterId})` }}>
-              <span className={styles.haze}>
-                <span className={styles.light} />
+        {active
+          ? WAVES.map((wave, index) => (
+              // Cada ola es la misma luz deformada por un ruido distinto: tres frentes de niebla que se cruzan.
+              <span key={wave.seed} className={styles.smoke} data-wave={index} style={{ filter: `url(#${filterId}-${index})` }}>
+                <svg className={styles.defs} focusable="false">
+                  <filter id={`${filterId}-${index}`} x="-15%" y="-15%" width="130%" height="130%" colorInterpolationFilters="sRGB">
+                    <feTurbulence type="fractalNoise" baseFrequency={wave.from} numOctaves="2" seed={wave.seed} result="noise">
+                      {still ? null : <animate attributeName="baseFrequency" dur={wave.dur} values={`${wave.from};${wave.to};${wave.from}`} repeatCount="indefinite" />}
+                    </feTurbulence>
+                    <feDisplacementMap in="SourceGraphic" in2="noise" scale={wave.scale} xChannelSelector="R" yChannelSelector="G" />
+                    <feGaussianBlur stdDeviation={wave.blur} />
+                  </filter>
+                </svg>
+                <span className={styles.haze}>
+                  <span className={styles.light} />
+                </span>
               </span>
-            </span>
-            {/* Los realces: esquirlas de cristal que asoman del canto y una línea de facetas duras; nada en ellos es curvo. */}
-            <span className={styles.spikes}>
-              <span className={styles.shards} />
-            </span>
-            <span className={styles.facets}>
-              <span className={styles.shards} />
-            </span>
-          </>
-        ) : null}
+            ))
+          : null}
       </div>
     );
   }
