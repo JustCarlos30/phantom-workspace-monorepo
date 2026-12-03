@@ -39,46 +39,8 @@
   color: var(--ph-ink-3);
 }
 
-/* Tarjeta de detalle: nace del canto de la barra a la altura de su fila. Solo informa: el puntero la
-   atraviesa. */
-.preview {
-  width: var(--ph-measure-narrow);
-  pointer-events: none;
-}
-
-.preview-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-related);
-  padding: var(--ph-inset-group);
-}
-
-.preview-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ph-gap-stack);
-  min-width: 0;
-}
-
-.preview-title {
-  margin: 0;
-  color: var(--ph-ink);
-  font: var(--ph-type-control);
-  letter-spacing: var(--ph-tracking-control);
-  overflow-wrap: anywhere;
-}
-
-.preview-where {
-  margin: 0;
-  overflow: hidden;
-  color: var(--ph-ink-3);
-  font: var(--ph-type-support);
-  letter-spacing: var(--ph-tracking-support);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Datos como en la ventana de información de macOS: etiqueta en gris a la izquierda, valor a la derecha. */
+/* Contenido de la tarjeta de detalle (la tarjeta es HoverCard). Datos como en la ventana de información de
+   macOS: etiqueta en gris a la izquierda, valor a la derecha. */
 .facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

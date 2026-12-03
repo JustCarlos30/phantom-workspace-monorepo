@@ -144,6 +144,15 @@ Ajuste del mismo día: el punto de estado no decía de quién era la sesión y t
 - **Conteo en las cabeceras**, al final; en hover cede su sitio al chevron.
 - **Más aire.** Filas cómodas (2,5 rem) y `--ph-gap-group` entre secciones.
 
+## El dock como centro de mandos (2026-12-03)
+
+Carlos eligió el dock como núcleo de la interacción, como la barra inferior de Figma y Miro. Responde a tres verbos más la presencia: **pedir** a un agente, **crear** en el lienzo e **ir** a algo, con Titi diciendo qué pasa. El dock es global y no cambia con la selección; lo contextual irá junto al objeto. Plan por fases:
+
+1. **Alineación con la barra de sesiones (hecha).** Token `--ph-inset-instrument` (0,5 rem; 0,375 en compacta) para las píldoras de la barra superior y el dock: los controles respiran sin que la píldora engorde (3,25 rem). La tarjeta al pasar de la barra pasa a ser `HoverCard` (`src/patterns/mesa/HoverCard.tsx`), común a la barra y al dock: nace del canto de su instrumento, al lado o arriba.
+2. **Registro de comandos (hecho).** Nombre, icono, atajo y superficies de cada acción en un solo sitio (ADR 0007). El dock y el menú de las filas ya leen de él.
+3. **Composer y paleta.** Un campo «Pide o busca…»: texto libre es un prompt con destino (`→ Nueva sesión · Claude` o la sesión elegida), `/` comandos, `@` referencias, dictado por voz. Los resultados salen hacia arriba en vidrio; el dock sigue en satín. «Nueva sesión» pasa a ser lo que hace `Enter`.
+4. **Herramientas y presencia.** Terminal (T), navegador (B), nota (N) y sesión de agente (A) en el dock. La bandeja se retira: Titi en atención dice «N te necesitan · Responder» y lleva a la siguiente (G, N); la lista completa sigue en la barra de sesiones.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).

@@ -5,6 +5,8 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
+import { commandOf, type CommandId } from './commands';
+import { useCommands } from './CommandProvider';
 import instrument from './Instrument.module.css';
 import styles from './Dock.module.css';
 
@@ -17,9 +19,11 @@ export interface DockProps extends HTMLAttributes<HTMLElement> {
   voice?: ReactNode;
   /** Sesiones que te necesitan: cuenta de la bandeja. */
   pending?: number;
-  onInbox?: () => void;
-  onSearch?: () => void;
-  onNewSession?: () => void;
+  /**
+   * Comando pulsado (`inbox.next`, `palette.open`, `session.new`). Sin él, dentro de un `CommandProvider` se
+   * ejecuta en el registro. Nombre, icono y atajo de cada botón salen del registro (`commands.ts`).
+   */
+  onCommand?: (id: CommandId) => void;
   ref?: Ref<HTMLElement>;
 }
 
@@ -29,7 +33,13 @@ export interface DockProps extends HTMLAttributes<HTMLElement> {
  *
  * @status alpha
  */
-export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onInbox, onSearch, onNewSession, className, ref, ...rest }: DockProps) {
+export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onCommand, className, ref, ...rest }: DockProps) {
+  const commands = useCommands();
+  const run = (id: CommandId) => (onCommand ? onCommand(id) : commands?.run(id));
+  const inbox = commandOf('inbox.next');
+  const search = commandOf('palette.open');
+  const create = commandOf('session.new');
+  const inboxName = pending ? `${inbox.label}: ${pending}` : `${inbox.label}: nada pendiente`;
   return (
     <section {...rest} ref={ref} aria-label="Dock" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
       {titi && (
@@ -44,17 +54,19 @@ export function Dock({ mood = 'idle', titi = true, voice, pending = 0, onInbox, 
       )}
       <span className={styles.actions}>
         <span className={styles.badged}>
-          <Tooltip content={pending ? `Bandeja · ${pending} te necesitan` : 'Bandeja · sin pendientes'}>
-            <IconButton icon="inbox" shape="pill" aria-label={pending ? `Bandeja: ${pending} te necesitan` : 'Bandeja: sin pendientes'} onPress={onInbox} />
+          <Tooltip content={pending ? `${inbox.label} · ${pending}` : `${inbox.label} · nada pendiente`} shortcut={inbox.shortcut}>
+            <IconButton icon={inbox.icon!} shape="pill" aria-label={inboxName} onPress={() => run(inbox.id)} />
           </Tooltip>
           {pending > 0 && <Badge tone="attention" count={pending} className={styles.badge} aria-hidden="true" />}
         </span>
-        <Tooltip content="Buscar" shortcut="Ctrl K">
-          <IconButton icon="search" shape="pill" aria-label="Buscar" onPress={onSearch} />
+        <Tooltip content={search.label} shortcut={search.shortcut}>
+          <IconButton icon={search.icon!} shape="pill" aria-label={search.label} onPress={() => run(search.id)} />
         </Tooltip>
-        <Button variant="primary" shape="pill" icon="plus" onPress={onNewSession}>
-          Nueva sesión
-        </Button>
+        <Tooltip content={create.label} shortcut={create.shortcut}>
+          <Button variant="primary" shape="pill" icon={create.icon} onPress={() => run(create.id)}>
+            {create.label}
+          </Button>
+        </Tooltip>
       </span>
     </section>
   );

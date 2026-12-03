@@ -20,14 +20,16 @@ import {
   type SidebarSession,
 } from './model';
 import { MAP_KIND, type MapItem, type Provider } from './fixtures';
-import { PREVIEW_ATTR, RailPreview, useRailPreview } from './RailPreview';
+import { commandsFor, type CommandContext, type CommandId } from './commands';
+import { useCommands } from './CommandProvider';
+import { HoverCard, HoverCardHead, useHoverCard } from './HoverCard';
 import instrument from './Instrument.module.css';
 import styles from './SessionRail.module.css';
 
 /** Secciones plegables de la barra. */
 export type RailBlock = 'attention' | 'working' | 'rest' | 'map';
 
-/** Lo que se puede hacer con una sesión desde su fila. */
+/** Lo que se puede hacer con una sesión desde su fila: los comandos `session.*` del registro, sin prefijo. */
 export type SessionAction = 'open' | 'stop' | 'resume' | 'rename' | 'archive';
 
 export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onSelect'> {
@@ -39,7 +41,10 @@ export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onS
   selectedId?: string | null;
   /** Sesión o elemento del mapa elegido: el lienzo vuela hasta él. */
   onSelect?: (id: string) => void;
-  /** Acción de la fila (menú «Más»). Sin ella, las filas no llevan acciones. */
+  /**
+   * Acción de la fila (menú «Más»). Sin ella, dentro de un `CommandProvider` las filas ejecutan los comandos
+   * del registro; fuera de él, no llevan acciones.
+   */
   onSessionAction?: (id: string, action: SessionAction) => void;
   /** Secciones abiertas al montar. */
   defaultExpanded?: RailBlock[];
@@ -111,7 +116,7 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
           live={item.status === 'working'}
           textValue={item.text}
           actions={item.actions}
-          data-preview={item.id}
+          data-hovercard={item.id}
         >
           {item.text}
         </RowItem>
@@ -125,15 +130,14 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
   );
 }
 
-function actionsFor(session: SidebarSession): MenuItemData[] {
-  const running = session.status === 'working' || session.status === 'attention';
-  return [
-    { id: 'open', label: 'Abrir', icon: 'external' },
-    running ? { id: 'stop', label: 'Detener', icon: 'stop' } : { id: 'resume', label: 'Reanudar', icon: 'play' },
-    { id: 'rename', label: 'Renombrar', icon: 'edit' },
-    { id: 'archive', label: 'Archivar', icon: 'trash', tone: 'danger' },
-  ];
+/** Acciones de la fila: los comandos del registro con superficie «row-menu» que valen para esta sesión. */
+function actionsFor(session: SidebarSession, usable: (id: CommandId) => boolean): MenuItemData[] {
+  return commandsFor('row-menu', contextOf(session))
+    .filter((command) => usable(command.id))
+    .map(({ id, label, icon, shortcut, tone }) => ({ id, label, icon, shortcut, tone }));
 }
+
+const contextOf = (session: SidebarSession): CommandContext => ({ session: { id: session.id, status: session.status } });
 
 const since = (updated?: string) => (updated ? (updated === 'ahora' ? 'ahora' : `hace ${updated}`) : '');
 
@@ -148,10 +152,7 @@ function SessionDetail({ session, project }: { session: SidebarSession; project?
   const where = project ? `${project.name} · ${project.branch}` : '';
   return (
     <>
-      <div className={styles['preview-head']}>
-        <p className={styles['preview-title']}>{session.title}</p>
-        {where ? <p className={styles['preview-where']}>{where}</p> : null}
-      </div>
+      <HoverCardHead title={session.title} subtitle={where} />
       <dl className={styles.facts}>
         <dt className={styles['fact-label']}>Estado</dt>
         <dd className={styles['fact-value']}>
@@ -192,10 +193,7 @@ function SessionDetail({ session, project }: { session: SidebarSession; project?
 
 function MapDetail({ item, project }: { item: MapItem; project?: SidebarProject }) {
   return (
-    <div className={styles['preview-head']}>
-      <p className={styles['preview-title']}>{item.title}</p>
-      <p className={styles['preview-where']}>{project ? `${MAP_KIND[item.kind].label} · ${project.name}` : MAP_KIND[item.kind].label}</p>
-    </div>
+    <HoverCardHead title={item.title} subtitle={project ? `${MAP_KIND[item.kind].label} · ${project.name}` : MAP_KIND[item.kind].label} />
   );
 }
 
@@ -229,7 +227,15 @@ export function SessionRail({
 }: SessionRailProps) {
   const [collapsedState, setCollapsedState] = useState(defaultCollapsed);
   const collapsed = collapsedProp ?? collapsedState;
-  const preview = useRailPreview();
+  const preview = useHoverCard();
+  const commands = useCommands();
+  /* La fila manda el id del comando: al callback de la barra si lo hay, si no al registro montado. */
+  const rowAction: ((session: SidebarSession, id: CommandId) => void) | undefined = onSessionAction
+    ? (session, id) => onSessionAction(session.id, id.replace(/^session\./, '') as SessionAction)
+    : commands
+      ? (session, id) => commands.run(id, contextOf(session))
+      : undefined;
+  const usable = (session: SidebarSession) => (id: CommandId) => onSessionAction != null || (commands?.can(id, contextOf(session)) ?? false);
   const { hide } = preview;
   const setCollapsed = (next: boolean) => {
     hide();
@@ -278,13 +284,13 @@ export function SessionRail({
         status: session.status,
         label: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${duration}${when ? `, cambió ${when}` : ''}`,
         text: session.title,
-        actions: onSessionAction ? (
+        actions: rowAction ? (
           <Menu
             aria-label={`Acciones de ${session.title}`}
             placement="bottom end"
-            onAction={(key) => onSessionAction(session.id, String(key) as SessionAction)}
+            onAction={(key) => rowAction(session, String(key) as CommandId)}
             trigger={<IconButton icon="more" size="sm" aria-label={`Más acciones de ${session.title}`} />}
-            items={[{ id: 'sesion', title: `${repo} · ${agent}`, items: actionsFor(session) }]}
+            items={[{ id: 'sesion', title: `${repo} · ${agent}`, items: actionsFor(session, usable(session)) }]}
           />
         ) : undefined,
       };
@@ -343,7 +349,7 @@ export function SessionRail({
   const expandedKeys = query ? new Set<RailBlock>([...expanded, ...visible]) : expanded;
   const nothing = visible.length === 0;
 
-  const previewId = preview.row?.getAttribute(PREVIEW_ATTR);
+  const previewId = preview.id;
   const previewSession = previewId ? sessions.find((s) => s.id === previewId) : undefined;
   const previewMap = previewId && !previewSession ? mapItems.find((item) => item.id === previewId) : undefined;
 
@@ -423,10 +429,15 @@ export function SessionRail({
         </section>
       ) : null}
 
-      <RailPreview row={previewSession || previewMap ? preview.row : null} swapped={preview.swapped} onClose={hide}>
+      <HoverCard
+        target={previewSession || previewMap ? preview.target : null}
+        swapped={preview.swapped}
+        onClose={hide}
+        edge={`.${styles.root}`}
+      >
         {previewSession ? <SessionDetail session={previewSession} project={projectOf.get(previewSession.projectId)} /> : null}
         {previewMap ? <MapDetail item={previewMap} project={projectOf.get(previewMap.projectId)} /> : null}
-      </RailPreview>
+      </HoverCard>
     </nav>
   );
 }

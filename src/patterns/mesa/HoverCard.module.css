@@ -1,0 +1,38 @@
+/* Tarjeta al pasar: nace del canto de su instrumento a la altura de su objetivo. Solo informa: el puntero
+   la atraviesa. La usan la barra de sesiones y el dock. */
+.root {
+  width: var(--ph-measure-narrow);
+  pointer-events: none;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding: var(--ph-inset-group);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--ph-ink);
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

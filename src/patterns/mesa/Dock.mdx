@@ -19,6 +19,8 @@ El dock de la mesa responde **¿qué hago ahora?** Lleva el único Titi de la es
 - **Un Titi por escena.** Titi va aquí con el ánimo de lo más urgente (te necesita › trabajando › reposo). Cuando el lienzo está vacío, el Titi de la escena es el grande del lienzo y el dock va con `titi={false}`.
 - **La voz dice el paso, no el estado.** «Escribiendo · Barra de la mesa», «Esperándote», «Todo en orden». La cuenta de lo que te necesita va solo en la bandeja.
 - **Una acción principal.** «Nueva sesión» es el único botón primario de la mesa.
+- **Del registro de comandos.** Nombre, icono y atajo de cada botón salen de `commands.ts` (ADR 0007). El dock solo emite ids con `onCommand`; dentro de un `CommandProvider`, sin `onCommand`, los ejecuta el registro.
+- **Centro de mandos en construcción.** Ver «El dock como centro de mandos» en `DESIGN.md`: vienen el composer, las herramientas de crear y la presencia de Titi como bandeja.
 
 ## Cuándo usar / cuándo no
 
@@ -28,9 +30,9 @@ El dock de la mesa responde **¿qué hago ahora?** Lleva el único Titi de la es
 ## Anatomía
 
 1. Presencia: `Titi` md y su voz en mono.
-2. Bandeja: `IconButton` con `Badge` de atención y `Tooltip`.
+2. Bandeja (`inbox.next`): `IconButton` con `Badge` de atención y `Tooltip` con su atajo. Se retira en la fase de presencia.
 3. Buscar: `IconButton` con `Tooltip` y su atajo.
-4. Nueva sesión: `Button` primario en píldora.
+4. Nueva sesión (`session.new`): `Button` primario en píldora, con su atajo en el tooltip.
 
 ## Variantes y estados
 
@@ -50,6 +52,6 @@ El dock de la mesa responde **¿qué hago ahora?** Lleva el único Titi de la es
 
 ## Tokens usados
 
-- Medidas: `--ph-inset-menu`, `--ph-gap-related`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-measure-narrow`, `--ph-radius-pill`.
+- Medidas: `--ph-inset-instrument`, `--ph-gap-related`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-measure-narrow`, `--ph-radius-pill`.
 - Texto: `--ph-ink-2`, `--ph-type-code`, `--ph-tracking-code`.
 - Titi: `--ph-size-titi-md`, `--ph-titi-*`.
