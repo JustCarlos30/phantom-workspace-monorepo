@@ -128,7 +128,7 @@ Opciones:
   --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
   --json               Salida estructurada
   --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
-  --by CAMPO           ledger: day|source|model|project|session|status|kind (default day)
+  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode (default day)
   --since YYYY-MM-DD   ledger, board: fecha inicial inclusiva (default hace 30 días)
   --alerts             ledger: listar alertas en lugar de agregados
   --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db

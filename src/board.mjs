@@ -131,6 +131,19 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
     } };
   }
 
+  if (tasks) {
+    const inScope = root ? tasks.filter(task => inside(root, typeof task.project === 'string' ? task.project : task.contract?.workspace)) : tasks;
+    const tally = { total: 0, byRisk: {}, byMode: {}, live: 0 };
+    for (const task of inScope) {
+      if (task.contract?.lane === 'live') { tally.live++; continue; }
+      tally.total++;
+      const c = task.contract?.classification;
+      tally.byRisk[c?.risk ?? 'unclassified'] = (tally.byRisk[c?.risk ?? 'unclassified'] ?? 0) + 1;
+      tally.byMode[c?.mode ?? 'unclassified'] = (tally.byMode[c?.mode ?? 'unclassified'] ?? 0) + 1;
+    }
+    result.classification = tally;
+  } else result.classification = null;
+
   const claudeAvailable = selected !== null || claudeHits !== null;
   if (claudeAvailable || codexQuota) {
     let claude = null;
@@ -182,6 +195,10 @@ export function renderBoard(data) {
   });
   section('Objetivos', data.objectives, ({ aggregate: a }) => lines.push(
     `  objetivos ${a.objectives}; logrados ${a.achieved}; tras más de un intento ${a.achievedAfterRetry}; tokens por logrado ${short(a.tokensPerAchieved)}; tokens en nunca logrados ${short(a.tokensInNeverAchieved)}`));
+  section('Clasificación', data.classification ?? null, ({ total, byRisk, byMode, live }) => {
+    const list = counts => Object.entries(counts).map(([key, n]) => `${key} ${n}`).join('; ') || 'ninguna';
+    lines.push(`  tareas ${total}; live (aparte) ${live}`, `  por riesgo: ${list(byRisk)}`, `  por modo: ${list(byMode)}`);
+  });
   section('Límites', data.limits, ({ codex, claude, waiting }) => {
     if (waiting) lines.push(`  En espera por límite: ${waiting.tasks.length}; vencidas ${waiting.due}; próximo reinicio ${waiting.nextResetAt ?? 'n/d'}`);
     lines.push(codex ? `  Codex: ${codex.usedPercent}% usado; ventana ${codex.windowMinutes} min; reinicio ${codex.resetsAt ?? 'desconocido'}` : '  Codex: sin dato');
