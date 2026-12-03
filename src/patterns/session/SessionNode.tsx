@@ -1,0 +1,463 @@
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
+import { Button } from '../../components/Button/Button';
+import { Icon } from '../../components/Icon/Icon';
+import { IconButton } from '../../components/IconButton/IconButton';
+import { Menu, type MenuEntry } from '../../components/Menu/Menu';
+import { SegmentedControl } from '../../components/SegmentedControl/SegmentedControl';
+import { StatusDot } from '../../components/Status/Status';
+import { Titi } from '../../components/Titi/Titi';
+import { cx } from '../../components/cx';
+import '../canvas/canvas.tokens.css';
+import type { CanvasDetail } from '../canvas/types';
+import {
+  contextShare,
+  EFFORT_LABEL,
+  formatTokens,
+  lastSaid,
+  pendingDecisions,
+  permissionModeLabel,
+  runningStep,
+  SESSION_EFFORTS,
+  SESSION_PROVIDER_ICON,
+  SESSION_PROVIDER_LABEL,
+  sessionState,
+  toolVerb,
+  type PermissionMode,
+  type Session,
+  type SessionActionId,
+  type SessionProvider,
+  type SessionView,
+} from './model';
+import styles from './SessionNode.module.css';
+import { PlanTicks, progressLine, SessionDecision, SessionProgress, SessionThread, ticksOf, type DecisionHandlers } from './SessionParts';
+
+/** Caja del nodo en unidades del plano. La misma en las tres bandas: al cruzar una, nada se mueve de sitio. */
+export const SESSION_NODE_SIZE = { width: 440, height: 560 } as const;
+
+export type SessionPresence = 'entering' | 'present' | 'leaving';
+
+/** Lo que se puede cambiar de una sesión (`chat.configure`). El proveedor solo al nacer. */
+export interface SessionConfig {
+  provider?: SessionProvider;
+  model?: string;
+  effort?: string;
+  permissionMode?: PermissionMode;
+  view?: SessionView;
+}
+
+export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'children' | 'onSelect'>, DecisionHandlers {
+  session: Session;
+  /** Banda de zoom del lienzo. */
+  detail?: CanvasDetail;
+  /** `entering` nace desde el dock; `leaving` se recoge y avisa con `onExited`. */
+  presence?: SessionPresence;
+  onExited?: () => void;
+  /** Es el destino de lo que escribes o dices en Phantom. */
+  selected?: boolean;
+  /** Titi te escucha y lo que digas va a esta sesión. */
+  listening?: boolean;
+  /** Lo que se va oyendo. */
+  transcript?: string;
+  /** Modelos que ofrece el proveedor (`chat.models`). */
+  models?: readonly string[];
+  /** Proveedores habilitados, para una sesión recién creada. */
+  providers?: readonly SessionProvider[];
+  /** Enviar. Con el turno en marcha, el mensaje queda en espera. */
+  onSend?: (text: string) => void;
+  onStop?: () => void;
+  onConfigure?: (patch: SessionConfig) => void;
+  onQueueRemove?: (id: string) => void;
+  /** Acciones de la cabecera (menú de la fila, vigilar). */
+  actions?: ReactNode;
+}
+
+const PERMISSION_MODES: readonly PermissionMode[] = ['ask', 'auto', 'full'];
+const CHECK_WORD = { pending: 'pendiente', running: 'en curso', passed: 'pasado', failed: 'fallido' } as const;
+const VIEWS = [
+  { id: 'chat', label: 'Chat', icon: 'bot' },
+  { id: 'terminal', label: 'Terminal', icon: 'terminal' },
+] as const;
+
+const modelLine = (session: Session) => {
+  /* Lo pedido es lo que elegiste; lo observado va en el título cuando el proveedor lo informa. */
+  const model = session.model?.requested ?? session.model?.observed;
+  const effort = session.model?.effort;
+  return [model, effort ? (EFFORT_LABEL[effort] ?? effort) : null].filter(Boolean).join(' · ') || 'Modelo por defecto';
+};
+
+/** El campo de la sesión: escribir, poner en espera o detener; modelo, permisos y contexto debajo. */
+function SessionComposer({
+  session,
+  listening,
+  transcript,
+  models,
+  answering,
+  onSend,
+  onStop,
+  onConfigure,
+  onQueueRemove,
+}: Pick<SessionNodeProps, 'session' | 'listening' | 'transcript' | 'models' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove'> & { answering: boolean }) {
+  const [draft, setDraft] = useState('');
+  const text = listening ? (transcript ?? '') : draft;
+  const busy = session.running === true || session.compacting === true;
+  const share = contextShare(session);
+  const efforts = SESSION_EFFORTS[session.provider];
+
+  const send = () => {
+    const value = text.trim();
+    if (!value) return;
+    onSend?.(value);
+    setDraft('');
+  };
+
+  const modelItems: MenuEntry[] = [
+    ...(models?.length ? [{ id: 'models', title: 'Modelo', items: models.map((id) => ({ id: `model:${id}`, label: id })) }] : []),
+    ...(efforts.length ? [{ id: 'efforts', title: 'Esfuerzo', items: efforts.map((id) => ({ id: `effort:${id}`, label: EFFORT_LABEL[id] ?? id })) }] : []),
+  ];
+
+  const placeholder = listening
+    ? 'Te escucho…'
+    : session.offline
+      ? 'Sin conexión'
+      : answering
+        ? 'Escribe tu respuesta…'
+        : pendingDecisions(session).length > 0
+          ? 'Espera tu decisión…'
+          : busy
+            ? 'Lo que envíes queda en espera…'
+            : `Pide a ${SESSION_PROVIDER_LABEL[session.provider]}…`;
+
+  return (
+    <footer className={styles.composer}>
+      {session.queue?.length ? (
+        <ul className={styles.queue} aria-label="Mensajes en espera">
+          {session.queue.map((item) => (
+            <li key={item.id} className={styles.queued}>
+              <Icon name="clock" size="sm" className={styles.stepicon} />
+              <span className={styles.object} data-plain="">
+                {item.text}
+              </span>
+              <IconButton icon="x" size="sm" aria-label="Quitar de la espera" onPress={() => onQueueRemove?.(item.id)} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className={styles.field} data-listening={listening || undefined}>
+        {listening ? <span className={styles.level} aria-hidden="true" /> : null}
+        <AriaTextField
+          className={styles.fieldwrap}
+          aria-label={`Mensaje para ${session.title}`}
+          value={text}
+          onChange={setDraft}
+          isReadOnly={listening}
+          isDisabled={session.offline}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              send();
+            }
+          }}
+        >
+          <AriaTextArea className={styles.input} rows={text.includes('\n') || text.length > 56 ? 3 : 1} placeholder={placeholder} />
+        </AriaTextField>
+        {busy && !text.trim() ? (
+          <IconButton icon="stop" variant="secondary" size="sm" aria-label="Detener la respuesta" onPress={onStop} />
+        ) : (
+          <IconButton
+            icon={busy ? 'clock' : 'arrow-up'}
+            variant={text.trim() ? 'secondary' : 'ghost'}
+            size="sm"
+            isDisabled={!text.trim()}
+            aria-label={busy ? 'Poner en espera' : answering ? 'Responder' : 'Enviar'}
+            onPress={send}
+          />
+        )}
+      </div>
+      <div className={styles.controls}>
+        {modelItems.length ? (
+          <Menu
+            placement="top start"
+            items={modelItems}
+            onAction={(key) => {
+              const [kind, value] = String(key).split(/:(.*)/);
+              if (value) onConfigure?.(kind === 'model' ? { model: value } : { effort: value });
+            }}
+            trigger={
+              <Button
+                variant="ghost"
+                size="sm"
+                iconEnd="chevron-down"
+                isDisabled={busy}
+                aria-label={`Modelo y esfuerzo: ${modelLine(session)}${session.model?.observed ? ` (el proveedor usa ${session.model.observed})` : ''}`}
+              >
+                {modelLine(session)}
+              </Button>
+            }
+          />
+        ) : (
+          <span className={styles.dim}>{modelLine(session)}</span>
+        )}
+        {session.permissionMode ? (
+          <Menu
+            placement="top start"
+            items={PERMISSION_MODES.map((mode) => ({ id: mode, label: permissionModeLabel(mode, session.provider) }))}
+            onAction={(key) => onConfigure?.({ permissionMode: key as PermissionMode })}
+            trigger={
+              <Button variant="ghost" size="sm" icon="lock" iconEnd="chevron-down" aria-label={`Permisos: ${permissionModeLabel(session.permissionMode, session.provider)}`}>
+                {permissionModeLabel(session.permissionMode, session.provider)}
+              </Button>
+            }
+          />
+        ) : null}
+        {session.context ? (
+          <span
+            className={styles.context}
+            data-band={share == null ? undefined : share >= 70 ? 'long' : share >= 40 ? 'watch' : undefined}
+            title={[`Contexto: ${formatTokens(session.context.tokens)} tokens`, session.context.window ? `de ${formatTokens(session.context.window)}` : null, session.cost ? `· coste acumulado ${session.cost}` : null].filter(Boolean).join(' ')}
+          >
+            <Icon name="gauge" size="sm" />
+            {formatTokens(session.context.tokens)}
+          </span>
+        ) : null}
+      </div>
+    </footer>
+  );
+}
+
+/** La vista de terminal: en el lienzo es una foto de las últimas líneas; xterm se monta aquí en la app. */
+function TerminalView({ session, lines }: { session: Session; lines?: number }) {
+  const terminal = session.terminal;
+  const tail = terminal?.tail ?? [];
+  return (
+    <div className={styles.terminal} data-keys="terminal">
+      <pre className={styles.screen} tabIndex={lines ? undefined : 0} aria-label={`Terminal de ${session.title}`} data-canvas-scroll="">
+        {(lines ? tail.slice(-lines) : tail).join('\n')}
+        {terminal?.process === 'running' && terminal.screen === 'working' ? <span className={styles.caret} aria-hidden="true" /> : null}
+      </pre>
+      {!lines && terminal ? (
+        <div className={styles.terminalbar}>
+          <span className={styles.object}>{terminal.cwd}</span>
+          <span className={styles.dim}>{terminal.size}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Una sesión nueva: Titi, a quién le hablas (solo se elige ahora) y el campo. */
+function Welcome({ session, providers, onConfigure }: Pick<SessionNodeProps, 'session' | 'providers' | 'onConfigure'>) {
+  return (
+    <>
+      <Titi size="lg" dot={false} />
+      <p className={styles.welcome}>¿Qué le pides?</p>
+      {providers && providers.length > 1 ? (
+        <SegmentedControl
+          aria-label="Agente de la sesión"
+          size="sm"
+          value={session.provider}
+          onChange={(provider) => onConfigure?.({ provider })}
+          options={providers.map((id) => ({ id, label: SESSION_PROVIDER_LABEL[id], icon: SESSION_PROVIDER_ICON[id] }))}
+        />
+      ) : null}
+      <p className={styles.dim}>El agente se elige al crear la sesión; el modelo y los permisos, cuando quieras.</p>
+    </>
+  );
+}
+
+/**
+ * Una sesión en el lienzo: un agente (o una terminal) con su conversación, lo que hace y lo que te pide.
+ * Tres bandas de zoom sobre la misma caja: lejos dice quién es y qué necesita; a media distancia, qué
+ * hace ahora; cerca, la conversación entera. Lo que te pide se resuelve desde las tres.
+ *
+ * El estado sale de `sessionState`: no se deduce aquí.
+ *
+ * @status alpha
+ */
+export function SessionNode({
+  session,
+  detail = 'near',
+  presence = 'present',
+  onExited,
+  selected = false,
+  listening = false,
+  transcript,
+  models,
+  providers,
+  onSend,
+  onStop,
+  onConfigure,
+  onQueueRemove,
+  onPermission,
+  onQuestion,
+  onAction,
+  actions,
+  className,
+  ...rest
+}: SessionNodeProps) {
+  const state = sessionState(session);
+  const pending = pendingDecisions(session);
+  const step = runningStep(session);
+  const said = lastSaid(session);
+  const line = progressLine(session);
+  const ticks = ticksOf(session);
+  const handlers: DecisionHandlers = { onPermission, onQuestion, onAction: (action: SessionActionId) => onAction?.(action) };
+  const fresh = session.messages.length === 0 && !session.terminal && !session.run;
+
+  /* Con movimiento reducido no hay animación de salida que avise: se avisa al momento. */
+  useEffect(() => {
+    if (presence === 'leaving' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) onExited?.();
+  }, [presence, onExited]);
+
+  const label = [session.title, state.word, state.reason, SESSION_PROVIDER_LABEL[session.provider]].filter(Boolean).join(', ');
+
+  const head = (
+    <header className={styles.head}>
+      <div className={styles.titleline}>
+        <Icon name={SESSION_PROVIDER_ICON[session.provider]} size={detail === 'near' ? 'md' : 'lg'} className={styles.brand} />
+        <h3 className={styles.title}>{session.title}</h3>
+        {detail === 'near' ? (
+          <>
+            {session.provider !== 'terminal' && session.terminal && onConfigure ? (
+              <SegmentedControl aria-label="Vista" size="sm" iconOnly value={session.view} onChange={(view) => onConfigure({ view })} options={VIEWS} isDisabled={session.running} />
+            ) : null}
+            {actions}
+          </>
+        ) : null}
+      </div>
+      <div className={styles.stateline}>
+        <span className={styles.state} data-tone={state.needsYou ? state.tone : undefined}>
+          {state.tone === 'done' ? (
+            <Icon name="check" size={detail === 'near' ? 'sm' : 'lg'} className={styles.statecheck} />
+          ) : state.tone === 'error' ? (
+            <Icon name="error" size={detail === 'near' ? 'sm' : 'lg'} className={styles.bad} />
+          ) : (
+            <StatusDot status={state.tone} live className={styles.mark} />
+          )}
+          {state.word}
+        </span>
+        {state.reason && detail !== 'far' ? (
+          <span className={styles.reason} title={state.reason}>
+            {state.reason}
+          </span>
+        ) : null}
+        {detail === 'near' && session.updated ? <span className={styles.age}>{session.updated}</span> : null}
+      </div>
+    </header>
+  );
+
+  const ear = listening ? (
+    <p className={styles.ear}>
+      <span className={styles.level} aria-hidden="true" />
+      {transcript || 'Te escucho…'}
+    </p>
+  ) : null;
+
+  let body: ReactNode;
+  if (detail === 'far') {
+    body = (
+      <div className={styles.glance}>
+        {ear ?? (state.reason ? <p className={styles.glancetext}>{state.reason}</p> : null)}
+        {ticks ? <PlanTicks phases={ticks} /> : null}
+        {state.needsYou || state.action ? <SessionDecision session={session} state={state} detail="far" pending={pending} {...handlers} /> : null}
+      </div>
+    );
+  } else if (detail === 'mid') {
+    body = (
+      <div className={styles.now}>
+        {ear}
+        {step ? (
+          <section>
+            <p className={styles.label}>Ahora</p>
+            <p className={styles.nowstep}>
+              {step.type === 'agent' ? step.kind : toolVerb(step.name, 'running')} <span className={styles.mono}>{step.type === 'agent' ? step.prompt : step.detail}</span>
+            </p>
+          </section>
+        ) : null}
+        {session.view === 'terminal' ? (
+          <TerminalView session={session} lines={7} />
+        ) : session.run && !state.needsYou ? (
+          <section className={styles.nowplan}>
+            <p className={styles.label}>Checks</p>
+            {session.run.checks.map((check) => (
+              <p key={check.name} className={styles.nowcheck} data-state={check.state}>
+                <span className={styles.mono}>{check.name}</span>
+                <span>{check.tests ? `${check.tests.passed}/${check.tests.total}` : CHECK_WORD[check.state]}</span>
+              </p>
+            ))}
+          </section>
+        ) : said && pending.length === 0 ? (
+          <section>
+            <p className={styles.label}>Lo último que dijo</p>
+            <p className={styles.nowsaid}>{said.replaceAll('`', '')}</p>
+          </section>
+        ) : null}
+        {line ? (
+          <section className={styles.nowplan}>
+            {ticks ? <PlanTicks phases={ticks} /> : null}
+            <p className={styles.nowmeta}>{line}</p>
+          </section>
+        ) : null}
+        <div className={styles.nowmeta}>
+          {[SESSION_PROVIDER_LABEL[session.provider], session.model ? modelLine(session) : null, session.duration].filter(Boolean).join(' · ')}
+        </div>
+        <SessionDecision session={session} state={state} detail="mid" pending={pending} {...handlers} />
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        <SessionProgress session={session} />
+        {session.view === 'terminal' ? (
+          <TerminalView session={session} />
+        ) : (
+          <SessionThread session={session} empty={fresh ? <Welcome session={session} providers={providers} onConfigure={onConfigure} /> : <p className={styles.dim}>Sin conversación todavía.</p>} />
+        )}
+        <SessionDecision session={session} state={state} detail="near" pending={pending} {...handlers} />
+        {session.view === 'chat' ? (
+          <SessionComposer
+            session={session}
+            listening={listening}
+            transcript={transcript}
+            models={models}
+            answering={pending[0]?.type === 'question'}
+            onSend={(text) => {
+              /* Con una pregunta pendiente, lo que escribes es la respuesta libre. */
+              const [first] = pending;
+              const question = first?.type === 'question' ? first.questions[0] : undefined;
+              if (first && question && onQuestion) onQuestion(first.id, { [question.question]: text });
+              else onSend?.(text);
+            }}
+            onStop={onStop}
+            onConfigure={onConfigure}
+            onQueueRemove={onQueueRemove}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <article
+      {...rest}
+      aria-label={label}
+      tabIndex={0}
+      data-canvas-node=""
+      data-task-id={session.id}
+      data-detail={detail}
+      data-tone={state.tone}
+      data-needs={state.needsYou || undefined}
+      data-selected={selected || undefined}
+      data-listening={listening || undefined}
+      data-presence={presence}
+      className={cx(styles.node, className)}
+      onAnimationEnd={(event) => {
+        if (presence === 'leaving' && event.target === event.currentTarget) onExited?.();
+        rest.onAnimationEnd?.(event);
+      }}
+    >
+      {head}
+      {body}
+    </article>
+  );
+}

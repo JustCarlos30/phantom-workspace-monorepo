@@ -1,0 +1,387 @@
+/**
+ * Sesiones de muestra, una por estado. Los textos y las formas salen de trazas y eventos reales del workspace
+ * (herramientas, motivos de bloqueo literales del harness); nada corre de verdad.
+ */
+import type { Session, SessionMessage } from './model';
+
+const user = (id: string, text: string, at?: string): SessionMessage => ({ id, role: 'user', status: 'done', at, parts: [{ type: 'text', text }] });
+
+const project = { name: 'phantom_workspace_refactor', branch: 'phantom/terminal-39757e15', ownWorktree: true };
+
+const opening: SessionMessage[] = [
+  user('m1', 'Crea el nodo de sesión con sus tres bandas de zoom y móntalo en el lienzo.', '19:01'),
+  {
+    id: 'm2',
+    role: 'assistant',
+    status: 'done',
+    at: '19:02',
+    usage: { duration: '1 min 12 s', cost: '0,21 $' },
+    parts: [
+      { type: 'thinking', text: 'El lienzo ya tiene tres bandas (far, mid, near) con histéresis. El nodo debe conservar su caja entre bandas para que nada salte.' },
+      { type: 'tool', id: 't1', name: 'Read', detail: 'src/patterns/canvas/ENGINE.md', status: 'done' },
+      { type: 'tool', id: 't2', name: 'Read', detail: 'src/patterns/canvas/Canvas.tsx', status: 'done' },
+      { type: 'tool', id: 't3', name: 'Grep', detail: 'bandFor en src/patterns/canvas', status: 'done', output: 'engine/camera.ts:28  export function bandFor(z, previous)\nCanvas.tsx:84       export const detailForZoom = (zoom) => bandFor(zoom)' },
+      { type: 'text', text: 'El motor ya resuelve las bandas. Creo el modelo de la sesión y una sola función de estado; después el nodo.' },
+    ],
+  },
+];
+
+/** Trabajando: turno en curso con una herramienta y un subagente corriendo. */
+export const working: Session = {
+  id: 'working',
+  title: 'Nodo de sesión con tres bandas',
+  provider: 'claude',
+  view: 'chat',
+  project,
+  model: { requested: 'fable', observed: 'claude-fable-5-2', effort: 'medium' },
+  permissionMode: 'auto',
+  running: true,
+  context: { tokens: 57_367, window: 200_000 },
+  cost: '0,84 $',
+  updated: 'ahora',
+  duration: '12 min',
+  plan: [
+    { id: 'p1', title: 'Modelo y estado', status: 'done' },
+    { id: 'p2', title: 'Nodo en tres bandas', status: 'running' },
+    { id: 'p3', title: 'Decisiones y campo', status: 'pending' },
+    { id: 'p4', title: 'Montaje en el lienzo', status: 'pending' },
+  ],
+  messages: [
+    ...opening,
+    user('m3', 'Sigue con el nodo. Que la decisión se alcance desde cualquier zoom.', '19:06'),
+    {
+      id: 'm4',
+      role: 'assistant',
+      status: 'streaming',
+      at: '19:06',
+      parts: [
+        { type: 'text', text: 'Empiezo por la cabecera y la línea de estado, que comparten las tres bandas.' },
+        { type: 'tool', id: 't4', name: 'Write', detail: 'src/patterns/session/model.ts', status: 'done', diff: { added: 312, removed: 0 } },
+        { type: 'tool', id: 't5', name: 'Edit', detail: 'src/patterns/canvas/Canvas.tsx', status: 'done', diff: { added: 46, removed: 9 } },
+        {
+          type: 'agent',
+          id: 'a1',
+          kind: 'Explore',
+          prompt: 'Catalogar los eventos que emite el harness durante una ejecución',
+          model: 'haiku',
+          status: 'running',
+          total: 26,
+          text: 'El journal tiene unos 60 tipos; el stream expone 30.',
+          steps: [
+            { id: 'a1s1', name: 'Read', detail: 'src/store.mjs', status: 'done' },
+            { id: 'a1s2', name: 'Grep', detail: 'store.event( en src/', status: 'done' },
+            { id: 'a1s3', name: 'Read', detail: 'src/task-events.mjs', status: 'running' },
+          ],
+        },
+        { type: 'tool', id: 't6', name: 'Bash', detail: 'npm run typecheck', status: 'running' },
+      ],
+    },
+  ],
+  queue: [{ id: 'q1', text: 'Cuando acabes, documenta el patrón en DESIGN.md.' }],
+};
+
+/** Permiso pendiente: la conversación se detiene hasta que respondas. Hay dos; se enseña una. */
+export const permission: Session = {
+  ...working,
+  id: 'permission',
+  title: 'Migrar tokens de V3',
+  permissionMode: 'ask',
+  updated: '2 min',
+  duration: '25 min',
+  plan: undefined,
+  queue: undefined,
+  messages: [
+    user('m1', 'Retira la tubería de tokens legado.', '18:40'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'streaming',
+      at: '18:41',
+      parts: [
+        { type: 'text', text: 'Nadie importa ya `src/tokens/`. Para retirarla hay que borrar la carpeta generada y la configuración de Style Dictionary.' },
+        { type: 'tool', id: 't1', name: 'Grep', detail: 'src/tokens en src/', status: 'done' },
+        { type: 'permission', id: 'perm1', tool: 'Bash', detail: 'rm -rf tokens/ style-dictionary.config.mjs', reason: 'Borra la fuente legado de tokens', status: 'pending', danger: true },
+        { type: 'permission', id: 'perm2', tool: 'Edit', detail: 'package.json', reason: 'Quita el script tokens:build', status: 'pending' },
+      ],
+    },
+  ],
+};
+
+/** Pregunta del agente, con opciones y respuesta libre. */
+export const question: Session = {
+  ...working,
+  id: 'question',
+  title: 'Balance de unidades',
+  project: { name: 'pixel empires', branch: 'combate' },
+  updated: '25 min',
+  duration: '52 min',
+  plan: undefined,
+  queue: undefined,
+  messages: [
+    user('m1', 'Ajusta el coste de la caballería.', '18:10'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'streaming',
+      at: '18:12',
+      parts: [
+        { type: 'text', text: 'La caballería gana el 71 % de los combates contra infantería al mismo coste. Hay dos formas de corregirlo.' },
+        {
+          type: 'question',
+          id: 'q1',
+          status: 'pending',
+          questions: [
+            {
+              header: 'Balance',
+              question: '¿Cómo quieres corregir la caballería?',
+              options: [
+                { label: 'Subir su coste', description: 'De 80 a 110 de oro. No cambia el combate.' },
+                { label: 'Bajar su daño', description: 'De 14 a 11. Cambia la duración de las batallas.' },
+                { label: 'Las dos, a medias', description: 'Coste 95 y daño 12.' },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+/** Ejecución del harness verificando: fase, ronda, checks con conteos y presupuesto. */
+export const verifying: Session = {
+  ...working,
+  id: 'verifying',
+  title: 'PTY resize en Wayland',
+  provider: 'opencode',
+  model: { requested: 'opencode/gpt-5.2', effort: 'high' },
+  project: { name: 'phantom-workspace', branch: 'phantom/task-4f2a' },
+  running: false,
+  updated: 'ahora',
+  duration: '18 min',
+  plan: undefined,
+  queue: undefined,
+  messages: [user('m1', 'Corrige el tamaño de la terminal al redimensionar en Wayland.', '18:44')],
+  run: {
+    taskId: 'task-4f2a',
+    goal: 'El PTY sigue al tamaño del panel en Wayland',
+    lane: 'direct',
+    phase: 'checks',
+    round: 2,
+    activity: 'Corre test/terminal-resize.mjs',
+    budget: { usedTokens: 118_000, maxTokens: 180_000 },
+    checks: [
+      { name: 'npm run typecheck', state: 'passed' },
+      { name: 'node --test test/terminal-resize.mjs', state: 'running', tests: { passed: 9, total: 12 } },
+      { name: 'npm run lint:css', state: 'pending' },
+    ],
+  },
+};
+
+/** Card coordinada: hijos en paralelo. */
+export const coordinating: Session = {
+  ...verifying,
+  id: 'coordinating',
+  title: 'Sesiones: modelo, nodo y montaje',
+  provider: 'claude',
+  model: { requested: 'claude-code/sonnet', observed: 'claude-sonnet-5-5', effort: 'medium' },
+  duration: '31 min',
+  run: {
+    taskId: 'card-91c0',
+    goal: 'Sesiones en el lienzo',
+    lane: 'coordinated',
+    phase: 'children',
+    round: 1,
+    budget: { usedTokens: 240_000, maxTokens: 600_000 },
+    checks: [{ name: 'npm run verify', state: 'pending' }],
+    children: [
+      { key: 'modelo', status: 'completed' },
+      { key: 'nodo', status: 'running', activity: 'Edita SessionNode.tsx' },
+      { key: 'decisiones', status: 'running', activity: 'Corre typecheck' },
+      { key: 'montaje', status: 'pending' },
+    ],
+  },
+};
+
+/** Bloqueo que solo tú resuelves: literal del harness, con remedio y comandos. */
+export const blocked: Session = {
+  ...verifying,
+  id: 'blocked',
+  title: 'Notificaciones push',
+  provider: 'claude',
+  model: { requested: 'claude-code/sonnet', observed: 'claude-sonnet-5-5', effort: 'medium' },
+  project: { name: 'phantom-mobile', branch: 'phantom/task-77be' },
+  updated: '12 min',
+  duration: '40 min',
+  run: {
+    taskId: 'task-77be',
+    goal: 'Notificaciones push en Android',
+    lane: 'direct',
+    phase: 'blocked',
+    round: 3,
+    budget: { usedTokens: 180_000, maxTokens: 180_000 },
+    checks: [
+      { name: 'npm run typecheck', state: 'passed' },
+      { name: 'node --test test/push.mjs', state: 'failed', tests: { passed: 5, total: 8 } },
+    ],
+    blocker: {
+      category: 'verification',
+      autonomy: 'human',
+      summary: 'Verificación fallida; margen de reparación agotado',
+      remedy: 'Tres pruebas de test/push.mjs siguen fallando tras dos reparaciones. Amplía el margen o revisa el contrato.',
+      commands: ['phantom show task-77be', 'phantom amend task-77be --max-repairs 4'],
+    },
+  },
+};
+
+/** Se arregla sola: espera cuota. No es amarillo ni rojo. */
+export const waiting: Session = {
+  ...verifying,
+  id: 'waiting',
+  title: 'Radar Git: ramas huérfanas',
+  provider: 'claude',
+  model: { requested: 'claude-code/opus', effort: 'high' },
+  updated: '6 min',
+  duration: '1 h 4 min',
+  run: undefined,
+  quota: { state: 'waiting', from: 'claude', resumesAt: '21:30' },
+  messages: [
+    user('m1', 'Encuentra las ramas sin integrar de más de una semana.', '18:02'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'stopped',
+      at: '18:40',
+      parts: [
+        { type: 'text', text: 'Llevo 14 de 31 ramas revisadas.' },
+        { type: 'notice', text: 'Espera cuota: la ventana de 5 h se reanuda a las 21:30.' },
+      ],
+    },
+  ],
+};
+
+/** El turno falló: el error del proveedor, tal cual. */
+export const failed: Session = {
+  ...working,
+  id: 'failed',
+  title: 'Estado vacío del lienzo',
+  provider: 'codex',
+  model: { requested: 'gpt-5.2-codex', effort: 'medium' },
+  permissionMode: 'auto',
+  running: false,
+  updated: '8 min',
+  duration: '9 min',
+  plan: undefined,
+  queue: undefined,
+  messages: [
+    user('m1', 'Dibuja el estado vacío con Titi.', '18:50'),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'error',
+      at: '18:52',
+      error: 'model_request_permanent: el proveedor rechazó la petición (400)',
+      parts: [
+        { type: 'tool', id: 't1', name: 'shell', detail: 'ls src/patterns/canvas', status: 'done' },
+        { type: 'tool', id: 't2', name: 'edit', detail: 'src/patterns/canvas/Canvas.tsx', status: 'stopped' },
+      ],
+    },
+  ],
+};
+
+/** Terminó y dejó cambios: lo único que te espera es revisarlos. */
+export const review: Session = {
+  ...working,
+  id: 'review',
+  title: 'Tipografía Onest y Commit Mono',
+  running: false,
+  updated: '3 min',
+  duration: '48 min',
+  queue: undefined,
+  plan: [
+    { id: 'p1', title: 'Fuentes empaquetadas', status: 'done' },
+    { id: 'p2', title: 'Escala tipográfica', status: 'done' },
+    { id: 'p3', title: 'Páginas de Foundations', status: 'done' },
+  ],
+  changes: { files: 7, added: 214, removed: 96 },
+  declared: { status: 'review' },
+  messages: [
+    ...opening.slice(0, 1),
+    {
+      id: 'm2',
+      role: 'assistant',
+      status: 'done',
+      at: '19:40',
+      usage: { duration: '48 min', cost: '2,10 $' },
+      parts: [
+        { type: 'tool', id: 't1', name: 'Edit', detail: 'src/foundations/tokens.css', status: 'done', diff: { added: 38, removed: 22 } },
+        { type: 'tool', id: 't2', name: 'Bash', detail: 'npm run verify', status: 'done', output: 'tokens:build ✓\nlint:css ✓\ntypecheck ✓' },
+        { type: 'text', text: 'Onest queda como sans y Commit Mono como mono. La escala pasa `npm run verify`; las páginas de Foundations muestran oscuro y claro.' },
+      ],
+    },
+  ],
+};
+
+/** Terminó sin dejar nada pendiente: neutro. */
+export const finished: Session = { ...review, id: 'finished', title: 'Explicar el motor del lienzo', changes: undefined, declared: undefined, plan: undefined, unseen: true };
+
+/** Sin avances: la alerta `stalled` del workspace. */
+export const stalled: Session = { ...working, id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 9, updated: '9 min', queue: undefined };
+
+/** Compactando el contexto. */
+export const compacting: Session = { ...working, id: 'compacting', title: 'Auditoría de accesibilidad', running: false, compacting: true, context: { tokens: 171_000, window: 200_000 }, queue: undefined };
+
+/** Sin conexión con el proveedor. */
+export const offline: Session = { ...finished, id: 'offline', title: 'Paridad de permisos en móvil', offline: true, unseen: false };
+
+/** Una terminal: el mismo nodo, con la vista de terminal. */
+export const terminal: Session = {
+  id: 'terminal',
+  title: 'Servidor de desarrollo',
+  provider: 'terminal',
+  view: 'terminal',
+  project: { name: 'phantom_workspace_refactor', branch: 'main' },
+  messages: [],
+  updated: '1 min',
+  duration: '2 h 5 min',
+  terminal: {
+    process: 'running',
+    screen: 'working',
+    cwd: '~/Documents/phantom_workspace_refactor',
+    size: '96 × 28',
+    tail: [
+      '$ npm run storybook',
+      '> phantom-design-system@0.0.0 storybook',
+      '> npm run tokens:build && storybook dev -p 6006 -h 0.0.0.0 --no-open',
+      '',
+      'storybook v11.0.1',
+      'info => Starting manager..',
+      'info => Starting preview..',
+      '  Storybook 11.0.1 for react-vite started',
+      '  412 ms for manager and 1.84 s for preview',
+      '   Local:            http://localhost:6006/',
+      '   On your network:  http://172.18.0.2:6006/',
+      '19:04:12 [vite] hmr update /src/patterns/session/SessionNode.tsx',
+    ],
+  },
+};
+
+/** Claude en una terminal que pregunta en pantalla: se lee del PTY, no hay parte de permiso. */
+export const terminalAsking: Session = {
+  ...terminal,
+  id: 'terminal-asking',
+  title: 'Claude en terminal',
+  provider: 'claude',
+  terminal: {
+    process: 'running',
+    screen: 'awaiting_approval',
+    cwd: '~/Documents/phantom_workspace_refactor',
+    size: '96 × 28',
+    tail: ['● Bash(docker compose up storybook)', '', ' Do you want to proceed?', ' ❯ 1. Yes', "   2. Yes, and don't ask again for docker compose commands", '   3. No, and tell Claude what to do differently (esc)'],
+  },
+};
+
+/** Recién creada: aún sin conversación. */
+export const fresh: Session = { id: 'fresh', title: 'Nueva sesión', provider: 'claude', view: 'chat', project, model: { requested: 'opus', effort: 'medium' }, permissionMode: 'auto', messages: [], updated: 'ahora', duration: '0 min' };
+
+/** Todas, en el orden «lo que te necesita primero». */
+export const allSessions: Session[] = [permission, question, blocked, review, stalled, working, verifying, coordinating, compacting, waiting, failed, finished, terminal, terminalAsking, offline, fresh];

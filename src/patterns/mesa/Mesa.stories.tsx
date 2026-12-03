@@ -1,18 +1,24 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/Button/Button';
-import { Canvas, type CanvasHandle } from '../canvas/Canvas';
+import { IconButton } from '../../components/IconButton/IconButton';
+import { Canvas, type CanvasFreeNode, type CanvasHandle } from '../canvas/Canvas';
 import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
+import { answerPermission, answerQuestion, configure, removeQueued, send as sendTo, stop } from '../session/demo';
+import * as demoSessions from '../session/fixtures';
+import { railSession, sessionAlert, sessionAttention, sessionSlot } from '../session/mesa';
+import { pendingDecisions, type PermissionPart, type Session } from '../session/model';
+import { SessionNode, type SessionPresence } from '../session/SessionNode';
 import { commandOf } from './commands';
 import { CommandProvider, type CommandHandlers } from './CommandProvider';
 import { Composer, PHANTOM_TARGET } from './Composer';
 import { Dock } from './Dock';
-import { busySessions, MAP_KIND, mapItems as someMapItems, projects, providers, sessions as someSessions, type MapItem } from './fixtures';
+import { MAP_KIND, mapItems as someMapItems, projects, providers, type MapItem } from './fixtures';
 import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
 import { needsYou, SIDEBAR_AGENT_ICON, type SidebarSession } from './model';
 import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomStep, type PhantomTurn } from './Phantom';
-import { alertOf, demoHistory, demoReply, type DemoStep } from './phantomDemo';
+import { demoHistory, demoReply, type DemoStep } from './phantomDemo';
 import { bindCanvasView, TopBar } from './TopBar';
 import { useVoice } from './useVoice';
 import { VoiceAura } from './VoiceAura';
@@ -20,6 +26,8 @@ import { VoiceAura } from './VoiceAura';
 type Scene = 'vacia' | 'trabajando' | 'cargada';
 /** Con qué abre Phantom: lo que te espera, una respuesta en curso o nada. */
 type Start = 'avisos' | 'respuesta' | 'calma';
+/** Qué hay sobre el lienzo: las sesiones, el grafo de tareas o las dos cosas. */
+type Content = 'sesiones' | 'tareas' | 'todo';
 
 interface MesaProps {
   scene: Scene;
@@ -31,9 +39,23 @@ interface MesaProps {
   open?: boolean;
   /** Abre ya escuchando, con un texto fijo: para ver el aura sin micrófono. */
   listening?: boolean;
+  content?: Content;
+  /** Sesión a la que hablas al abrir. */
+  target?: string;
 }
 
-const SESSIONS: Record<Scene, SidebarSession[]> = { vacia: [], trabajando: someSessions, cargada: busySessions };
+const d = demoSessions;
+/* Las sesiones son la única fuente: de ellas salen los nodos del lienzo, los avisos de Phantom y sus filas. */
+const SESSIONS: Record<Scene, Session[]> = {
+  vacia: [],
+  trabajando: [d.working, d.permission, d.verifying, d.question, d.review, d.terminal],
+  cargada: d.allSessions,
+};
+/** Lo que tapan la barra superior y el centro de mandos: «Ajustar» deja ese aire. */
+const FIT_PADDING = 112;
+const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
+/** El permiso que llega solo a los 8 s, para ver el aviso entrar sin preguntar. */
+const LIVE_PERMISSION: PermissionPart = { type: 'permission', id: 'live-perm', tool: 'Bash', detail: 'npm install react-markdown', reason: 'Instala una dependencia nueva', status: 'pending' };
 
 /** Ritmo de la maqueta: cuánto tarda Phantom en pensar y en cada paso. */
 const THINK_MS = 700;
@@ -44,8 +66,8 @@ const LIVE_BLOCK_MS = 8000;
 let seq = 0;
 const uid = (prefix: string) => `${prefix}${++seq}`;
 
-const calm = (list: SidebarSession[]): SidebarSession[] =>
-  list.map((session) => (needsYou(session) ? { ...session, status: 'working', word: undefined } : session));
+/** Sin nada que te espere: las que te necesitan quedan trabajando. */
+const calm = (list: Session[]): Session[] => list.filter((session) => !sessionAlert(session));
 
 /**
  * La mesa: el lienzo ocupa toda la ventana y es el único fondo. Arriba, la barra superior en neutro (¿dónde
@@ -53,14 +75,21 @@ const calm = (list: SidebarSession[]): SidebarSession[] =>
  * trabaja y qué te espera vive dentro de la conversación. Lo que escribes va a él, actúa en la mesa con los
  * mismos comandos que tú y te cuenta lo que se bloquea sin que preguntes.
  */
-function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false, content = 'sesiones', target }: MesaProps) {
   const [activeProjectId, setActiveProjectId] = useState('design');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(target ?? null);
   const [zoom, setZoom] = useState<number>();
-  const [list, setList] = useState<SidebarSession[]>(() => (start === 'calma' ? calm(SESSIONS[scene]) : SESSIONS[scene]));
+  const [live, setLive] = useState<Session[]>(() => (start === 'calma' ? calm(SESSIONS[scene]) : SESSIONS[scene]));
+  const [presence, setPresence] = useState<Record<string, SessionPresence>>({});
   const [created, setCreated] = useState<MapItem[]>([]);
-  /* Lo que te espera, en el orden en que lo verás. «Luego» manda uno al fondo. */
-  const [alerts, setAlerts] = useState<PhantomAlert[]>(() => list.filter(needsYou).slice(0, 4).map(alertOf));
+  /* «Luego» manda un aviso al fondo: se guarda solo el orden; el aviso sale del estado de la sesión. */
+  const [snoozed, setSnoozed] = useState<string[]>([]);
+  const patch = useCallback((id: string, change: (session: Session) => Session) => setLive((all) => all.map((session) => (session.id === id ? change(session) : session))), []);
+  const list = useMemo<SidebarSession[]>(() => live.map((session) => railSession(session, activeProjectId)), [live, activeProjectId]);
+  const alerts = useMemo<PhantomAlert[]>(() => {
+    const all = live.flatMap((session) => sessionAlert(session) ?? []);
+    return [...all.filter((alert) => !snoozed.includes(alert.id)), ...snoozed.flatMap((id) => all.find((alert) => alert.id === id) ?? [])].slice(0, 4);
+  }, [live, snoozed]);
   const [turns, setTurns] = useState<PhantomTurn[]>(start === 'respuesta' ? demoHistory : []);
   const [focusId, setFocusId] = useState<string | null>(start === 'respuesta' ? 'h3' : null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +111,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     root.style.setProperty('--voice-y', `${at.top + at.height / 2 - box.top}px`);
   }, [voice.listening]);
   /** Lo que hará cada paso que espera aprobación o que lleva a un sitio del lienzo. */
-  const pendingActions = useRef(new Map<string, () => void>(start === 'respuesta' ? [['h4a', () => stopSession('s1')]] : []));
+  const pendingActions = useRef(new Map<string, () => void>(start === 'respuesta' ? [['h4a', () => stopSession('working')]] : []));
 
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   const later = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
@@ -90,23 +119,27 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   /* Algo se bloquea mientras trabajas: Phantom lo cuenta sin que preguntes. */
   useEffect(() => {
     if (scene === 'vacia') return;
-    const t = window.setTimeout(() => {
-      const session = SESSIONS[scene].find((item) => item.id === 's5');
-      if (!session) return;
-      const blocked: SidebarSession = { ...session, status: 'attention', word: 'Permiso', updated: 'ahora' };
-      setList((all) => all.map((item) => (item.id === blocked.id ? blocked : item)));
-      setAlerts((all) => (all.some((a) => a.sessionId === blocked.id) ? all : [alertOf(blocked), ...all]));
-    }, LIVE_BLOCK_MS);
+    const t = window.setTimeout(
+      () =>
+        patch('working', (session) => ({
+          ...session,
+          updated: 'ahora',
+          messages: session.messages.map((message, index) =>
+            index === session.messages.length - 1 && !message.parts.includes(LIVE_PERMISSION) ? { ...message, parts: [...message.parts, LIVE_PERMISSION] } : message,
+          ),
+        })),
+      LIVE_BLOCK_MS,
+    );
     return () => window.clearTimeout(t);
-  }, [scene]);
+  }, [scene, patch]);
 
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0]!;
-  const workspace = scene === 'vacia' ? emptyWorkspace : defaultWorkspace;
+  const workspace = scene === 'vacia' || content === 'sesiones' ? emptyWorkspace : defaultWorkspace;
   const pending = useMemo(() => list.filter(needsYou), [list]);
   const selected = list.find((session) => session.id === selectedId);
 
   function stopSession(id: string) {
-    setList((all) => all.map((session) => (session.id === id ? { ...session, status: 'paused', word: 'Detenida' } : session)));
+    patch(id, stop);
   }
 
   const create = useCallback(
@@ -116,11 +149,20 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const newSession = useCallback(
     (title = 'Nueva sesión') => {
       const id = uid('n');
-      setList((all) => [{ id, projectId: activeProjectId, title, agent: 'claude', status: 'working', updated: 'ahora', duration: '0 min' }, ...all]);
+      setLive((all) => [...all, { ...d.fresh, id, title }]);
+      setPresence((all) => ({ ...all, [id]: 'entering' }));
       setSelectedId(id);
+      /* El nodo nace y la vista va a él. */
+      window.requestAnimationFrame(() => canvas.current?.flyToTask(id));
     },
-    [activeProjectId],
+    [],
   );
+  /** Cerrar: el nodo se recoge y, al terminar, deja el lienzo. */
+  const closeSession = (id: string) => setPresence((all) => ({ ...all, [id]: 'leaving' }));
+  const removeSession = (id: string) => {
+    setLive((all) => all.filter((session) => session.id !== id));
+    setSelectedId((current) => (current === id ? null : current));
+  };
 
   /* Lo que hace cada comando en esta escena. Lo que la escena no puede simular no tiene manejador y no se
      ofrece. Phantom ejecuta estos mismos. */
@@ -156,9 +198,10 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
       all.map((turn) => (turn.steps?.some((s) => s.id === stepId) ? { ...turn, steps: turn.steps.map((s) => (s.id === stepId ? { ...s, status } : s)) } : turn)),
     );
 
-  const unblock = (sessionId: string) => {
-    setList((all) => all.map((session) => (session.id === sessionId ? { ...session, status: 'working', word: undefined, updated: 'ahora' } : session)));
-    setAlerts((all) => all.filter((alert) => alert.sessionId !== sessionId));
+  /** Ir a la sesión: la vista vuela a su nodo y el campo pasa a hablarle a ella. */
+  const goTo = (sessionId: string) => {
+    setSelectedId(sessionId);
+    canvas.current?.flyToTask(sessionId);
   };
 
   const ask = (text: string) => {
@@ -166,7 +209,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     setFocusId(userId);
     setBusy(true);
     setTurns((all) => [...all, { id: userId, role: 'user', text }]);
-    const working = list.find((session) => session.status === 'working');
+    const working = list.find((session) => session.status === 'working' && session.agent !== 'terminal');
     const reply = demoReply(text, working);
     const turnId = uid('p');
     const steps: PhantomStep[] = reply.steps.map((step) => ({
@@ -207,28 +250,67 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     });
   };
 
-  /* Con una sesión bloqueada como destino, lo que escribes es su respuesta. */
+  /** Lo que escribes (o dices) con una sesión como destino va a ella: si pregunta, es tu respuesta. */
+  const tell = (id: string, text: string) =>
+    patch(id, (session) => {
+      const [first] = pendingDecisions(session);
+      const question = first?.type === 'question' ? first.questions[0] : undefined;
+      return first && question ? answerQuestion(session, first.id, { [question.question]: text }) : sendTo(session, text);
+    });
+
   const send = (text: string) => {
-    if (selected && alerts.some((alert) => alert.sessionId === selected.id)) {
-      const userId = uid('u');
-      setTurns((all) => [...all, { id: userId, role: 'user', text: `${selected.title} · ${text}` }, { id: uid('p'), role: 'phantom', text: 'Se lo paso. Sigue trabajando.' }]);
-      setFocusId(userId);
-      unblock(selected.id);
-      setSelectedId(null);
-      return;
-    }
+    if (selected) return tell(selected.id, text);
     ask(text);
   };
 
-  /* La acción del aviso: permitir desbloquea ahí mismo; responder o ver lleva a la sesión y el campo pasa a
-     hablarle a ella. */
+  /* La acción del aviso: un permiso que no rompe nada se concede ahí mismo; lo demás (lo peligroso, una
+     pregunta, un bloqueo) lleva a la sesión, que es donde se ve entero. */
   const onAlert = (alertId: string) => {
     const alert = alerts.find((item) => item.id === alertId);
-    if (!alert) return;
-    if (alert.action === 'Permitir') return unblock(alert.sessionId);
-    setSelectedId(alert.sessionId);
-    composer.current?.focus();
+    const session = live.find((item) => item.id === alert?.sessionId);
+    if (!alert || !session) return;
+    const [first] = pendingDecisions(session);
+    if (first?.type === 'permission' && !first.danger) return patch(session.id, (current) => answerPermission(current, first.id, 'allow'));
+    goTo(session.id);
   };
+
+  /* Las sesiones en el lienzo. Con la voz encendida y una sesión elegida, lo que dices va a ella: su nodo
+     lo enseña y mantiene su banda mientras hablas. */
+  const nodes = useMemo<CanvasFreeNode[]>(
+    () =>
+      live.map((session, index) => {
+        const hearing = voice.listening && session.id === selectedId;
+        return {
+          id: session.id,
+          ...sessionSlot(index, live.length > 6 ? 4 : 3),
+          attention: sessionAttention(session),
+          hold: hearing,
+          render: (detail) => (
+            <SessionNode
+              session={session}
+              detail={detail}
+              selected={session.id === selectedId}
+              listening={hearing}
+              transcript={hearing ? voice.transcript : undefined}
+              presence={presence[session.id]}
+              onExited={() => removeSession(session.id)}
+              models={session.provider === 'claude' ? CLAUDE_MODELS : undefined}
+              providers={['claude', 'codex', 'opencode']}
+              onClick={() => setSelectedId(session.id)}
+              onPermission={(id, decision) => patch(session.id, (current) => answerPermission(current, id, decision))}
+              onQuestion={(id, answers) => patch(session.id, (current) => answerQuestion(current, id, answers))}
+              onAction={(action) => (action === 'allow' || action === 'deny' ? patch(session.id, (current) => ({ ...current, terminal: current.terminal && { ...current.terminal, screen: 'working' } })) : goTo(session.id))}
+              onSend={(text) => patch(session.id, (current) => sendTo(current, text))}
+              onStop={() => stopSession(session.id)}
+              onConfigure={(change) => patch(session.id, (current) => configure(current, change))}
+              onQueueRemove={(id) => patch(session.id, (current) => removeQueued(current, id))}
+              actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
+            />
+          ),
+        };
+      }),
+    [live, selectedId, presence, voice.listening, voice.transcript],
+  );
 
   const approve = (stepId: string) => {
     patchStep(stepId, 'running');
@@ -270,6 +352,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           handleRef={canvas}
           onZoomChange={setZoom}
           workspace={{ ...workspace, name: project.name, branch: project.branch }}
+          nodes={content === 'tareas' ? undefined : nodes}
+          fitPadding={FIT_PADDING}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
         <VoiceAura active={voice.listening} />
@@ -297,7 +381,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
             onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
             footer={usage}
             onAlert={onAlert}
-            onSnooze={(id) => setAlerts((all) => [...all.filter((a) => a.id !== id), ...all.filter((a) => a.id === id)])}
+            onSnooze={(id) => setSnoozed((all) => [...all.filter((item) => item !== id), id])}
             onDismiss={() => setFocusId(null)}
             onApprove={approve}
             onReject={(stepId) => patchStep(stepId, 'rejected')}
@@ -309,7 +393,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
                 onSend={send}
                 listening={voice.listening}
                 transcript={voice.transcript}
-                target={selected ? { label: selected.title, icon: 'bot' } : PHANTOM_TARGET}
+                target={selected ? { label: selected.title, icon: SIDEBAR_AGENT_ICON[selected.agent] } : PHANTOM_TARGET}
                 onClearTarget={selected ? () => setSelectedId(null) : undefined}
               />
             }
@@ -326,13 +410,15 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false, listening: false },
+  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false, listening: false, content: 'sesiones' },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
     tone: { control: 'inline-radio', options: ['neutral', 'ambient', 'deep', 'titi'] },
     start: { control: 'inline-radio', options: ['avisos', 'respuesta', 'calma'] },
     open: { control: 'boolean' },
+    content: { control: 'inline-radio', options: ['sesiones', 'tareas', 'todo'], description: 'Qué hay sobre el lienzo.' },
+    target: { table: { disable: true } },
     listening: { control: 'boolean', description: 'Enciende el aura de voz sin micrófono, a media voz y con un texto fijo.' },
   },
 } satisfies Meta<typeof Mesa>;
@@ -347,6 +433,10 @@ export const Playground: Story = { args: { scene: 'cargada' } };
 export const Conversacion: Story = { args: { open: true, start: 'respuesta' } };
 /** Hablando con Phantom (pulsa a Titi o la tecla V): un vórtice de luz cae desde el borde de la mesa hacia Titi y el campo escribe lo que oye. Con micrófono real sigue tu volumen. */
 export const Escuchando: Story = { args: { start: 'calma', listening: true } };
+/** Hablando a una sesión: con una elegida, lo que dices va a ella. Su nodo lo escribe y no cambia de banda mientras hablas. */
+export const EscuchandoSesion: Story = { args: { listening: true, target: 'question' } };
+/** El grafo de tareas del harness junto a las sesiones. */
+export const ConTareas: Story = { args: { content: 'todo' } };
 /** Nada bloqueado: Phantom reposa como un campo con Titi. Escribe «abre una terminal y una nota», o `/`. */
 export const Calma: Story = { args: { start: 'calma' } };
 /** Una respuesta en curso: pasos en la mesa y uno que espera tu aprobación. */

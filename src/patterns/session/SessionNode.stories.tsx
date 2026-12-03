@@ -1,0 +1,179 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { Button } from '../../components/Button/Button';
+import type { CanvasDetail } from '../canvas/types';
+import { answerPermission, answerQuestion, configure, removeQueued, send, stop } from './demo';
+import * as fixtures from './fixtures';
+import type { Session } from './model';
+import { SESSION_NODE_SIZE, SessionNode, type SessionPresence } from './SessionNode';
+
+const SESSIONS = {
+  working: fixtures.working,
+  permission: fixtures.permission,
+  question: fixtures.question,
+  verifying: fixtures.verifying,
+  coordinating: fixtures.coordinating,
+  blocked: fixtures.blocked,
+  waiting: fixtures.waiting,
+  failed: fixtures.failed,
+  review: fixtures.review,
+  finished: fixtures.finished,
+  stalled: fixtures.stalled,
+  compacting: fixtures.compacting,
+  offline: fixtures.offline,
+  terminal: fixtures.terminal,
+  terminalAsking: fixtures.terminalAsking,
+  fresh: fixtures.fresh,
+} satisfies Record<string, Session>;
+
+type SessionKey = keyof typeof SESSIONS;
+
+/** Zoom con el que se enseña cada banda: lejos < 60 % ≤ media < 120 % ≤ cerca. */
+const ZOOM: Record<CanvasDetail, number> = { far: 0.4, mid: 0.8, near: 1 };
+const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
+
+interface FrameProps {
+  state: SessionKey;
+  detail: CanvasDetail;
+  /** Escala del lienzo. Sin ella, la típica de la banda. */
+  zoom?: number;
+  listening?: boolean;
+  selected?: boolean;
+  presence?: SessionPresence;
+  onExited?: () => void;
+}
+
+/** El nodo en su caja del plano, a la escala del lienzo, y vivo: responde como lo haría el host. */
+function Frame({ state, detail, zoom = ZOOM[detail], listening = false, selected = false, presence, onExited }: FrameProps) {
+  const [session, setSession] = useState<Session>(SESSIONS[state]);
+  useEffect(() => setSession(SESSIONS[state]), [state]);
+  const box: CSSProperties = { width: SESSION_NODE_SIZE.width * zoom, height: SESSION_NODE_SIZE.height * zoom, flex: 'none' };
+  const plane: CSSProperties = { ...SESSION_NODE_SIZE, transform: `scale(${zoom})`, transformOrigin: '0 0' };
+  return (
+    <div style={box}>
+      <div style={plane}>
+        <SessionNode
+          session={session}
+          detail={detail}
+          listening={listening}
+          transcript={listening ? 'usa el daño, no el coste' : undefined}
+          selected={selected}
+          presence={presence}
+          onExited={onExited}
+          models={session.provider === 'claude' ? CLAUDE_MODELS : undefined}
+          providers={['claude', 'codex', 'opencode']}
+          onPermission={(id, decision) => setSession((current) => answerPermission(current, id, decision))}
+          onQuestion={(id, answers) => setSession((current) => answerQuestion(current, id, answers))}
+          onSend={(text) => setSession((current) => send(current, text))}
+          onStop={() => setSession(stop)}
+          onConfigure={(patch) => setSession((current) => configure(current, patch))}
+          onQueueRemove={(id) => setSession((current) => removeQueued(current, id))}
+        />
+      </div>
+    </div>
+  );
+}
+
+const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 32, padding: 32 };
+
+const meta = {
+  title: 'Patterns/Session/SessionNode',
+  component: Frame,
+  tags: ['!autodocs'],
+  parameters: { layout: 'centered' },
+  args: { state: 'working', detail: 'near', listening: false, selected: false },
+  argTypes: {
+    state: { control: 'select', options: Object.keys(SESSIONS) },
+    detail: { control: 'inline-radio', options: ['far', 'mid', 'near'] },
+    zoom: { control: { type: 'range', min: 0.2, max: 1.6, step: 0.05 } },
+    listening: { control: 'boolean' },
+    selected: { control: 'boolean' },
+    presence: { table: { disable: true } },
+    onExited: { table: { disable: true } },
+  },
+} satisfies Meta<typeof Frame>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Trabajando: turno en curso, una herramienta y un subagente vivos, un mensaje en espera. */
+export const Default: Story = {};
+export const Playground: Story = {};
+/** Permiso: la conversación se detiene. Una decisión a la vez («1 de 2»); sin «siempre» si puede romper algo. */
+export const Permission: Story = { args: { state: 'permission' } };
+/** Pregunta: opciones del agente o tu respuesta libre en el campo. */
+export const Question: Story = { args: { state: 'question' } };
+/** Ejecución del harness: fase, ronda, checks con conteos y presupuesto. Abre la franja para verlos. */
+export const Verifying: Story = { args: { state: 'verifying' } };
+/** Card coordinada: una marca por hijo. */
+export const Coordinating: Story = { args: { state: 'coordinating' } };
+/** Bloqueo que solo tú resuelves: el motivo literal del harness, su remedio y los comandos. */
+export const Blocked: Story = { args: { state: 'blocked' } };
+/** Se arregla sola (cuota): neutro, con la hora. */
+export const Waiting: Story = { args: { state: 'waiting' } };
+/** El turno falló: el error del proveedor, tal cual. */
+export const Failed: Story = { args: { state: 'failed' } };
+/** Terminó y dejó cambios: lo único que te espera es revisarlos. */
+export const Review: Story = { args: { state: 'review' } };
+/** Terminó sin nada pendiente: neutro, sin amarillo. */
+export const Finished: Story = { args: { state: 'finished' } };
+/** La misma caja con la vista de terminal. */
+export const Terminal: Story = { args: { state: 'terminal' } };
+/** Claude en una terminal que pregunta en pantalla: se responde desde el nodo. */
+export const TerminalAsking: Story = { args: { state: 'terminalAsking' } };
+/** Recién creada: el agente se elige ahora y solo ahora. */
+export const Fresh: Story = { args: { state: 'fresh' } };
+/** Titi te escucha y lo que digas va a esta sesión: el campo escribe lo que oye. */
+export const Listening: Story = { args: { state: 'question', listening: true, selected: true } };
+
+/** Las tres bandas de la misma sesión, a su escala: lo que te pide se resuelve desde cualquiera. */
+export const Bands: Story = {
+  args: { state: 'permission' },
+  parameters: { layout: 'fullscreen' },
+  render: (args) => (
+    <div style={{ ...row, alignItems: 'flex-end' }}>
+      <Frame {...args} detail="far" zoom={0.4} />
+      <Frame {...args} detail="mid" zoom={0.8} />
+      <Frame {...args} detail="near" zoom={1} />
+    </div>
+  ),
+};
+
+/** Entrada y salida: nace desde abajo (280 ms) y se recoge más deprisa (140 ms). */
+export const EnterExit: Story = {
+  render: (args) => {
+    const [presence, setPresence] = useState<SessionPresence | 'gone'>('entering');
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, minHeight: SESSION_NODE_SIZE.height * 0.8 + 60 }}>
+        <Button variant="secondary" onPress={() => setPresence((current) => (current === 'gone' ? 'entering' : 'leaving'))}>
+          {presence === 'gone' ? 'Crear sesión' : 'Cerrar sesión'}
+        </Button>
+        {presence !== 'gone' ? <Frame {...args} detail="mid" presence={presence} onExited={() => setPresence('gone')} /> : null}
+      </div>
+    );
+  },
+};
+
+/** Todos los estados en la banda lejana: el mapa entero de un vistazo. */
+export const Matrix: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: (args) => (
+    <div style={row}>
+      {(Object.keys(SESSIONS) as SessionKey[]).map((state) => (
+        <Frame key={state} {...args} state={state} detail="far" zoom={0.4} />
+      ))}
+    </div>
+  ),
+};
+
+/** Todos los estados en la banda media. */
+export const MatrixMid: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: (args) => (
+    <div style={row}>
+      {(Object.keys(SESSIONS) as SessionKey[]).map((state) => (
+        <Frame key={state} {...args} state={state} detail="mid" zoom={0.7} />
+      ))}
+    </div>
+  ),
+};

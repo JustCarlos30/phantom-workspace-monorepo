@@ -24,6 +24,22 @@
   --ph-canvas-far-support-size: 22px;
   --ph-canvas-far-support-line-height: 28px;
 
+  /* Nodo de sesión: su caja no cambia entre bandas. Debe coincidir con SESSION_NODE_SIZE. */
+  --ph-canvas-session-width: 440px;
+  --ph-canvas-session-height: 560px;
+
+  /* Detalle mid: texto en unidades del plano, legible (≥ micro) desde z = 0,6. */
+  --ph-canvas-mid-title-size: 24px;
+  --ph-canvas-mid-title-line-height: 30px;
+  --ph-canvas-mid-text-size: 19px;
+  --ph-canvas-mid-text-line-height: 26px;
+
+  /* Marcas de estado y controles a la escala del plano en mid y far. */
+  --ph-canvas-mid-mark: 12px;
+  --ph-canvas-far-mark: 16px;
+  --ph-canvas-mid-control: 44px;
+  --ph-canvas-far-control: 60px;
+
   /* Movimiento de cámara. El motor los lee con getComputedStyle al empezar un gesto.
      scale multiplica las duraciones; 0 = instantáneo. */
   --ph-canvas-motion-scale: 1;

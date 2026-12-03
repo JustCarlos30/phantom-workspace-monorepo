@@ -48,8 +48,26 @@ export interface CanvasHandle {
   getCamera(): Camera;
 }
 
+/** Un nodo libre del lienzo (una sesión, una terminal): trae su caja y se pinta él mismo. */
+export interface CanvasFreeNode {
+  id: string;
+  /** Posición en su zona del plano, a la derecha de las tareas. */
+  x: number;
+  y: number;
+  /** La caja no cambia con el zoom: al cruzar de banda nada salta. */
+  width: number;
+  height: number;
+  /** Te necesita: sale en el borde del lienzo cuando queda fuera de vista. */
+  attention?: 'blocked' | 'review';
+  /** Mantiene su banda aunque cambie el zoom (está dictando, por ejemplo). */
+  hold?: boolean;
+  render: (detail: CanvasDetail) => ReactNode;
+}
+
 export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   workspace: CanvasWorkspace;
+  /** Nodos libres: sesiones y lo demás que vive en el lienzo sin ser una tarea. */
+  nodes?: readonly CanvasFreeNode[];
   /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
   defaultCamera?: Camera | 'fit';
   /** Zoom inicial anclado al origen del plano. */
@@ -69,6 +87,8 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   emptyActions?: ReactNode;
   /** `header` pinta la cabecera propia; `none` la quita cuando la app pone su barra superior encima. */
   chrome?: 'header' | 'none';
+  /** Aire que «Ajustar» deja alrededor del contenido, en px de pantalla: lo que tapan las barras que flotan. */
+  fitPadding?: number;
   /** Avisa cuando cambia el zoom (1 = 100 %), redondeado al porcentaje entero: para la barra que lo enseñe fuera. */
   onZoomChange?: (zoom: number) => void;
 }
@@ -80,6 +100,32 @@ const REGION_RADIUS = 10;
 /** Margen de culling, en pantallas por lado. */
 const CULL_MARGIN = 1;
 const DETAILS: readonly CanvasDetail[] = ['near', 'mid', 'far'];
+/** Aire entre las tareas y la zona de nodos libres, y margen del plano. */
+const FREE_GAP = 96;
+const FREE_MARGIN = 48;
+/** Al volar a un nodo libre se llega a la banda cercana: es donde se trabaja con él. */
+const FREE_FLY_Z = 1.25;
+const EDITABLE = 'textarea, input, [contenteditable="true"]';
+
+/**
+ * Hueco de un nodo libre. Su banda se congela mientras escribes dentro (o mientras él lo pida): lo que
+ * lees o escribes no cambia de forma por rozar un umbral de zoom.
+ */
+function FreeSlot({ node, band }: { node: CanvasFreeNode & { left: number; top: number }; band: CanvasDetail }) {
+  const [editing, setEditing] = useState(false);
+  const shown = useRef(band);
+  if (!editing && !node.hold) shown.current = band;
+  return (
+    <div
+      className={styles.item}
+      style={{ left: node.left, top: node.top, width: node.width, height: node.height }}
+      onFocus={(event) => (event.target as Element).matches(EDITABLE) && setEditing(true)}
+      onBlur={() => setEditing(false)}
+    >
+      {node.render(shown.current)}
+    </div>
+  );
+}
 
 /** Nivel de detalle según la escala: far < 0.6 ≤ mid < 1.2 ≤ near. */
 export const detailForZoom = (zoom: number): CanvasDetail => bandFor(zoom);
@@ -95,6 +141,7 @@ const fullRect = (layout: CanvasLayout) => ({ x: 0, y: 0, width: layout.width, h
  */
 export function Canvas({
   workspace,
+  nodes: freeNodes,
   defaultCamera,
   defaultZoom,
   showCancelled = false,
@@ -105,6 +152,7 @@ export function Canvas({
   handleRef,
   emptyActions,
   chrome = 'header',
+  fitPadding,
   onZoomChange,
   className,
   ...rest
@@ -144,7 +192,26 @@ export function Canvas({
       return found;
     };
   }, [workspace.tasks, showCancelled]);
-  const layout = layoutFor(band);
+  const taskLayout = layoutFor(band);
+  /* Los nodos libres van a la derecha de las tareas. El ancho de las tareas no depende de la banda, así que no se mueven al hacer zoom. */
+  const free = useMemo(() => {
+    const tasksWidth = layoutFor('near').nodes.length > 0 ? layoutFor('near').width + FREE_GAP : FREE_MARGIN;
+    return (freeNodes ?? []).map((node) => ({ ...node, left: tasksWidth + node.x, top: FREE_MARGIN + node.y }));
+  }, [freeNodes, layoutFor]);
+  const freeById = useMemo(() => new Map(free.map((node) => [node.id, node])), [free]);
+  const withFree = useCallback(
+    (base: CanvasLayout): CanvasLayout =>
+      free.length === 0
+        ? base
+        : {
+            ...base,
+            nodes: [...base.nodes, ...free.map((node) => ({ id: node.id, x: node.left, y: node.top, width: node.width, height: node.height }))],
+            width: Math.max(base.width, ...free.map((node) => node.left + node.width + FREE_MARGIN)),
+            height: Math.max(base.height, ...free.map((node) => node.top + node.height + FREE_MARGIN)),
+          },
+    [free],
+  );
+  const layout = useMemo(() => withFree(taskLayout), [withFree, taskLayout]);
   const index = useMemo(() => createSpatialIndex(layout.nodes), [layout]);
   const taskById = useMemo(() => new Map(workspace.tasks.map((task) => [task.id, task])), [workspace.tasks]);
 
@@ -153,12 +220,12 @@ export function Canvas({
     (width: number, height: number): Camera => {
       let camera: Camera = { x: 0, y: 0, z: 1 };
       for (const detail of DETAILS) {
-        camera = fitRect(fullRect(layoutFor(detail)), width, height);
+        camera = fitRect(fullRect(withFree(layoutFor(detail))), width, height, fitPadding);
         if (bandFor(camera.z) === detail) break;
       }
       return camera;
     },
-    [layoutFor],
+    [layoutFor, withFree, fitPadding],
   );
 
   const viewKey = useSyncExternalStore(
@@ -190,10 +257,10 @@ export function Canvas({
   const attention = useMemo<AttentionTarget[]>(
     () =>
       layout.nodes.flatMap((node) => {
-        const status = taskById.get(node.id)?.status;
+        const status = taskById.get(node.id)?.status ?? freeById.get(node.id)?.attention;
         return status === 'blocked' || status === 'review' ? [{ ...node, status }] : [];
       }),
-    [layout, taskById],
+    [layout, taskById, freeById],
   );
   const counts = useMemo(() => {
     const result = new Map<string, number>();
@@ -210,13 +277,13 @@ export function Canvas({
 
   const flyToTask = useCallback(
     (id: string) => {
-      const z = clampZ(Math.max(1, controller.get().z));
-      const target = layoutFor(bandFor(z, controller.band())).nodes.find((node) => node.id === id);
+      const z = clampZ(Math.max(freeById.has(id) ? FREE_FLY_Z : 1, controller.get().z));
+      const target = withFree(layoutFor(bandFor(z, controller.band()))).nodes.find((node) => node.id === id);
       if (!target) return;
       setFocusId(null);
       controller.flyTo(target, { z, onDone: () => setFocusId(id) });
     },
-    [controller, layoutFor],
+    [controller, layoutFor, withFree, freeById],
   );
 
   useImperativeHandle(
@@ -410,6 +477,13 @@ export function Canvas({
               <span className={styles.regionstatus}>{CANVAS_STATUS_LABEL[region.task.status]}</span>
             </div>
           ))}
+          {/* Sin `key` de banda: un nodo libre conserva su estado (lo que escribes) al cruzar de banda. */}
+          <div>
+            {visible.nodes.map((node) => {
+              const item = freeById.get(node.id);
+              return item ? <FreeSlot key={node.id} node={item} band={band} /> : null;
+            })}
+          </div>
           <div key={band} className={styles.nodes}>
             {visible.nodes.map((node) => {
               const task = taskById.get(node.id);

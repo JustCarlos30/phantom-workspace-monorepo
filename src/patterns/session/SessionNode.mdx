@@ -1,0 +1,117 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as SessionNodeStories from './SessionNode.stories';
+
+<Meta of={SessionNodeStories} />
+
+<Title />
+
+## Propósito y estado
+
+Una sesión es un agente (o una terminal) trabajando en el lienzo. El nodo responde, según lo cerca que estés: **¿quién es y me necesita?**, **¿qué hace ahora?** y **¿qué ha dicho y hecho?**
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Un solo estado.** `sessionState(session)` devuelve tono, palabra, motivo y el verbo que lo resuelve. El nodo, la línea de Phantom, las filas de la conversación y el indicador del borde leen de ahí; nadie lo vuelve a deducir.
+- **Tres bandas, una caja.** El nodo mide lo mismo en las tres bandas del lienzo: al cruzar un umbral cambia lo que cuenta, no dónde está. Mientras escribes o hablas dentro, su banda se queda quieta.
+- **Lo que te pide se resuelve desde cualquier zoom.** Una decisión a la vez, siempre abajo («1 de N»). Lo que puede romper algo no se concede desde lejos: su verbo pasa a ser «Ver».
+- **Amarillo y rojo solo si te bloquea.** Terminar no es pedirte nada: va en neutro. Esperar cuota tampoco: es una espera con hora.
+- **Chat y terminal son vistas del mismo nodo.** Una cabecera y un estado; cambia el cuerpo.
+- **Se le habla a Titi.** Con una sesión elegida, lo que dices va a ella: su campo lo escribe y el nodo lo enseña en cualquier banda.
+
+## Las tres bandas
+
+| Banda | Zoom | Cuenta | Lo que te pide |
+| --- | --- | --- | --- |
+| Lejos | < 60 % | Marca del agente, título, palabra del estado, qué pide o qué hace, marcas del plan | El verbo (o «Ver» si es peligroso) |
+| Media | 60–120 % | «Ahora» (el paso en curso), lo último que dijo, plan o checks, agente y modelo | La decisión con sus opciones |
+| Cerca | ≥ 120 % | Conversación entera, plan o ejecución desplegable, campo con modelo, permisos y contexto | La decisión completa, con motivo, objeto y «siempre» |
+
+En media y lejos el texto va en unidades del plano (`--ph-canvas-mid-*`, `--ph-canvas-far-*`) y los botones también (`--ph-canvas-*-control`): un `Button` normal no se alcanza a esa escala.
+
+## Orden del estado
+
+La primera regla que se cumple gana.
+
+| # | Si… | Tono | Palabra | Verbo |
+| --- | --- | --- | --- | --- |
+| 1 | El host no llega al proveedor | neutro | Sin conexión | Reconectar |
+| 2 | Hay un permiso pendiente | amarillo | Permiso | Permitir (o Ver) |
+| 3 | Hay una pregunta pendiente | amarillo | Pregunta | Responder |
+| 4 | La terminal pregunta en pantalla | amarillo | Permiso / Confianza | Ver |
+| 5 | Bloqueo que pide una respuesta tuya (`ask_user`) o declarado por el agente | amarillo | Te necesita | Resolver |
+| 6 | Espera cuota, o un bloqueo que se resuelve solo (`auto`, `orchestrator`) | neutro | En espera | — |
+| 7 | Bloqueo que solo tú sacas (`human`), integración fallida, proceso perdido, turno fallido | rojo | Bloqueada / Falló | Resolver / Reintentar |
+| 8 | Lleva demasiado sin avanzar (`stalled`) | amarillo | Sin avances | Ver |
+| 9 | Compacta el contexto | verde | Compactando | — |
+| 10 | Ejecución del harness en marcha | verde | Trabajando / Verificando / Reparando / Juzgando / Coordinando | — |
+| 11 | Turno en marcha | verde | Trabajando | — |
+| 12 | Terminó y dejó cambios | amarillo | Para revisar | Revisar |
+| 13 | Detenida | neutro | Detenida | Reanudar (si hay cola) |
+| 14 | Terminó sin nada pendiente | neutro | Terminó / Tu turno / Finalizada | — |
+| 15 | Nada | neutro | En reposo | — |
+
+## De dónde sale cada dato
+
+| En el nodo | Fuente real |
+| --- | --- |
+| Mensajes, pasos, subagentes, permisos, preguntas, cola, compactación, contexto | `chat.update` (mensajes con partes) |
+| Paso en curso, modelo pedido y observado | Trazas de agente (`currentActivity`, `requestedModel`, `observedModel`) |
+| Fase, ronda, hijos, checks, bloqueo con remedio y comandos | `node.data.agent.run` (ejecución del harness) |
+| Terminal que pregunta o espera | `session.changed.screenState` |
+| Sin avances, integración | Eventos del workspace (`stalled`, `integration`) |
+| Voz | `--voice-level` de la mesa y el texto de `useVoice` |
+
+**Lo que no existe y por eso no se pinta:**
+
+- El harness nunca pide permiso durante una ejecución: «Permiso» solo aparece en conversación.
+- No hay evento de inicio de check ni de gasto: «en curso» sale de la fase y el presupuesto se consulta.
+- Codex no pregunta, no compacta y no da diffs; OpenCode no da razonamiento y entrega el texto entero al final.
+- Los mensajes no traen imágenes ni la lista de tareas del agente.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** una sesión vive en el lienzo. Se pasa al `Canvas` como nodo libre (`nodes`, con `sessionSlot` y `SESSION_NODE_SIZE`).
+- **No usar cuando:** se lista en una barra (usa `railSession` con `Row`) o se avisa en Phantom (usa `sessionAlert`).
+
+## Anatomía
+
+1. Cabecera: marca del agente, título y la línea de estado (palabra, motivo, hace cuánto).
+2. Franja de plan o ejecución (cerca): marcas, fase o ronda, presupuesto; se abre para ver fases, hijos y checks.
+3. Cuerpo: conversación o terminal (cerca), «ahora» (media), motivo (lejos).
+4. Muelle: la decisión pendiente, o el bloqueo, o los cambios para revisar.
+5. Campo (cerca): mensajes en espera, texto, enviar / poner en espera / detener, y debajo modelo y esfuerzo, permisos y contexto.
+
+## Movimiento
+
+- **Entrada y salida.** `presence="entering"` nace desde abajo con el resorte (`--ph-duration-float`); `leaving` se recoge más deprisa (`--ph-duration-exit`) y avisa con `onExited`.
+- **Llega algo que te necesita:** un solo destello del canto. Después queda el canto en su color, quieto.
+- **Trabajando:** respiran el punto y el verbo del paso en curso; nada más.
+- Solo `transform` y `opacity`. Con movimiento reducido no hay ninguna; `onExited` se avisa al momento.
+
+## Variantes y estados
+
+<Stories />
+
+## Accesibilidad
+
+- **Nombre:** el nodo es un `article` con título, palabra de estado, motivo y agente.
+- **Conversación:** `role="log"`; sigue al final solo si ya estabas al final («Ir al final» aparece si subes).
+- **Estado:** punto o icono más palabra, nunca solo color.
+- **Teclado:** `Enter` envía y `Mayús Enter` salta de línea. Dentro de la terminal (`data-keys="terminal"`) la mesa no escucha atajos.
+- **Rueda:** sobre la conversación o la terminal, la rueda es suya; el zoom (Ctrl o ⌘) sigue siendo del lienzo.
+
+## Props
+
+<ArgTypes of={SessionNodeStories} />
+
+## Tokens usados
+
+- Plano: `--ph-canvas-session-width|height`, `--ph-canvas-mid-*`, `--ph-canvas-far-*`, `--ph-canvas-line-width`.
+- Color: `--ph-surface`, `--ph-well`, `--ph-fill*`, `--ph-ink*`, `--ph-border`, `--ph-tint`, `--ph-attention`, `--ph-danger`, `--ph-working`, `--ph-sys-yellow-text`, `--ph-sys-purple`, `--ph-diff-add|del`, `--ph-terminal-bg|ink`, `--ph-cursor`.
+- Medidas: `--ph-inset-group|panel|row`, `--ph-gap-*`, `--ph-radius-panel|group|control|mark|pill`, `--ph-size-control-sm`, `--ph-size-row`, `--ph-size-dot`.
+- Movimiento: `--ph-duration-float|exit|pulse|blink|control|press`, `--ph-ease-out|spring|in-out`, `--ph-scale-in|out`.
