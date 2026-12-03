@@ -1,6 +1,6 @@
 # Ceremonia proporcional al riesgo
 
-Estado: propuesta acordada con el usuario el 2026-12-03. Nada de este documento está implementado.
+Estado: acordado con el usuario el 2026-12-03; implementado en parte, ver "Estado de implementación".
 Las referencias `archivo:línea` corresponden al commit `e8323da`.
 
 ## Problema
@@ -153,6 +153,29 @@ toque. Los tests se escriben sobre lo que quedó, no sobre cada intento.
 `src/contract.mjs`, `src/store.mjs`, `src/policy.mjs`, `src/runtime.mjs`, `src/judge.mjs`, `src/checks.mjs`,
 `src/coordination.mjs`, `src/gate.mjs` y `bin/phantom.mjs` están en `judgeRequired`: casi todos estos cambios son de
 riesgo alto por la regla propuesta.
+
+## Estado de implementación
+
+Actualizado el 2026-12-03. Implementado en este repo, con tests:
+
+| Comportamiento | Estado | Dónde |
+|---|---|---|
+| C4, C5, C9 clasificación y registro | hecho | campo `classification` en el contrato; `phantom ledger --by risk\|mode`; sección Clasificación del tablero |
+| C5 riesgo bajo sin ceremonia | hecho | `live.lowRisk: true` en la política y `phantom live --risk low --reason T` |
+| C4 cierre de exploración | hecho | `phantom live --risk medium\|high --reason T --check JSON --require T --model P/M`: checks y judge, sin ejecutor |
+| C6, C7 judge de calidad de tests | hecho en tareas direct | ítem `tests` cuando el parche toca tests; ronda de reparación tras rechazo; un reintento de veredicto inválido |
+| C8 tests afectados | hecho | check con `affected: true`; una card reutiliza la verificación del conjunto tras publicar |
+| C10 bloqueos que guían | hecho | `task.next` con comandos concretos, también en el evento `task.blocked` |
+| C12 feedback en vivo | hecho | eventos `run.progress`, `run.loop_suspected`, `run.idle`; `phantom events ID --follow` |
+
+Pendiente:
+
+- C2, C3: el planificador de `phantom route` no busca documentación ni devuelve riesgo, razones y citas.
+- C6, C7 en cards coordinadas y en la adopción live: sin ítem de tests en cards, sin reparación ni reintento de veredicto inválido.
+- C8: la suite completa periódica sobre `main` no existe.
+- C10: el paso sugerido para bloqueos del judge no se comprobó contra un caso real.
+- C13: limpieza de contenedores, fuera de este repo.
+- Las instrucciones de arranque de los agentes (phantom-workspace) y la skill `card.prepare` no mencionan aún la clasificación ni `--risk`.
 
 ## Orden propuesto
 
