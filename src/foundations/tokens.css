@@ -455,6 +455,8 @@
   --ph-inset-float: 0.75rem;
   /* Ancho máximo de un dato de apoyo a la derecha de una fila (repositorio, hora). */
   --ph-measure-meta: 4.5rem;
+  /* Ancho máximo de la rama junto al nombre del proyecto (barra superior). */
+  --ph-measure-branch: 9rem;
 
   /* Barra lateral: ancho abierto y ancho de riel contraído. */
   --ph-width-sidebar: 17.5rem;

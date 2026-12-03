@@ -1,7 +1,9 @@
+/* Píldora con relleno de menú: lugar y vista son píldoras de control, concéntricas con la barra. */
 .root {
   display: inline-flex;
   align-items: center;
   gap: var(--ph-gap-inline);
+  max-width: 100%;
   padding: var(--ph-inset-menu);
 }
 
@@ -26,7 +28,8 @@
 }
 
 /* Los mismos estados que un botón fantasma: relleno y relieve del ámbito (data-sheet en el instrumento). */
-.place[data-hovered] {
+.place[data-hovered],
+.place[aria-expanded="true"] {
   background: var(--ph-fill);
   box-shadow: var(--ph-state-relief);
 }
@@ -40,7 +43,6 @@
   outline-offset: calc(var(--ph-focus-ring-width) * -1);
 }
 
-/* El color del proyecto, en pequeño: un punto, no una ficha. */
 .dot {
   --mark-color: var(--ph-tint);
 
@@ -60,7 +62,10 @@
 .dot[data-ambient-mark="green"] { --mark-color: var(--ph-sys-green); }
 .dot[data-ambient-mark="cyan"] { --mark-color: var(--ph-sys-cyan); }
 
+/* El nombre manda: cede ancho solo después de la rama. */
 .name {
+  min-width: 0;
+  max-width: var(--ph-measure-narrow);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -68,16 +73,50 @@
 
 .branch {
   display: inline-flex;
+  flex-shrink: 2;
   align-items: center;
   gap: var(--ph-gap-stack);
+  min-width: 0;
+  max-width: var(--ph-measure-branch);
   color: var(--ph-ink-3);
   font: var(--ph-type-code);
   letter-spacing: var(--ph-tracking-code);
   white-space: nowrap;
 }
 
+.clip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .chev {
+  flex: none;
   color: var(--ph-ink-3);
+  transition: transform var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.place[aria-expanded="true"] .chev {
+  transform: rotate(180deg);
+}
+
+/* Fila del menú de proyectos: la misma lectura que el lugar (punto, nombre, rama a la derecha). */
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.option .name {
+  flex: 1;
+}
+
+.trail {
+  overflow: hidden;
+  max-width: var(--ph-measure-meta);
+  margin-left: var(--ph-gap-related);
+  text-overflow: ellipsis;
 }
 
 /* La línea mide lo que un icono, centrada en la píldora: sin margen propio. */
@@ -87,6 +126,22 @@
 
 .view {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--ph-gap-stack);
+}
+
+/* Cifras tabulares y ancho fijo: el porcentaje no empuja a sus vecinos al cambiar. */
+.zoom {
+  display: inline-block;
+  min-width: calc(var(--ph-size-control-sm) + var(--ph-gap-inline));
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .place,
+  .chev {
+    transition: none;
+  }
 }

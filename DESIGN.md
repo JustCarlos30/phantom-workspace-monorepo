@@ -144,6 +144,14 @@ Ajuste del mismo día: el punto de estado no decía de quién era la sesión y t
 - **Conteo en las cabeceras**, al final; en hover cede su sitio al chevron.
 - **Más aire.** Filas cómodas (2,5 rem) y `--ph-gap-group` entre secciones.
 
+### Barra superior: lugar y vista (2026-12-02)
+
+Carlos pidió alinearla con la mesa y mejorar su UX y DX. Eligió la vista de Figma/Miro y el menú de proyectos con punto y rama:
+
+- **Dos respuestas a «¿dónde estoy?».** Proyecto (punto, nombre, rama) y distancia al lienzo: «− 100 % +», con el porcentaje real del `Canvas`. El porcentaje abre el menú de vista (Acercar, Alejar, Ajustar todo, Tamaño real) con las teclas del lienzo; la barra las enseña pero no las registra.
+- **Menú de proyectos como el lugar.** Cada fila: punto, nombre y rama a la derecha; el activo con el check de la selección. «Abrir carpeta…» aparte y solo si hay manejador.
+- **API.** `zoom` y `onViewAction(action)` sustituyen a `onZoomIn`/`onZoomOut`/`onFit`; `bindCanvasView(ref)` la conecta a un `Canvas`, que gana `onZoomChange` (por porcentaje entero), `zoomTo` y `CANVAS_ZOOM_STEP`. Token nuevo: `--ph-measure-branch`.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
