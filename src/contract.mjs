@@ -53,8 +53,9 @@ export function contract(input) {
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated', 'live'].includes(input.lane)) throw new Error('Carril: inspect, direct, coordinated o live');
-  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant']) if (input[key] !== undefined) throw new Error(`El carril live no admite ${key}`);
-  if (input.judge !== undefined && input.lane !== 'direct' && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
+  const liveJudged = input.lane === 'live' && ['medium', 'high'].includes(input.classification?.risk);
+  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant']) if (input[key] !== undefined && !(liveJudged && ['judge', 'model'].includes(key))) throw new Error(`El carril live no admite ${key}${key === 'judge' || key === 'model' ? ' sin classification.risk medium o high' : ''}`);
+  if (input.judge !== undefined && input.lane !== 'direct' && !liveJudged && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
   if (input.lane === 'direct' && input.judge !== undefined && input.git !== undefined) throw new Error('judge no se combina con git en una tarea direct');
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];

@@ -45,6 +45,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
   live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
+  live "objetivo" --risk medium|high --reason T... --check JSON... --require T... --model P/M [--mode M] [--doc T...]   Registrar el diff hecho: checks y judge sin ejecutor
   ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
   list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
        [--scope project|worktree]       Proyecto por defecto al indicar workspace
@@ -162,14 +163,14 @@ try {
   const reasons = values.reason;
   if (reasons) values.reason = reasons.at(-1);
   if ((values.risk !== undefined || values.mode !== undefined || values.doc !== undefined) && !['live', 'lane'].includes(command)) throw new Error('--risk, --mode y --doc se utilizan con live (y --risk con lane)');
-  if (values.risk !== undefined && values.risk !== 'low') throw new Error('--risk solo admite low; para riesgo medio o alto usa una tarea direct con classification');
-  if (values.risk === undefined && (values.mode !== undefined || values.doc !== undefined)) throw new Error('--mode y --doc requieren --risk low');
+  if (values.risk !== undefined && !(values.risk === 'low' || command === 'live' && ['medium', 'high'].includes(values.risk))) throw new Error('--risk admite low (live y lane) o medium/high (solo live, con --check, --require y --model)');
+  if (values.risk === undefined && (values.mode !== undefined || values.doc !== undefined)) throw new Error('--mode y --doc requieren --risk');
   if (!command || values.help) { console.log(help); }
   else {
     if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
     const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
-    if (hasJudge && command !== 'card' && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if (hasJudge && command !== 'card' && !(command === 'live' && values.judge === undefined && values['judge-model'] === undefined) && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
     if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
@@ -482,9 +483,14 @@ try {
         else if (command === 'live') {
           if (!argument || !values.workspace) throw new Error('live requiere objetivo y --workspace');
           const { registerLive } = await import('../src/live.mjs');
-          if (values.risk === 'low' && !reasons?.length) throw new Error('--risk low requiere al menos un --reason con la razón del riesgo bajo');
-          const classification = values.risk === 'low' ? { mode: values.mode ?? 'defined', risk: 'low', reasons, ...(values.doc ? { docs: values.doc } : {}) } : undefined;
-          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal, classification });
+          if (values.risk && !reasons?.length) throw new Error(`--risk ${values.risk} requiere al menos un --reason con la razón del riesgo`);
+          const judged = values.risk === 'medium' || values.risk === 'high';
+          if (judged && (!values.check?.length || !values.require?.length || !values.model)) throw new Error(`--risk ${values.risk} requiere al menos un --check, un --require y --model`);
+          if (!judged && (values.check || values.require || values.model)) throw new Error('--check, --require y --model en live requieren --risk medium o high');
+          const classification = values.risk ? { mode: values.mode ?? 'defined', risk: values.risk, reasons, ...(values.doc ? { docs: values.doc } : {}) } : undefined;
+          const judge = judged ? { model: values.model, variant: values.variant, provider, requirements: values.require,
+            checks: values.check.map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value) })) } : undefined;
+          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal, classification, judge });
           const run = store.run(task.latestRun);
           if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
           if (task.status !== 'completed') process.exitCode = 1;
