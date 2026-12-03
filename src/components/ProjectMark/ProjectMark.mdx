@@ -6,11 +6,11 @@ import { ProjectMarkSpecimen, ProjectMarkTokens, ProjectMarkUso } from './Projec
 
 # ProjectMark
 
-**Estado:** `alpha` · en evaluación: monograma por defecto, carpeta y avatar como alternativas.
+**Estado:** `alpha`
 
 ## Regla
 
-Un proyecto se marca con un cuadro de su color y algo que se lee sin color: sus iniciales (monograma), una carpeta o el avatar del repositorio. Nunca con un punto: en el sistema el punto significa estado, y un punto verde de proyecto se leería «Trabajando». Las iniciales salen del nombre (primera letra de la primera y de la última palabra: `phantom-workspace` → PW) o de `initials`.
+Un proyecto o repositorio se marca con una carpeta en su color (decisión de Carlos, 2026-12-03, frente al monograma y al avatar). Nunca con un punto: en el sistema el punto significa estado, y un punto verde de proyecto se leería «Trabajando». La carpeta va siempre junto al nombre, que es lo que distingue a dos proyectos de color parecido.
 
 <Unstyled>
   <ProjectMarkSpecimen />
@@ -30,8 +30,8 @@ Un proyecto se marca con un cuadro de su color y algo que se lee sin color: sus 
 ## Accesibilidad
 
 - **Decorativa por defecto:** el nombre del proyecto va escrito al lado. Si va sola, pasa `label`.
-- **No solo color:** iniciales, forma de carpeta o imagen distinguen proyectos de color parecido.
-- **Contraste:** letras en `--ph-on-sys` sobre el tono vivo, el mismo par que los rellenos de sistema (Badge); la carpeta es un icono (3:1).
+- **No solo color:** lo que distingue un proyecto de otro es su nombre; el color acompaña.
+- **Contraste:** el trazo en el tono vivo cumple 3:1 de componente de UI sobre los fondos de los dos temas.
 
 ## Tokens
 

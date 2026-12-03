@@ -4,7 +4,7 @@ import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu } from '../../components/Menu/Menu';
-import { ProjectMark, type ProjectMarkVariant } from '../../components/ProjectMark/ProjectMark';
+import { ProjectMark } from '../../components/ProjectMark/ProjectMark';
 import { Separator } from '../../components/Separator/Separator';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
@@ -37,8 +37,6 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   zoom?: number;
   /** Con ella se pinta la vista del lienzo. Para un `Canvas`, `bindCanvasView(ref)`. */
   onViewAction?: (action: TopBarViewAction) => void;
-  /** Cómo se marca cada proyecto: iniciales (por defecto), carpeta teñida o avatar del repositorio. */
-  mark?: ProjectMarkVariant;
   ref?: Ref<HTMLElement>;
 }
 
@@ -56,10 +54,6 @@ export function bindCanvasView(canvas: RefObject<CanvasHandle | null>) {
   };
 }
 
-/** La marca del proyecto: su color en un cuadro con algo que se lee sin color (iniciales, carpeta o avatar). */
-function Mark({ project, variant }: { project: SidebarProject; variant: ProjectMarkVariant }) {
-  return <ProjectMark name={project.name} tone={project.ambient} initials={project.initials} src={project.avatar} variant={variant} />;
-}
 
 const OPEN_FOLDER = ':abrir-carpeta';
 
@@ -76,7 +70,6 @@ export function TopBar({
   onOpenFolder,
   zoom,
   onViewAction,
-  mark = 'monogram',
   className,
   ref,
   ...rest
@@ -97,7 +90,7 @@ export function TopBar({
           onAction={(key) => key === OPEN_FOLDER && onOpenFolder?.()}
           trigger={
             <AriaButton className={styles.place} aria-label={`${project.name}, rama ${project.branch}. Cambiar de proyecto`}>
-              <Mark project={project} variant={mark} />
+              <ProjectMark tone={project.ambient} />
               <span className={styles.name}>{project.name}</span>
               <span className={styles.branch}>
                 <Icon name="branch" size="sm" />
@@ -117,7 +110,7 @@ export function TopBar({
             {projects.map((item) => (
               <Menu.Item key={item.id} id={item.id} textValue={`${item.name}, rama ${item.branch}`}>
                 <span className={styles.option}>
-                  <Mark project={item} variant={mark} />
+                  <ProjectMark tone={item.ambient} />
                   <span className={styles.name}>{item.name}</span>
                   <span className={cx(styles.branch, styles.trail)}>{item.branch}</span>
                 </span>
@@ -127,7 +120,7 @@ export function TopBar({
           {onOpenFolder && <Menu.Separator />}
           {onOpenFolder && (
             <Menu.Section aria-label="Carpeta">
-              <Menu.Item id={OPEN_FOLDER} icon="folder">
+              <Menu.Item id={OPEN_FOLDER} icon="plus">
                 Abrir carpeta…
               </Menu.Item>
             </Menu.Section>

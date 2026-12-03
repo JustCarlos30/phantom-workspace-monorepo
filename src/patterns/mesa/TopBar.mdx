@@ -16,7 +16,7 @@ La barra superior de la mesa responde **¿dónde estoy?** en dos ejes: en qué p
 
 ## Concepto
 
-- **Un solo lugar.** El proyecto, con su marca (`ProjectMark`: cuadro de su color con sus iniciales; nunca un punto, que significa estado), su nombre y su rama. `mark` elige monograma (por defecto), carpeta teñida o avatar del repositorio. Pulsar abre el menú de proyectos: cada fila se lee igual que el lugar (marca, nombre, rama a la derecha) y el activo lleva el check de la selección. «Abrir carpeta…» aparece si se pasa `onOpenFolder`.
+- **Un solo lugar.** El proyecto, con su marca (`ProjectMark`: carpeta en su color; nunca un punto, que significa estado), su nombre y su rama. Pulsar abre el menú de proyectos: cada fila se lee igual que el lugar (marca, nombre, rama a la derecha) y el activo lleva el check de la selección. «Abrir carpeta…» (con `+`, para no confundirse con un proyecto) aparece si se pasa `onOpenFolder`.
 - **Vista del lienzo como en Figma o Miro.** «− 100 % +»: el porcentaje es real (llega del `Canvas`) y abre el menú de vista con Acercar, Alejar, Ajustar todo y Tamaño real, cada uno con la tecla del lienzo. En los límites del zoom se apaga el botón de ese lado.
 - **No registra teclas.** Las teclas (+, −, 1, 0) son las del lienzo con foco; la barra solo las enseña en tooltips y menú. El teclado pertenece a la terminal.
 - **Hermana de la barra de sesiones.** Mismo material, radio de grupo y relleno de barra lateral (`--ph-inset-sidebar`); lugar y controles llevan radio de control. Su fila queda a la altura del filtro de la barra y el brillo del satín es el mismo tramo de luz (`--ph-satin-size`). Estados de la hoja (`data-sheet`).
@@ -57,7 +57,7 @@ const [zoom, setZoom] = useState<number>();
 
 ## Variantes y estados
 
-`Default`; `Marks` compara las tres marcas; `Playground` con estado (cambiar de proyecto y de zoom responde); `SingleProject`; `PlaceOnly` sin vista; `LongNames` (la rama cede antes que el nombre); `ZoomLimits` (10 % y 400 %); `Matrix`, materiales y tonos del satín.
+`Default`; `Playground` con estado (cambiar de proyecto y de zoom responde); `SingleProject`; `PlaceOnly` sin vista; `LongNames` (la rama cede antes que el nombre); `ZoomLimits` (10 % y 400 %); `Matrix`, materiales y tonos del satín.
 
 <Stories />
 
@@ -77,4 +77,4 @@ const [zoom, setZoom] = useState<number>();
 - Medidas: `--ph-inset-sidebar`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-gap-related`, `--ph-size-control-sm`, `--ph-radius-group`, `--ph-radius-control`, `--ph-measure-narrow` (nombre), `--ph-measure-branch` (rama), `--ph-measure-meta` (rama en el menú).
 - Estados: `--ph-fill`, `--ph-fill-hover`, `--ph-state-relief` (translúcidos dentro de `data-sheet`), `--ph-focus-ring(-width)`.
 - Movimiento: `--ph-duration-control`, `--ph-ease-out`.
-- Marca del proyecto: la de `ProjectMark` (`--ph-sys-*`, `--ph-on-sys`, `--ph-type-mark`).
+- Marca del proyecto: la de `ProjectMark` (`--ph-sys-*`).

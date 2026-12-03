@@ -13,10 +13,6 @@ export interface SidebarProject {
   branch: string;
   /** Color del proyecto: tiñe su lienzo y colorea su marca. */
   ambient: SidebarAmbient;
-  /** Iniciales de su marca; por defecto salen del nombre. */
-  initials?: string;
-  /** Imagen del repositorio (avatar de la organización) para la marca `avatar`. */
-  avatar?: string;
 }
 
 export type SidebarAgent = 'claude' | 'codex' | 'opencode' | 'terminal';

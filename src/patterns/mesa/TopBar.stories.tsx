@@ -23,7 +23,6 @@ const meta = {
   argTypes: {
     activeProjectId: { control: 'select', options: projects.map((project) => project.id) },
     zoom: { control: { type: 'range', min: MIN_Z, max: MAX_Z, step: 0.05 } },
-    mark: { control: 'inline-radio', options: ['monogram', 'folder', 'avatar'] },
   },
 } satisfies Meta<typeof TopBar>;
 
@@ -74,17 +73,6 @@ export const LongNames: Story = {
     projects: [{ id: 'largo', name: 'phantom_workspace_refactor_con_un_nombre_muy_largo', branch: 'feature/rediseño-de-la-barra-superior-de-la-mesa', ambient: 'pink' }],
     activeProjectId: 'largo',
   },
-};
-
-/** Las tres marcas de proyecto lado a lado: monograma (por defecto), carpeta teñida y avatar (phantom-workspace tiene imagen; los demás caen al monograma). */
-export const Marks: Story = {
-  render: (args) => (
-    <div style={{ display: 'grid', gap: 'var(--ph-gap-related)', justifyItems: 'center' }}>
-      {(['monogram', 'folder', 'avatar'] as const).map((mark) => (
-        <TopBar key={mark} {...args} activeProjectId={projects[0]!.id} mark={mark} />
-      ))}
-    </div>
-  ),
 };
 
 /** En los límites del zoom el botón de ese lado se apaga. */

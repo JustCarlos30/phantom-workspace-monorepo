@@ -381,8 +381,6 @@
   --ph-type-control: 500 0.875rem/1.25rem var(--ph-font-sans);
   --ph-type-support: 400 0.8125rem/1.125rem var(--ph-font-sans);
   --ph-type-micro: 500 0.75rem/1rem var(--ph-font-sans);
-  /* Letras de la marca de proyecto: firmes y compactas dentro de su cuadro. */
-  --ph-type-mark: 650 0.6875rem/1 var(--ph-font-sans);
   --ph-type-code: 400 0.8125rem/1.25rem var(--ph-font-mono);
 
   --ph-tracking-display: -0.02em;
