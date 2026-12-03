@@ -1,0 +1,198 @@
+/* La hoja de Phantom: vidrio sobre la mesa, sube del dock. El dock sigue en satín: lo que responde flota. */
+.root {
+  --sheet-shadow: var(--ph-glass-highlight), var(--ph-shadow-float);
+
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--ph-width-dialog);
+  max-width: calc(100vw - var(--ph-inset-window));
+  max-height: 60vh;
+  overflow: hidden;
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-panel);
+  background: var(--ph-glass-bg);
+  box-shadow: var(--sheet-shadow);
+  color: var(--ph-ink);
+  backdrop-filter: blur(var(--ph-glass-blur)) saturate(var(--ph-glass-saturate));
+  transform-origin: bottom center;
+  animation: sheet-in var(--ph-duration-float) var(--ph-ease-spring);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .root {
+    background: var(--ph-bg-elevated);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    animation-name: sheet-fade;
+  }
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-inset-menu) var(--ph-inset-menu) var(--ph-inset-menu) var(--ph-inset-group);
+  border-bottom: var(--ph-line) solid var(--ph-border);
+}
+
+.title {
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  margin: 0;
+  padding: var(--ph-inset-group);
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  max-width: 85%;
+}
+
+/* Lo tuyo a la derecha, en un relleno; lo de Phantom a la izquierda, en tinta sobre el vidrio. */
+.turn[data-role="user"] {
+  align-self: flex-end;
+}
+
+.turn[data-role="phantom"] {
+  align-self: flex-start;
+}
+
+.text {
+  margin: 0;
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  white-space: pre-wrap;
+}
+
+.turn[data-role="user"] .text {
+  padding: var(--ph-space-6) var(--ph-inset-row);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-fill);
+}
+
+.thinking {
+  color: var(--ph-ink-3);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-inline);
+}
+
+/* Un paso: icono del comando, qué y sobre qué, y su marca. En mono, como la voz de Titi. */
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ph-size-row);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-sheet-relief);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  text-align: start;
+}
+
+.step-button {
+  cursor: pointer;
+}
+
+.step-button:hover {
+  background: var(--ph-sheet-hover);
+}
+
+.step-button:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: var(--ph-focus-ring-offset);
+}
+
+.step-text {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.step-verb {
+  flex: none;
+  color: var(--ph-ink);
+}
+
+.step-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step[data-status="running"] .step-row {
+  color: var(--ph-ink);
+}
+
+.step[data-status="error"] .step-row {
+  color: var(--ph-sys-red-text);
+}
+
+.step[data-status="rejected"] .step-row {
+  color: var(--ph-ink-3);
+  text-decoration: line-through;
+}
+
+/* Lo que destruye o corta: espera aquí, con su verbo en el botón. */
+.step[data-status="approval"] .step-row {
+  --step-edge: inset 0 0 0 var(--ph-line) var(--ph-border-strong);
+
+  color: var(--ph-ink);
+  box-shadow: var(--step-edge);
+}
+
+.approval {
+  display: flex;
+  gap: var(--ph-gap-inline);
+  padding-left: var(--ph-inset-row);
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--ph-float-offset)) scale(var(--ph-scale-in));
+  }
+}
+
+@keyframes sheet-fade {
+  from {
+    opacity: 0;
+  }
+}

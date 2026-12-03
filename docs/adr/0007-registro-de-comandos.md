@@ -19,3 +19,9 @@ El dock pasa a ser el centro de mandos de la mesa: pedir a un agente, crear en e
 - Un comando nuevo se añade en `commands.ts` y aparece con el mismo nombre, icono y atajo en todas sus superficies.
 - Los instrumentos leen el registro con `commandsFor(superficie, contexto)` o `commandOf(id)`.
 - Toda vista que aloje una terminal debe marcar su raíz con `data-keys="terminal"`.
+
+## Adenda (2026-12-03): Phantom
+
+- **Superficie `composer`.** La lista de `/` del campo del dock. Es también el vocabulario de Phantom: sus pasos en la mesa son ids del registro, con el mismo nombre e icono.
+- **`confirm`.** Un comando que destruye o corta (`session.stop`, `session.archive`) lleva `confirm: true`: Phantom no lo ejecuta sin tu aprobación en el paso.
+- **Comandos de crear en el lienzo:** `canvas.terminal` (T), `canvas.browser` (B), `canvas.note` (N).

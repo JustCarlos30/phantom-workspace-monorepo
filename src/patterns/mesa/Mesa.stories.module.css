@@ -27,10 +27,15 @@
   transform: translateX(-50%);
 }
 
-.dock {
+/* Centro de mandos: la hoja de Phantom sube del dock, centrada sobre él. */
+.command {
   position: absolute;
   bottom: var(--ph-inset-float);
   left: 50%;
   z-index: var(--ph-z-float);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ph-gap-related);
   transform: translateX(-50%);
 }

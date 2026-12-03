@@ -10,8 +10,11 @@ import type { IconName } from '../../components/Icon/icons';
 import type { MenuItemTone } from '../../components/Menu/Menu';
 import type { StatusKey } from '../../components/Status/Status';
 
-/** Dónde aparece un comando además de su atajo. */
-export type CommandSurface = 'dock' | 'row-menu';
+/**
+ * Dónde aparece un comando además de su atajo. `composer`: la lista de `/` del campo del dock, que es también
+ * lo que Phantom puede hacer en la mesa (sus pasos son estos mismos ids).
+ */
+export type CommandSurface = 'dock' | 'row-menu' | 'composer';
 
 /** Lo que el comando necesita saber del momento para decidir si vale. */
 export interface CommandContext {
@@ -31,6 +34,8 @@ export interface CommandSpec {
   tone?: MenuItemTone;
   /** Sin él, vale siempre. */
   when?: (ctx: CommandContext) => boolean;
+  /** Destruye o corta algo: Phantom no lo ejecuta sin tu aprobación. */
+  confirm?: boolean;
 }
 
 const running = (ctx: CommandContext) => ctx.session?.status === 'working' || ctx.session?.status === 'attention';
@@ -41,12 +46,16 @@ const hasSession = (ctx: CommandContext) => ctx.session != null;
  * lienzo con foco y la barra superior solo las enseña.
  */
 export const COMMANDS = {
-  'inbox.next': { label: 'Ir a lo que te necesita', icon: 'inbox', shortcut: 'G, N', surfaces: ['dock'] },
-  'palette.open': { label: 'Buscar', icon: 'search', shortcut: 'Ctrl K', surfaces: ['dock'] },
-  'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', surfaces: ['dock'] },
+  'inbox.next': { label: 'Ir a lo que te necesita', icon: 'inbox', shortcut: 'G, N', surfaces: ['dock', 'composer'] },
+  'palette.open': { label: 'Pide o busca', icon: 'search', shortcut: 'Ctrl K', surfaces: ['dock'] },
+  'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', surfaces: ['dock', 'composer'] },
+
+  'canvas.terminal': { label: 'Nueva terminal', icon: 'terminal', shortcut: 'T', surfaces: ['composer'] },
+  'canvas.browser': { label: 'Nuevo navegador', icon: 'browser', shortcut: 'B', surfaces: ['composer'] },
+  'canvas.note': { label: 'Nueva nota', icon: 'note', shortcut: 'N', surfaces: ['composer'] },
 
   'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
-  'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running },
+  'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, confirm: true },
   'session.resume': {
     label: 'Reanudar',
     icon: 'play',
@@ -54,7 +63,7 @@ export const COMMANDS = {
     when: (ctx) => hasSession(ctx) && !running(ctx),
   },
   'session.rename': { label: 'Renombrar', icon: 'edit', surfaces: ['row-menu'], when: hasSession },
-  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession },
+  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession, confirm: true },
 } as const satisfies Record<string, CommandSpec>;
 
 export type CommandId = keyof typeof COMMANDS;
