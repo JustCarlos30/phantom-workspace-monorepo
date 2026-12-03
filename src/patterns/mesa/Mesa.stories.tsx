@@ -2,12 +2,17 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../components/Button/Button';
 import { IconButton } from '../../components/IconButton/IconButton';
+import type { StatusKey } from '../../components/Status/Status';
 import { Canvas, type CanvasFreeNode, type CanvasHandle } from '../canvas/Canvas';
 import { defaultWorkspace, emptyWorkspace } from '../canvas/fixtures';
-import { answerPermission, answerQuestion, configure, removeQueued, send as sendTo, stop } from '../session/demo';
+import { afterChanges, afterResolving, remainingChanges, type ReviewPass } from '../review/demo';
+import { pushConflictReview, typographyReview } from '../review/fixtures';
+import { fileName, reviewTotals, type Review } from '../review/model';
+import { ReviewSheet, type ReviewComment } from '../review/ReviewSheet';
+import { answerPermission, answerQuestion, configure, finish, removeQueued, send as sendTo, stop } from '../session/demo';
 import * as demoSessions from '../session/fixtures';
 import { railSession, sessionAlert, sessionAttention, sessionSlot } from '../session/mesa';
-import { pendingDecisions, type PermissionPart, type Session } from '../session/model';
+import { pendingDecisions, sessionState, type PermissionPart, type Session, type SessionPart } from '../session/model';
 import { SessionNode, type SessionPresence } from '../session/SessionNode';
 import { commandOf } from './commands';
 import { CommandProvider, type CommandHandlers } from './CommandProvider';
@@ -59,6 +64,23 @@ const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 /** El permiso que llega solo a los 8 s, para ver el aviso entrar sin preguntar. */
 const LIVE_PERMISSION: PermissionPart = { type: 'permission', id: 'live-perm', tool: 'Bash', detail: 'npm install react-markdown', reason: 'Instala una dependencia nueva', status: 'pending' };
 
+/** Las revisiones de la maqueta, por sesión: la de Claude con su historia y la de Codex que choca con main. */
+const REVIEWS: Record<string, Review> = { review: typographyReview, push: pushConflictReview };
+/** Cuánto tarda una sesión en volver con lo que le pediste, y la cola en integrar lo aceptado. */
+const FIX_MS = 6000;
+const MERGE_MS = 4000;
+
+/** Una vuelta de revisión: lo que trae la sesión y lo que vas haciendo con ello. */
+interface ReviewRound extends ReviewPass {
+  review: Review;
+  /** Sube con cada vuelta: la hoja empieza de cero con lo que trae la nueva. */
+  round: number;
+  /** La vuelta que llegó con la hoja abierta: entra al cerrarla, no debajo de tus manos. */
+  next?: Review;
+}
+
+const roundOf = (review: Review, round = 0): ReviewRound => ({ review, round, viewed: review.viewed ?? [], discardedFiles: [], discardedHunks: [] });
+
 /** Ritmo de la maqueta: cuánto tarda Phantom en pensar y en cada paso. */
 const THINK_MS = 700;
 const STEP_MS = 550;
@@ -101,6 +123,15 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const timers = useRef<number[]>([]);
   const mesa = useRef<HTMLDivElement>(null);
   const voice = useVoice(mesa, listening ? 'abre una terminal y llévame al canvas' : undefined);
+  /* La revisión de cada sesión que la tiene, y la que está abierta (con el marco de su nodo al abrir). */
+  const [rounds, setRounds] = useState<Record<string, ReviewRound>>(() => Object.fromEntries(Object.entries(REVIEWS).map(([id, review]) => [id, roundOf(review)])));
+  const [reviewing, setReviewing] = useState<{ id: string; origin: DOMRect | null; openAt?: string; readOnly?: { tone: StatusKey; word: string; reason?: string } } | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const roundsRef = useRef(rounds);
+  roundsRef.current = rounds;
+  const reviewingRef = useRef(reviewing);
+  reviewingRef.current = reviewing;
 
   /* El vórtice cae hacia Titi: al empezar a escuchar se anota dónde está. */
   useEffect(() => {
@@ -208,6 +239,92 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     canvas.current?.flyToTask(sessionId);
   };
 
+  /* ---------- Revisar: la hoja nace del nodo y lo que decides vuelve a la sesión ---------- */
+
+  /**
+   * Abre la hoja desde el nodo tal como está en pantalla (sin nodo a la vista, aparece), en un archivo si se
+   * pide. Si la sesión no espera tu decisión (trabaja, en cola, integrada), la hoja solo enseña.
+   */
+  const openReview = (id: string, openAt?: string) => {
+    const session = liveRef.current.find((item) => item.id === id);
+    const state = session ? sessionState(session) : undefined;
+    const decides = state?.kind === 'review' || session?.integration === 'conflict';
+    const node = mesa.current?.querySelector(`[data-task-id="${CSS.escape(id)}"]`);
+    setSelectedId(id);
+    setReviewing({ id, origin: node?.getBoundingClientRect() ?? null, openAt, readOnly: decides || !state ? undefined : { tone: state.tone, word: state.word, reason: state.reason } });
+  };
+
+  /** Desde un aviso: la vista vuela al nodo y la hoja nace de él al llegar. */
+  const flyToReview = (id: string) => {
+    if (content === 'tareas') return openReview(id);
+    setSelectedId(id);
+    canvas.current?.flyToTask(id, () => window.requestAnimationFrame(() => openReview(id)));
+  };
+
+  /** La vuelta nueva entra ya si la hoja está cerrada; si la tienes abierta, al cerrarla. */
+  const deliver = (id: string, next: Review) =>
+    setRounds((all) => {
+      const round = all[id];
+      if (!round) return all;
+      return { ...all, [id]: reviewingRef.current?.id === id ? { ...round, next } : roundOf(next, round.round + 1) };
+    });
+
+  const closeReview = () => {
+    const id = reviewingRef.current?.id;
+    setReviewing(null);
+    if (id) setRounds((all) => (all[id]?.next ? { ...all, [id]: roundOf(all[id]!.next!, all[id]!.round + 1) } : all));
+  };
+
+  const edits = (review: Review, ids: Iterable<string>): SessionPart[] =>
+    [...new Set(ids)].flatMap((id) => {
+      const file = review.files.find((item) => item.id === id);
+      return file ? [{ type: 'tool', id: uid('t'), name: 'Edit', detail: file.path, status: 'done' } satisfies SessionPart] : [];
+    });
+
+  /** «Pedir cambios»: los comentarios van a la sesión, que trabaja y vuelve con otra vuelta para revisar. */
+  const requestChanges = (id: string, comments: ReviewComment[], message: string) => {
+    patch(id, (session) => sendTo(session, message));
+    later(FIX_MS, () => {
+      const round = roundsRef.current[id];
+      if (!round) return;
+      const next = afterChanges(round.review, round, comments);
+      const files = [...new Set(comments.map((comment) => comment.fileId))].map((fileId) => fileName(next.files.find((file) => file.id === fileId)?.path ?? fileId));
+      const said = `Listo: ${comments.length === 1 ? 'atendí tu comentario' : `atendí tus ${comments.length} comentarios`} en ${files.join(', ')}. Te lo dejo para revisar.`;
+      patch(id, (session) => ({ ...finish(session, said, edits(next, comments.map((comment) => comment.fileId))), changes: reviewTotals(next) }));
+      deliver(id, next);
+    });
+  };
+
+  /** Con conflicto: la sesión lo resuelve contra la base y vuelve lista para revisar. */
+  const askToResolve = (id: string) => {
+    const base = roundsRef.current[id]?.review.base ?? 'main';
+    patch(id, (session) => ({ ...sendTo(session, `Resuelve el conflicto con ${base} y vuelve a pasar las pruebas.`), integration: undefined }));
+    later(FIX_MS, () => {
+      const round = roundsRef.current[id];
+      if (!round) return;
+      const clashing = round.review.files.filter((file) => file.conflict);
+      const next = afterResolving(round.review, round);
+      const said = `Resuelto: ${clashing.map((file) => fileName(file.path)).join(', ') || 'la rama'} ya no choca con ${base}. Las pruebas pasan.`;
+      patch(id, (session) => ({ ...finish(session, said, edits(round.review, clashing.map((file) => file.id))), integration: 'ready', changes: reviewTotals(next) }));
+      deliver(id, next);
+    });
+  };
+
+  /** «Incorporar»: la rama entra en la cola y, a su turno, en la base. */
+  const integrate = (id: string) => {
+    patch(id, (session) => ({ ...session, declared: undefined, unseen: false, integration: 'queued', updated: 'ahora' }));
+    later(MERGE_MS, () => patch(id, (session) => (session.integration === 'queued' ? { ...session, integration: 'integrated', updated: 'ahora' } : session)));
+  };
+
+  /** Descartar vuelve a la base en el worktree: el nodo cuenta lo que queda. */
+  const discard = (id: string, target: { fileId: string; hunkId?: string }) => {
+    const round = rounds[id];
+    if (!round) return;
+    const pass: ReviewRound = target.hunkId ? { ...round, discardedHunks: [...round.discardedHunks, target.hunkId] } : { ...round, discardedFiles: [...round.discardedFiles, target.fileId] };
+    setRounds((all) => ({ ...all, [id]: pass }));
+    patch(id, (session) => ({ ...session, changes: remainingChanges(round.review, pass) }));
+  };
+
   const ask = (text: string) => {
     const userId = uid('u');
     setFocusId(userId);
@@ -275,6 +392,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     if (!alert || !session) return;
     const [first] = pendingDecisions(session);
     if (first?.type === 'permission' && !first.danger) return patch(session.id, (current) => answerPermission(current, first.id, 'allow'));
+    /* Revisar (o ver el conflicto) es ir al nodo y abrir la hoja desde él. */
+    if (REVIEWS[session.id] && sessionState(session).action?.id === 'review') return flyToReview(session.id);
     goTo(session.id);
   };
 
@@ -303,11 +422,18 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
               onClick={() => setSelectedId(session.id)}
               onPermission={(id, decision) => patch(session.id, (current) => answerPermission(current, id, decision))}
               onQuestion={(id, answers) => patch(session.id, (current) => answerQuestion(current, id, answers))}
-              onAction={(action) => (action === 'allow' || action === 'deny' ? patch(session.id, (current) => ({ ...current, terminal: current.terminal && { ...current.terminal, screen: 'working' } })) : goTo(session.id))}
+              onAction={(action) => {
+                if (action === 'allow' || action === 'deny') return patch(session.id, (current) => ({ ...current, terminal: current.terminal && { ...current.terminal, screen: 'working' } }));
+                /* «Revisar cambios» (o «Ver» un conflicto) abre la hoja desde el nodo; «Incorporar» la manda a la cola. */
+                if (action === 'review' && REVIEWS[session.id]) return openReview(session.id);
+                if (action === 'resolve' && REVIEWS[session.id] && sessionState(session).kind === 'review') return integrate(session.id);
+                goTo(session.id);
+              }}
               onSend={(text) => patch(session.id, (current) => sendTo(current, text))}
               onStop={() => stopSession(session.id)}
               onConfigure={(change) => patch(session.id, (current) => configure(current, change))}
               onQueueRemove={(id) => patch(session.id, (current) => removeQueued(current, id))}
+              onOpenChanges={REVIEWS[session.id] ? (path) => openReview(session.id, path) : undefined}
               actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
             />
           ),
@@ -406,6 +532,26 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           />
           <Dock />
         </div>
+        {live.map((session) => {
+          const round = rounds[session.id];
+          if (!round) return null;
+          return (
+            <ReviewSheet
+              key={`${session.id}-${round.round}`}
+              review={round.review}
+              isOpen={reviewing?.id === session.id}
+              origin={reviewing?.id === session.id ? reviewing.origin : null}
+              openAt={reviewing?.id === session.id ? reviewing.openAt : undefined}
+              readOnly={reviewing?.id === session.id ? reviewing.readOnly : undefined}
+              onClose={closeReview}
+              onRequestChanges={(comments, message) => requestChanges(session.id, comments, message)}
+              onAskToResolve={() => askToResolve(session.id)}
+              onIntegrate={() => integrate(session.id)}
+              onDiscard={(target) => discard(session.id, target)}
+              onViewedChange={(viewed) => setRounds((all) => (all[session.id] ? { ...all, [session.id]: { ...all[session.id]!, viewed } } : all))}
+            />
+          );
+        })}
       </div>
     </CommandProvider>
   );
@@ -450,5 +596,12 @@ export const Calma: Story = { args: { start: 'calma' } };
 export const Respuesta: Story = { args: { start: 'respuesta' } };
 /** Proyecto recién abierto. */
 export const Vacia: Story = { args: { scene: 'vacia' } };
-/** Más de veinte sesiones. */
+/** Todas las sesiones, una por estado. */
 export const Cargada: Story = { args: { scene: 'cargada' } };
+/**
+ * La sesión de prueba: todo a la vez. Las veinte sesiones (una por estado), el grafo de tareas, Phantom con
+ * sus avisos y la revisión entera. «Revisar» en el aviso vuela al nodo y la hoja nace de él; pide cambios y
+ * la sesión vuelve a los 6 s con lo que tocó marcado; «Ver» en el conflicto de Codex pide que lo resuelva;
+ * «Incorporar» pasa por la cola y entra a los 4 s.
+ */
+export const Completa: Story = { args: { scene: 'cargada', content: 'todo' } };

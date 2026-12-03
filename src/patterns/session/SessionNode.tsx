@@ -31,7 +31,7 @@ import {
   type SessionView,
 } from './model';
 import styles from './SessionNode.module.css';
-import { changesLine, PlanTicks, progressLine, SessionChangesStrip, SessionDecision, SessionProgress, SessionThread, ticksOf, type DecisionHandlers } from './SessionParts';
+import { changesLine, OpenChangesContext, PlanTicks, progressLine, SessionChangesStrip, SessionDecision, SessionProgress, SessionThread, ticksOf, type DecisionHandlers } from './SessionParts';
 
 /** Caja del nodo en unidades del plano. La misma en las tres bandas: al cruzar una, nada se mueve de sitio. */
 export const SESSION_NODE_SIZE = { width: 520, height: 660 } as const;
@@ -69,6 +69,8 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   onStop?: () => void;
   onConfigure?: (patch: SessionConfig) => void;
   onQueueRemove?: (id: string) => void;
+  /** Abre el visor de cambios (en un archivo, si se da su ruta). Con él, «N archivos modificados» y los pasos que editaron lo abren. */
+  onOpenChanges?: (path?: string) => void;
   /** Acciones de la cabecera (menú de la fila, vigilar). */
   actions?: ReactNode;
 }
@@ -289,6 +291,7 @@ export function SessionNode({
   onStop,
   onConfigure,
   onQueueRemove,
+  onOpenChanges,
   onPermission,
   onQuestion,
   onAction,
@@ -423,7 +426,7 @@ export function SessionNode({
     );
   } else {
     body = (
-      <>
+      <OpenChangesContext.Provider value={onOpenChanges}>
         <SessionProgress session={session} />
         {session.view === 'terminal' ? (
           <TerminalView session={session} />
@@ -451,7 +454,7 @@ export function SessionNode({
             onQueueRemove={onQueueRemove}
           />
         ) : null}
-      </>
+      </OpenChangesContext.Provider>
     );
   }
 

@@ -2,7 +2,7 @@
  * Las piezas de dentro de una sesión: el hilo (mensajes y pasos), el plan o la ejecución, y la decisión.
  * Las monta `SessionNode`; no se usan sueltas. Estado: alpha.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton, Disclosure, DisclosurePanel } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -76,8 +76,25 @@ function StepHead({ name, detail, status, diff }: { name: string; detail: string
   );
 }
 
-/** Un paso. Si trae salida, se abre para verla. */
+/**
+ * Abrir el visor de cambios de la sesión; con ruta, en ese archivo. Lo da `SessionNode` cuando hay visor: la
+ * franja de archivos y los pasos que editaron pasan a abrirlo.
+ */
+export const OpenChangesContext = createContext<((path?: string) => void) | undefined>(undefined);
+
+const EDITS = /^(edit|multiedit|write)$/i;
+
+/** Un paso. Si trae salida, se abre para verla; si editó un archivo y hay visor, lo abre en él. */
 function ToolRow({ part }: { part: ToolPart }) {
+  const openChanges = useContext(OpenChangesContext);
+  if (!part.output && openChanges && part.status === 'done' && EDITS.test(part.name)) {
+    return (
+      <AriaButton className={styles.step} data-fold="" onPress={() => openChanges(part.detail)}>
+        <StepHead {...part} />
+        <Icon name="chevron-right" size="sm" className={styles.chevron} />
+      </AriaButton>
+    );
+  }
   if (!part.output) {
     return (
       <div className={styles.step}>
@@ -495,8 +512,26 @@ export function SessionProgress({ session }: { session: Session }) {
 
 /** Lo que la sesión ha tocado hasta ahora: una línea que se abre en la lista de archivos con sus líneas. */
 export function SessionChangesStrip({ session }: { session: Session }) {
+  const openChanges = useContext(OpenChangesContext);
   const changes = session.changes;
   if (!changes) return null;
+  /* Con visor, la franja lo abre: la lista de archivos es su índice. */
+  if (openChanges) {
+    return (
+      <div className={styles.progress}>
+        <AriaButton className={styles.progresshead} onPress={() => openChanges()}>
+          <Icon name="file" size="sm" className={styles.stepicon} />
+          <span className={styles.progressline}>
+            {changes.files} {changes.files === 1 ? 'archivo modificado' : 'archivos modificados'}
+          </span>
+          <span className={styles.diff}>
+            <span className={styles.add}>+{changes.added}</span> <span className={styles.del}>−{changes.removed}</span>
+          </span>
+          <Icon name="chevron-right" size="sm" className={styles.chevron} />
+        </AriaButton>
+      </div>
+    );
+  }
   return (
     <Disclosure className={styles.progress}>
       <AriaButton slot="trigger" className={styles.progresshead} isDisabled={!changes.list?.length}>

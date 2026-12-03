@@ -38,8 +38,8 @@ import {
 
 /** API imperativa del canvas. */
 export interface CanvasHandle {
-  /** Vuela a la tarea y la enfoca. */
-  flyToTask(id: string): void;
+  /** Vuela a la tarea y la enfoca. `onArrive` corre al llegar (no si otro gesto corta el vuelo). */
+  flyToTask(id: string, onArrive?: () => void): void;
   fit(): void;
   /** Acerca (factor > 1) o aleja (factor < 1) desde el centro. */
   zoomBy(factor: number): void;
@@ -170,6 +170,23 @@ export function Canvas({
   const perfRefresh = useRef<(() => void) | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const focusedRef = useRef<string | null>(null);
+  /* Con qué llegó el último foco. Con el teclado, el nodo enfocado se trae a la vista; un clic dentro de él
+     (su menú de modelo, su campo) no mueve la cámara: lo que abriste se quedaría donde estaba el botón. */
+  const keyboardRef = useRef(false);
+  useEffect(() => {
+    const onKey = () => {
+      keyboardRef.current = true;
+    };
+    const onPointer = () => {
+      keyboardRef.current = false;
+    };
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
   const baseId = useId().replace(/\W/g, '');
   const markerId = `arrow-${baseId}`;
   const hintId = `hint-${baseId}`;
@@ -278,12 +295,18 @@ export function Canvas({
   const fit = useCallback(() => controller.fitWith(fitCamera), [controller, fitCamera]);
 
   const flyToTask = useCallback(
-    (id: string) => {
+    (id: string, onArrive?: () => void) => {
       const z = clampZ(Math.max(freeById.has(id) ? FREE_FLY_Z : 1, controller.get().z));
       const target = withFree(layoutFor(bandFor(z, controller.band()))).nodes.find((node) => node.id === id);
       if (!target) return;
       setFocusId(null);
-      controller.flyTo(target, { z, onDone: () => setFocusId(id) });
+      controller.flyTo(target, {
+        z,
+        onDone: () => {
+          setFocusId(id);
+          onArrive?.();
+        },
+      });
     },
     [controller, layoutFor, withFree, freeById],
   );
@@ -375,10 +398,11 @@ export function Canvas({
     perfRefresh.current?.();
   });
 
-  /** Al enfocar con teclado un nodo fuera de vista, la cámara lo trae. */
+  /** Al enfocar con teclado un nodo fuera de vista, la cámara lo trae. Con el puntero no: ya está donde lo ves. */
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
     const id = (event.target as Element).closest('[data-canvas-node]')?.getAttribute('data-task-id') ?? null;
     focusedRef.current = id;
+    if (!keyboardRef.current) return;
     const node = layout.nodes.find((n) => n.id === id);
     const { width, height } = controller.size();
     if (!node || width === 0) return;

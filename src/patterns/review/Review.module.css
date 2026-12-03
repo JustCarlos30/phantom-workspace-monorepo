@@ -1,0 +1,967 @@
+/* Hoja de revisión. Opaca: es contenido (código), no vidrio. Nace del nodo sobre la mesa atenuada; el
+   código va en el plano hundido y el diff sigue la regla 1: color fuerte en lo pequeño (canto, signo y
+   palabra cambiada), la línea apenas teñida. */
+
+/* ---------- Velo y hoja ---------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  box-sizing: border-box;
+  padding: var(--ph-inset-window);
+  background: var(--ph-bg-scrim);
+  z-index: var(--ph-z-scrim);
+}
+
+.overlay[data-entering] {
+  animation: veil-in var(--ph-duration-float) var(--ph-ease-out);
+}
+
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet {
+  --num: calc(var(--ph-space-32) + var(--ph-space-4));
+  --edge: var(--ph-space-2);
+
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--ph-radius-window);
+  outline: none;
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-float);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  z-index: var(--ph-z-modal);
+}
+
+.dialog {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  outline: none;
+}
+
+/* ---------- Cabecera: la misma del nodo, con el avance de la revisión ---------- */
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  padding: var(--ph-inset-group) var(--ph-inset-panel) var(--ph-inset-row);
+  border-bottom: var(--ph-line) solid var(--ph-border);
+}
+
+.titleline {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  min-height: var(--ph-size-control-sm);
+}
+
+.brand {
+  flex: none;
+  color: var(--ph-ink-2);
+}
+
+.title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-4);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+}
+
+.base {
+  color: var(--ph-ink-3);
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  margin-left: auto;
+}
+
+.stateline {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink);
+  white-space: nowrap;
+}
+
+.state[data-tone="attention"] {
+  color: var(--ph-sys-yellow-text);
+}
+
+.state[data-tone="error"] {
+  color: var(--ph-danger);
+}
+
+.reason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.progressbar {
+  width: var(--ph-measure-meta);
+}
+
+.add {
+  color: var(--ph-diff-add);
+}
+
+.del {
+  color: var(--ph-diff-del);
+}
+
+/* ---------- Cuerpo: índice y código ---------- */
+
+.body {
+  display: grid;
+  grid-template-columns: var(--ph-width-sidebar) minmax(0, 1fr);
+  min-height: 0;
+}
+
+.index {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  min-height: 0;
+  padding: var(--ph-inset-sidebar);
+  overflow: auto;
+  border-right: var(--ph-line) solid var(--ph-border);
+  scrollbar-width: thin;
+}
+
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  padding: var(--ph-space-4) var(--ph-inset-row) 0;
+}
+
+.label {
+  margin: 0;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.goaltext {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+/* Secciones de Finder: rótulo pequeño, cuenta al final y el chevron solo en hover o cerrada. */
+.grouphead {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+  min-height: var(--ph-size-control-xs);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  text-align: left;
+  cursor: default;
+}
+
+.grouphead[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+}
+
+.grouptitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group[data-risk] .grouphead {
+  color: var(--ph-sys-yellow-text);
+}
+
+.riskicon {
+  flex: none;
+}
+
+.groupdone {
+  flex: none;
+  color: var(--ph-ink-3);
+}
+
+.groupcount {
+  font-variant-numeric: tabular-nums;
+}
+
+.groupchevron {
+  flex: none;
+  opacity: 0;
+  transform: rotate(90deg);
+  transition:
+    opacity var(--ph-duration-control) var(--ph-ease-out),
+    transform var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.grouphead[aria-expanded="false"] .groupchevron {
+  opacity: 1;
+  transform: none;
+}
+
+.grouphead[data-hovered] .groupchevron,
+.grouphead[data-focus-visible] .groupchevron {
+  opacity: 1;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Una línea, un dato: visto, nombre (y su carpeta apagada) y a la derecha las cuentas o el riesgo. */
+.filerow {
+  display: grid;
+  grid-template-columns: var(--ph-size-icon) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ph-size-row);
+  padding: 0 var(--ph-inset-row);
+  border: 0;
+  border-radius: var(--ph-radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-align: left;
+  cursor: default;
+}
+
+.filerow[data-hovered] {
+  background: var(--ph-sheet-hover);
+}
+
+.filerow[data-active] {
+  background: var(--ph-selection);
+}
+
+.filerow[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+.seenmark {
+  display: grid;
+  place-items: center;
+  color: var(--ph-ink-2);
+}
+
+.ring {
+  box-sizing: border-box;
+  width: var(--ph-size-dot);
+  height: var(--ph-size-dot);
+  border: var(--ph-line) solid var(--ph-ink-3);
+  border-radius: var(--ph-radius-pill);
+}
+
+.rowname {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ph-space-6);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.rowfile {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowdir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  text-overflow: ellipsis;
+}
+
+.filerow[data-viewed] .rowfile {
+  color: var(--ph-ink-2);
+}
+
+.filerow[data-discarded] .rowfile {
+  color: var(--ph-ink-3);
+  text-decoration: line-through;
+}
+
+.rowcounts {
+  display: inline-flex;
+  gap: var(--ph-space-4);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowrisk {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  white-space: nowrap;
+}
+
+.rowrisk[data-tone="attention"] {
+  color: var(--ph-sys-yellow-text);
+}
+
+.rowrisk[data-tone="error"] {
+  color: var(--ph-danger);
+}
+
+.rownotes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-2);
+  color: var(--ph-tint);
+  font: var(--ph-type-micro);
+}
+
+/* El código: plano hundido. Los archivos se separan por su cabecera fija, sin cajas. */
+.code {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+  min-width: 0;
+  min-height: 0;
+  padding: 0 var(--ph-inset-panel);
+  overflow: auto;
+  background: var(--ph-well);
+  box-shadow: var(--ph-well-shadow);
+  scrollbar-width: thin;
+}
+
+.end {
+  margin: 0;
+  padding: 0 0 var(--ph-inset-window);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  text-align: center;
+}
+
+/* ---------- Un archivo ---------- */
+
+.file {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.filehead {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-height: var(--ph-size-control);
+  padding: var(--ph-space-6) 0;
+  border-bottom: var(--ph-line) solid var(--ph-border);
+  background: var(--ph-well);
+  z-index: var(--ph-z-sticky);
+}
+
+.fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ph-size-control-xs);
+  height: var(--ph-size-control-xs);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ph-radius-mark);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink-3);
+  cursor: default;
+}
+
+.fold[data-hovered] {
+  background: var(--ph-sheet-hover);
+  color: var(--ph-ink);
+}
+
+.fold[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+}
+
+.foldicon {
+  transition: transform var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.filehead[data-open] .foldicon {
+  transform: rotate(90deg);
+}
+
+.path {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+}
+
+.dir {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ph-ink-3);
+  text-overflow: ellipsis;
+}
+
+.name {
+  flex: none;
+  color: var(--ph-ink);
+}
+
+.file[data-discarded] .path {
+  color: var(--ph-ink-3);
+  text-decoration: line-through;
+}
+
+.flags {
+  display: inline-flex;
+  flex: none;
+  gap: var(--ph-gap-related);
+}
+
+.flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  white-space: nowrap;
+}
+
+.flag[data-tone="attention"] {
+  color: var(--ph-sys-yellow-text);
+}
+
+.flag[data-tone="error"] {
+  color: var(--ph-danger);
+}
+
+.counts {
+  display: inline-flex;
+  flex: none;
+  gap: var(--ph-space-6);
+  margin-left: auto;
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.seen {
+  flex: none;
+}
+
+.discarded {
+  margin: 0;
+  padding: var(--ph-space-8) var(--ph-inset-row);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.filebody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  padding-top: var(--ph-space-8);
+}
+
+/* ---------- Un trozo: por qué (el paso), dónde y sus líneas ---------- */
+
+.hunk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+}
+
+.gap {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ph-size-control-xs);
+  padding: 0 var(--ph-space-8);
+  border: 0;
+  border-radius: var(--ph-radius-mark);
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  text-align: left;
+  cursor: default;
+}
+
+.gap[data-hovered] {
+  background: var(--ph-sheet-hover);
+  color: var(--ph-ink-2);
+}
+
+.gap[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+}
+
+.hunkhead {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-height: var(--ph-size-control-sm);
+}
+
+.why {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.whystep {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-4);
+  align-self: center;
+  color: var(--ph-ink-3);
+}
+
+.whysaid {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.where {
+  flex: none;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+}
+
+/* Descartar un bloque aparece al pasar por él o al llegar con el teclado. */
+.hunkdiscard {
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--ph-duration-control) var(--ph-ease-out);
+}
+
+.hunk:hover .hunkdiscard,
+.hunk:focus-within .hunkdiscard {
+  opacity: 1;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--ph-radius-control);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: calc(var(--num) * 2) var(--ph-space-16) minmax(0, 1fr);
+  min-width: 0;
+}
+
+.row[data-split] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.side {
+  display: grid;
+  grid-template-columns: var(--num) var(--ph-space-16) minmax(0, 1fr);
+  min-width: 0;
+}
+
+.side + .side {
+  border-left: var(--ph-line) solid var(--ph-border);
+}
+
+.text {
+  min-width: 0;
+  padding-right: var(--ph-space-8);
+  color: var(--ph-ink);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* La línea apenas teñida; lo borrado, atenuado y sin sintaxis. */
+.row[data-kind="add"],
+.side[data-kind="add"] {
+  background: var(--ph-diff-add-line);
+}
+
+.row[data-kind="del"],
+.side[data-kind="del"] {
+  background: var(--ph-diff-del-line);
+}
+
+.row[data-kind="del"] .text,
+.side[data-kind="del"] .text {
+  color: var(--ph-ink-2);
+}
+
+.row[data-selected],
+.row[data-selected] .side {
+  background: var(--ph-selection);
+}
+
+.row[data-gap] {
+  color: var(--ph-ink-2);
+}
+
+/* El margen de números: donde se eligen líneas para comentarlas. */
+.gutter {
+  display: grid;
+  grid-auto-columns: var(--num);
+  grid-auto-flow: column;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--ph-space-8) 0 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ph-ink-3);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: default;
+}
+
+.gutter > span {
+  padding-right: var(--ph-space-8);
+}
+
+button.gutter[data-hovered] {
+  background: var(--ph-sheet-hover);
+  color: var(--ph-ink);
+}
+
+button.gutter[data-focus-visible] {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+.row[data-selected] .gutter {
+  color: var(--ph-tint);
+}
+
+/* El signo lleva el canto: color fuerte en lo pequeño. */
+.sign {
+  position: relative;
+  color: var(--ph-ink-3);
+  text-align: center;
+  user-select: none;
+}
+
+.row[data-kind="add"] .sign,
+.side[data-kind="add"] .sign {
+  color: var(--ph-diff-add);
+}
+
+.row[data-kind="del"] .sign,
+.side[data-kind="del"] .sign {
+  color: var(--ph-diff-del);
+}
+
+.row[data-kind="add"] .sign::before,
+.row[data-kind="del"] .sign::before,
+.side[data-kind="add"] .sign::before,
+.side[data-kind="del"] .sign::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--edge);
+  background: var(--ph-diff-add-edge);
+  content: "";
+}
+
+.row[data-kind="del"] .sign::before,
+.side[data-kind="del"] .sign::before {
+  background: var(--ph-diff-del-edge);
+}
+
+/* Archivo entero nuevo o borrado: se lee como código, sin lavado; el canto corrido dice qué es. */
+.filebody[data-whole] .row {
+  background: transparent;
+}
+
+.filebody[data-whole="deleted"] .text {
+  color: var(--ph-ink-2);
+}
+
+/* La palabra que cambió: más del mismo tono, marcada de una vez. */
+.word {
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-diff-add-word);
+  color: inherit;
+}
+
+.word[data-kind="del"] {
+  background: var(--ph-diff-del-word);
+}
+
+.text [data-syntax="keyword"] {
+  color: var(--ph-syntax-keyword);
+}
+
+.text [data-syntax="string"] {
+  color: var(--ph-syntax-string);
+}
+
+.text [data-syntax="number"] {
+  color: var(--ph-syntax-number);
+}
+
+.text [data-syntax="function"] {
+  color: var(--ph-syntax-function);
+}
+
+.text [data-syntax="type"] {
+  color: var(--ph-syntax-type);
+}
+
+.text [data-syntax="comment"] {
+  color: var(--ph-syntax-comment);
+}
+
+/* ---------- Comentarios: lo que le pides a la sesión, junto a la línea ---------- */
+
+.comment,
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-6);
+  margin: var(--ph-space-6) var(--ph-space-8) var(--ph-space-8) calc(var(--num) * 2 + var(--ph-space-16));
+  padding: var(--ph-inset-row);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-raised);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  white-space: normal;
+}
+
+.commenthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ph-gap-related);
+}
+
+.commentwho {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+/* La acción no estira la cabecera: se come su propio aire hacia fuera. */
+.commentremove {
+  margin: calc(var(--ph-space-4) * -1) calc(var(--ph-space-6) * -1) calc(var(--ph-space-4) * -1) 0;
+}
+
+.commenttext {
+  margin: 0;
+  color: var(--ph-ink);
+}
+
+.composerbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ph-gap-inline);
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+  margin-right: auto;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+/* ---------- Franja de decisión ---------- */
+
+.dock {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-group);
+  padding: var(--ph-inset-row) var(--ph-inset-panel);
+  border-top: var(--ph-line) solid var(--ph-border);
+}
+
+.proof {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-related);
+  min-width: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: nowrap;
+}
+
+.check[data-state="failed"] {
+  color: var(--ph-danger);
+}
+
+.integration {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  white-space: nowrap;
+}
+
+.integration[data-tone="error"] {
+  color: var(--ph-danger);
+}
+
+.verdict {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  margin-left: auto;
+}
+
+.note {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+/* La nota recibe el foco para leerse, no para operarla: sin anillo. */
+.note:focus {
+  outline: none;
+}
+
+.warn {
+  color: var(--ph-sys-yellow-text);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-entering] {
+    animation: none;
+  }
+
+  .groupchevron,
+  .foldicon,
+  .hunkdiscard {
+    transition: none;
+  }
+}
