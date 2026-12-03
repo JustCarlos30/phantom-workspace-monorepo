@@ -1,0 +1,594 @@
+/**
+ * Modelo de una sesión: lo que el host y el harness exponen de verdad, sin inventar campos. Estado: alpha.
+ *
+ * Fuentes (ver `SessionNode.mdx`, «De dónde sale cada dato»):
+ * - conversación: `chat.update` (mensajes con partes, cola, compactación, contexto);
+ * - trazas de agente: actividad actual, modelo pedido y observado, subagentes;
+ * - eventos del workspace: `terminal` / `card` / `integration` y las alertas `stalled` / `unattended`;
+ * - ejecución del harness: fase, ronda, hijos, checks y bloqueo;
+ * - terminal: estado leído de la pantalla del PTY.
+ *
+ * Regla del patrón: el estado visible se deriva en UN solo sitio, `sessionState`. El nodo, la línea de
+ * Phantom, el indicador del borde y los avisos leen de ahí; nadie vuelve a deducirlo.
+ */
+import type { IconName } from '../../components/Icon/icons';
+import type { StatusKey } from '../../components/Status/Status';
+
+/* ---------- Quién y cómo ---------- */
+
+export type SessionProvider = 'claude' | 'codex' | 'opencode' | 'terminal';
+
+export const SESSION_PROVIDER_LABEL: Record<SessionProvider, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  opencode: 'OpenCode',
+  terminal: 'Terminal',
+};
+
+export const SESSION_PROVIDER_ICON: Record<SessionProvider, IconName> = {
+  claude: 'claude',
+  codex: 'codex',
+  opencode: 'opencode',
+  terminal: 'terminal',
+};
+
+/** Las dos vistas del mismo nodo: una sola cabecera y un solo estado. */
+export type SessionView = 'chat' | 'terminal';
+
+/** `chat.configure.permissionMode`. */
+export type PermissionMode = 'ask' | 'auto' | 'full';
+
+/** La palabra del modo cambia con el proveedor: Codex y OpenCode no «preguntan todo». */
+export function permissionModeLabel(mode: PermissionMode, provider: SessionProvider): string {
+  if (mode === 'full') return 'Total';
+  if (provider === 'claude') return mode === 'ask' ? 'Pregunta todo' : 'Autónomo';
+  if (mode === 'auto') return 'Puede editar';
+  return provider === 'opencode' ? 'Con aprobación' : 'Solo lectura';
+}
+
+/** Esfuerzo o variante admitidos por proveedor (`shared/chat-options`). OpenCode: los que traiga el modelo. */
+export const SESSION_EFFORTS: Record<SessionProvider, readonly string[]> = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'],
+  opencode: [],
+  terminal: [],
+};
+
+export const EFFORT_LABEL: Record<string, string> = {
+  none: 'sin razonar',
+  minimal: 'mínimo',
+  low: 'bajo',
+  medium: 'medio',
+  high: 'alto',
+  xhigh: 'muy alto',
+  max: 'máximo',
+};
+
+/** Lo que cada proveedor NO da: el nodo calla esas piezas en lugar de pintarlas vacías. */
+export const PROVIDER_CAPS: Record<SessionProvider, { asks: boolean; thinking: boolean; diffs: boolean; compaction: boolean; streaming: boolean }> = {
+  claude: { asks: true, thinking: true, diffs: true, compaction: true, streaming: true },
+  codex: { asks: false, thinking: true, diffs: false, compaction: false, streaming: true },
+  opencode: { asks: true, thinking: false, diffs: true, compaction: true, streaming: false },
+  terminal: { asks: false, thinking: false, diffs: false, compaction: false, streaming: false },
+};
+
+export interface SessionModel {
+  /** Lo pedido (`requestedModel`). */
+  requested?: string;
+  /** Lo que el proveedor dijo usar (`observedModel`). Codex no lo informa. */
+  observed?: string;
+  effort?: string;
+}
+
+/* ---------- La conversación: partes de un mensaje ---------- */
+
+export type StepStatus = 'running' | 'done' | 'error' | 'stopped';
+
+export interface TextPart {
+  type: 'text';
+  text: string;
+}
+
+/** Razonamiento. OpenCode no lo expone. */
+export interface ThinkingPart {
+  type: 'thinking';
+  text: string;
+}
+
+export interface ToolPart {
+  type: 'tool';
+  id: string;
+  /** Nombre de la herramienta (`Bash`, `Edit`, `Read`, `shell`…). */
+  name: string;
+  /** Sobre qué actúa, en una línea (≤ 240). */
+  detail: string;
+  status: StepStatus;
+  /** Salida recortada (≤ 6000). */
+  output?: string;
+  /** Solo en ediciones de Claude y OpenCode. */
+  diff?: { added: number; removed: number };
+}
+
+/** Subagente: una llamada `Agent`/`Task` con sus pasos. */
+export interface AgentPart {
+  type: 'agent';
+  id: string;
+  /** Tipo de subagente («Explore», «revisor»). */
+  kind: string;
+  prompt: string;
+  /** Lo último que dijo. */
+  text?: string;
+  model?: string;
+  status: StepStatus;
+  steps: { id: string; name: string; detail: string; status: StepStatus }[];
+  /** Pasos en total (la lista llega recortada a 40). */
+  total: number;
+}
+
+export type PermissionStatus = 'pending' | 'allowed' | 'always' | 'denied' | 'cancelled';
+
+/** Permiso de herramienta. Solo en conversación: Codex nunca pregunta y el harness tampoco. */
+export interface PermissionPart {
+  type: 'permission';
+  id: string;
+  tool: string;
+  /** El objeto exacto: comando, ruta. */
+  detail: string;
+  /** Por qué lo pide. */
+  reason?: string;
+  status: PermissionStatus;
+  /** Puede romper algo: no se ofrece «siempre». */
+  danger?: boolean;
+}
+
+export interface SessionQuestion {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options: { label: string; description?: string }[];
+}
+
+export type QuestionStatus = 'pending' | 'answered' | 'skipped' | 'cancelled';
+
+export interface QuestionPart {
+  type: 'question';
+  id: string;
+  questions: SessionQuestion[];
+  status: QuestionStatus;
+  /** Respuesta por texto de la pregunta. */
+  answers?: Record<string, string>;
+}
+
+/** Aviso del host dentro del hilo («Cambió de motor», «Reanudó»). */
+export interface NoticePart {
+  type: 'notice';
+  text: string;
+}
+
+/**
+ * Delegó en Phantom: el agente registró una tarea o una card en el harness y espera su resultado. El detalle
+ * vivo (fase, checks, bloqueo) está en `session.run`; aquí queda en el hilo cuándo y qué delegó.
+ */
+export interface DelegationPart {
+  type: 'delegation';
+  id: string;
+  taskId: string;
+  goal: string;
+  lane: 'direct' | 'coordinated' | 'live';
+  /** Modelo del ejecutor (`claude-code/sonnet`). */
+  model?: string;
+  /** Cómo acabó, si acabó. Completada no es integrada. */
+  outcome?: 'completed' | 'blocked' | 'cancelled';
+}
+
+export type SessionPart = TextPart | ThinkingPart | ToolPart | AgentPart | PermissionPart | QuestionPart | NoticePart | DelegationPart;
+
+export type MessageStatus = 'streaming' | 'done' | 'error' | 'stopped';
+
+export interface SessionMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  parts: SessionPart[];
+  status: MessageStatus;
+  /** Texto del error del proveedor. */
+  error?: string;
+  /** Hora ya formateada («19:04»). */
+  at?: string;
+  /** Uso del turno. */
+  usage?: { duration?: string; cost?: string };
+}
+
+/* ---------- Plan, ejecución y bloqueo ---------- */
+
+export interface SessionPhase {
+  id: string;
+  title: string;
+  status: 'pending' | 'running' | 'done' | 'blocked';
+}
+
+/** Fase de una ejecución del harness (`node.data.agent.run.phase`). */
+export type RunPhase = 'waiting' | 'agent' | 'checks' | 'repair' | 'judge' | 'children' | 'completed' | 'blocked' | 'cancelled';
+
+export type BlockerCategory = 'budget' | 'rate_limit' | 'contract' | 'verification' | 'no_change' | 'engine' | 'policy' | 'judge' | 'unknown';
+
+/**
+ * Quién puede resolver el bloqueo. Es lo que separa «te necesita» de «falló» y de «se arregla solo»: el
+ * estado `blocked` de una terminal los mezcla.
+ */
+export type BlockerAutonomy = 'auto' | 'orchestrator' | 'ask_user' | 'human';
+
+export interface SessionBlocker {
+  category: BlockerCategory;
+  autonomy: BlockerAutonomy;
+  /** Qué pasó, en una frase. */
+  summary: string;
+  /** Cómo se sale. */
+  remedy?: string;
+  /** Comandos que lo resuelven (≤ 4). */
+  commands?: string[];
+  /** Cuándo se reintenta solo («14:30»). */
+  retryAt?: string;
+}
+
+export const BLOCKER_CATEGORY_LABEL: Record<BlockerCategory, string> = {
+  budget: 'Presupuesto',
+  rate_limit: 'Cuota',
+  contract: 'Contrato',
+  verification: 'Verificación',
+  no_change: 'Sin cambios',
+  engine: 'Motor',
+  policy: 'Política',
+  judge: 'Juez',
+  unknown: 'Bloqueo',
+};
+
+export interface RunCheck {
+  name: string;
+  /** No hay evento de inicio de check: `running` solo se sabe por la fase. */
+  state: 'pending' | 'running' | 'passed' | 'failed';
+  /** Pruebas pasadas y totales, si el check las informa. */
+  tests?: { passed: number; total: number };
+}
+
+export interface RunChild {
+  key: string;
+  status: 'pending' | 'running' | 'completed' | 'blocked' | 'failed' | 'skipped' | 'cancelled';
+  activity?: string;
+}
+
+/** Una ejecución del harness ligada a la sesión. */
+export interface SessionRun {
+  taskId: string;
+  /** Qué se pidió. */
+  goal: string;
+  lane: 'direct' | 'coordinated' | 'live';
+  phase: RunPhase;
+  /** Ronda del agente (1 = primera; las siguientes son reparaciones). */
+  round: number;
+  /** Qué hace ahora. */
+  activity?: string;
+  checks: RunCheck[];
+  children?: RunChild[];
+  /** El gasto no llega como evento: se consulta. */
+  budget?: { usedTokens: number; maxTokens: number };
+  blocker?: SessionBlocker;
+  /** Lleva demasiado sin avanzar. */
+  stalled?: boolean;
+  /** Aceptada no es integrada. */
+  acceptance?: 'accepted' | 'rejected';
+}
+
+/* ---------- Lo demás que puede pasarle ---------- */
+
+export interface SessionTerminal {
+  process: 'running' | 'connecting' | 'exited' | 'lost';
+  exitCode?: number;
+  /** Leído de la pantalla del PTY (`session.changed.screenState`). */
+  screen?: 'working' | 'awaiting_approval' | 'awaiting_input';
+  /** `trust`: pide confiar en la carpeta. */
+  screenReason?: 'trust';
+  /** Últimas líneas. En el mapa no hay xterm: es esta foto. */
+  tail: string[];
+  cwd?: string;
+  size?: string;
+}
+
+export interface SessionQuota {
+  state: 'waiting' | 'rerouted' | 'resumed';
+  from?: string;
+  to?: string;
+  /** Cuándo se reanuda («14:30»). */
+  resumesAt?: string;
+}
+
+export type IntegrationStatus = 'queued' | 'ready' | 'conflict' | 'rejected' | 'integrated' | 'failed';
+
+export interface Session {
+  id: string;
+  title: string;
+  provider: SessionProvider;
+  view: SessionView;
+  project?: { name: string; branch: string; ownWorktree?: boolean };
+  model?: SessionModel;
+  permissionMode?: PermissionMode;
+  /** El host no llega al proveedor. */
+  offline?: boolean;
+  /** `chat.update.running`. */
+  running?: boolean;
+  /** Compactando el contexto (`operation: 'compact'`). */
+  compacting?: boolean;
+  messages: SessionMessage[];
+  /** Mensajes en espera: se envían al terminar el turno. */
+  queue?: { id: string; text: string }[];
+  /** Tras detener, la cola espera a que la reanudes. */
+  queuePaused?: boolean;
+  /** Tokens de contexto medidos y, si se conoce, la ventana. Nunca un porcentaje inventado. */
+  context?: { tokens: number; window?: number };
+  /** Coste acumulado, ya formateado. */
+  cost?: string;
+  /** Plan por fases que el agente declara. */
+  plan?: SessionPhase[];
+  run?: SessionRun;
+  terminal?: SessionTerminal;
+  quota?: SessionQuota;
+  integration?: IntegrationStatus;
+  /** Alerta del workspace: lleva `minutesIdle` sin avanzar. */
+  stalledMinutes?: number;
+  /** Estado que el propio agente declaró (`terminal.agent.report`). */
+  declared?: { status: 'review' | 'blocked'; reason?: string };
+  /** Cambios que dejó el trabajo. */
+  changes?: SessionChanges;
+  /** La última respuesta terminó y aún no la has visto. */
+  unseen?: boolean;
+  /** Hace cuánto cambió («2 min») y cuánto lleva («1 h 12 min»). */
+  updated?: string;
+  duration?: string;
+}
+
+/** Un archivo que la sesión tocó. Codex solo da la ruta: sin líneas. */
+export interface ChangedFile {
+  path: string;
+  added?: number;
+  removed?: number;
+  /** Recién creado o borrado. */
+  kind?: 'new' | 'deleted';
+}
+
+export interface SessionChanges {
+  files: number;
+  added: number;
+  removed: number;
+  list?: ChangedFile[];
+}
+
+export const changesLine = (changes: SessionChanges) => `${changes.files} ${changes.files === 1 ? 'archivo' : 'archivos'} · +${changes.added} −${changes.removed}`;
+
+/* ---------- El estado, en un solo sitio ---------- */
+
+/** Qué resuelve el estado. Cada superficie pinta el mismo verbo. */
+export type SessionActionId = 'allow' | 'deny' | 'answer' | 'open' | 'resolve' | 'review' | 'retry' | 'reconnect' | 'resume';
+
+export type SessionStateKind =
+  | 'offline'
+  | 'permission'
+  | 'question'
+  | 'screen-approval'
+  | 'needs-you'
+  | 'waiting'
+  | 'failed'
+  | 'stalled'
+  | 'compacting'
+  | 'running'
+  | 'integration'
+  | 'review'
+  | 'finished'
+  | 'stopped'
+  | 'rest';
+
+export interface SessionState {
+  kind: SessionStateKind;
+  /** Uno de los cinco tonos del sistema. */
+  tone: StatusKey;
+  /** La palabra concreta («Permiso», «Verificando»). */
+  word: string;
+  /** Qué pide o qué hace, en una frase. */
+  reason?: string;
+  /** El verbo que lo resuelve. */
+  action?: { id: SessionActionId; label: string };
+  /** Bloquea al agente hasta que actúes: es lo único que va en amarillo o rojo. */
+  needsYou: boolean;
+}
+
+const lastOf = <T,>(list: readonly T[]): T | undefined => list[list.length - 1];
+
+/** Todas las decisiones pendientes, en orden de llegada. Se enseña una a la vez («1 de N»). */
+export function pendingDecisions(session: Session): (PermissionPart | QuestionPart)[] {
+  return session.messages.flatMap((message) =>
+    message.parts.filter((part): part is PermissionPart | QuestionPart => (part.type === 'permission' || part.type === 'question') && part.status === 'pending'),
+  );
+}
+
+const RUN_WORD: Partial<Record<RunPhase, string>> = {
+  waiting: 'Preparando',
+  agent: 'Trabajando',
+  checks: 'Verificando',
+  repair: 'Reparando',
+  judge: 'Juzgando',
+  children: 'Coordinando',
+};
+
+const INTEGRATION_FAIL: Partial<Record<IntegrationStatus, string>> = {
+  conflict: 'Conflicto',
+  rejected: 'Rechazada',
+  failed: 'No se integró',
+};
+
+/** El paso en curso: la herramienta o el subagente que corre en la última respuesta. */
+export function runningStep(session: Session): ToolPart | AgentPart | undefined {
+  const reply = lastOf(session.messages);
+  if (!reply || reply.role !== 'assistant') return undefined;
+  for (let i = reply.parts.length - 1; i >= 0; i -= 1) {
+    const part = reply.parts[i]!;
+    if ((part.type === 'tool' || part.type === 'agent') && part.status === 'running') return part;
+  }
+  return undefined;
+}
+
+/** Lo último que dijo el agente, en texto. */
+export function lastSaid(session: Session): string | undefined {
+  for (let m = session.messages.length - 1; m >= 0; m -= 1) {
+    const message = session.messages[m]!;
+    if (message.role !== 'assistant') continue;
+    for (let p = message.parts.length - 1; p >= 0; p -= 1) {
+      const part = message.parts[p]!;
+      if (part.type === 'text' && part.text.trim()) return part.text.trim();
+    }
+  }
+  return undefined;
+}
+
+const stepLine = (step: ToolPart | AgentPart) => (step.type === 'agent' ? `${step.kind} · ${step.prompt}` : `${toolVerb(step.name, 'running')} ${step.detail}`);
+
+/**
+ * El estado visible de una sesión. La primera regla que se cumple gana; el orden es «lo que te bloquea a ti,
+ * lo que la bloquea a ella, lo que hace, lo que dejó».
+ */
+export function sessionState(session: Session): SessionState {
+  const { run, terminal, quota, integration } = session;
+  const blocker = run?.blocker;
+
+  if (session.offline) {
+    return { kind: 'offline', tone: 'paused', word: 'Sin conexión', reason: 'El host no llega al proveedor', action: { id: 'reconnect', label: 'Reconectar' }, needsYou: false };
+  }
+
+  const [decision] = pendingDecisions(session);
+  if (decision?.type === 'permission') {
+    /* Lo que puede romper algo no se concede desde lejos ni desde un aviso: su verbo es ir a verlo. */
+    const action: SessionState['action'] = decision.danger ? { id: 'open', label: 'Ver' } : { id: 'allow', label: 'Permitir' };
+    return { kind: 'permission', tone: 'attention', word: 'Permiso', reason: `${decision.tool} · ${decision.detail}`, action, needsYou: true };
+  }
+  if (decision?.type === 'question') {
+    return { kind: 'question', tone: 'attention', word: 'Pregunta', reason: decision.questions[0]?.question, action: { id: 'answer', label: 'Responder' }, needsYou: true };
+  }
+  if (terminal?.screen === 'awaiting_approval') {
+    const trust = terminal.screenReason === 'trust';
+    return {
+      kind: 'screen-approval',
+      tone: 'attention',
+      word: trust ? 'Confianza' : 'Permiso',
+      reason: trust ? 'Pide confiar en esta carpeta' : 'Pregunta en la pantalla de la terminal',
+      action: { id: 'open', label: 'Ver' },
+      needsYou: true,
+    };
+  }
+  if (blocker?.autonomy === 'ask_user') {
+    return { kind: 'needs-you', tone: 'attention', word: 'Te necesita', reason: blocker.summary, action: { id: 'resolve', label: 'Resolver' }, needsYou: true };
+  }
+  if (session.declared?.status === 'blocked') {
+    return { kind: 'needs-you', tone: 'attention', word: 'Declaró un bloqueo', reason: session.declared.reason, action: { id: 'open', label: 'Ver' }, needsYou: true };
+  }
+
+  /* Se arregla sola: no es amarillo ni rojo, es una espera con hora. */
+  if (quota?.state === 'waiting') {
+    return { kind: 'waiting', tone: 'paused', word: 'En espera', reason: quota.resumesAt ? `Cuota · se reanuda a las ${quota.resumesAt}` : 'Cuota agotada', needsYou: false };
+  }
+  if (blocker && (blocker.autonomy === 'auto' || blocker.autonomy === 'orchestrator')) {
+    const who = blocker.autonomy === 'orchestrator' ? 'Lo resuelve el orquestador' : blocker.retryAt ? `Reintenta a las ${blocker.retryAt}` : 'Reintenta sola';
+    return { kind: 'waiting', tone: 'paused', word: 'En espera', reason: `${blocker.summary} · ${who}`, needsYou: false };
+  }
+
+  /* Falló y solo tú puedes sacarla. */
+  if (blocker) {
+    return { kind: 'failed', tone: 'error', word: 'Bloqueada', reason: blocker.summary, action: { id: 'resolve', label: 'Resolver' }, needsYou: true };
+  }
+  if (integration && INTEGRATION_FAIL[integration]) {
+    return { kind: 'failed', tone: 'error', word: INTEGRATION_FAIL[integration]!, reason: 'La rama no entró', action: { id: 'review', label: 'Ver' }, needsYou: true };
+  }
+  if (terminal?.process === 'lost') {
+    return { kind: 'failed', tone: 'error', word: 'Sin sesión', reason: 'El proceso se perdió', action: { id: 'retry', label: 'Nueva sesión' }, needsYou: true };
+  }
+  if (terminal?.process === 'exited' && terminal.exitCode != null && terminal.exitCode !== 0) {
+    return { kind: 'failed', tone: 'error', word: 'Falló', reason: `Salió con código ${terminal.exitCode}`, action: { id: 'retry', label: 'Nueva sesión' }, needsYou: true };
+  }
+  const reply = lastOf(session.messages);
+  if (!session.running && reply?.role === 'assistant' && reply.status === 'error') {
+    return { kind: 'failed', tone: 'error', word: 'Falló', reason: reply.error ?? 'El turno falló', action: { id: 'retry', label: 'Reintentar' }, needsYou: true };
+  }
+
+  /* Trabaja, pero lleva demasiado quieta. */
+  if (session.stalledMinutes != null || run?.stalled) {
+    const minutes = session.stalledMinutes;
+    return { kind: 'stalled', tone: 'attention', word: 'Sin avances', reason: minutes != null ? `Lleva ${minutes} min sin actividad` : run?.activity, action: { id: 'open', label: 'Ver' }, needsYou: true };
+  }
+
+  if (session.compacting) return { kind: 'compacting', tone: 'working', word: 'Compactando', reason: 'Resume el contexto para seguir', needsYou: false };
+
+  if (run && RUN_WORD[run.phase]) {
+    const children = run.children;
+    const reason =
+      run.phase === 'children' && children
+        ? `${children.filter((child) => child.status === 'completed').length} de ${children.length} hijos`
+        : run.phase === 'repair'
+          ? `Ronda ${run.round} · ${run.activity ?? 'corrige lo que falló'}`
+          : (run.activity ?? run.goal);
+    return { kind: 'running', tone: 'working', word: RUN_WORD[run.phase]!, reason, needsYou: false };
+  }
+  if (integration === 'queued') return { kind: 'integration', tone: 'paused', word: 'En cola', reason: 'Espera su turno para integrarse', needsYou: false };
+  if (session.running || terminal?.screen === 'working') {
+    const step = runningStep(session);
+    return { kind: 'running', tone: 'working', word: 'Trabajando', reason: step ? stepLine(step) : undefined, needsYou: false };
+  }
+
+  /* Lo que dejó. Terminar no es pedirte nada: va en neutro. Solo revisar cambios te espera. */
+  if (integration === 'integrated') return { kind: 'integration', tone: 'done', word: 'Integrada', needsYou: false };
+  if (run?.phase === 'completed' || integration === 'ready' || session.declared?.status === 'review') {
+    const changes = session.changes;
+    return {
+      kind: 'review',
+      tone: 'attention',
+      word: 'Para revisar',
+      reason: changes ? changesLine(changes) : session.declared?.reason,
+      action: { id: 'review', label: 'Revisar' },
+      needsYou: true,
+    };
+  }
+  if (reply?.status === 'stopped' || run?.phase === 'cancelled') return { kind: 'stopped', tone: 'paused', word: 'Detenida', action: session.queue?.length ? { id: 'resume', label: 'Reanudar' } : undefined, needsYou: false };
+  if (terminal?.process === 'exited') return { kind: 'finished', tone: 'done', word: 'Finalizada', needsYou: false };
+  if (terminal?.screen === 'awaiting_input' || (reply?.role === 'assistant' && reply.status === 'done')) {
+    return { kind: 'finished', tone: 'done', word: session.unseen ? 'Terminó' : 'Tu turno', reason: session.unseen ? firstLine(lastSaid(session)) : undefined, needsYou: false };
+  }
+  return { kind: 'rest', tone: 'paused', word: 'En reposo', needsYou: false };
+}
+
+const firstLine = (text: string | undefined) => text?.split('\n')[0]?.replaceAll('`', '');
+
+/** Lo que el indicador del borde del lienzo necesita saber de una sesión. */
+export const edgeAttention = (state: SessionState): 'blocked' | 'review' | undefined =>
+  !state.needsYou ? undefined : state.tone === 'error' ? 'blocked' : 'review';
+
+/* ---------- Palabras de los pasos ---------- */
+
+const TOOL_VERBS: Record<string, [doing: string, did: string, icon: IconName]> = {
+  bash: ['Ejecutando', 'Ejecutó', 'terminal'],
+  shell: ['Ejecutando', 'Ejecutó', 'terminal'],
+  read: ['Leyendo', 'Leyó', 'file'],
+  edit: ['Editando', 'Editó', 'edit'],
+  write: ['Escribiendo', 'Escribió', 'edit'],
+  grep: ['Buscando', 'Buscó', 'search'],
+  glob: ['Buscando', 'Buscó', 'search'],
+  web_search: ['Buscando en la web', 'Buscó en la web', 'browser'],
+  webfetch: ['Abriendo', 'Abrió', 'browser'],
+  todowrite: ['Actualizando el plan', 'Actualizó el plan', 'layers'],
+};
+
+const verbsOf = (name: string) => TOOL_VERBS[name.toLowerCase()] ?? (name.startsWith('mcp__') ? (['Llamando a', 'Llamó a', 'plug'] as const) : (['Usando', 'Usó', 'activity'] as const));
+
+/** El verbo de una herramienta en su tiempo: lo que hace o lo que hizo. */
+export const toolVerb = (name: string, status: StepStatus): string => verbsOf(name)[status === 'running' ? 0 : 1];
+export const toolIcon = (name: string): IconName => verbsOf(name)[2];
+
+/** Share del contexto usado, solo si se conoce la ventana. */
+export const contextShare = (session: Session): number | undefined =>
+  session.context?.window ? Math.min(100, Math.round((session.context.tokens / session.context.window) * 100)) : undefined;
+
+export const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));

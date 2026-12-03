@@ -173,6 +173,24 @@ Carlos eligió el dock como núcleo de la interacción, como la barra inferior d
    - **Elevación sin ambigüedad (2026-12-03).** No había tokens que añadir, sino un orden que cumplir: en oscuro cada plano es más claro que el de debajo. Lienzo (`--ph-canvas`) < nodos (`--ph-surface` + `--ph-shadow-raised`; antes usaban `--ph-bg-elevated` y eran lo más claro de la pantalla) < lo que flota (satín, que en oscuro parte de `--ph-bg-elevated` como ya hacía en claro; antes se mezclaba con el lienzo y quedaba por debajo de los nodos). `--ph-shadow-float` gana en oscuro un contorno, porque la sombra sola no se ve sobre casi negro. El contrato está en el comentario «Elevación» de `src/foundations/tokens.css`.
 4. **Herramientas y presencia (hecho, 2026-12-03).** Terminal (T), navegador (B), nota (N) y sesión de agente (A) en el dock; la bandeja y la presencia pasaron a Phantom (punto 3).
 
+## Sesiones en el lienzo (2026-12-03)
+
+V1, V2 y V3 rehicieron tres veces la piel de la sesión sin tocar lo de debajo: el estado se deducía en ocho sitios que se contradecían, chat y terminal eran dos productos en un nodo y había dos juegos de umbrales de zoom. Esta vez se empezó por lo que el host y el harness exponen de verdad (`src/patterns/session/model.ts`).
+
+- **Un solo estado.** `sessionState` es la única deducción: tono, palabra, motivo y verbo. De él leen el nodo, la línea de Phantom, sus filas y el borde del lienzo. El orden está en `SessionNode.mdx`.
+- **Amarillo y rojo solo si te bloquea.** Lo que separa «te necesita», «falló» y «se arregla sola» es la autonomía del bloqueo (`ask_user`, `human`, `auto`/`orchestrator`), no la palabra «bloqueada». Terminar va en neutro; esperar cuota es una espera con hora.
+- **Tres bandas, una caja.** Las del motor del lienzo. El nodo no cambia de tamaño entre ellas y su banda se congela mientras escribes o hablas dentro. El texto y los botones de media y lejos van en unidades del plano.
+- **La decisión, desde cualquier zoom.** Una a la vez, siempre abajo. Lo que puede romper algo no se concede desde lejos ni desde el aviso de Phantom: su verbo es «Ver».
+- **Chat y terminal, dos vistas de un nodo.** Misma cabecera y mismo estado.
+- **La voz sigue siendo de Titi.** Con una sesión elegida, lo que dices va a ella; no hay segundo micrófono.
+- **La luz de la voz es un canto, no una pantalla** (Carlos, 2026-12-03): `VoiceAura` recorre el borde de quien te escucha, la ventana si hablas con Phantom o el nodo si hablas con una sesión, y el lienzo no se apaga. Es solo niebla, en olas (Carlos descartó el borde y las figuras geométricas): tres frentes de color que entran desde la orilla y avanzan con la voz. Una sola familia de color, la de Titi (violeta, índigo, azul y un velo lila; sin rosa ni cian, que daban arcoíris). En el nodo la niebla va sobre el fondo y bajo el contenido, para no chocar con textos ni botones. El remolino entero queda como `variant="vortex"`.
+- **Lo que se ve trabajando:** archivos modificados (línea que se abre en la lista), mensajes en espera sobre el campo, y la delegación en Phantom como tarjeta en el hilo firmada por Titi.
+- **Tamaño** (Carlos los vio pequeños): caja de 520 × 660 y la mesa abre encuadrada a lo ancho (`defaultCamera="fit-width"`), no con todo a la vista.
+- **El lienzo aloja nodos libres** (`Canvas` `nodes`): viven fuera del fundido de banda para no perder lo que escribes, y sobre lo que se desplaza la rueda es suya.
+- **No se pinta lo que no existe:** permiso dentro de una ejecución del harness, inicio de un check, diffs de Codex, razonamiento de OpenCode.
+
+Por decidir con Carlos: si el grafo de tareas convive con las sesiones en el mismo lienzo (`Examples/Mesa`, control `content`); el dibujo de la banda lejana; si el destello de llegada basta o hace falta sonido.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
@@ -181,3 +199,4 @@ Carlos eligió el dock como núcleo de la interacción, como la barra inferior d
 4. Componente `Link`; nivel de apilado para flotantes dentro de un diálogo; línea de datos del nodo del Canvas, que se corta.
 5. Después, moléculas y vistas.
 6. Phantom: referencias con `@` en el campo; decidir si `SessionRail` y `HoverCard` se retiran (la mesa ya no los monta) o si su filtro y el menú por fila pasan a la conversación; probar la voz con micrófono real.
+7. Sesiones: Markdown completo e imágenes en el hilo, xterm real en la vista de terminal, menú de la fila desde el registro de comandos, y que lo escrito sobreviva a salir de pantalla (hoy el nodo se desmonta).

@@ -33,7 +33,7 @@
   transform: translateX(-50%);
 }
 
-/* Mientras escucha, el lienzo cede: se apaga un punto y la luz de la voz (VoiceAura) pasa por encima. */
-.mesa[data-listening] .table {
+/* Con el remolino entero, el lienzo cede: se apaga un punto y la luz pasa por encima. Con el canto no hace falta. */
+.mesa[data-listening="vortex"] .table {
   filter: brightness(0.7);
 }

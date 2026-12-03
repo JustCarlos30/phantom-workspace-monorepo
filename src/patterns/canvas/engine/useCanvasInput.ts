@@ -55,6 +55,17 @@ export function useCanvasInput(
     };
 
     const onWheel = (event: WheelEvent) => {
+      /* Sobre algo que se desplaza (una conversación, una terminal), la rueda es suya: ni mueve el lienzo ni
+         se le escapa al llegar al final. El zoom (Ctrl o ⌘) sigue siendo del lienzo. */
+      if (!event.ctrlKey && !event.metaKey && event.target instanceof Element) {
+        const scroller = event.target.closest<HTMLElement>('[data-canvas-scroll]');
+        if (scroller && scroller.scrollHeight > scroller.clientHeight) {
+          const up = event.deltaY < 0;
+          const atEdge = up ? scroller.scrollTop <= 0 : scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
+          if (atEdge) event.preventDefault();
+          return;
+        }
+      }
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1;
       const dx = event.deltaX * unit;
@@ -177,6 +188,8 @@ export function useCanvasInput(
     };
 
     const onDoubleClick = (event: MouseEvent) => {
+      /* Doble clic sobre texto que se lee o un control: selecciona o pulsa, no vuela. */
+      if (isUi(event.target) || (event.target instanceof Element && event.target.closest('[data-canvas-scroll]'))) return;
       const id = event.target instanceof Element ? event.target.closest('[data-canvas-node]')?.getAttribute('data-task-id') : null;
       if (id) optionsRef.current.onNodeActivate(id);
     };

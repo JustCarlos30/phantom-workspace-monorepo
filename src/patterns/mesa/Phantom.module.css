@@ -73,7 +73,7 @@
 
 /* Te escucha: Titi se adelanta y late con tu voz (--voice-level lo escribe quien monta la mesa). */
 .root[data-listening] .titi {
-  transform: scale(calc(1.12 + var(--voice-level, 0) * 0.18));
+  transform: scale(calc(1.06 + var(--voice-level, 0) * 0.1));
 }
 
 .doing {

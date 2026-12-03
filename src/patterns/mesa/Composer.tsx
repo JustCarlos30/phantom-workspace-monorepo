@@ -131,15 +131,18 @@ export function Composer({
           </ListBox>
         </PopoverPanel>
       </ComboBox>
-      <IconButton
-        icon={busy ? 'stop' : 'arrow-up'}
-        variant={text.trim() && query == null ? 'secondary' : 'ghost'}
-        shape="pill"
-        size="sm"
-        aria-label={busy ? `${target.label} está respondiendo` : `Enviar a ${target.label}`}
-        isDisabled={busy || !text.trim() || query != null}
-        onPress={send}
-      />
+      {/* Enviar va un tamaño por debajo del campo: su canto y el del campo no se tocan. */}
+      <span className={styles.send}>
+        <IconButton
+          icon={busy ? 'stop' : 'arrow-up'}
+          variant={text.trim() && query == null ? 'secondary' : 'ghost'}
+          shape="pill"
+          size="sm"
+          aria-label={busy ? `${target.label} está respondiendo` : `Enviar a ${target.label}`}
+          isDisabled={busy || !text.trim() || query != null}
+          onPress={send}
+        />
+      </span>
     </div>
   );
 }

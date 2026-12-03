@@ -101,3 +101,13 @@ Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, traye
 - **Varios canvas.** El `Canvas` recibe `store` y usa `workspace.id`; la cámara se guarda en cada frame escrito y se restaura al montar. Para cambiar de repo se remonta con `key` (la story `MultiRepo` usa Tabs con un solo panel montado).
 - **API.** Props nuevas: `defaultCamera`, `background`, `debug`, `reducedMotion`, `store`, `handleRef` (`flyToTask`, `fit`, `getCamera`). Se retiran `zoom`/`onZoomChange` (la cámara ya no es estado de React).
 - **Fixtures.** `generateWorkspace({ seed, count })` (mulberry32) genera tareas con dependencias hacia tareas previas y cards; `repoWorkspaces` son 10 repos generados.
+
+## 11. Nodos libres (2026-12-03)
+
+- `Canvas` recibe `nodes` (`CanvasFreeNode`): cada uno trae su caja (`x`, `y`, `width`, `height`), se pinta él mismo con `render(detail)` y puede declarar `attention` para los indicadores del borde. Van a la derecha de las tareas; entran en el culling, en `fit` y en `flyToTask` como cualquier nodo.
+- **Caja fija.** A diferencia de `TaskNode`, un nodo libre no cambia de alto con la banda: nada se mueve al cruzar un umbral.
+- **Fuera del fundido de banda.** Se montan en un contenedor sin `key` de banda para conservar su estado (lo que escribes). Mientras hay foco en un campo de dentro, o el nodo declara `hold`, su banda no cambia.
+- **Volar a un nodo libre** lleva a z = 1,25 (banda cercana): es donde se trabaja con él.
+- **Rueda.** Dentro de `[data-canvas-scroll]` con desbordamiento, la rueda desplaza ese contenido y no se escapa al lienzo al llegar al final. Ctrl/⌘ + rueda sigue siendo zoom.
+- **Doble clic** sobre un control o sobre texto que se desplaza no vuela.
+- `fitPadding`: aire de «Ajustar», para lo que tapan las barras que flotan.

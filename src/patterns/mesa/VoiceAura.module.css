@@ -88,7 +88,119 @@
   }
 }
 
+/* Variante de canto: niebla en la orilla de quien escucha. Sin borde ni figura: tres olas de la misma luz, cada
+   una deformada por un ruido distinto, que entran desde el canto. La voz las mueve: cada ola avanza hacia
+   dentro y se enciende con --aura-level, la fina más que la ancha. --aura-width es la unidad de fondo. */
+.root[data-variant="border"] {
+  /* Una sola familia, la de Titi: violeta, índigo y azul, con un velo lila. Nada de arcoíris. */
+  --aura-violet: var(--ph-sys-purple);
+  --aura-indigo: color-mix(in oklab, var(--ph-sys-purple), var(--ph-sys-blue));
+  --aura-veil: color-mix(in oklab, var(--ph-sys-purple) 55%, var(--ph-titi-body));
+  --aura-light: conic-gradient(
+    transparent,
+    var(--aura-violet) 10%,
+    var(--aura-indigo) 22%,
+    transparent 34%,
+    transparent 40%,
+    var(--ph-sys-blue) 50%,
+    var(--aura-indigo) 58%,
+    transparent 68%,
+    var(--aura-veil) 78%,
+    var(--aura-violet) 88%,
+    transparent
+  );
+
+  border-radius: inherit;
+}
+
+.root[data-variant="border"][data-active] {
+  opacity: 1;
+}
+
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+/* El filtro va fuera de la máscara: primero se recorta la franja de la orilla, después el ruido la ondula. */
+.smoke {
+  --wave-depth: calc(var(--aura-width, var(--ph-space-6)) * (9 + var(--aura-level) * 9));
+
+  position: absolute;
+  inset: 0;
+  opacity: calc(0.35 + var(--aura-level) * 0.3);
+  animation: aura-swell 9s var(--ph-ease-in-out) infinite;
+}
+
+.smoke[data-wave="1"] {
+  --wave-depth: calc(var(--aura-width, var(--ph-space-6)) * (5 + var(--aura-level) * 11));
+
+  opacity: calc(0.4 + var(--aura-level) * 0.45);
+  animation-duration: 6s;
+  animation-delay: -2s;
+}
+
+.smoke[data-wave="2"] {
+  --wave-depth: calc(var(--aura-width, var(--ph-space-6)) * (2 + var(--aura-level) * 12));
+
+  opacity: calc(0.3 + var(--aura-level) * 0.7);
+  animation-duration: 4s;
+  animation-delay: -1s;
+}
+
+.haze {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  mask:
+    linear-gradient(to bottom, var(--ph-ink), transparent var(--wave-depth)),
+    linear-gradient(to top, var(--ph-ink), transparent var(--wave-depth)),
+    linear-gradient(to right, var(--ph-ink), transparent var(--wave-depth)),
+    linear-gradient(to left, var(--ph-ink), transparent var(--wave-depth));
+}
+
+.light {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  aspect-ratio: 1;
+  background: var(--aura-light);
+  translate: -50% -50%;
+  animation: aura-turn 13s linear infinite;
+}
+
+.smoke[data-wave="1"] .light {
+  animation-duration: 19s;
+  animation-direction: reverse;
+}
+
+.smoke[data-wave="2"] .light {
+  animation-duration: 8s;
+}
+
+/* El oleaje: cada ola entra y se retira a su ritmo. */
+@keyframes aura-swell {
+  50% {
+    scale: 1.03;
+  }
+}
+
+@keyframes aura-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .light,
+  .smoke {
+    animation: none;
+  }
+
+
   .swirl {
     transition: none;
   }

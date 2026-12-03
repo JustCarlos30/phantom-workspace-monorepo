@@ -1,0 +1,47 @@
+/**
+ * La sesión vista desde la mesa. La línea de Phantom, la fila de la conversación y el nodo del lienzo leen
+ * el mismo `sessionState`: aquí solo se le da la forma que pide cada instrumento.
+ */
+import type { CanvasFreeNode } from '../canvas/Canvas';
+import type { SidebarSession } from '../mesa/model';
+import type { PhantomAlert } from '../mesa/Phantom';
+import { edgeAttention, SESSION_PROVIDER_ICON, SESSION_PROVIDER_LABEL, sessionState, type Session } from './model';
+import { SESSION_NODE_SIZE } from './SessionNode';
+
+/** La fila de la sesión en la barra o en la conversación de Phantom. */
+export function railSession(session: Session, projectId: string): SidebarSession {
+  const state = sessionState(session);
+  const plan = session.plan ? { done: session.plan.filter((phase) => phase.status === 'done').length, total: session.plan.length } : undefined;
+  return { id: session.id, projectId, title: session.title, agent: session.provider, status: state.tone, word: state.word, updated: session.updated, duration: session.duration, plan };
+}
+
+/** El aviso de Phantom: la cosa (qué pide) y el verbo que la resuelve. Sin él, la sesión no te necesita. */
+export function sessionAlert(session: Session): PhantomAlert | undefined {
+  const state = sessionState(session);
+  if (!state.needsYou) return undefined;
+  return {
+    id: `a-${session.id}`,
+    sessionId: session.id,
+    title: session.title,
+    status: state.tone === 'error' ? 'error' : 'attention',
+    word: state.word,
+    ask: state.reason,
+    action: state.action?.label ?? 'Ver',
+    icon: SESSION_PROVIDER_ICON[session.provider],
+    agent: SESSION_PROVIDER_LABEL[session.provider],
+    at: session.updated,
+  };
+}
+
+/** Separación entre nodos de sesión en el plano. */
+const GAP = 48;
+
+/** Sitio de la sesión número `index` en una rejilla de `columns` columnas. */
+export const sessionSlot = (index: number, columns = 3): Pick<CanvasFreeNode, 'x' | 'y' | 'width' | 'height'> => ({
+  x: (index % columns) * (SESSION_NODE_SIZE.width + GAP),
+  y: Math.floor(index / columns) * (SESSION_NODE_SIZE.height + GAP),
+  ...SESSION_NODE_SIZE,
+});
+
+/** Lo que el borde del lienzo enseña cuando la sesión queda fuera de vista. */
+export const sessionAttention = (session: Session) => edgeAttention(sessionState(session));
