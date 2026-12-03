@@ -11,7 +11,7 @@ export interface SidebarProject {
   id: string;
   name: string;
   branch: string;
-  /** Color del proyecto: tiñe su lienzo y marca su punto. */
+  /** Color del proyecto: tiñe su lienzo y colorea su marca. */
   ambient: SidebarAmbient;
 }
 

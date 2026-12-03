@@ -26,6 +26,7 @@ La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume l
 - **Acciones por fila.** Salen del registro de comandos (`row-menu`, ADR 0007): abrir, detener o reanudar, renombrar y archivar, según el estado. Con `onSessionAction` las recibe la barra; sin él, dentro de un `CommandProvider` se ejecutan en el registro y solo aparecen las que tienen manejador.
 - **Tarjeta común.** La tarjeta de detalle es `HoverCard`, la misma que usará el dock.
 - **Riel.** `collapsed` (o `defaultCollapsed`) la reduce a un botón por sección; pulsarlo abre la barra con esa sección. Un punto amarillo avisa si alguien te necesita.
+- **Compacta.** Declara `data-density="compact"` (filas de 32 px); pasar otro `data-density` la cambia.
 - **Hoja.** `data-sheet` hace translúcidos el hover, el pulsado y la selección. Ver ADR 0006.
 
 ## Cuándo usar / cuándo no

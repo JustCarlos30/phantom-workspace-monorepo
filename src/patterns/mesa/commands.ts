@@ -11,7 +11,7 @@ import type { MenuItemTone } from '../../components/Menu/Menu';
 import type { StatusKey } from '../../components/Status/Status';
 
 /** Dónde aparece un comando además de su atajo. */
-export type CommandSurface = 'dock' | 'top-bar' | 'row-menu';
+export type CommandSurface = 'dock' | 'row-menu';
 
 /** Lo que el comando necesita saber del momento para decidir si vale. */
 export interface CommandContext {
@@ -37,8 +37,8 @@ const running = (ctx: CommandContext) => ctx.session?.status === 'working' || ct
 const hasSession = (ctx: CommandContext) => ctx.session != null;
 
 /**
- * Los comandos. El orden aquí es el orden en los menús. Los de la vista usan las teclas del lienzo, que las
- * atiende él mismo cuando tiene el foco (y entonces el provider no las repite).
+ * Los comandos. El orden aquí es el orden en los menús. La vista del lienzo no está: sus teclas son del
+ * lienzo con foco y la barra superior solo las enseña.
  */
 export const COMMANDS = {
   'inbox.next': { label: 'Ir a lo que te necesita', icon: 'inbox', shortcut: 'G, N', surfaces: ['dock'] },
@@ -55,10 +55,6 @@ export const COMMANDS = {
   },
   'session.rename': { label: 'Renombrar', icon: 'edit', surfaces: ['row-menu'], when: hasSession },
   'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession },
-
-  'view.zoom-out': { label: 'Alejar', icon: 'minus', shortcut: '-', surfaces: ['top-bar'] },
-  'view.zoom-in': { label: 'Acercar', icon: 'plus', shortcut: '+', surfaces: ['top-bar'] },
-  'view.fit': { label: 'Ajustar', shortcut: '1', surfaces: ['top-bar'] },
 } as const satisfies Record<string, CommandSpec>;
 
 export type CommandId = keyof typeof COMMANDS;

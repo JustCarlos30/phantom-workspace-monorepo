@@ -311,6 +311,7 @@ export function SessionRail({
     };
     return (
       <nav
+        data-density="compact"
         {...rest}
         ref={ref}
         className={cx(instrument.instrument, styles.root, styles.collapsed, className)}
@@ -355,6 +356,7 @@ export function SessionRail({
 
   return (
     <nav
+      data-density="compact"
       {...rest}
       ref={ref}
       className={cx(instrument.instrument, styles.root, className)}

@@ -93,7 +93,7 @@ Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como s
 
 Los fundamentos quedan como punto de partida: lo que cambie después parte de `src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
 
-La librería vive en `src/components/` (34 piezas): Titi, Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice y Disclosure.
+La librería vive en `src/components/` (35 piezas): Titi, Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice, Disclosure y ProjectMark.
 
 Todo lo que muestra Storybook sale de ahí (decisión de Carlos, 2026-12-02): las páginas de Foundations y el patrón Canvas usan los componentes reales y solo tokens vigentes. Se retiraron `FoundationKit`, las clases de control de `specimen.css` y `docs-kit/TokenTable`. El marco de Storybook lleva tema propio (`.storybook/theme.ts`, traducción a hex del tema oscuro).
 
@@ -125,7 +125,7 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 
 - **Satín profundo por defecto** (`data-material="satin"`, `data-satin="deep"`): el índigo de Titi cae a un negro azulado, con el brillo y el canto del Badge. El lienzo lo sigue con `data-canvas="deep"`.
 - **Ámbitos en `tokens.css`**, como `data-density`: `data-sheet` (estados translúcidos con relieve dentro de lo que flota y se queda), `data-dots="plain"` (puntos sin halo) y `data-canvas="deep"`. Ningún patrón sobrescribe el interior de un componente.
-- **Instrumentos:** `Patterns/Mesa/SessionRail`, `Patterns/Mesa/TopBar` y `Patterns/Mesa/Dock`. La barra superior y el dock son píldoras con relleno de menú (concéntricas con sus controles); la barra de sesiones es una caja de panel con `--ph-inset-sidebar`. A la orilla de la ventana, `--ph-inset-float`.
+- **Instrumentos:** `Patterns/Mesa/SessionRail`, `Patterns/Mesa/TopBar` y `Patterns/Mesa/Dock`. El dock es una píldora con relleno de menú (concéntrica con sus controles); la barra de sesiones y la barra superior son cajas de grupo con `--ph-inset-sidebar` (la superior se alinea con la cabecera de la de sesiones, 2026-12-03). A la orilla de la ventana, `--ph-inset-float`.
 
 ### Barra de sesiones como Finder (2026-12-02)
 
@@ -144,13 +144,23 @@ Ajuste del mismo día: el punto de estado no decía de quién era la sesión y t
 - **Conteo en las cabeceras**, al final; en hover cede su sitio al chevron.
 - **Más aire.** Filas cómodas (2,5 rem) y `--ph-gap-group` entre secciones.
 
+### Barra superior: lugar y vista (2026-12-02)
+
+Carlos pidió alinearla con la mesa y mejorar su UX y DX. Eligió la vista de Figma/Miro y el menú de proyectos con punto y rama:
+
+- **Dos respuestas a «¿dónde estoy?».** Proyecto (punto, nombre, rama) y distancia al lienzo: «− 100 % +», con el porcentaje real del `Canvas`. El porcentaje abre el menú de vista (Acercar, Alejar, Ajustar todo, Tamaño real) con las teclas del lienzo; la barra las enseña pero no las registra.
+- **Menú de proyectos como el lugar.** Cada fila: punto, nombre y rama a la derecha; el activo con el check de la selección. «Abrir carpeta…» aparte y solo si hay manejador.
+- **Alineada con la barra de sesiones** (2026-12-03, Carlos): mismo material, radio de grupo, `--ph-inset-sidebar` y controles de radio de control; su fila queda a la altura del filtro. El brillo del satín se reparte sobre el alto de la ventana (`--ph-satin-size`), no sobre el del instrumento, para que barras y dock compartan la luz.
+- **Instrumentos compactos** (2026-12-03, Carlos los vio demasiado grandes): la barra de sesiones y la superior declaran `data-density="compact"` en su raíz (se cambia pasando otro `data-density`); el lienzo sigue holgado. Barra superior 44 px, filas de sesiones 32 px (`--ph-size-row-comfortable` baja a 2 rem en compacta). Cada instrumento mide lo que su pregunta pide; comparten material, radio, borde superior y línea central, no el tamaño. El dock se queda holgado (44 px): es la acción.
+- **Carpeta en lugar del punto** (2026-12-03, Carlos): el punto significa estado, así que un proyecto verde se leía «Trabajando». Se compararon monograma, carpeta teñida y avatar; Carlos eligió la carpeta. `ProjectMark` es una carpeta en el color del proyecto, siempre junto al nombre. «Abrir carpeta…» lleva `+` para no confundirse con un proyecto.
+- **API.** `zoom` y `onViewAction(action)` sustituyen a `onZoomIn`/`onZoomOut`/`onFit`; `bindCanvasView(ref)` la conecta a un `Canvas`, que gana `onZoomChange` (por porcentaje entero), `zoomTo` y `CANVAS_ZOOM_STEP`. Token nuevo: `--ph-measure-branch`.
+
 ## El dock como centro de mandos (2026-12-03)
 
 Carlos eligió el dock como núcleo de la interacción, como la barra inferior de Figma y Miro. Responde a tres verbos más la presencia: **pedir** a un agente, **crear** en el lienzo e **ir** a algo, con Titi diciendo qué pasa. El dock es global y no cambia con la selección; lo contextual irá junto al objeto. Plan por fases:
 
-1. **Alineación con la barra de sesiones (hecha).** Token `--ph-inset-instrument` (0,5 rem; 0,375 en compacta) para las píldoras de la barra superior y el dock: los controles respiran sin que la píldora engorde (3,25 rem). La tarjeta al pasar de la barra pasa a ser `HoverCard` (`src/patterns/mesa/HoverCard.tsx`), lista para que la reutilice el dock: nace del canto de su instrumento.
-   Ajuste: el satín profundo se veía negro en las píldoras y azul en la barra de sesiones con el mismo token, porque su brillo caía en porcentaje del alto. Ahora cae en longitud (`--ph-satin-falloff`, 40 rem): la luz baja igual desde el canto de arriba y las tres piezas se leen del mismo material.
-2. **Registro de comandos (hecho).** Nombre, icono, atajo y superficies de cada acción en un solo sitio (ADR 0007). El dock, la vista de la barra superior y el menú de las filas ya leen de él; la vista usa las teclas del lienzo (`-`, `+`, `1`).
+1. **Alineación con la barra de sesiones (hecha).** Material, luz y medidas las resuelve «Barra superior: lugar y vista» (`--ph-satin-size`, instrumentos compactos, dock de 44 px). Aquí, la tarjeta al pasar de la barra pasa a ser `HoverCard` (`src/patterns/mesa/HoverCard.tsx`), lista para que la reutilice el dock: nace del canto de su instrumento.
+2. **Registro de comandos (hecho).** Nombre, icono, atajo y superficies de cada acción en un solo sitio (ADR 0007). El dock y el menú de las filas ya leen de él. La vista del lienzo se queda en la barra superior: sus teclas son del lienzo con foco.
 3. **Composer y paleta.** Un campo «Pide o busca…»: texto libre es un prompt con destino (`→ Nueva sesión · Claude` o la sesión elegida), `/` comandos, `@` referencias, dictado por voz. Los resultados salen hacia arriba en vidrio; el dock sigue en satín. «Nueva sesión» pasa a ser lo que hace `Enter`.
 4. **Herramientas y presencia.** Terminal (T), navegador (B), nota (N) y sesión de agente (A) en el dock. La bandeja se retira: Titi en atención dice «N te necesitan · Responder» y lleva a la siguiente (G, N); la lista completa sigue en la barra de sesiones.
 
