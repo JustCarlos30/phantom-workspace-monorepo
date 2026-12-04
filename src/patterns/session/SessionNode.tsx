@@ -73,6 +73,11 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   onOpenChanges?: (path?: string) => void;
   /** Acciones de la cabecera (menú de la fila, vigilar). */
   actions?: ReactNode;
+  /**
+   * El árbol de lo que lanzó (`SessionTree`): origen, fases, subagentes, tareas, procesos, servicios y encargos.
+   * En la banda cercana ocupa el sitio de la franja de plan, que ya incluye.
+   */
+  tree?: ReactNode;
 }
 
 const PERMISSION_MODES: readonly PermissionMode[] = ['ask', 'auto', 'full'];
@@ -296,6 +301,7 @@ export function SessionNode({
   onQuestion,
   onAction,
   actions,
+  tree,
   className,
   ...rest
 }: SessionNodeProps) {
@@ -427,7 +433,7 @@ export function SessionNode({
   } else {
     body = (
       <OpenChangesContext.Provider value={onOpenChanges}>
-        <SessionProgress session={session} />
+        {tree ?? <SessionProgress session={session} />}
         {session.view === 'terminal' ? (
           <TerminalView session={session} />
         ) : (

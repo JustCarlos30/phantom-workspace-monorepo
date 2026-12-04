@@ -88,7 +88,7 @@ Cada estado dice además hasta dónde sube (`notice`, ADR 0008): solo interrumpe
 ## Anatomía
 
 1. Cabecera: marca del agente, título y la línea de estado (palabra, motivo, hace cuánto).
-2. Franja de plan o ejecución (cerca): marcas, fase o ronda, presupuesto; se abre para ver fases, hijos y checks.
+2. Franja de plan o ejecución (cerca): marcas, fase o ronda, presupuesto; se abre para ver fases, hijos y checks. Con `tree`, en su sitio va `SessionTree`: origen, fases que se mueven y todo lo que lanzó (ver `Patterns/Session/SessionTree`).
 3. Cuerpo: conversación o terminal (cerca), «ahora» (media), motivo (lejos).
 4. Archivos modificados (cerca): una línea con el total. Con visor (`onOpenChanges`), abre la hoja de revisión desde el nodo, y los pasos que editaron un archivo la abren en él; sin visor, se abre en la lista con las líneas de cada archivo.
 5. Muelle: la decisión pendiente, o el bloqueo, o los cambios para revisar.

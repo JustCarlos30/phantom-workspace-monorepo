@@ -1,0 +1,100 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as SessionTreeStories from './SessionTree.stories';
+
+<Meta of={SessionTreeStories} />
+
+<Title />
+
+## Propósito y estado
+
+Lo que una sesión puso en marcha, colgado de ella: **¿de dónde me vino esto?**, **¿en qué fase voy?** y **¿qué lancé y cómo va cada cosa?** Responde a `docs/INVENTARIO.md` §1 («lo de abajo cuelga de quien lo lanzó»), §7 (Subagentes, Tareas y cards, Procesos, Servicios, Encargos entre proyectos y Fases) y §11 (subagente, tarea y encargo).
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Un árbol por sesión, no un tablero aparte.** Sustituye al tablero «Agentes» y a «Procesos vivos» de la app: lo que lanzó una sesión se ve en su nodo (decisión 3 de «Tres decisiones»: los hubs se reparten).
+- **Se agrupa por dónde vive**, de lo más cercano a lo más lejano: Subagentes (en la sesión), Tareas y cards (en el harness), Procesos y servicios (en el host) y Encargos (en otra terminal). Los encargos se parten por **proyecto de destino**: adónde fue se ve sin abrir nada.
+- **Una línea, un dato** (como la barra de sesiones): icono de la forma, título, un dato a la derecha (hijos, checks, puerto, servicio, pasos), estado con punto o icono más palabra, y la hora. El detalle cuelga como hojas al desplegar.
+- **El estado sale de `launchState`** (`tree.ts`), con el mismo vocabulario que `sessionState`: amarillo y rojo solo si algo te bloquea; aceptada, integrada o terminada van en neutro; lo que se resuelve abajo es una espera hasta `ESCALATE_MINUTES`, y luego «Sin avances».
+- **Un servidor no trabaja: escucha.** Un proceso con puerto vivo dice «Escucha :6066» y un servicio arriba dice «Arriba», con check neutro; solo respira lo que avanza. Así se cierra «Corriendo significa que la shell vive, no el comando» (§7): el estado es el del comando y, si el comando acabó con la shell abierta, se dice.
+- **El dueño se dice cuando no es esta sesión.** Lo ajeno no se para ni se baja desde aquí: su verbo aparece desactivado con «(es de …)».
+- **El raíl.** Una línea fina por nivel une cada hijo con su padre, como el Finder. El de un hijo que trabaja se enciende en verde y respira: es el único movimiento del árbol.
+- **Cerrado es una línea:** marcas de las fases, la fase en curso y «N en marcha · N te esperan» (o «N lanzados» si todo está quieto). Nace abierto solo si algo te espera. Abierto ocupa como mucho el 45 % del nodo y desplaza el hilo, que conserva su sitio.
+
+## Origen
+
+La primera línea dice de dónde vino la sesión: «Encargo de ‹sesión›» con su proyecto y hora (botón que lleva a esa sesión), «Encargo de Titi» o «La abriste tú». Lo enviado sale como ramas en Encargos, con el estado que declara la sesión que lo recibió (`agent.status` y `agent.step`) e «Integrada» cuando su rama entró.
+
+## Fases
+
+Las fases del plan (`agent phases`) se ven y **se mueven** desde la sesión, que hoy solo se editan desde la CLI:
+
+- **Arrastrar** cambia el orden (`GridList` con `useDragAndDrop`: ratón, teclado con el asa y lector de pantalla). Equivale a `phases set` con el nuevo orden.
+- **El menú de cada fase** tiene sus verbos según su estado: Empezar (`phases start`), Marcar hecha (`phases done`), Bloquear… (`phases block`, pide motivo) y Volver a pendiente (`phases reset`), más Subir y Bajar para quien no arrastra. No se ofrece lo que no cambiaría nada (`phaseMoves`).
+- La tarea enlazada (`phases start KEY ID`) va como dato a la derecha. «En cadena» aparece si `chain` lanza la siguiente sola.
+
+## Qué cuelga de cada forma
+
+| Forma | Fila | Al desplegar | Verbos del menú |
+| --- | --- | --- | --- |
+| Subagente | tipo y descripción, pasos | lo último que dijo; en segundo plano, modelo | Ver en el hilo |
+| Tarea / card | objetivo, hijos o checks | bloqueo (categoría, motivo, remedio), hijos con su estado, gasto y duración («Espera a platform» si depende de otro), checks, presupuesto con medidor, carril · id · modelo · ronda · concurrencia · duración | Ver la tarea, Seguir sus eventos (`phantom events --follow`), Ampliar el presupuesto (si el bloqueo es de presupuesto), Cancelar |
+| Proceso | título, puerto | comando, dueño, puerto, shell abierta | Ver la salida, Abrir en el navegador, Parar |
+| Servicio | título, servicio de compose | URL, quién lo levantó, si se baja al cerrar, para qué es | Abrir en el navegador, Reiniciar / Levantar, Bajar |
+| Encargo | título | último paso declarado, rama | Ir a la sesión |
+
+## De dónde sale cada dato
+
+| En el árbol | Fuente real |
+| --- | --- |
+| Origen y encargos enviados | `node.data.handoff` del host (`from`, `title`, `createdAt`) y `agent.status`/`agent.step` de la sesión destino |
+| Fases | `node.data.plan` (`agent phases`) |
+| Subagentes | Trazas de agente: `delegated`, `launched`, pasos `tool` y `result` (hook `agent subagent`) |
+| Tareas, cards e hijos | `phantom events ID`: `child.created`, `child.started`, `child.settled`, `verification.recorded`, `coordination.failed`, `task.*`; vivo, `run.progress`, `run.idle` y `run.loop_suspected` (`phantom events ID --follow`) |
+| Dependencias y concurrencia | `contract.coordination` (`dependencies`, `maxConcurrency`) |
+| Gasto | `runs.tokensSpent` y `contract.budget.maxTokens`: no llega como evento, se consulta |
+| Procesos | `agent processes` (`status`, `mine`, `command`) |
+| Servicios | `agent env list` (`status`, `url`, `owner`, `x-phantom.lifecycle` y `purpose`) |
+
+**Lo que no existe y por eso no se pinta:** el estado del comando separado del de la shell (el host solo da `running`/`stopped`: `shellAlive` y `exitCode` quedan listos para cuando lo dé); el puerto de un proceso (hoy sale del título); el gasto de un hijo en marcha; el resultado de un subagente en segundo plano hasta que acaba.
+
+## Decisiones (para `DESIGN.md`, las pasa la organizadora)
+
+1. **`SessionTree` es pieza propia; `SessionNode` solo deja el hueco** (`tree`): en la banda cercana ocupa el sitio de la franja de plan (`SessionProgress`), que ya incluye fases, ejecución y checks. Sin `tree`, el nodo sigue como estaba.
+2. **Grupos por dónde vive y encargos por proyecto de destino.**
+3. **Servidor = escucha, no trabaja**: el verde vivo queda para lo que avanza.
+4. **Una card bloqueada que resuelve su sesión (`orchestrator`) sube como «Sin avances» pasados 15 min**, como en `sessionState`.
+5. **Se abren solas** las tareas que te esperan y las cards que coordinan; encargos, procesos y servicios dicen lo suyo en su línea.
+6. **Fases que se arrastran**, con menú equivalente para teclado.
+
+**Tokens:** no hizo falta ninguno nuevo. El asa de las fases son seis puntos de `radial-gradient` en `currentcolor` porque el registro de iconos no tiene asa (pendiente: un icono `grip` en `icons.ts`). La línea de caída usa `--ph-tint`; los raíles, `--ph-border-strong`.
+
+**Pendiente:** el árbol en las bandas media y lejana (hoy solo cerca), y decidir si se retira `SessionProgress` cuando el host dé el árbol de todas las sesiones.
+
+## Variantes y estados
+
+<Stories />
+
+## Accesibilidad
+
+- **Árbol:** `Tree` de React Aria (`treegrid`): flechas arriba y abajo recorren, derecha e izquierda despliegan y pliegan, Intro abre la rama. Cada sección lleva su rótulo (`TreeHeader`).
+- **Fases:** `GridList` con arrastre accesible; el asa (`slot="drag"`) se alcanza con el teclado y el menú ofrece Subir y Bajar.
+- **Estado:** punto o icono más palabra, nunca solo color. Error es icono; listo, check neutro.
+- **Menús y asas** aparecen al pasar o con foco; en pantallas táctiles, siempre.
+- **Movimiento:** solo respira el raíl de un hijo que trabaja; con movimiento reducido, quieto.
+- El addon a11y pasa sin errores en todas las stories, en oscuro y en claro.
+
+## Props
+
+<ArgTypes of={SessionTreeStories} />
+
+## Tokens usados
+
+- Color: `--ph-ink*`, `--ph-border`, `--ph-border-strong`, `--ph-fill*`, `--ph-tint`, `--ph-working`, `--ph-attention`, `--ph-danger`, `--ph-sys-yellow-text`.
+- Medidas: `--ph-inset-group|row`, `--ph-gap-inline|related`, `--ph-space-2…48`, `--ph-size-row`, `--ph-size-icon-sm`, `--ph-radius-control|mark`, `--ph-line`.
+- Tipo: `--ph-type-support|micro|code` con sus `--ph-tracking-*`.
+- Movimiento: `--ph-duration-control|pulse`, `--ph-ease-out|in-out`.
