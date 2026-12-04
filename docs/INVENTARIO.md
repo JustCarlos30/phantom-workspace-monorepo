@@ -374,7 +374,7 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 
 Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La terminal «Organizadora · plan del inventario» lleva el plan, y sus etapas están en la tira de fases. Estos frentes corren en paralelo, cada uno en su propia terminal:
 
-| Frente | Proyecto | Cómo | Estado (2026-12-04, 10:00) |
+| Frente | Proyecto | Cómo | Estado (2026-12-04, 10:20) |
 | --- | --- | --- | --- |
 | Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story. Su seguimiento, «avisos por notice y tres arreglos», también (`1646cc6`) |
 | Storybook por sesión (`vista`, §4) | Este repo | Tarea `task_ccd4c5ee`, commit `1c53daa` | Probado y en main (`874a3fd`) |
@@ -385,11 +385,11 @@ Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La termina
 | Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Con commit; lista para integrar |
 | Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar (5 archivos sin commit) |
 | Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Lanzado a las 08:50 (lo programado para la madrugada no se disparó); bloqueado sin cambios, espera el sí de Carlos |
-| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | Con commit; listo para integrar |
-| Grupo: la misión dibujada (§5) | Este repo | Encargo | Lanzado a las 09:58: el grupo es la misión (decidido el 2026-12-04) |
-| Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | Commit a las 09:04 (`5cfdeae`, 8 archivos); listo para integrar |
-| Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | Con commit; listo para integrar |
-| Espacios y minimapa (§8, paso 5) | Este repo | Encargo | Commit a las 09:04 (`ccdc7ca`, 22 archivos); listo para integrar |
+| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | En main (`e251f47`), con la cabecera común `NodeHead` (`9370f87`) |
+| Grupo: la misión dibujada (§5) | Este repo | Encargo | En main (`72239ab`): el grupo es la misión (decidido el 2026-12-04) |
+| Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | En main (`fe976a9`) |
+| Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | En main (`32e72c9`) |
+| Espacios y minimapa (§8, paso 5) | Este repo | Encargo | En main (`529dcc0`) |
 
 La organizadora terminó el 2026-12-04 a las 10:00, cuando Carlos tomó los encargos, y sus rondas se apagaron. Los encargos de diseño no tocan `DESIGN.md` ni este documento, para no chocar al integrar.
 
@@ -397,7 +397,7 @@ La organizadora terminó el 2026-12-04 a las 10:00, cuando Carlos tomó los enca
 
 - Destrabar la Cadena (`task_acc4ee51`) y dar el sí a Previews y a Pegar imágenes, en sus terminales.
 - Titi como única organizadora, con la cola de encargos, cuando entre la Cadena.
-- Las notas como contexto de su sesión, cuando entre el nodo de nota.
+- Las notas como contexto de su sesión, en la app: el nodo de nota ya está en main.
 - Propagar las skills cuando se integren: reinstalar el harness global, `phantom install --target claude --user` y un release de la app.
 - Limpiar los worktrees viejos de corridas con `phantom artifacts-prune --dry-run` y luego sin `--dry-run`, cuando la retención esté integrada y propagada.
 - Volver a medir el §13 cuando entren la cadena y la retención.
@@ -420,8 +420,8 @@ Después, en orden:
 
 1. Integrar con el sí de Carlos. En este repo ya entraron esta rama, «Titi organiza» y su seguimiento.
 2. Propagar las skills: reinstalar el harness y sacar un release de la app.
-3. Los objetos del lienzo, Ajustes, Espacios y minimapa, en paralelo con `env up vista`: en curso desde las 08:50.
-4. El árbol de subdelegación: en curso desde las 08:50, junto con el paso 3.
+3. Los objetos del lienzo, Ajustes, Espacios y minimapa, en paralelo con `env up vista`: en main desde las 10:18.
+4. El árbol de subdelegación: en main desde las 10:13.
 5. `phantom-mobile`.
 
 **Decidido el 2026-12-04** (Carlos lo delegó; se revierte con su palabra): la cola de integración se queda como mecanismo y la lleva Titi; zonas y misiones son una sola cosa, el grupo; y los hubs se reparten. El detalle está en `DESIGN.md`, «Tres decisiones».
