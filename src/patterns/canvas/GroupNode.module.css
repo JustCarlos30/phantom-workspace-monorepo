@@ -1,0 +1,299 @@
+/* Nodo de grupo: la misión dibujada. El tono es identidad, no estado: va en el canto, en un velo del
+   relleno y en la muestra junto al título. El estado de lo que hay dentro va, como siempre, en punto y
+   palabra. La cabecera copia la anatomía de SessionNode y escala en mid y far con unidades del plano. */
+.group {
+  --tone: var(--ph-ink-3);
+  --swatch: var(--ph-canvas-group-swatch);
+  --title-size: inherit;
+  --title-line: inherit;
+  --text-size: inherit;
+  --text-line: inherit;
+  --mark-size: var(--ph-size-dot);
+  --edge: color-mix(in oklab, var(--tone) var(--ph-canvas-group-stroke-share), transparent);
+
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: var(--ph-canvas-group-stroke-width) solid var(--edge);
+  border-radius: var(--ph-radius-window);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+}
+
+.group[data-tone="red"] { --tone: var(--ph-sys-red); }
+.group[data-tone="orange"] { --tone: var(--ph-sys-orange); }
+.group[data-tone="yellow"] { --tone: var(--ph-sys-yellow); }
+.group[data-tone="green"] { --tone: var(--ph-sys-green); }
+.group[data-tone="cyan"] { --tone: var(--ph-sys-cyan); }
+.group[data-tone="blue"] { --tone: var(--ph-sys-blue); }
+.group[data-tone="purple"] { --tone: var(--ph-sys-purple); }
+.group[data-tone="pink"] { --tone: var(--ph-sys-pink); }
+
+.group[data-detail="mid"] {
+  --swatch: var(--ph-canvas-group-mid-swatch);
+  --title-size: var(--ph-canvas-group-mid-title-size);
+  --title-line: var(--ph-canvas-group-mid-title-line-height);
+  --text-size: var(--ph-canvas-group-mid-text-size);
+  --text-line: var(--ph-canvas-group-mid-text-line-height);
+  --mark-size: var(--ph-canvas-mid-mark);
+}
+
+.group[data-detail="far"] {
+  --swatch: var(--ph-canvas-group-far-swatch);
+  --title-size: var(--ph-canvas-group-far-title-size);
+  --title-line: var(--ph-canvas-group-far-title-line-height);
+  --text-size: var(--ph-canvas-group-far-text-size);
+  --text-line: var(--ph-canvas-group-far-text-line-height);
+  --mark-size: var(--ph-canvas-far-mark);
+}
+
+/* Elegido como destino de Phantom: el canto toma el color del proyecto, como en la sesión. */
+.group[data-selected] {
+  --edge: var(--ph-tint);
+}
+
+/* ---------- Marco ---------- */
+
+/* Calma en lo grande: un velo del tono, el lienzo se sigue viendo debajo. */
+.frame {
+  background: color-mix(in oklab, var(--tone) var(--ph-canvas-group-fill-share), transparent);
+}
+
+/* Desplegar: el marco se abre desde el chip, de arriba a la izquierda hacia fuera. */
+.frame[data-motion="unfold"] {
+  animation: unfold var(--ph-duration-float) var(--ph-ease-out) both;
+}
+
+@keyframes unfold {
+  from {
+    clip-path: inset(0 calc(100% - var(--ph-canvas-group-chip-width)) calc(100% - var(--ph-canvas-group-chip-height)) 0 round var(--ph-radius-window));
+  }
+
+  to {
+    clip-path: inset(0 0 0 0 round var(--ph-radius-window));
+  }
+}
+
+/* ---------- Chip ---------- */
+
+/* Plegado es contenido que se toca: opaco y con sombra de contacto, como un nodo. Mismo canto de tono. */
+.chip {
+  display: flex;
+  align-items: center;
+  border-radius: var(--ph-radius-panel);
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-raised);
+}
+
+.chip[data-motion="fold"] {
+  animation: fold var(--ph-duration-float) var(--ph-ease-spring) both;
+}
+
+@keyframes fold {
+  from {
+    opacity: 0;
+    transform: scale(var(--ph-scale-in));
+    transform-origin: top left;
+  }
+}
+
+/* ---------- Cabecera ---------- */
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  box-sizing: border-box;
+  max-width: min(100%, 44rem);
+  padding: var(--ph-inset-group) var(--ph-inset-group) var(--ph-inset-row);
+  border-radius: var(--ph-radius-window);
+  outline: none;
+  cursor: default;
+}
+
+.head:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-offset) * -1);
+}
+
+.chip .head {
+  flex: 1;
+  max-width: 100%;
+  border-radius: var(--ph-radius-panel);
+}
+
+.group[data-detail="mid"] .head,
+.group[data-detail="far"] .head {
+  gap: var(--ph-space-8);
+  padding: var(--ph-inset-group) var(--ph-inset-panel) var(--ph-space-8);
+}
+
+.group.chip .head {
+  padding: var(--ph-inset-group);
+}
+
+.titleline {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--swatch) * 0.6);
+  min-width: 0;
+  min-height: var(--ph-size-control-sm);
+}
+
+.swatch {
+  flex: none;
+  width: var(--swatch);
+  height: var(--swatch);
+  border-radius: calc(var(--swatch) / 4);
+  background: var(--tone);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: var(--ph-type-headline);
+  font-size: var(--title-size);
+  line-height: var(--title-line);
+  letter-spacing: var(--ph-tracking-headline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-2);
+}
+
+.rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.renameinput {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--ph-size-control-sm);
+  padding: 0 var(--ph-space-8);
+  border: var(--ph-line) solid var(--ph-border-strong);
+  border-radius: var(--ph-radius-control);
+  outline: none;
+  background: var(--ph-well);
+  color: var(--ph-ink);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.renameinput:focus-visible {
+  border-color: var(--ph-focus-ring);
+}
+
+.stateline {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  font-size: var(--text-size);
+  line-height: var(--text-line);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink);
+  white-space: nowrap;
+}
+
+.state[data-tone="attention"] {
+  color: var(--ph-sys-yellow-text);
+}
+
+.state[data-tone="error"] {
+  color: var(--ph-danger);
+}
+
+.mark {
+  width: var(--mark-size);
+  height: var(--mark-size);
+  animation-play-state: var(--canvas-pulse-state, running);
+}
+
+.bad {
+  color: var(--ph-danger);
+}
+
+.contents {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state + .contents::before {
+  margin-right: var(--ph-gap-inline);
+  content: "·";
+}
+
+.next {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  margin: 0;
+  font: var(--ph-type-support);
+  font-size: var(--text-size);
+  line-height: var(--text-line);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.nextlabel {
+  flex: none;
+  color: var(--ph-ink-2);
+}
+
+.nexttext {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ph-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Vacío ---------- */
+
+.empty {
+  position: absolute;
+  inset: var(--ph-canvas-group-head-height) 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ph-space-8);
+  padding: var(--ph-inset-panel);
+  color: var(--ph-ink-2);
+  text-align: center;
+  pointer-events: none;
+}
+
+.emptyicon {
+  color: var(--ph-ink-3);
+}
+
+.emptytext {
+  max-width: 32ch;
+  margin: 0;
+  font: var(--ph-type-support);
+  font-size: var(--text-size);
+  line-height: var(--text-line);
+  letter-spacing: var(--ph-tracking-support);
+}
