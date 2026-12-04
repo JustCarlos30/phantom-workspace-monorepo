@@ -200,6 +200,45 @@ Decisión en el ADR 0008. Lo que cambia en la mesa:
 - **Los pasos de Titi llevan su nivel:** Ver, Sugerir, Con tu sí o Sola (`autonomy` en el registro). Sugerir y Con tu sí se pintan como el paso que espera tu aprobación, con «Ahora no» y el verbo del comando.
 - Ejemplo completo en `Examples/Titi organiza`.
 
+## Tres decisiones (2026-12-04, delegadas por Carlos)
+
+Carlos las delegó; cualquiera se revierte con su palabra. Los datos están en `docs/INVENTARIO.md` (§5, §7 y §14).
+
+1. **La cola de integración se queda como mecanismo, no como lugar ni como rol.**
+   - **Se queda lo que protege `main`:** una incorporación a la vez por proyecto, checks tras cada merge y deshacerlo si fallan. El conflicto vuelve a la sesión dueña de la rama y los trabajadores siguen sin poder integrar por su cuenta.
+   - **Se va lo que la hace un sitio aparte:** el orquestador de integración y la pestaña «Cola». La lleva Titi (`branch.integrate`, Con tu sí, ADR 0008). En la interfaz es el estado `integration` de cada sesión (en cola, conflicto o integrada) y «Integrar» en «Te esperan».
+   - **Pedir la incorporación deja de ser un paso del agente.** Una sesión que termina con commits ya está «Lista para integrar»; si deja cambios sin commit, está «Pendiente de cerrar».
+   - **Un solo camino en todos los proyectos.** Hoy este repo integra directo y sin checks, y la app y el harness, por cola. Falta un job `verify` en `compose.yaml` para que el controlador lo corra aquí.
+   - **Por qué:** el 2026-12-04 había tres ramas listas paradas en la app y el harness, porque cada trabajador tenía que commitear, traer `main` y pedir la incorporación, y una solicitud seguía en cola sin que nadie la incorporara. Aquí, con la cola apagada, integrar fue un comando.
+2. **Zonas y misiones son una sola cosa: el grupo.**
+   - Un grupo es un marco con título, plegable a un chip y en uno de los ocho tonos. Su título es la misión; sus notas y su próxima acción son las de la misión de la app.
+   - **Pertenecer es estar dentro.** Una sesión, nota o navegador dentro del marco es de esa misión, y sacarlo lo saca. El chip de misión de los nodos y su diálogo desaparecen.
+   - Un grupo vive en un espacio; los espacios siguen siendo páginas.
+   - **Titi agrupa por misión:** «Agrúpame todo esto» crea o rellena grupos, y `arrange --by` gana `group`.
+   - **Define el nodo de grupo:** la cabecera de `SessionNode`, el plegado como chip y los tonos del sistema, que sustituyen a `iris`, `mint`, `amber`, `rose` y `slate`.
+   - **Por qué:** tres formas de agrupar se pisaban. La misión sin dibujo no se ve en el lienzo, y el marco sin significado no le dice nada a Titi.
+3. **Los hubs no vuelven como paneles: se reparten.** Cada cosa vive con su dueño:
+
+   | Hub y pestaña | Va a |
+   | --- | --- |
+   | Trabajo · Tareas | La sesión que la lanzó, en su árbol. Las sueltas o sin cerrar, a «Te esperan» y al resumen de Titi |
+   | Trabajo · Pendientes | Phantom: tus pendientes viven en la conversación con Titi |
+   | Trabajo · Misiones | Los grupos del lienzo (decisión 2) |
+   | Git · Ramas | La sesión: sus archivos y su integración. Limpiar es de Titi; el radar ya se descartó |
+   | Git · Historial | Una hoja desde la barra superior |
+   | Git · Cola | La decisión 1 |
+   | Entorno · Este proyecto | Procesos y vistas previas, en la sesión que los lanzó. El servicio del proyecto («En vivo»), en la barra superior |
+   | Entorno · Docker y Todos los proyectos | Una hoja desde la barra superior. Los zombis los cierra Titi |
+   | Contexto · Documentos y memoria | Una hoja desde Phantom. Lo que es de una sesión va como nota colgada de ella |
+   | Contexto · Skills | Ajustes › Agentes |
+   | Automatizar · Secuencias | Phantom: Titi las corre o las programa, y las cuenta en el resumen |
+   | Automatizar · Navegador | El nodo de navegador |
+   | Automatizar · Código | Una sesión |
+
+   - **Lo que necesita una lista entera se abre como hoja**, como `ReviewSheet`, y no como panel. El lienzo queda para los objetos de trabajo: sesiones, navegadores, notas, imágenes y grupos.
+   - **En la app, cada pestaña se retira cuando llega su sustituto**, pieza a pieza. Hasta entonces, el hub sigue.
+   - **Por qué:** la mesa ya metió la barra lateral en Phantom y la hoja de revisión sustituyó al panel de cambios. Además, el inventario pide ver subagentes, tareas y procesos en su sesión, no en un tablero aparte.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
