@@ -175,7 +175,8 @@ Pendiente:
 - C8: la suite completa periódica sobre `main` no existe.
 - C10: el paso sugerido para bloqueos del judge no se comprobó contra un caso real.
 - C13: limpieza de contenedores, fuera de este repo.
-- Las instrucciones de arranque de los agentes (phantom-workspace) y la skill `card.prepare` no mencionan aún la clasificación ni `--risk`.
+- `card.prepare` y la skill `phantom` ya enseñan la clasificación y `--risk` (2026-12-03); faltan las instrucciones de arranque de phantom-workspace.
+- Sección «Sin cerrar» en `phantom board` (tareas blocked, ready o recovering de más de un día, por proyecto) para medir los deberes del orquestador sin script. Línea base 2026-12-03: 77 tareas de más de un día (52 blocked, 23 ready, 2 recovering), 0 de 1959 clasificadas por riesgo.
 
 ## Orden propuesto
 

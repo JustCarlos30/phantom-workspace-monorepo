@@ -27,8 +27,9 @@ relevante. Delimita archivos, exclusiones, presupuesto y checks que comprueben
 el resultado. Consulta las convenciones aplicables si están disponibles y conserva
 su alcance: una excepción para cambios solo de texto no cubre lógica. No añadir
 tests por una excepción explícita no significa omitir verificación; no dupliques
-esas reglas en Knowledge. Usa `direct` para cambios pequeños; delegar en Phantom requiere
-`coordinated` con plan explícito autorizado. Un hijo continúa su contrato: no
+esas reglas en Knowledge. Usa `direct` para cambios pequeños; una tarea de Phantom
+(`phantom create` + `run`) exige una razón (ver «Elige cómo delegar») y un plan
+de hijos solo va como `coordinated` con plan explícito autorizado. Un hijo continúa su contrato: no
 crea tareas/runs ni delega por cargar estas instrucciones.
 
 Para cambios fuertes (features nuevas, rediseños, cambios de comportamiento,
@@ -52,6 +53,22 @@ ejecutor.
   verificable por checks: `direct`. Trabajo que cruza varias áreas, admite
   partes independientes o no cabe en un contexto: `coordinated` con plan de
   hijos.
+- **Clasifica modo y riesgo.** Declara `classification` con `mode`
+  (research, exploration, defined), `risk` (low, medium, high), `reasons` y
+  `docs` (la documentación consultada). Si el alcance toca `judgeRequired`, el
+  piso es riesgo alto. El riesgo bajo puede ir por `phantom live --risk low
+  --reason T` si la política lo admite; la exploración cierra con `phantom live
+  --risk medium|high` y checks/judge.
+- **Elige cómo delegar.** Inline por defecto; delegar requiere una razón.
+  Subagente para investigación de solo lectura o volumen mecánico corto; tarea
+  (`phantom create` + `run`) si hace falta verificación controlada, paralelismo
+  real o sobrevivir a la sesión; encargo (handoff del cliente a otra sesión) para otra terminal,
+  proyecto o rama. Detalle en la skill `phantom`.
+- **Sigue lo que abres.** Sigue cada tarea hasta cerrarla (`phantom events ID
+  --follow`) y verifica el resultado; si queda blocked, aplica `task.next`
+  (amend, revise, recover/verify o cancel con razón). No dejes tareas ready sin
+  correr: córrelas o cancélalas (`phantom expire --older-than Nd`). Apaga los
+  procesos y servicios que lanzaste.
 - **Descompón solo cuando lo justifique.** Compara el beneficio con el coste de
   coordinación: una cadena dependiente que cabe en un contexto va en una sola
   tarea. Cada hijo declara alcance, inputs, output, checks y budget propios, con

@@ -53,6 +53,33 @@ with no match remains blocked; this fallback cannot bypass admission.
 - Do not create tasks for read-only checks.
 - Phantom reuses check results for identical content and does not repeat checks
   after a commit whose content is identical to the verified artifact.
+- Three ways to delegate, each with a different cost:
+  - **Subagent** (the client's Agent/Task): lives inside the session process,
+    returns a summary, has no contract or verification and dies with the
+    terminal. Use it for read-only research or short mechanical volume.
+  - **Task** (`phantom create` + `run` launched by the host): a separate process
+    that cold-starts an executor with a contract (goal, exact scope, checks,
+    budget, optional judge). It survives the terminal. It costs ~1 min per round
+    and ~7 min per card child, so use it only for controlled verification, real
+    parallelism or surviving the session.
+  - **Handoff** (the client's agent handoff to another terminal, usually another project or
+    branch): the other session receives a brief, permissions are not widened, and
+    that session decides how to verify.
+- Everything visible, not everything delegated: working inline is the default and
+  delegating needs a reason. Inline work is visible through the session hooks;
+  delegated work is followed through its events, hanging from the session that
+  launched it.
+- Orchestrator duties:
+  - Follow every task you open until it closes (`phantom events ID --follow`);
+    when it ends, verify the result. If it is `blocked`, read `task.next` in
+    `phantom show ID` and apply amend, revise, recover/verify or cancel with a reason.
+  - Do not leave tasks `ready` unrun: run them, or cancel them or use
+    `phantom expire --older-than Nd` if they no longer apply.
+  - Shut down the processes, containers and services you launched.
+- Classify by risk: declare `classification {mode: research|exploration|defined,
+  risk: low|medium|high, reasons, docs}` in the contract, and use
+  `phantom live --risk low|medium|high --reason T` for changes already made.
+  Touching `judgeRequired` is always high risk.
 
 For native Claude Code/Codex/OpenCode edits, use the host's normal tools and
 permissions. Consulting this MCP supplies knowledge; it does not turn those

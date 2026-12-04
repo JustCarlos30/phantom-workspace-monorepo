@@ -11,7 +11,7 @@ import { mcpResponse } from '../src/skills-mcp.mjs';
 import { projectIdentity } from '../src/workspace.mjs';
 
 const packages = [
-  { id: 'phantom-card', version: '1.3.0', actions: ['card.prepare'] },
+  { id: 'phantom-card', version: '1.4.0', actions: ['card.prepare'] },
   { id: 'phantom-memory', version: '1.2.0', actions: ['memory.recall', 'memory.consolidate'] },
 ];
 
