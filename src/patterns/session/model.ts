@@ -621,13 +621,14 @@ function deriveState(session: Session): Omit<SessionState, 'notice'> {
     return { kind: 'loop', tone: 'attention', word: 'En bucle', reason: `Repite ${run.loop.call} · ${run.loop.repeats} veces`, action: { id: 'open', label: 'Ver' }, needsYou: true };
   }
 
-  /* Trabaja, pero lleva quieta. Hasta el tope es cosa suya; pasado, sube como «Sin avances». */
+  /* Trabaja, pero lleva quieta. Hasta el tope es cosa suya; pasado, sube como «Sin avances». Sin minutos
+     (`run.stalled` a secas) no se sabe si caducó: es «Sin actividad». */
   const minutes = session.stalledMinutes;
-  if ((minutes != null && minutes >= ESCALATE_MINUTES) || run?.stalled) {
-    return { kind: 'stalled', tone: 'attention', word: 'Sin avances', reason: minutes != null ? `Lleva ${minutes} min sin actividad` : run?.activity, action: { id: 'open', label: 'Ver' }, needsYou: true };
+  if (minutes != null && minutes >= ESCALATE_MINUTES) {
+    return { kind: 'stalled', tone: 'attention', word: 'Sin avances', reason: `Lleva ${minutes} min sin actividad`, action: { id: 'open', label: 'Ver' }, needsYou: true };
   }
-  if (minutes != null) {
-    return { kind: 'idle', tone: 'paused', word: 'Sin actividad', reason: `Lleva ${minutes} min sin eventos`, needsYou: false };
+  if (minutes != null || run?.stalled) {
+    return { kind: 'idle', tone: 'paused', word: 'Sin actividad', reason: minutes != null ? `Lleva ${minutes} min sin eventos` : (run?.activity ?? 'Sin eventos recientes'), needsYou: false };
   }
 
   if (session.compacting) return { kind: 'compacting', tone: 'working', word: 'Compactando', reason: 'Resume el contexto para seguir', needsYou: false };

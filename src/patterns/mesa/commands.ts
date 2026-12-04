@@ -126,8 +126,11 @@ export const commandOf = (id: CommandId): Command => ({ id, ...(COMMANDS[id] as 
 /** El nivel de un comando: lo que Titi hace sin ti. */
 export const autonomyOf = (id: CommandId): CommandAutonomy => (COMMANDS[id] as CommandSpec).autonomy ?? 'auto';
 
-/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). */
-export const needsApproval = (id: CommandId) => autonomyOf(id) !== 'auto';
+/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). Ver solo lo enseña: no pide nada. */
+export const needsApproval = (id: CommandId) => {
+  const autonomy = autonomyOf(id);
+  return autonomy === 'suggest' || autonomy === 'ask';
+};
 
 /** Los comandos de una superficie que valen en este momento, en el orden del registro. */
 export function commandsFor(surface: CommandSurface, ctx: CommandContext = {}): Command[] {
