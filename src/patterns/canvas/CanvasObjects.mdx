@@ -1,0 +1,120 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as CanvasObjectsStories from './CanvasObjects.stories';
+
+<Meta of={CanvasObjectsStories} />
+
+<Title />
+
+## Propósito y estado
+
+Lo que vive en el lienzo y no es una sesión: **navegador**, **nota** e **imagen**, más la rejilla **Comparar**. Cada uno responde, según lo cerca que estés: **¿qué es y de quién?**, **¿qué enseña?** y **¿qué hago con él?**
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Una anatomía para todo el lienzo** (inconsistencia 1). `ObjectNode` es la caja de `SessionNode` sin su cuerpo: marca, título, línea de estado, chip del dueño, comentarios y menú. Cada objeto pone su cuerpo y su estado; nadie dibuja su propia cabecera.
+- **Tres bandas, una caja** (inconsistencia 7). Los tres objetos cambian de contenido al cruzar una banda, no solo de tamaño. La caja es la misma en las tres (`OBJECT_NODE_SIZE`).
+- **De quién es.** El chip «de &lt;sesión&gt;» lleva el punto del estado de esa sesión (`sessionState`, ADR 0008): si la sesión pasa a Pendiente de cerrar o a Integrada, el chip lo dice. Pulsarlo lleva a la sesión.
+- **La línea solo cuando importa.** La línea fina hasta la sesión (`OwnerLine`) aparece al pasar el cursor por el objeto o por su chip, y al seleccionarlo; en reposo no hay cables. Al pasar es tinta 3; seleccionado, el color del proyecto.
+- **Nace junto a su sesión** (inconsistencia 8). `placeBeside` coloca un objeto con dueño a la derecha de su sesión y baja si está ocupado. Nada nace en (0,0). Interfaz, host y CLI leen las medidas de `OBJECT_NODE_SIZE`.
+- **Una sola pieza de comentarios.** `CommentThreads` y `CommentPins` son la lista de hilos de §2: qué se pidió, a quién se encargó y cómo acabó. Sirven para el pin del lienzo y para cualquier objeto.
+
+## Navegador
+
+| Banda | Cuenta |
+| --- | --- |
+| Lejos | Marca, título de la página, fase (Lista, Levantando, Dormida, No arrancó), chip de la sesión, comentarios abiertos y la foto. Dormida, el verbo «Despertar». |
+| Media | Además, el host, la ruta y la clave de la vista (`--key`), y el resumen de hilos. |
+| Cerca | Barra: atrás, adelante, recargar o detener, dirección (con la marca «En vivo»), comparar y abrir fuera. Página con sus pins; hilos abajo. |
+
+- **Tres fuentes.** «En vivo» es el servicio del proyecto, una instancia en la rama base. «Vista de la sesión» es la de `<sesión>.<proyecto>.localhost`. «Página» es cualquier otra.
+- **Ciclo de una vista:** Levantando (giro y lo que dice el host), Lista (check neutro y host), Dormida (foto apagada y Despertar) y No arrancó (el motivo literal, Reintentar y Ver el registro). Dormida no es un problema: va en neutro.
+- **En el lienzo se ve una foto.** Como la terminal, el nodo enseña la última foto de la página y cuándo se tomó; la página viva la monta la app encima solo en las vistas despiertas.
+- **Tope de 4 vistas vivas** (`LIVE_VIEW_CAP`). `liveViews` dice cuáles siguen y cuáles se duermen: las cuatro miradas más recientemente. «En vivo» no cuenta.
+- **Fila «Vista previa».** `PreviewRow` es la fila que va en la sesión (Levantando, Lista, Dormida, No arrancó) y lleva al navegador. Está diseñada aquí y no se ha montado en `SessionNode` para no pisar el cuerpo de la sesión, donde otro encargo pone el árbol de subdelegación. Va en ese árbol, en la rama de servicios.
+
+## Comparar
+
+Hasta cuatro vistas en rejilla con la misma ruta y la navegación sincronizada. «En vivo» va primero como referencia y se distingue por su etiqueta, no por color. La línea de estado cuenta las vistas vivas («3 de 4»). Una vista dormida dice «Despertar» en su casilla; despertarla duerme a la más vieja. Se puede quitar una vista o abrirla sola.
+
+## Nota
+
+- **Markdown sobre plano opaco** (`surface`, nunca vidrio). El título es su primera línea, y el cuerpo empieza en lo siguiente.
+- **Suelta o colgada.** Suelta, la lee Titi. Colgada de una sesión, lleva su chip, se mueve con ella y entra en su contexto. La línea de estado lo dice: «Colgada · entra en su contexto» o «Suelta · la lee Titi».
+- **Editar** con el botón, `Enter` desde el menú, o nada más crearla con N (`defaultEditing`). `⌘↵` o `Esc` la dejan.
+- **Bandas.** Lejos: título y «2 de 4 hechas». Media: los primeros cuatro bloques a la escala del plano. Cerca: todo, con desplazamiento propio.
+
+## Imagen
+
+- **Pegada, soltada o enlazada.** La línea de estado dice cuál y su tamaño natural; enlazada, también la fuente.
+- **«Por qué»** es el pie editable. Lejos y a media distancia se lee bajo la foto.
+- **Sobre una sesión** lleva su chip y entra en su contexto. «Pasar a una sesión…» la cuelga después.
+- La caja se ajusta a la proporción al nacer (`imageNodeSize`), con un tope de 640 de alto.
+
+## Cerrar y borrar (inconsistencia 2)
+
+Las mismas palabras en los tres objetos, siempre al final del menú:
+
+| Verbo | Qué hace | Dónde |
+| --- | --- | --- |
+| **Cerrar** | Lo quita del lienzo sin destruirlo. En una vista de sesión, «Cerrar y apagar la vista» apaga su servicio. | Navegador, nota, imagen |
+| **Borrar** | Lo destruye, con aviso y Deshacer. Una nota borrada ya no se pierde. | Nota, imagen |
+
+La X de la cabecera sigue siendo solo de la sesión (`actions`), que la usa para Cerrar.
+
+## Comentarios
+
+| Fase | Pin | En la lista |
+| --- | --- | --- |
+| Abierto | Número en tinta | Encargar (a la sesión dueña o a Titi, con tu sí: `comment.assign`) y Resolver |
+| Encargado | Número con canto | «A &lt;quién&gt;» y la palabra de su estado (Trabajando, Para revisar…), con Ver |
+| Resuelto | No se clava | Plegado al final: «Resuelto por &lt;quién&gt;» |
+
+El botón de comentarios de la cabecera cuenta los que piden algo (abiertos y encargados); lejos queda el número junto al título y a media distancia, el resumen («1 abierto · 2 encargados»).
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** el objeto vive en el lienzo. Se pasa al `Canvas` como nodo libre (`nodes`) con su caja de `OBJECT_NODE_SIZE`.
+- **No usar cuando:** es una sesión (`SessionNode`) o un grupo. El grupo queda fuera hasta cerrar cómo se ve la misión dibujada.
+
+## Movimiento
+
+- La lista de hilos sube desde abajo con el resorte; la línea hasta la sesión aparece con un fundido corto; el pin crece un poco al pasar.
+- La foto de una vista que se duerme se apaga y pasa a gris, sin desaparecer.
+- Con movimiento reducido no hay ninguna; la barra de carga queda fija.
+
+## Variantes y estados
+
+<Stories />
+
+## Accesibilidad
+
+- **Nombre:** cada objeto es un `article` con título, tipo, estado, dueño y comentarios abiertos.
+- **Estado:** punto o icono más palabra; Dormida y Lista van en neutro.
+- **Pins:** botones con número y texto («Comentario 2, abierto: …»); el mismo número en la lista.
+- **Chip del dueño:** botón «De &lt;sesión&gt;, &lt;estado&gt;. Ir a la sesión»; enfocarlo enciende la línea como el cursor.
+- **Teclado:** en la dirección, `Enter` navega y `Esc` deshace; en la nota, `⌘↵` o `Esc` terminan de editar.
+- **Imágenes:** la foto de una página se nombra «Última foto de &lt;página&gt;, hace N»; una imagen pegada lleva su texto alternativo.
+
+## Props
+
+<ArgTypes of={CanvasObjectsStories} />
+
+## Tokens usados
+
+- Plano: `--ph-canvas-line-width`, `--ph-canvas-edge-width|color`, `--ph-canvas-mid-*`, `--ph-canvas-far-*`.
+- Color: `--ph-surface`, `--ph-well`, `--ph-bg-elevated`, `--ph-fill*`, `--ph-ink*`, `--ph-border*`, `--ph-tint`, `--ph-selection`, `--ph-link`, `--ph-action`, `--ph-on-action`, `--ph-danger`, `--ph-sys-yellow-text`, `--ph-cursor`, `--ph-field-focus-border`.
+- Medidas: `--ph-inset-group|panel|row`, `--ph-gap-*`, `--ph-space-*`, `--ph-radius-panel|group|control|mark|pill`, `--ph-size-control-sm|xs`, `--ph-size-row`, `--ph-size-dot`, `--ph-measure*`, `--ph-z-raised`.
+- Movimiento: `--ph-duration-float|control|sweep`, `--ph-ease-out|spring|in-out`, `--ph-scale-grab`.
+
+## Decisiones y notas para la organizadora
+
+- **Cabecera común sin tocar `SessionNode`.** `ObjectNode` repite su anatomía y sus medidas; `SessionNode` puede pasar a usarla cuando el cuerpo de la sesión esté estable.
+- **Iconos nuevos** en `src/components/Icon/icons.ts`: `image`, `comment`, `grid` (Comparar) y `moon` (Dormida).
+- **Sin tokens nuevos.** El pin usa `--ph-size-control-xs` y el radio de pill con una esquina en `--ph-space-2` (no hay token de radio de pin). La foco de la dirección usa `--ph-field-focus-border` como contorno.
+- **Fotos reales:** capturas del Storybook levantado con `env up vista` el 2026-12-04, en `assets/`.
+- **Pendiente de la app:** la página viva sobre la foto, `<sesión>.<proyecto>.localhost`, el tope aplicado por el host y el sincronizado de rutas en Comparar.

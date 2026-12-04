@@ -1,0 +1,148 @@
+/* Comparar: una rejilla de vistas hundidas, todas a la misma ruta. «En vivo» es la referencia y se
+   distingue por su etiqueta, no por el color. */
+
+.bar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ph-gap-group);
+}
+
+.route {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.routeinput {
+  flex: 1;
+  min-width: 0;
+  height: var(--ph-size-control-sm);
+  padding: 0 var(--ph-space-12);
+  border: 0;
+  border-radius: var(--ph-radius-pill);
+  outline: none;
+  background: var(--ph-well);
+  box-shadow: var(--ph-well-shadow);
+  color: var(--ph-ink);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  caret-color: var(--ph-cursor);
+}
+
+.routeinput[data-disabled] {
+  color: var(--ph-ink-3);
+}
+
+.routeinput[data-focused] {
+  outline: var(--ph-line) solid var(--ph-field-focus-border);
+  outline-offset: calc(var(--ph-line) * -1);
+}
+
+.grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: var(--ph-space-8);
+  min-height: 0;
+  margin: 0;
+  padding: var(--ph-space-8);
+  list-style: none;
+}
+
+.grid[data-count="1"] {
+  grid-template-columns: 1fr;
+}
+
+.grid:not([data-detail="near"]) {
+  gap: var(--ph-space-12);
+  padding: var(--ph-space-12);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: calc(var(--ph-radius-panel) - var(--ph-inset-row));
+  background: var(--ph-surface);
+}
+
+.tilehead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  min-height: var(--ph-size-control-sm);
+  padding: var(--ph-space-4) var(--ph-space-4) var(--ph-space-4) var(--ph-space-8);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  font-size: var(--text-size);
+  line-height: var(--text-line);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.livetag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-6);
+  color: var(--ph-ink);
+}
+
+.tilestate {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-space-4);
+}
+
+.tileactions {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+
+.tilepage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--ph-well);
+}
+
+.snapshot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.tilepage[data-asleep] .snapshot {
+  filter: grayscale(1);
+  opacity: 0.28;
+}
+
+.tilecover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--ph-space-12);
+}
+
+.tilenote {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  text-align: center;
+}
+
+.bad {
+  color: var(--ph-danger);
+}
