@@ -12,6 +12,9 @@ const TREES = {
   fundamentosAceptada: trees.fundamentosAceptada,
   revision: trees.revision,
   arbol: trees.arbol,
+  vistaPrevia: trees.vistaPrevia,
+  vistaDormida: trees.vistaDormida,
+  vistaLevantando: trees.vistaLevantando,
 } satisfies Record<string, SessionTreeData>;
 
 type TreeKey = keyof typeof TREES;
@@ -88,6 +91,15 @@ export const SubagentAndHandoff: Story = { args: { tree: 'revision' } };
 
 /** Esta sesión: encargo de la Organizadora y su Storybook propio levantado con `env up vista`. */
 export const Service: Story = { args: { tree: 'arbol' } };
+
+/** La vista previa de la sesión: fila fija bajo la cabecera, con su host, que lleva al navegador. «En vivo» es del proyecto. */
+export const Preview: Story = { args: { tree: 'vistaPrevia' } };
+
+/** La vista se durmió al pasar el tope de 4 vistas vivas: la fila dice «Despertar». */
+export const PreviewAsleep: Story = { args: { tree: 'vistaDormida' } };
+
+/** Levantando: aún no hay a dónde ir. Se ve con el árbol plegado. */
+export const PreviewStarting: Story = { args: { tree: 'vistaLevantando', defaultExpanded: false } };
 
 /** Cerrado: una línea con la fase en curso y cuánto te espera. Así nace si nada te espera. */
 export const Collapsed: Story = { args: { tree: 'organizadora', defaultExpanded: false } };

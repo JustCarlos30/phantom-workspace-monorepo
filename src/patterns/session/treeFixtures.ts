@@ -345,3 +345,51 @@ export const cadenaSession: Session = {
   updated: '8 h',
   duration: '8 h 44 min',
 };
+
+/**
+ * La misma sesión con su vista previa como servicio de alcance `session` (§4) y el Storybook del proyecto
+ * («En vivo», 6006) que levantó otra sesión. La fila «Vista previa» queda fija bajo la cabecera.
+ */
+export const vistaPrevia: SessionTreeData = {
+  ...arbol,
+  launches: [
+    {
+      kind: 'service',
+      id: 'vista',
+      service: 'vista',
+      title: 'Vista previa',
+      scope: 'session',
+      host: 'arbol-de-subdelegacion.phantom-workspace-refactor.localhost',
+      lifecycle: 'ephemeral',
+      status: 'healthy',
+      url: 'http://127.0.0.1:32775/',
+      at: '08:51',
+      owner: { self: true },
+    },
+    {
+      kind: 'service',
+      id: 'storybook',
+      service: 'storybook',
+      title: 'En vivo',
+      scope: 'project',
+      purpose: 'Storybook dev del sistema de diseño',
+      lifecycle: 'persistent',
+      status: 'healthy',
+      url: 'http://127.0.0.1:6006/',
+      at: 'ayer',
+      owner: { self: false, title: 'Terminal' },
+    },
+  ],
+};
+
+/** Se durmió: había cuatro vistas vivas y era la que menos se miraba. */
+export const vistaDormida: SessionTreeData = {
+  ...vistaPrevia,
+  launches: vistaPrevia.launches.map((launch) => (launch.id === 'vista' && launch.kind === 'service' ? { ...launch, asleep: true, detail: 'hace 18 min' } : launch)),
+};
+
+/** Levantando: instala dependencias en la imagen del lockfile. */
+export const vistaLevantando: SessionTreeData = {
+  ...vistaPrevia,
+  launches: vistaPrevia.launches.map((launch) => (launch.id === 'vista' && launch.kind === 'service' ? { ...launch, status: 'starting', detail: 'Instalando dependencias' } : launch)),
+};

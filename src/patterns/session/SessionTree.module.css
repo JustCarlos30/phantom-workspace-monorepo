@@ -22,6 +22,11 @@
 
 /* ---------- La línea de arriba ---------- */
 
+/* La fila «Vista previa», fija bajo la cabecera del árbol, abierto o plegado. */
+.preview {
+  padding: 0 var(--ph-inset-row) var(--ph-space-4);
+}
+
 .head {
   display: flex;
   flex: none;

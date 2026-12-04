@@ -16,7 +16,7 @@ Lo que vive en el lienzo y no es una sesión: **navegador**, **nota** e **imagen
 
 ## Concepto
 
-- **Una anatomía para todo el lienzo** (inconsistencia 1). `ObjectNode` es la caja de `SessionNode` sin su cuerpo: marca, título, línea de estado, chip del dueño, comentarios y menú. Cada objeto pone su cuerpo y su estado; nadie dibuja su propia cabecera.
+- **Una anatomía para todo el lienzo** (inconsistencia 1). La cabecera es una sola pieza, `NodeHead` (marca, título, línea de estado, controles de la banda cercana), y la usan `SessionNode` y `ObjectNode`. `ObjectNode` añade el chip del dueño, los comentarios y el menú. Cada objeto pone su cuerpo y su estado; nadie dibuja su propia cabecera.
 - **Tres bandas, una caja** (inconsistencia 7). Los tres objetos cambian de contenido al cruzar una banda, no solo de tamaño. La caja es la misma en las tres (`OBJECT_NODE_SIZE`).
 - **De quién es.** El chip «de &lt;sesión&gt;» lleva el punto del estado de esa sesión (`sessionState`, ADR 0008): si la sesión pasa a Pendiente de cerrar o a Integrada, el chip lo dice. Pulsarlo lleva a la sesión.
 - **La línea solo cuando importa.** La línea fina hasta la sesión (`OwnerLine`) aparece al pasar el cursor por el objeto o por su chip, y al seleccionarlo; en reposo no hay cables. Al pasar es tinta 3; seleccionado, el color del proyecto.
@@ -35,7 +35,7 @@ Lo que vive en el lienzo y no es una sesión: **navegador**, **nota** e **imagen
 - **Ciclo de una vista:** Levantando (giro y lo que dice el host), Lista (check neutro y host), Dormida (foto apagada y Despertar) y No arrancó (el motivo literal, Reintentar y Ver el registro). Dormida no es un problema: va en neutro.
 - **En el lienzo se ve una foto.** Como la terminal, el nodo enseña la última foto de la página y cuándo se tomó; la página viva la monta la app encima solo en las vistas despiertas.
 - **Tope de 4 vistas vivas** (`LIVE_VIEW_CAP`). `liveViews` dice cuáles siguen y cuáles se duermen: las cuatro miradas más recientemente. «En vivo» no cuenta.
-- **Fila «Vista previa».** `PreviewRow` es la fila que va en la sesión (Levantando, Lista, Dormida, No arrancó) y lleva al navegador. Está diseñada aquí y no se ha montado en `SessionNode` para no pisar el cuerpo de la sesión, donde otro encargo pone el árbol de subdelegación. Va en ese árbol, en la rama de servicios.
+- **Fila «Vista previa».** `PreviewRow` es la fila de la sesión (Levantando, Lista, Dormida, No arrancó) y lleva al navegador. Vive en `SessionTree`: la vista de una sesión es un servicio de alcance `session` (`scope`, `host`, `asleep` en `ServiceLaunch`), y su fila queda fija bajo la cabecera del árbol, plegado o abierto. Su rama en «Procesos y servicios» usa las mismas palabras (`previewOf`).
 
 ## Comparar
 
@@ -113,7 +113,7 @@ El botón de comentarios de la cabecera cuenta los que piden algo (abiertos y en
 
 ## Decisiones y notas para la organizadora
 
-- **Cabecera común sin tocar `SessionNode`.** `ObjectNode` repite su anatomía y sus medidas; `SessionNode` puede pasar a usarla cuando el cuerpo de la sesión esté estable.
+- **Cabecera común.** `NodeHead` (`canvas/NodeHead.tsx`) sustituye a la cabecera propia de `SessionNode` y de `ObjectNode`; el cuerpo de la sesión no cambió. Sus estilos salieron de `SessionNode.module.css`.
 - **Iconos nuevos** en `src/components/Icon/icons.ts`: `image`, `comment`, `grid` (Comparar) y `moon` (Dormida).
 - **Sin tokens nuevos.** El pin usa `--ph-size-control-xs` y el radio de pill con una esquina en `--ph-space-2` (no hay token de radio de pin). La foco de la dirección usa `--ph-field-focus-border` como contorno.
 - **Fotos reales:** capturas del Storybook levantado con `env up vista` el 2026-12-04, en `assets/`.

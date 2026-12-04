@@ -4,6 +4,7 @@
  */
 import type { IconName } from '../../components/Icon/icons';
 import type { StatusKey } from '../../components/Status/Status';
+import { PREVIEW_TONE, PREVIEW_WORD, type BrowserPreview } from '../canvas/objects';
 import { ESCALATE_MINUTES, formatTokens, type RunChild, type SessionPhase, type SessionRun, type StepStatus } from './model';
 
 /* ---------- Las seis formas de lanzar algo ---------- */
@@ -119,7 +120,35 @@ export interface ServiceLaunch extends LaunchBase {
   purpose?: string;
   url?: string;
   owner: LaunchOwner;
+  /**
+   * `project`: «En vivo», una instancia en la rama base. `session`: la vista previa de esta sesión, en
+   * `<sesión>.<proyecto>.localhost`; es la fila «Vista previa» y lleva a su navegador.
+   */
+  scope?: 'project' | 'session';
+  /** `<sesión>.<proyecto>.localhost`, para la vista de la sesión. */
+  host?: string;
+  /** Se durmió al pasar el tope de vistas vivas: el servicio sigue creado, la página no. */
+  asleep?: boolean;
+  /** Lo que dice el host: el paso al levantar, el motivo del fallo, hace cuánto se durmió. */
+  detail?: string;
 }
+
+/** La fase de la vista previa de un servicio de sesión, con las palabras del navegador. */
+export function previewOf(launch: ServiceLaunch): BrowserPreview {
+  const state =
+    launch.status === 'starting'
+      ? 'starting'
+      : launch.status === 'unhealthy'
+        ? 'failed'
+        : launch.asleep || launch.status === 'exited' || launch.status === 'not-created'
+          ? 'asleep'
+          : 'ready';
+  return { state, service: launch.service, detail: launch.detail };
+}
+
+/** La vista previa de la sesión, si tiene: el primer servicio de alcance `session`. */
+export const sessionPreview = (data: { launches: readonly Launch[] }): ServiceLaunch | undefined =>
+  data.launches.find((launch): launch is ServiceLaunch => launch.kind === 'service' && launch.scope === 'session');
 
 /** Un encargo a otra terminal (`agent handoff`). Su estado es el que esa sesión declara. */
 export interface HandoffLaunch extends LaunchBase {
@@ -257,7 +286,11 @@ export function launchState(launch: Launch): LaunchState {
       if (launch.state === 'exited') return { tone: 'done', word: 'Terminó', reason: shell ? shell.slice(3) : undefined, needsYou: false };
       return { tone: 'paused', word: 'Parado', needsYou: false };
     }
-    case 'service':
+    case 'service': {
+      if (launch.scope === 'session') {
+        const preview = previewOf(launch);
+        return { tone: PREVIEW_TONE[preview.state], word: PREVIEW_WORD[preview.state], reason: preview.state === 'ready' ? (launch.host ?? launch.url) : launch.detail, needsYou: false };
+      }
       switch (launch.status) {
         case 'healthy':
         case 'running':
@@ -271,6 +304,7 @@ export function launchState(launch: Launch): LaunchState {
         default:
           return { tone: 'paused', word: 'Sin crear', needsYou: false };
       }
+    }
     case 'handoff':
       switch (launch.status) {
         case 'working':
