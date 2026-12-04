@@ -140,7 +140,7 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 - **Grupos.** Son marcos con título, como en Figma o Miro, y se pliegan a un chip.
   - En la app ya existen como zonas (`canvas zone`, `arrange --zones`).
   - Su vocabulario de color (`iris`, `mint`, `amber`, `rose`, `slate`) no es el de los ocho tonos del sistema, así que hay que unificarlo. Además, hoy las cinco se pintan del mismo gris (`src/canvas-ui.css`).
-  - Hoy hay tres formas de agrupar que se pisan: zonas (en el espacio), misiones (por lógica, con chip y diálogo) y espacios (páginas). El rediseño debería dejar una: el grupo es la misión dibujada, y los espacios siguen siendo páginas.
+  - Hoy hay tres formas de agrupar que se pisan: zonas (en el espacio), misiones (por lógica, con chip y diálogo) y espacios (páginas). El rediseño debería dejar una: el grupo es la misión dibujada, y los espacios siguen siendo páginas. **Decidido el 2026-12-04:** zonas y misiones son una sola cosa, el grupo (`DESIGN.md`, «Tres decisiones»).
 
 ## 6. Titi organizadora: cuatro niveles
 
@@ -189,9 +189,9 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 | Imagen y referencia | Imagen, video y enlace con «por qué». Revisión de video con marcas, versiones y comentarios con tiempo. | Nada | El nodo de imagen; la revisión de video puede esperar. |
 | Comentarios | Herramienta C: pin sobre un panel o sobre el lienzo, hilo con «Resolver», entrega a un agente o a @phantom. | Comentarios por línea en `ReviewSheet` | El pin y el hilo del lienzo, con la misma pieza que los de la hoja de revisión. |
 | Cambios | Panel de diff de 720 px a la derecha de la sesión. | `ReviewSheet` | Hecho: la hoja lo sustituye. |
-| Grupos | Zonas, misiones y espacios (§5). | Nada | Marco con título, plegable, de los ocho tonos. |
+| Grupos | Zonas, misiones y espacios (§5). | Nada | Marco con título, plegable, de los ocho tonos. Su título es la misión (decidido el 2026-12-04). |
 | Procesos | «Proceso: …» se ve como una terminal más y nada dice quién lo lanzó. | Nada | Fila en la sesión que lo lanzó y nodo con puerto y estado. |
-| Hubs | Trabajo, Git, Entorno, Contexto y Automatizar: paneles con pestañas. | `Canvas` + `TaskNode` (grafo de tareas) | Decidir si vuelven como paneles o se reparten entre Phantom, la barra superior y el lienzo. |
+| Hubs | Trabajo, Git, Entorno, Contexto y Automatizar: paneles con pestañas. | `Canvas` + `TaskNode` (grafo de tareas) | Decidido el 2026-12-04: no vuelven como paneles, se reparten entre la sesión, Phantom, la barra superior y hojas (`DESIGN.md`, «Tres decisiones»). |
 | Paneles de plugins | «Conectar X» hasta que se conecta. | `EmptyState` | Aplicar el estado vacío común. |
 | Espacios | Selector con búsqueda y Alt+1-9. | Nada (la barra superior lleva proyecto y zoom) | El selector, en la barra superior. |
 | Barra del lienzo | Seleccionar V, Mano H, Comentario C, zoom, minimapa y ayuda. | `TopBar` con zoom y menú de vista | Herramientas V, H y C y el minimapa. |
@@ -209,7 +209,7 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 | Qué | App | Rediseño | Falta |
 | --- | --- | --- | --- |
 | Organizadora | Cuatro piezas (§1): orquestador de integración, chat «Phantom», Bandeja global y la mascota. | Phantom, la isla: avisos, conversación, pasos del registro, «Te esperan», uso de proveedores | Que sea una sola, con niveles (§6) y resumen (§3). |
-| Incorporaciones | Cola con plan de solo lectura; reintentar, retirar y configurar. `plan`, `order`, `note`, `reject` y `merge` existen, pero solo para el orquestador. | `integration` en el estado de la sesión (en cola, conflicto, integrada) | Por aclarar con Carlos: si la cola sigue y qué enseña. |
+| Incorporaciones | Cola con plan de solo lectura; reintentar, retirar y configurar. `plan`, `order`, `note`, `reject` y `merge` existen, pero solo para el orquestador. | `integration` en el estado de la sesión (en cola, conflicto, integrada) | Decidido el 2026-12-04: la cola se queda como mecanismo del controlador, sin pestaña ni orquestador aparte. La lleva Titi y se ve en la sesión y en «Te esperan». |
 | Fases | Tira de «Plan» y «Cola» de solo lectura; editarlas solo desde la CLI. `PlanPhases.jsx` solo se usa en stories. | `plan` de la sesión | Ver y mover fases desde la sesión. |
 | Subagentes | Lista viva de 12 por terminal y árbol de trazas; en el chat, como partes del mensaje. | `AgentPart` en el hilo | Mostrarlos en la propia sesión, no en un tablero aparte. |
 | Tareas y cards con hijos | Hasta 16 hijos; el tablero «Agentes» con el árbol de encargos. | `SessionRun` (fase, ronda, checks, hijos, presupuesto, bloqueo), `DelegationPart` y el grafo de tareas | El árbol completo de una sesión: subagentes, tareas, hijos, procesos y servicios. |
@@ -240,7 +240,7 @@ Actualizado con las decisiones de Carlos del 2026-12-03:
 4. **Ajustes:** las ocho secciones de hoy más Avisos y Atajos. Plugins queda fuera por ahora.
 5. **Espacios y minimapa:** el selector de espacios en la barra superior y el minimapa en la barra del lienzo.
 
-Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de ramas se descarta, y la cola de integración queda por aclarar.
+Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de ramas se descarta. La cola de integración se queda como mecanismo y la lleva Titi (decidido el 2026-12-04).
 
 ## 9. Fuera de este repo
 
@@ -375,7 +375,7 @@ Faltaban en el primer lanzamiento y dependen de otro frente:
 - **La interfaz de la app en el sistema de diseño:** el rediseño en sí. Va pieza a pieza, a medida que cada una queda lista aquí.
 - **Volver a medir** (§13) cuando entren la cadena de avisos y la retención.
 - **Una cola de encargos para Titi:** el host admite como mucho 5 encargos por hora desde una misma sesión (`phantom-workspace`, `host/handoffs.mjs:68`). Una organizadora que reparte trabajo necesita encolar el resto en vez de fallar.
-- **Decisión de Carlos sobre los hubs** (Trabajo, Git, Entorno, Contexto y Automatizar): si vuelven como paneles o se reparten entre Phantom, la barra superior y el lienzo (§7).
+- **Los hubs** (Trabajo, Git, Entorno, Contexto y Automatizar) se reparten (decidido el 2026-12-04, §7). Cada pestaña sale de la app cuando llega su sustituto.
 
 Después, en orden:
 
@@ -385,4 +385,4 @@ Después, en orden:
 4. El árbol de subdelegación, cuando entre el paso 1.
 5. `phantom-mobile`.
 
-Pendiente de Carlos: si la cola de integración se queda, y si zonas y misiones son una sola cosa (eso define el nodo de grupo).
+**Decidido el 2026-12-04** (Carlos lo delegó; se revierte con su palabra): la cola de integración se queda como mecanismo y la lleva Titi; zonas y misiones son una sola cosa, el grupo; y los hubs se reparten. El detalle está en `DESIGN.md`, «Tres decisiones».
