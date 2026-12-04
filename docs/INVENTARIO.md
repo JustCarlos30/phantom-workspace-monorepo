@@ -123,6 +123,8 @@ En el navegador:
 
 Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace` y de su skill de entorno, que todavía enseña puertos fijos. Aquí se diseñan el 3 y el 4.
 
+**En este repo ya (2026-12-04):** el servicio `vista` de `compose.yaml`. Es el mismo Storybook, pero en un puerto libre del host, con `app_protocol: http` y ciclo `ephemeral`. Varias sesiones levantan el suyo a la vez con `env up vista`, y la app detecta la URL y abre el panel. Probado: puerto 32772, 440 entradas, y la historia y `preview.ts` responden 200. `storybook` sigue en 6006.
+
 ## 5. Notas, imágenes y grupos (acordado el 2026-12-03)
 
 - **Notas.** Son objetos del lienzo, opacos (plano `surface`) y en Markdown. Hoy en la app son texto plano y su placeholder promete «contexto», pero el host nunca lee la nota y ningún agente la recibe. Además, borrar una nota la pierde.
@@ -266,7 +268,7 @@ Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de r
 
 **`phantom-mobile`:** pasarla al nuevo sistema de diseño (decidido el 2026-12-03, después de la app).
 
-**Ahora mismo:** sigue vivo el Storybook del puerto 6006 (worktree `8a588e2d`). Su `healthcheck` dice «healthy», pero su worktree ya no tiene `.storybook/`, así que no muestra ninguna historia (§10).
+**Ya resuelto (2026-12-04):** se cerró el Storybook del puerto 6006 (worktree `8a588e2d`). Su `healthcheck` decía «healthy», pero su worktree ya no tenía `.storybook/` (§10).
 
 ## 10. Experimentos (2026-12-03)
 
@@ -346,5 +348,31 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 | Objetivos no logrados | 161 de 705 en la última semana, con 10,2 M de tokens | Bajar | `phantom board --since FECHA` |
 | Mediana por ronda del agente | 57 s; 388 s por hijo de card | Bajar con los carriles | El mismo |
 | Tareas clasificadas por riesgo | 0 de 1959 | Todas | El mismo, sección «Clasificación» |
-| Storybooks zombis | 5 de 5 en este proyecto; se cerraron 4 y queda el de 6006 | 0 | `docker ps` y pedir una historia en cada puerto |
+| Storybooks zombis | 5 de 5 en este proyecto; los 5 se cerraron (el de 6006, el 2026-12-04) | 0 | `docker ps` y pedir una historia en cada puerto |
+| Tareas que expiraría `phantom expire --older-than 7d` | 14 (13 bloqueadas y 1 sin correr) | 0 | `phantom expire --older-than 7d --dry-run` |
 | Worktrees de corridas sin quitar | 303 carpetas `child-*` e `integration` | 0 al cerrar la corrida | Contarlas en `~/.local/state/phantom/artifacts` |
+
+## 14. Plan en marcha (2026-12-04)
+
+Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La terminal «Organizadora · plan del inventario» lleva el plan, y sus etapas están en la tira de fases. Estos frentes corren en paralelo, cada uno en su propia terminal:
+
+| Frente | Proyecto | Cómo | Estado al lanzar |
+| --- | --- | --- | --- |
+| Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En curso |
+| Storybook por sesión (`vista`, §4) | Este repo | Tarea `task_ccd4c5ee`, commit `1c53daa` | Hecho y probado |
+| Cadena de sesiones y avisos (§1 y §3) | phantom-workspace | Encargo «Cadena de sesiones y avisos» | En curso |
+| Previews por sesión (§4) | phantom-workspace | Encargo «Previews: un Docker por proyecto y una vista por sesión» | En curso |
+| Arreglos sueltos (§9) | phantom-workspace | Encargo «Arreglos sueltos: zonas, review, arrange y dueño de procesos» | En curso |
+| Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | En curso |
+| Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Lista para integrar |
+| Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar |
+
+Después, en orden:
+
+1. Integrar con el sí de Carlos.
+2. Propagar las skills: reinstalar el harness y sacar un release de la app.
+3. Los objetos del lienzo, Ajustes, Espacios y minimapa, en paralelo con `env up vista`.
+4. El árbol de subdelegación, cuando entre el paso 1.
+5. `phantom-mobile`.
+
+Pendiente de Carlos: si la cola de integración se queda, y si zonas y misiones son una sola cosa (eso define el nodo de grupo).
