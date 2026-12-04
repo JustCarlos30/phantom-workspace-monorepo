@@ -374,7 +374,7 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 
 Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La terminal «Organizadora · plan del inventario» lleva el plan, y sus etapas están en la tira de fases. Estos frentes corren en paralelo, cada uno en su propia terminal:
 
-| Frente | Proyecto | Cómo | Estado (2026-12-04, 09:10) |
+| Frente | Proyecto | Cómo | Estado (2026-12-04, 10:00) |
 | --- | --- | --- | --- |
 | Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story. Su seguimiento, «avisos por notice y tres arreglos», también (`1646cc6`) |
 | Storybook por sesión (`vista`, §4) | Este repo | Tarea `task_ccd4c5ee`, commit `1c53daa` | Probado y en main (`874a3fd`) |
@@ -384,15 +384,27 @@ Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La termina
 | Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | Card con 3 hijos, hecha y con commit; lista para integrar |
 | Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Con commit; lista para integrar |
 | Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar (5 archivos sin commit) |
-| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Lanzado a las 08:50 (lo programado para la madrugada no se disparó); en review, todavía sin cambios |
-| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | En curso desde las 08:50. Su encargo deja fuera el grupo; como el grupo es la misión (decidido el 2026-12-04), va en un encargo aparte |
+| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Lanzado a las 08:50 (lo programado para la madrugada no se disparó); bloqueado sin cambios, espera el sí de Carlos |
+| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | Con commit; listo para integrar |
+| Grupo: la misión dibujada (§5) | Este repo | Encargo | Lanzado a las 09:58: el grupo es la misión (decidido el 2026-12-04) |
 | Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | Commit a las 09:04 (`5cfdeae`, 8 archivos); listo para integrar |
-| Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | En curso desde las 08:50 |
+| Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | Con commit; listo para integrar |
 | Espacios y minimapa (§8, paso 5) | Este repo | Encargo | Commit a las 09:04 (`ccdc7ca`, 22 archivos); listo para integrar |
 
-La organizadora pasa revista cada 25 minutos (a las :09 y a las :34). Sigue los frentes, lanza lo que se desbloquea, pasa a `DESIGN.md` lo que decidan los encargos de diseño y solo le avisa a Carlos de lo que necesita su sí. Los encargos de diseño no tocan `DESIGN.md` ni este documento, para no chocar al integrar. Las rondas viven en la sesión de la organizadora: no corren si la máquina está suspendida o la sesión se cierra.
+La organizadora terminó el 2026-12-04 a las 10:00, cuando Carlos tomó los encargos, y sus rondas se apagaron. Los encargos de diseño no tocan `DESIGN.md` ni este documento, para no chocar al integrar.
 
-**Integrar todavía no lo puede hacer una sesión.** Las sesiones solo ven el estado de las ramas (`branches status`). Integra Carlos desde la app, y Titi cuando lleve la cola (decidido el 2026-12-04). En phantom-workspace y harness_engineer, Incorporaciones está activo: lo listo pasa por su cola y por `npm test`. En este repo no hay checks de integración configurados.
+**Queda sin dueño desde entonces** (antes lo lanzaban las rondas):
+
+- Destrabar la Cadena (`task_acc4ee51`) y dar el sí a Previews y a Pegar imágenes, en sus terminales.
+- Titi como única organizadora, con la cola de encargos, cuando entre la Cadena.
+- Las notas como contexto de su sesión, cuando entre el nodo de nota.
+- Propagar las skills cuando se integren: reinstalar el harness global, `phantom install --target claude --user` y un release de la app.
+- Limpiar los worktrees viejos de corridas con `phantom artifacts-prune --dry-run` y luego sin `--dry-run`, cuando la retención esté integrada y propagada.
+- Volver a medir el §13 cuando entren la cadena y la retención.
+- Pasar a `DESIGN.md` lo que decidieron los encargos de diseño, desde el MDX de cada patrón.
+- Decidir cómo llega el sistema de diseño a la app; después, la migración por partes y `phantom-mobile`.
+
+**Quién integra.** Carlos desde la app, o la sesión dueña de la rama cuando él se lo pide, siempre por el controlador (`branches integrate`, con sus checks). Las herramientas MCP de los agentes solo dan `branches status`. Cuando Titi lleve la cola (decidido el 2026-12-04), integrará ella. En phantom-workspace y harness_engineer, Incorporaciones está activo: lo listo pasa por su cola y por `npm test`. En este repo no hay checks de integración configurados.
 
 Faltaban en el primer lanzamiento y dependen de otro frente:
 
