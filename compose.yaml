@@ -21,6 +21,16 @@ services:
       lifecycle: persistent
       purpose: "Storybook dev del sistema de diseño"
 
+  vista:
+    extends: storybook
+    ports: !override
+      - target: 6006
+        host_ip: 127.0.0.1
+        app_protocol: http
+    x-phantom:
+      lifecycle: ephemeral
+      purpose: "Storybook de una sesión en un puerto libre; varias a la vez sin chocar"
+
   preview:
     profiles: ["preview"]
     build:

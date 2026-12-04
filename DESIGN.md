@@ -209,3 +209,4 @@ Decisión en el ADR 0008. Lo que cambia en la mesa:
 5. Después, moléculas y vistas.
 6. Phantom: referencias con `@` en el campo; decidir si `SessionRail` y `HoverCard` se retiran (la mesa ya no los monta) o si su filtro y el menú por fila pasan a la conversación; probar la voz con micrófono real.
 7. Sesiones: Markdown completo e imágenes en el hilo, xterm real en la vista de terminal, menú de la fila desde el registro de comandos, y que lo escrito sobreviva a salir de pantalla (hoy el nodo se desmonta).
+8. Lo que falta frente a la app y el harness, la prueba de la organizadora y el orden propuesto están en `docs/INVENTARIO.md` (2026-12-03).

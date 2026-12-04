@@ -18,5 +18,6 @@ npm run verify           # tokens:build + lint:css + typecheck
 ```sh
 docker build --target verify .                   # tokens + lint + typecheck
 docker compose up storybook                      # dev en http://127.0.0.1:6006
+docker compose up vista                          # Storybook de una sesión en un puerto libre del host (varias a la vez; la app detecta la URL)
 docker compose --profile preview up preview      # estático en http://127.0.0.1:6007
 ```
