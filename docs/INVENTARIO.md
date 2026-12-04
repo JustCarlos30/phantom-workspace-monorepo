@@ -245,3 +245,26 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 **`harness_engineer`:** una retención de artefactos que quite los worktrees de cada corrida (`git worktree remove` y `prune`).
 
 **Ahora mismo:** el `docker run` del puerto 6066 (`Storybook revisión visor`) sigue vivo, aunque su rama ya se integró.
+
+## 10. Experimentos (2026-12-04)
+
+Con el visto bueno de Carlos. Los datos salen del diario real del host; las pruebas en vivo se hicieron en el lienzo de este proyecto.
+
+- **Avisos** (1000 eventos, 48 h, 127 sesiones y cards en 5 proyectos):
+  - Si cada cambio avisara, serían 530 avisos, 11 por hora. 195 son idas y vueltas `review → working` de menos de 5 min, es decir, fines de turno.
+  - Con las reglas del §3 (20 s de asiento, uno por sesión, sube solo lo que no se resuelve abajo) quedan 19 interrupciones, 0,4 por hora. Con 60 s de asiento, 14.
+  - **Regla nueva.** «Te esperan» llegaría a 84 entradas, porque `review` nunca se limpia cuando una sesión se cierra. Hace falta que caduque: lo cerrado o integrado sale de la lista y pasa al resumen.
+  - **Regla nueva.** La misma sesión volvió a interrumpir 3 veces en menos de 10 min. Hace falta una pausa por sesión.
+  - El 39 % de los eventos trae un id por título.
+  - El host entregó 377 eventos a agentes, juntó 243, escaló 20 y dejó 44 sin destino. En este proyecto, el chat principal recibió 2 y escaló 14: nadie los atendió.
+- **Docker:**
+  - Hay 7 contenedores vivos. Los 5 de este proyecto vienen de worktrees cuyas ramas ya se integraron, y 4 de ellos sirven 0 historias: son vistas zombis que gastan unos 715 MB de RAM.
+  - Las imágenes comparten capas (cada una añade unos 2 MB), así que el disco no es el problema: lo son los contenedores que se quedan y los puertos inventados.
+- **Subdominios:**
+  - `*.localhost` resuelve sin configurar nada. Un proxy de prueba en un solo puerto (6100) enruta por subdominio, y el websocket de Vite conecta a través de él.
+  - El navegador de la app abre `8a588e2d.refactor.localhost:6100` con las 294 historias en la barra, pero la vista previa de Storybook rechaza un nombre distinto de `localhost` hasta configurar `allowedHosts` o `--host`. Falta probar ese ajuste.
+- **Navegador:** las dos vistas de agente nacieron en (0,0), una encima de la otra, y con el título «Preview · key», sin sesión.
+- **Verbos de Titi:**
+  - Funcionan `zone`, `move`, `rename`, `hide`, `comment`, `reply` y `resolve`.
+  - El host no comprueba el dueño al detener un proceso: cualquier terminal del proyecto puede detener cualquiera. Para Titi es poder; para un trabajador, un riesgo.
+  - Los servicios de compose de otro worktree no los puede bajar nadie más que su dueño.
