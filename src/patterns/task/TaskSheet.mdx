@@ -1,0 +1,63 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as TaskSheetStories from './TaskSheet.stories';
+
+<Meta of={TaskSheetStories} />
+
+<Title />
+
+## Propósito y estado
+
+La ficha humana de una tarea o card. Hoy solo existen el JSON de `phantom show ID` y el `.md` para agentes; esta ficha responde lo que una persona pregunta al abrir una tarea: **¿qué se pidió y por qué?**, **¿cómo está y qué hago si se paró?**, **¿cuánto gastó frente a su tope?** y **¿qué deberíamos recordar?** Responde a `docs/INVENTARIO.md` §11 (qué es una tarea, una card y su carril) y al ADR 0009 («la ficha de tarea» entra primero en la app nueva).
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Una plantilla, dos salidas
+
+- **`TaskDocument`** es el contenido: estático, sin estado, con lo plegable en `<details>` nativos.
+- **`TaskSheet`** lo pone en una hoja sobre la mesa, como `ReviewSheet`: barra con «Exportar HTML» y cerrar, Esc la recoge, copiar en cada comando y «Ver los cambios» abre la hoja de revisión (`onOpenReview`).
+- **`taskHtml`** (`exportHtml.tsx`) lo convierte en un `.html` autónomo: `renderToStaticMarkup` del mismo `TaskDocument` y el CSS que usa, sacado de las hojas cargadas (`collectCss`: tokens `--ph-*` de `:root` y `[data-*]`, las reglas que nombran sus clases y sus animaciones). Sin scripts ni recursos externos: se abre con doble clic y se manda. Las fuentes no van dentro; cae en las del sistema.
+
+## Datos: la forma real
+
+`model.ts` lee la salida de `phantom show ID` (recortada: sin `base`, procesos, rutas ni salidas), más `baseline-checks.json` del run y, en una card, `phantom show` de cada hijo. Todo lo demás se deriva sin React (`taskSheet(task)`), así la hoja y el `.html` no pueden decir cosas distintas. Los fixtures son tres tareas reales del 2026-12-04:
+
+| Fixture | Qué enseña |
+| --- | --- |
+| `blockedCard` | Card bloqueada: seis hijos verdes, `npm test` no terminaba ya en la base y la verificación conjunta la paró. |
+| `completedCard` | Card completada: un hijo espera a otro, juez a favor con ocho veredictos, publicada. |
+| `directTask` | Tarea directa: dos rondas con el juez entre medias. |
+| `repairedChild` | Un hijo suelto que falló dos checks en la primera ronda y pasó en la segunda. |
+
+## Qué dice y de dónde sale
+
+| Sección | Fuente | Regla |
+| --- | --- | --- |
+| Cabecera | `status`, `reason`, `contract.lane`, `contract.model`, `run.startedAt/endedAt` | El título es la primera frase del objetivo, sin paréntesis. Color solo en la marca de estado. |
+| Cómo destrabarla | `reason`, `cause`, `next`, checks que fallan | Solo si está bloqueada o falló. Va primero. `next` se parte en pasos, cada uno con su comando para copiar. Si el check ya fallaba en la base, se dice antes que nada: el fallo no es de la tarea. |
+| Objetivo | `contract.goal` | El porqué (procedencia y lo que sigue a la primera frase) y, plegado, el objetivo entero. |
+| Presupuesto | `run.tokensSpent` o la suma de `run.childTokens`; duración; `turns`, `tools`; `contract.budget` | Usado frente al tope. La barra va en tinta y solo se tiñe si pasa del tope. |
+| Checks | `contract.checks`, la última `run.evidence`, `baseline-checks.json` | Resultado, duración y cómo estaba en la base: «Pasaba», «Ya fallaba» o «Nuevo» (con `minNewPassedTests`, no existir en la base no es un fallo). Si falló y pasó en otra ronda, se dice. |
+| Fases | `run.timings.phases` | Con su hora. Las técnicas de menos de un segundo se omiten. «Hijos» lleva colgada la mini ficha de cada hijo: estado, hora, duración, tokens frente a su tope, checks y rondas; desplegada, objetivo, dependencias, presupuesto, checks y archivos. |
+| Juez | `run.judge` y los ítems de `judge.json` | Veredicto, resumen y cada ítem (objetivo, hijos, requisitos) con su evidencia plegada. |
+| Cambios | `run.result.changed` o, si la card no se integró, lo que entregó cada hijo | Aislados por hijo cuando no entraron en el conjunto; con muchos archivos, plegados por hijo. |
+| Alcance | `contract.scope` | Archivos que nadie tocó y tocados fuera del alcance. |
+| Para la memoria | Derivado (`findingsOf`) | Se propone, no se escribe solo. **Regla**: un check que ya fallaba en la base, hijos que corrieron con la base rota, ítems que el juez no dio por buenos. **Dato**: rondas de reparación, avisos de admisión, topes subidos (`budgetHistory`) y tokens por debajo del 20 % del tope. |
+
+## Accesibilidad
+
+- La hoja es un `Dialog` de React Aria nombrado por el título de la tarea; Esc y clic fuera la cierran.
+- Los plegables son `<details>`: teclado y lector de pantalla sin código propio, también en el `.html`.
+- Los checks son una tabla con encabezados de fila y columna y título oculto.
+- Las barras son decorativas: el dato va en texto («376 k de 2,6 M · 14 %»).
+- Animaciones de entrada y del chevron se apagan con `prefers-reduced-motion`.
+
+## Pendiente
+
+- Nacer del nodo de la tarea con la misma animación que `ReviewSheet` (hoy aparece con un fundido).
+- Leer los datos del host en vivo en lugar de fixtures: hace falta un endpoint que devuelva `phantom show` y los artefactos del run.
+- Que «Para la memoria» pueda mandar cada hallazgo a `memory_add` con un clic.
+
+<Stories />
