@@ -8,7 +8,7 @@ import styles from './ImageNode.module.css';
 
 export type ImageAction = 'open' | 'copy' | 'download' | 'send-to-owner' | 'go-owner' | 'detach' | 'close' | 'delete';
 
-export interface ImageNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLink' | 'threadsOpen' | 'onThreadsOpenChange' | 'activeThread'> {
+export interface ImageNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLink' | 'threadsOpen' | 'onThreadsOpenChange' | 'activeThread' | 'onAsk' | 'defaultAsking'> {
   image: ImageObject;
   detail?: CanvasDetail;
   /** Cambia el «por qué». */

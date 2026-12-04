@@ -276,3 +276,51 @@ export const linkedImage: ImageObject = {
   age: 'ayer',
   threads: [],
 };
+
+/* ---------- Preguntar ---------- */
+
+/** Respondida: la pregunta sobre la captura de la barra, con lo que se ve en ella. */
+export const askAnswered: NoteObject = {
+  id: 'ask-topbar',
+  kind: 'note',
+  updated: '1 min',
+  ask: {
+    question: '¿Por qué la rama se lee menos que el proyecto?',
+    state: 'answered',
+    about: { id: pastedImage.id, kind: 'image', title: pastedImage.source ?? 'Captura' },
+    by: 'Claude · haiku',
+  },
+  markdown: `La rama **sidebar** va en tinta 3 y a tamaño de apoyo, y el proyecto en tinta 1 y negrita: la diferencia es de dos pasos a la vez.
+
+- Subirla a tinta 2 basta para que se lea sin competir.
+- El chevron pesa lo mismo que el texto; si solo aparece al pasar, la rama gana aire.`,
+  threads: [],
+};
+
+/** Preguntando: el turno sobre la vista de la sesión sigue en marcha. */
+export const askAsking: NoteObject = {
+  id: 'ask-view',
+  kind: 'note',
+  updated: 'ahora',
+  ask: { question: '¿Qué estado enseña esta vista y por qué?', state: 'asking', about: { id: sessionView.id, kind: 'browser', title: sessionView.title } },
+  markdown: '',
+  threads: [],
+};
+
+/** Falló: el error del turno, tal cual. */
+export const askFailed: NoteObject = {
+  id: 'ask-group',
+  kind: 'note',
+  updated: '3 min',
+  ask: {
+    question: '¿Qué le falta a esta misión para integrarse?',
+    state: 'failed',
+    about: { id: 'g-lienzo', kind: 'group', title: 'Sesiones en el lienzo' },
+    reason: 'API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+  },
+  markdown: '',
+  threads: [],
+};
+
+/** Una respuesta ya colgada de una sesión: entra en su contexto como cualquier nota. */
+export const askAttached: NoteObject = { ...askAnswered, id: 'ask-topbar-attached', owner: owners.working };

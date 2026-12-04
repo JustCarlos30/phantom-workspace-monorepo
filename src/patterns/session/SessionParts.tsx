@@ -6,10 +6,18 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { Button as AriaButton, Disclosure, DisclosurePanel } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
+import { IconButton } from '../../components/IconButton/IconButton';
+import { StatusDot } from '../../components/Status/Status';
 import { Spinner } from '../../components/Spinner/Spinner';
 import { Titi } from '../../components/Titi/Titi';
 import type { CanvasDetail } from '../canvas/types';
 import {
+  ATTACHMENT_STAGE_TONE,
+  ATTACHMENT_STAGE_WORD,
+  ATTACHMENT_VIA_WORD,
+  attachmentDetail,
+  attachmentStage,
+  contextSummary,
   BLOCKER_CATEGORY_LABEL,
   changesLine,
   formatTokens,
@@ -564,6 +572,88 @@ export function SessionChangesStrip({ session }: { session: Session }) {
 }
 
 export { changesLine };
+
+/* ---------- Contexto ---------- */
+
+export interface ContextHandlers {
+  /** Quitar la pieza del contexto: deja de entregarse; el objeto sigue en el lienzo, suelto. */
+  onDetach?: (id: string) => void;
+  /** Volver a entregar lo que no llegó. */
+  onRedeliver?: (id: string) => void;
+  /** Ir al objeto en el lienzo. */
+  onReveal?: (id: string) => void;
+}
+
+/** Cómo se cuelga algo: lo mismo en la sección vacía y en la documentación. */
+export const ATTACH_HINT = 'Suelta una nota o imagen encima, pégala en el campo o escribe @ y su nombre.';
+
+/**
+ * La sección «Contexto»: lo colgado de la sesión, y por cada pieza qué recibió el agente y en qué turno, qué
+ * está pendiente y qué cambió desde que lo leyó. Se abre sola si algo no llegó.
+ */
+export function SessionContextStrip({ session, onDetach, onRedeliver, onReveal }: { session: Session } & ContextHandlers) {
+  const attachments = session.attachments;
+  if (!attachments) return null;
+  const summary = contextSummary(attachments);
+  return (
+    <Disclosure className={styles.progress} defaultExpanded={summary.failed > 0}>
+      <AriaButton slot="trigger" className={styles.progresshead}>
+        <Icon name="layers" size="sm" className={styles.stepicon} />
+        <span className={styles.progressline}>
+          Contexto <span className={styles.ctxsummary}>{attachments.length ? summary.line : 'nada colgado'}</span>
+        </span>
+        {summary.failed ? <Icon name="error" size="sm" className={styles.bad} /> : summary.unsent ? <StatusDot status="attention" /> : null}
+        <Icon name="chevron-right" size="sm" className={styles.chevron} />
+      </AriaButton>
+      <DisclosurePanel className={styles.progressbody}>
+        {attachments.length ? (
+          <ul className={styles.ctxlist} aria-label="Lo colgado de la sesión">
+            {attachments.map((attachment) => {
+              const stage = attachmentStage(attachment);
+              return (
+                <li key={attachment.id} className={styles.ctxitem} data-stage={stage}>
+                  <Icon name={attachment.kind === 'note' ? 'note' : 'image'} size="sm" className={styles.stepicon} />
+                  <div className={styles.ctxmain}>
+                    <p className={styles.ctxtitle}>
+                      {onReveal ? (
+                        <AriaButton className={styles.ctxlink} onPress={() => onReveal(attachment.id)} aria-label={`Ir a ${attachment.title} en el lienzo`}>
+                          {attachment.title}
+                        </AriaButton>
+                      ) : (
+                        attachment.title
+                      )}
+                    </p>
+                    <p className={styles.ctxmeta}>
+                      <span className={styles.ctxstage} data-tone={stage === 'failed' ? 'error' : undefined}>
+                        {stage === 'received' ? (
+                          <Icon name="check" size="sm" className={styles.stepicon} />
+                        ) : stage === 'failed' ? (
+                          <Icon name="error" size="sm" className={styles.bad} />
+                        ) : (
+                          <StatusDot status={ATTACHMENT_STAGE_TONE[stage]} live={stage === 'sending'} />
+                        )}
+                        {ATTACHMENT_STAGE_WORD[stage]}
+                      </span>
+                      <span>{attachmentDetail(attachment, session)}</span>
+                      <span>{ATTACHMENT_VIA_WORD[attachment.via]}</span>
+                    </p>
+                  </div>
+                  {stage === 'failed' ? (
+                    <Button size="sm" variant="secondary" onPress={() => onRedeliver?.(attachment.id)} aria-label={`Reintentar ${attachment.title}`}>
+                      Reintentar
+                    </Button>
+                  ) : null}
+                  <IconButton icon="x" size="sm" aria-label={`Quitar ${attachment.title} del contexto`} onPress={() => onDetach?.(attachment.id)} />
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+        <p className={styles.dim}>{ATTACH_HINT}</p>
+      </DisclosurePanel>
+    </Disclosure>
+  );
+}
 
 /* ---------- La decisión ---------- */
 

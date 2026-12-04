@@ -6,6 +6,7 @@ import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { StatusDot } from '../../components/Status/Status';
 import { cx } from '../../components/cx';
 import './canvas.tokens.css';
+import { ASK_MENU, AskField } from './ObjectNode';
 import { GROUP_TONE_LABEL, GROUP_TONES, groupSummary, type CanvasGroup, type GroupTone } from './group';
 import styles from './GroupNode.module.css';
 import type { CanvasDetail } from './types';
@@ -22,6 +23,8 @@ export interface GroupNodeProps extends Omit<ComponentProps<'div'>, 'children' |
   onTone?: (tone: GroupTone) => void;
   /** Quita el marco y deja sus objetos donde están: dejan de ser de la misión. */
   onUngroup?: () => void;
+  /** «Preguntar…» sobre la misión: un turno en solo lectura; la respuesta nace como nota colgada del grupo. */
+  onAsk?: (question: string) => void;
   /** Acciones de más en la cabecera (cerca). */
   actions?: ReactNode;
 }
@@ -56,9 +59,10 @@ function TitleField({ title, onDone }: { title: string; onDone: (value?: string)
  *
  * Estado: alpha.
  */
-export function GroupNode({ group, detail = 'near', selected, onToggle, onRename, onTone, onUngroup, actions, className, ...rest }: GroupNodeProps) {
+export function GroupNode({ group, detail = 'near', selected, onToggle, onRename, onTone, onUngroup, onAsk, actions, className, ...rest }: GroupNodeProps) {
   const titleId = useId();
   const [renaming, setRenaming] = useState(false);
+  const [asking, setAsking] = useState(false);
   const summary = groupSummary(group.members);
   const collapsed = group.collapsed === true;
 
@@ -73,6 +77,7 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
   const label = [group.title, summary.word, summary.contents, collapsed ? 'plegado' : null].filter(Boolean).join(', ');
 
   const items: MenuEntry[] = [
+    ...(onAsk ? [ASK_MENU] : []),
     {
       id: 'mission',
       items: [
@@ -91,7 +96,8 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
         items={items}
         onAction={(key) => {
           const id = String(key);
-          if (id === 'toggle') toggle();
+          if (id === 'ask') setAsking(true);
+          else if (id === 'toggle') toggle();
           else if (id === 'rename') setRenaming(true);
           else if (id === 'ungroup') onUngroup?.();
           else if (id.startsWith('tone:')) onTone?.(id.slice(5) as GroupTone);
@@ -116,6 +122,7 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
           toggle();
         }
         if (event.key === 'F2' && onRename) setRenaming(true);
+        if (event.key === '?' && onAsk && event.target === event.currentTarget) setAsking(true);
       }}
     >
       <div className={styles.titleline}>
@@ -164,6 +171,18 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
           <span className={styles.nextlabel}>Próximo</span>
           <span className={styles.nexttext}>{group.next}</span>
         </p>
+      ) : null}
+      {asking && onAsk && near ? (
+        <AskField
+          kind="group"
+          title={group.title}
+          className={styles.ask}
+          onCancel={() => setAsking(false)}
+          onAsk={(question) => {
+            setAsking(false);
+            onAsk(question);
+          }}
+        />
       ) : null}
     </header>
   );

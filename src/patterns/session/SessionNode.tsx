@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
+import { ListBox as AriaListBox, ListBoxItem as AriaListBoxItem, TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
@@ -13,6 +13,8 @@ import { NodeHead } from '../canvas/NodeHead';
 import type { CanvasDetail } from '../canvas/types';
 import {
   contextShare,
+  contextSummary,
+  type AttachmentVia,
   EFFORT_LABEL,
   formatTokens,
   lastSaid,
@@ -31,7 +33,20 @@ import {
   type SessionView,
 } from './model';
 import styles from './SessionNode.module.css';
-import { changesLine, OpenChangesContext, PlanTicks, progressLine, SessionChangesStrip, SessionDecision, SessionProgress, SessionThread, ticksOf, type DecisionHandlers } from './SessionParts';
+import {
+  changesLine,
+  OpenChangesContext,
+  PlanTicks,
+  progressLine,
+  SessionChangesStrip,
+  SessionContextStrip,
+  SessionDecision,
+  SessionProgress,
+  SessionThread,
+  ticksOf,
+  type ContextHandlers,
+  type DecisionHandlers,
+} from './SessionParts';
 
 /** Caja del nodo en unidades del plano. La misma en las tres bandas: al cruzar una, nada se mueve de sitio. */
 export const SESSION_NODE_SIZE = { width: 520, height: 660 } as const;
@@ -47,7 +62,14 @@ export interface SessionConfig {
   view?: SessionView;
 }
 
-export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'children' | 'onSelect'>, DecisionHandlers {
+/** Un objeto del lienzo que se puede colgar con `@`: lo que ofrece el campo al escribirlo. */
+export interface AttachableObject {
+  id: string;
+  kind: 'note' | 'image';
+  title: string;
+}
+
+export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'children' | 'onSelect'>, DecisionHandlers, ContextHandlers {
   session: Session;
   /** Banda de zoom del lienzo. */
   detail?: CanvasDetail;
@@ -78,7 +100,17 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
    * En la banda cercana ocupa el sitio de la franja de plan, que ya incluye.
    */
   tree?: ReactNode;
+  /** Notas e imágenes del lienzo que aún no cuelgan de esta sesión: las ofrece `@` en el campo. */
+  attachable?: readonly AttachableObject[];
+  /** Colgar un objeto: soltado encima, pegado en el campo o nombrado con `@`. */
+  onAttach?: (id: string, via: AttachVia) => void;
+  /** Un objeto está encima, a punto de soltarse: el nodo entero es la diana. */
+  dropping?: { kind: 'note' | 'image'; title: string };
+  /** Una imagen pegada en el campo: la app la pone en el lienzo junto a la sesión y la cuelga (`paste`). */
+  onPasteImage?: (file: File) => void;
 }
+
+type AttachVia = AttachmentVia;
 
 const PERMISSION_MODES: readonly PermissionMode[] = ['ask', 'auto', 'full'];
 const CHECK_WORD = { pending: 'pendiente', running: 'en curso', passed: 'pasado', failed: 'fallido' } as const;
@@ -105,8 +137,19 @@ function SessionComposer({
   onStop,
   onConfigure,
   onQueueRemove,
-}: Pick<SessionNodeProps, 'session' | 'listening' | 'transcript' | 'models' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove'> & { answering: boolean }) {
+  attachable,
+  onAttach,
+  onPasteImage,
+}: Pick<SessionNodeProps, 'session' | 'listening' | 'transcript' | 'models' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove' | 'attachable' | 'onAttach' | 'onPasteImage'> & { answering: boolean }) {
   const [draft, setDraft] = useState('');
+  /* `@` y lo que va detrás, al final de lo escrito: ofrece las notas e imágenes que encajan. */
+  const mention = listening ? null : draft.match(/(?:^|\s)@([^\s@]*)$/);
+  const query = (mention?.[1] ?? '').toLowerCase();
+  const matches = mention && attachable ? attachable.filter((item) => item.title.toLowerCase().includes(query)).slice(0, 5) : [];
+  const pick = (id: string) => {
+    onAttach?.(id, 'mention');
+    setDraft((value) => value.replace(/@[^\s@]*$/, '').trimEnd());
+  };
   const text = listening ? (transcript ?? '') : draft;
   const busy = session.running === true || session.compacting === true;
   const share = contextShare(session);
@@ -151,6 +194,16 @@ function SessionComposer({
           ))}
         </ul>
       ) : null}
+      {matches.length ? (
+        <AriaListBox className={styles.mentions} aria-label="Colgar de la sesión" selectionMode="none" onAction={(key) => pick(String(key))}>
+          {matches.map((item) => (
+            <AriaListBoxItem key={item.id} id={item.id} className={styles.mention} textValue={item.title}>
+              <Icon name={item.kind === 'note' ? 'note' : 'image'} size="sm" className={styles.stepicon} />
+              {item.title}
+            </AriaListBoxItem>
+          ))}
+        </AriaListBox>
+      ) : null}
       <div className={styles.field} data-listening={listening || undefined}>
         {listening ? <span className={styles.level} aria-hidden="true" /> : null}
         <AriaTextField
@@ -167,7 +220,16 @@ function SessionComposer({
             }
           }}
         >
-          <AriaTextArea className={styles.input} rows={text.includes('\n') || text.length > 56 ? 3 : 1} placeholder={placeholder} />
+          <AriaTextArea
+            className={styles.input}
+            onPaste={(event) => {
+              const file = Array.from(event.clipboardData.files).find((item) => item.type.startsWith('image/'));
+              if (file && onPasteImage) {
+                event.preventDefault();
+                onPasteImage(file);
+              }
+            }}
+            rows={text.includes('\n') || text.length > 56 ? 3 : 1} placeholder={placeholder} />
         </AriaTextField>
         {busy && !text.trim() ? (
           <IconButton icon="stop" variant="secondary" size="sm" aria-label="Detener la respuesta" onPress={onStop} />
@@ -302,6 +364,13 @@ export function SessionNode({
   onAction,
   actions,
   tree,
+  attachable,
+  onAttach,
+  onPasteImage,
+  dropping,
+  onDetach,
+  onRedeliver,
+  onReveal,
   className,
   ...rest
 }: SessionNodeProps) {
@@ -392,7 +461,7 @@ export function SessionNode({
             <p className={styles.nowmeta}>{line}</p>
           </section>
         ) : null}
-        {session.changes || session.queue?.length ? (
+        {session.changes || session.queue?.length || session.attachments?.length ? (
           <div className={styles.nowfacts}>
             {session.changes ? (
               <span>
@@ -403,6 +472,11 @@ export function SessionNode({
             {session.queue?.length ? (
               <span>
                 <Icon name="clock" size="lg" className={styles.stepicon} /> {session.queue.length} en espera
+              </span>
+            ) : null}
+            {session.attachments?.length ? (
+              <span>
+                <Icon name="layers" size="lg" className={styles.stepicon} /> {contextSummary(session.attachments).line}
               </span>
             ) : null}
           </div>
@@ -423,6 +497,7 @@ export function SessionNode({
           <SessionThread session={session} empty={fresh ? <Welcome session={session} providers={providers} onConfigure={onConfigure} /> : <p className={styles.dim}>Sin conversación todavía.</p>} />
         )}
         {state.kind !== 'review' ? <SessionChangesStrip session={session} /> : null}
+        <SessionContextStrip session={session} onDetach={onDetach} onRedeliver={onRedeliver} onReveal={onReveal} />
         <SessionDecision session={session} state={state} detail="near" pending={pending} {...handlers} />
         {session.view === 'chat' ? (
           <SessionComposer
@@ -441,6 +516,9 @@ export function SessionNode({
             onStop={onStop}
             onConfigure={onConfigure}
             onQueueRemove={onQueueRemove}
+            attachable={attachable}
+            onAttach={onAttach}
+            onPasteImage={onPasteImage}
           />
         ) : null}
       </OpenChangesContext.Provider>
@@ -470,6 +548,16 @@ export function SessionNode({
       {/* Te escucha: el vórtice de la voz recorre el canto del nodo. */}
       <VoiceAura variant="border" active={listening} className={styles.voice} />
       {body}
+      {dropping ? (
+        <div className={styles.dropzone} data-detail={detail} role="status">
+          <Icon name={dropping.kind === 'note' ? 'note' : 'image'} size="lg" />
+          <span>
+            Suelta para colgar «{dropping.title}»
+            <br />
+            entra en el contexto de {session.title}
+          </span>
+        </div>
+      ) : null}
     </article>
   );
 }

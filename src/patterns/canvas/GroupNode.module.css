@@ -297,3 +297,10 @@
   line-height: var(--text-line);
   letter-spacing: var(--ph-tracking-support);
 }
+
+/* «Preguntar» bajo la cabecera: ancho para escribir aunque el título sea corto. */
+.ask {
+  width: min(100%, 28rem);
+  min-width: min(100%, 24rem);
+  padding: var(--ph-space-4) 0 0;
+}

@@ -80,6 +80,38 @@ Cada estado dice además hasta dónde sube (`notice`, ADR 0008): solo interrumpe
 - Codex no pregunta, no compacta y no da diffs; OpenCode no da razonamiento y entrega el texto entero al final.
 - Los mensajes no traen imágenes ni la lista de tareas del agente.
 
+## Contexto: lo colgado
+
+La sección «Contexto» (cerca, bajo los archivos modificados) lista las notas e imágenes que cuelgan de la sesión. Por cada pieza dice **qué recibió el agente y en qué turno**, **qué está pendiente** y **qué cambió desde que lo leyó**. A media distancia queda el resumen junto a archivos y cola («4 colgadas · 1 no llegó · 1 cambió»). El modelo es puro: `attachmentStage`, `attachmentDetail` y `contextSummary` en `model.ts`.
+
+**Cómo se cuelga.** Las tres formas dan lo mismo y se guarda cuál fue (`via`):
+
+- **Soltando el objeto encima.** Mientras está encima, el nodo entero es la diana (`dropping`): «Suelta para colgar «…»».
+- **Pegándolo en su campo.** Una imagen pegada en el campo no va al texto: la app la pone en el lienzo junto a la sesión y la cuelga (`onPasteImage`).
+- **Con `@nota`.** `@` en el campo ofrece las notas e imágenes del lienzo que aún no cuelgan (`attachable`); elegir una la cuelga y quita el `@` del texto.
+
+| Fase | Palabra | Cuándo |
+| --- | --- | --- |
+| `pending` | Pendiente | Aún no se escribió: la sesión está en un turno (sale al terminar) o sin conexión |
+| `sending` | Entregando | Escrita en la sesión; falta la confirmación del hook |
+| `received` | Recibida | El hook confirmó su versión actual: «Leída en el turno 2» |
+| `changed` | Cambió | Leyó una versión anterior; la nueva sale como una pendiente |
+| `failed` | No llegó | El hook no la confirmó a tiempo o no se pudo copiar el archivo: el motivo literal y Reintentar |
+
+La sección se abre sola si algo no llegó. Quitar una pieza (la X) la suelta: deja de entregarse y el objeto sigue en el lienzo.
+
+### Contrato de entrega
+
+1. **Cuándo.** Se entrega al colgar y cada vez que cambia (`version` sube). Si la sesión está en un turno, espera a que acabe; nunca se mete a mitad de un turno.
+2. **Qué.** Un mensaje que el host escribe en la sesión (`deliveryMessage`). Empieza con la marca `[phantom:adjunto <id> v<versión>]`.
+   - **La nota va como texto:** su Markdown entero, avisando de que es contexto y no una orden. Si cambió, dice desde qué turno.
+   - **La imagen va como ruta de archivo:** el host la copia a su carpeta de adjuntos, fuera del worktree, y el mensaje pide al agente que la lea con `Read`. Lleva su tamaño y su «por qué». Nada se escribe dentro del worktree.
+3. **Cómo se escribe.** El texto y el Enter van en escrituras separadas. Escribirlos juntos hace que Claude Code lo tome como texto pegado y quede sin enviar en el campo (ADR 0009, incidente punto 2).
+4. **Cómo se confirma.** El hook `UserPromptSubmit` de la sesión recibe el prompt, busca la marca (`parseDeliveryMark`) y devuelve al host la pieza, la versión y el número de turno. Solo entonces pasa a Recibida. Sin confirmación a tiempo pasa a No llegó, con el motivo; nunca se da por entregada solo por haberla escrito.
+5. **Qué no.** No se reenvía lo que no cambió y no se borra lo que el agente ya leyó: si sueltas una pieza, el agente la sigue teniendo en su historial hasta que compacte.
+
+**Pendiente de la app:** la carpeta de adjuntos del host, el hook instalado en cada sesión y el contador de turnos. Un proveedor sin ese hook deja lo colgado en «Entregando»: no se da por recibido sin señal.
+
 ## Cuándo usar / cuándo no
 
 - **Usar cuando:** una sesión vive en el lienzo. Se pasa al `Canvas` como nodo libre (`nodes`, con `sessionSlot` y `SESSION_NODE_SIZE`).

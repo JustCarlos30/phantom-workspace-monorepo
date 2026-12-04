@@ -4,10 +4,11 @@ import { SESSION_NODE_SIZE, SessionNode } from '../session/SessionNode';
 import * as sessions from '../session/fixtures';
 import { BrowserNode, PreviewRow } from './BrowserNode';
 import { CompareNode } from './CompareNode';
+import { GroupNode } from './GroupNode';
 import { ImageNode, imageNodeSize } from './ImageNode';
 import { NoteNode } from './NoteNode';
 import * as fx from './objectFixtures';
-import { OBJECT_NODE_SIZE, placeBeside, type BrowserObject, type Box, type CommentThread } from './objects';
+import { askNote, OBJECT_NODE_SIZE, placeBeside, settleAsk, type BrowserObject, type Box, type CommentThread, type NoteObject } from './objects';
 import { OwnerLine } from './OwnerLine';
 import type { CanvasDetail } from './types';
 
@@ -290,6 +291,138 @@ export const OnCanvas: Story = {
             <ImageNode image={fx.pastedImage} detail="far" />
           </div>
         </div>
+      </div>
+    );
+  },
+};
+
+/* ---------- Preguntar ---------- */
+
+/**
+ * Las tres fases de una respuesta: preguntando, respondida y falló. La respuesta se titula con su pregunta,
+ * dice sobre qué objeto se hizo y es una nota más: la última ya cuelga de una sesión y entra en su contexto.
+ */
+export const AskStates: Story = {
+  render: () => (
+    <div style={row}>
+      {[fx.askAsking, fx.askAnswered, fx.askFailed, fx.askAttached].map((note) => (
+        <Plane key={note.id} size={OBJECT_NODE_SIZE.note} zoom={0.8}>
+          <NoteNode note={note} />
+        </Plane>
+      ))}
+    </div>
+  ),
+};
+
+/** Desde lejos, una respuesta se reconoce por su pregunta y su fase. */
+export const AskFar: Story = {
+  render: () => (
+    <div style={row}>
+      {[fx.askAsking, fx.askAnswered, fx.askFailed].map((note) => (
+        <Plane key={note.id} size={OBJECT_NODE_SIZE.note} zoom={ZOOM.far}>
+          <NoteNode note={note} detail="far" />
+        </Plane>
+      ))}
+    </div>
+  ),
+};
+
+/** El campo abierto bajo la cabecera: «Preguntar…» del menú, o `?` con el objeto enfocado. */
+export const AskField: Story = {
+  render: () => (
+    <Plane size={imageNodeSize(fx.pastedImage)} zoom={1}>
+      <ImageNode image={fx.pastedImage} defaultAsking onAsk={() => undefined} />
+    </Plane>
+  ),
+};
+
+/**
+ * Preguntar sobre una imagen, de punta a punta: «Preguntar…» en su menú, escribe y `Enter`. La nota nace a su
+ * derecha en «Preguntando» con la línea hasta la imagen y, al llegar el turno, queda respondida. Una
+ * pregunta que contenga «falla» enseña el fallo y «Volver a preguntar».
+ */
+export const AskFlow: Story = {
+  parameters: { layout: 'fullscreen' },
+  render: function Render() {
+    const zoom = 0.8;
+    const image: Box = { x: 32, y: 32, ...imageNodeSize(fx.pastedImage) };
+    const [answers, setAnswers] = useState<NoteObject[]>([]);
+    const about = { id: fx.pastedImage.id, kind: 'image' as const, title: fx.pastedImage.source ?? 'Captura' };
+    const settle = (id: string, question: string) =>
+      window.setTimeout(
+        () =>
+          setAnswers((list) =>
+            list.map((note) =>
+              note.id === id
+                ? settleAsk(note, /falla/i.test(question) ? { error: fx.askFailed.ask?.reason ?? 'El turno falló' } : { answer: fx.askAnswered.markdown, by: 'Claude · haiku' })
+                : note,
+            ),
+          ),
+        1600,
+      );
+    const ask = (question: string) => {
+      const id = `ask-${Date.now()}`;
+      setAnswers((list) => [...list, askNote(id, question, about)]);
+      settle(id, question);
+    };
+    const boxes: Box[] = [];
+    for (const _ of answers) boxes.push(placeBeside(image, OBJECT_NODE_SIZE.note, boxes));
+    const at = (box: Box): CSSProperties => ({ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height });
+    return (
+      <div style={{ width: '100%', height: '100vh', overflow: 'auto', background: 'var(--ph-canvas)' }}>
+        <div style={{ position: 'relative', width: 1800, height: 1600, transform: `scale(${zoom})`, transformOrigin: '0 0' }}>
+          {boxes.map((box, index) => (
+            <OwnerLine key={answers[index]?.id} from={box} to={image} mode="hover" />
+          ))}
+          <div style={at(image)}>
+            <ImageNode image={fx.pastedImage} onAsk={ask} />
+          </div>
+          {answers.map((note, index) => {
+            const box = boxes[index];
+            return box ? (
+              <div key={note.id} style={at(box)}>
+                <NoteNode
+                  note={note}
+                  onAction={(action) => {
+                    if (action === 'retry-ask' && note.ask) {
+                      setAnswers((list) => list.map((n) => (n.id === note.id && n.ask ? { ...n, ask: { ...n.ask, state: 'asking', reason: undefined } } : n)));
+                      settle(note.id, note.ask.question.replace(/falla/gi, ''));
+                    }
+                  }}
+                />
+              </div>
+            ) : null;
+          })}
+        </div>
+      </div>
+    );
+  },
+};
+
+/** También sobre un grupo: «Preguntar…» en el menú de la misión y el campo bajo su cabecera. */
+export const AskGroup: Story = {
+  render: function Render() {
+    const [asked, setAsked] = useState<string>();
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 32 }}>
+        <div style={{ position: 'relative', width: 720, height: 220 }}>
+          <GroupNode
+            style={{ position: 'absolute', inset: 0 }}
+            group={{
+              id: 'g-lienzo',
+              title: 'Sesiones en el lienzo',
+              tone: 'blue',
+              x: 0,
+              y: 0,
+              width: 720,
+              height: 220,
+              members: [sessions.working, sessions.coordinating, sessions.failed].map((session) => ({ id: session.id, kind: 'session' as const, title: session.title })),
+              next: 'Integrar con el sí de Carlos',
+            }}
+            onAsk={setAsked}
+          />
+        </div>
+        {asked ? <p style={{ margin: 0, color: 'var(--ph-ink-2)', font: 'var(--ph-type-support)' }}>Preguntado: «{asked}». La respuesta nace como nota junto al grupo.</p> : null}
       </div>
     );
   },

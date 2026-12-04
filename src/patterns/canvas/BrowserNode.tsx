@@ -13,7 +13,7 @@ import styles from './BrowserNode.module.css';
 
 export type BrowserAction = 'open-external' | 'copy-url' | 'compare' | 'sleep' | 'wake' | 'go-owner' | 'retry' | 'log' | 'close';
 
-export interface BrowserNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLink' | 'threadsOpen' | 'onThreadsOpenChange' | 'activeThread'> {
+export interface BrowserNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLink' | 'threadsOpen' | 'onThreadsOpenChange' | 'activeThread' | 'onAsk' | 'defaultAsking'> {
   browser: BrowserObject;
   detail?: CanvasDetail;
   onNavigate?: (url: string) => void;
