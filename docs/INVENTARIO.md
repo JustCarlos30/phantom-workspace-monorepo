@@ -374,23 +374,25 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 
 Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La terminal «Organizadora · plan del inventario» lleva el plan, y sus etapas están en la tira de fases. Estos frentes corren en paralelo, cada uno en su propia terminal:
 
-| Frente | Proyecto | Cómo | Estado (2026-12-04, 08:50) |
+| Frente | Proyecto | Cómo | Estado (2026-12-04, 09:10) |
 | --- | --- | --- | --- |
-| Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story. Su seguimiento, «avisos por notice y tres arreglos» (`52712f4`), está listo para integrar |
+| Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story. Su seguimiento, «avisos por notice y tres arreglos», también (`1646cc6`) |
 | Storybook por sesión (`vista`, §4) | Este repo | Tarea `task_ccd4c5ee`, commit `1c53daa` | Probado y en main (`874a3fd`) |
 | Cadena de sesiones y avisos (§1 y §3) | phantom-workspace | Encargo «Cadena de sesiones y avisos» | Bloqueada desde las 00:36: la verificación conjunta (suite y build) falló al juntar los 6 hijos, y las entregas siguen aisladas. Su sesión no la ha retomado |
 | Previews por sesión (§4) | phantom-workspace | Encargo «Previews: un Docker por proyecto y una vista por sesión» | Espera el sí de Carlos; todavía sin tarea |
-| Arreglos sueltos (§9) | phantom-workspace | Encargo «Arreglos sueltos: zonas, review, arrange y dueño de procesos» | Card con 4 hijos, hecha en 2 min 37 s; lista para integrar |
+| Arreglos sueltos (§9) | phantom-workspace | Encargo «Arreglos sueltos: zonas, review, arrange y dueño de procesos» | Card con 4 hijos, hecha en 2 min 37 s; lista para integrar (9 archivos sin commit) |
 | Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | Card con 3 hijos, hecha y con commit; lista para integrar |
 | Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Con commit; lista para integrar |
-| Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar |
-| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | En curso desde las 08:50. Lo programado para la madrugada no se disparó |
-| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | En curso desde las 08:50. El grupo espera a que Carlos decida si zonas y misiones son lo mismo |
-| Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | En curso desde las 08:50 |
+| Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar (5 archivos sin commit) |
+| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Lanzado a las 08:50 (lo programado para la madrugada no se disparó); en review, todavía sin cambios |
+| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | En curso desde las 08:50. Su encargo deja fuera el grupo; como el grupo es la misión (decidido el 2026-12-04), va en un encargo aparte |
+| Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | Commit a las 09:04 (`5cfdeae`, 8 archivos); listo para integrar |
 | Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | En curso desde las 08:50 |
-| Espacios y minimapa (§8, paso 5) | Este repo | Encargo | En curso desde las 08:50 |
+| Espacios y minimapa (§8, paso 5) | Este repo | Encargo | Commit a las 09:04 (`ccdc7ca`, 22 archivos); listo para integrar |
 
 La organizadora pasa revista cada 25 minutos (a las :09 y a las :34). Sigue los frentes, lanza lo que se desbloquea, pasa a `DESIGN.md` lo que decidan los encargos de diseño y solo le avisa a Carlos de lo que necesita su sí. Los encargos de diseño no tocan `DESIGN.md` ni este documento, para no chocar al integrar. Las rondas viven en la sesión de la organizadora: no corren si la máquina está suspendida o la sesión se cierra.
+
+**Integrar todavía no lo puede hacer una sesión.** Las sesiones solo ven el estado de las ramas (`branches status`). Integra Carlos desde la app, y Titi cuando lleve la cola (decidido el 2026-12-04). En phantom-workspace y harness_engineer, Incorporaciones está activo: lo listo pasa por su cola y por `npm test`. En este repo no hay checks de integración configurados.
 
 Faltaban en el primer lanzamiento y dependen de otro frente:
 
@@ -404,7 +406,7 @@ Faltaban en el primer lanzamiento y dependen de otro frente:
 
 Después, en orden:
 
-1. Integrar con el sí de Carlos. En este repo ya entraron esta rama y «Titi organiza».
+1. Integrar con el sí de Carlos. En este repo ya entraron esta rama, «Titi organiza» y su seguimiento.
 2. Propagar las skills: reinstalar el harness y sacar un release de la app.
 3. Los objetos del lienzo, Ajustes, Espacios y minimapa, en paralelo con `env up vista`: en curso desde las 08:50.
 4. El árbol de subdelegación: en curso desde las 08:50, junto con el paso 3.
