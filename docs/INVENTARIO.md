@@ -378,13 +378,13 @@ Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La termina
 | --- | --- | --- | --- |
 | Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story. Su seguimiento, «avisos por notice y tres arreglos», también (`1646cc6`) |
 | Storybook por sesión (`vista`, §4) | Este repo | Tarea `task_ccd4c5ee`, commit `1c53daa` | Probado y en main (`874a3fd`) |
-| Cadena de sesiones y avisos (§1 y §3) | phantom-workspace | Encargo «Cadena de sesiones y avisos» | Bloqueada desde las 00:36: la verificación conjunta (suite y build) falló al juntar los 6 hijos, y las entregas siguen aisladas. Su sesión no la ha retomado |
-| Previews por sesión (§4) | phantom-workspace | Encargo «Previews: un Docker por proyecto y una vista por sesión» | Espera el sí de Carlos; todavía sin tarea |
-| Arreglos sueltos (§9) | phantom-workspace | Encargo «Arreglos sueltos: zonas, review, arrange y dueño de procesos» | Card con 4 hijos, hecha en 2 min 37 s; lista para integrar (9 archivos sin commit) |
-| Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | Card con 3 hijos, hecha y con commit; lista para integrar |
-| Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Con commit; lista para integrar |
-| Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar (5 archivos sin commit) |
-| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Lanzado a las 08:50 (lo programado para la madrugada no se disparó); bloqueado sin cambios, espera el sí de Carlos |
+| Cadena de sesiones y avisos (§1 y §3) | phantom-workspace | Encargo «Cadena de sesiones y avisos» | Bloqueada: falló su verificación conjunta, probablemente por la prueba inestable `test/video-review.test.mjs:84`, que falló y pasó al reintentar otra integración. Basta con volver a verificar desde su terminal |
+| Previews por sesión (§4) | phantom-workspace | Encargo «Previews: un Docker por proyecto y una vista por sesión» | Atorada desde las 00:10 en «Leyendo encargo»; casi seguro espera un permiso para leer fuera de su carpeta |
+| Arreglos sueltos (§9) | phantom-workspace | Encargo «Arreglos sueltos: zonas, review, arrange y dueño de procesos» | En main (`ec33182`), integrada desde la organizadora |
+| Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | En main del harness (`405b8b8`), integrada desde la organizadora |
+| Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | En main del harness (`314f681`) |
+| Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | En main (`ee845de`) |
+| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Bloqueada como la Cadena: falló su verificación conjunta (`task_bfaec9f5`) |
 | Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | En main (`e251f47`), con la cabecera común `NodeHead` (`9370f87`) |
 | Grupo: la misión dibujada (§5) | Este repo | Encargo | En main (`72239ab`): el grupo es la misión (decidido el 2026-12-04) |
 | Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | En main (`fe976a9`) |
@@ -395,16 +395,17 @@ La organizadora terminó el 2026-12-04 a las 10:00, cuando Carlos tomó los enca
 
 **Queda sin dueño desde entonces** (antes lo lanzaban las rondas):
 
-- Destrabar la Cadena (`task_acc4ee51`) y dar el sí a Previews y a Pegar imágenes, en sus terminales.
+- Pedirles a la Cadena (`task_acc4ee51`) y a Pegar imágenes (`task_bfaec9f5`) que vuelvan a verificar, y aprobarle a Previews su permiso, en sus terminales de phantom-workspace. Desde otro proyecto todavía no se le puede contestar a una sesión: eso lo trae Titi como única organizadora.
+- La prueba inestable de revisión de video: encargada a phantom-workspace el 2026-12-04 a las 10:50.
 - Titi como única organizadora, con la cola de encargos, cuando entre la Cadena.
 - Las notas como contexto de su sesión, en la app: el nodo de nota ya está en main.
-- Propagar las skills cuando se integren: reinstalar el harness global, `phantom install --target claude --user` y un release de la app.
-- Limpiar los worktrees viejos de corridas con `phantom artifacts-prune --dry-run` y luego sin `--dry-run`, cuando la retención esté integrada y propagada.
+- Propagar las skills, ya integradas en los dos repos: reinstalar el harness global, `phantom install --target claude --user` y un release de la app.
+- Limpiar los worktrees viejos de corridas con `phantom artifacts-prune --dry-run` y luego sin `--dry-run`, cuando se propague la retención, que ya está en main del harness.
 - Volver a medir el §13 cuando entren la cadena y la retención.
 - Pasar a `DESIGN.md` lo que decidieron los encargos de diseño, desde el MDX de cada patrón.
 - Decidir cómo llega el sistema de diseño a la app; después, la migración por partes y `phantom-mobile`.
 
-**Quién integra.** Carlos desde la app, o la sesión dueña de la rama cuando él se lo pide, siempre por el controlador (`branches integrate`, con sus checks). Las herramientas MCP de los agentes solo dan `branches status`. Cuando Titi lleve la cola (decidido el 2026-12-04), integrará ella. En phantom-workspace y harness_engineer, Incorporaciones está activo: lo listo pasa por su cola y por `npm test`. En este repo no hay checks de integración configurados.
+**Quién integra.** Carlos desde la app, o una sesión cuando él se lo pide, siempre por el controlador (`branches integrate`, con sus checks). Las herramientas MCP de los agentes solo dan `branches status`, pero el controlador acepta la llamada desde la terminal: el 2026-12-04 la organizadora integró desde aquí las ramas de la app y del harness, con `npm test`. Cuando Titi lleve la cola (decidido el 2026-12-04), integrará ella. En phantom-workspace y harness_engineer, Incorporaciones está activo: lo listo pasa por su cola y por `npm test`. En este repo no hay checks de integración configurados.
 
 Faltaban en el primer lanzamiento y dependen de otro frente:
 
