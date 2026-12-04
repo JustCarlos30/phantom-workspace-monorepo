@@ -31,9 +31,14 @@ export interface PhantomStep {
   revealable?: boolean;
 }
 
-/** Un aviso: algo se bloqueó y te necesita. Se muestra la cosa (quién, qué pide, cómo se resuelve), no la cuenta. */
+/** Un aviso: algo te espera. Se muestra la cosa (quién, qué pide, cómo se resuelve), no la cuenta. */
 export interface PhantomAlert {
   id: string;
+  /**
+   * Hasta dónde sube (`SessionNotice`, ADR 0008). `interrupt`: lo bloquea y solo tú lo destrabas; sale en la
+   * línea. `waits`: espera en «Te esperan» sin salir en la línea. Por defecto, `interrupt`.
+   */
+  notice?: 'interrupt' | 'waits';
   /** Sesión que se bloqueó. */
   sessionId: string;
   title: string;
@@ -81,7 +86,10 @@ export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
   defaultOpen?: boolean;
   /** Ánimo de Titi. Por defecto sale de lo que hay: trabajando si responde, atento si algo te espera. */
   mood?: TitiMood;
-  /** Lo que te espera, lo más urgente primero. El primero va al frente; el resto asoma detrás. */
+  /**
+   * Lo que te espera, lo más urgente primero. Todo va a «Te esperan»; a la línea solo suben los que
+   * interrumpen (`notice: 'interrupt'`): el primero al frente y el resto en `+N`.
+   */
   alerts?: readonly PhantomAlert[];
   /** La conversación entera. */
   turns?: readonly PhantomTurn[];
@@ -348,8 +356,10 @@ export function Phantom({
 
   const from = focusId ? turns.findIndex((turn) => turn.id === focusId) : -1;
   const exchange = from >= 0 ? turns.slice(from) : null;
-  const hasLine = !open && (exchange != null || alerts.length > 0);
-  const face: TitiMood = mood ?? (listening || alerts.length > 0 ? 'attention' : busy ? 'working' : 'idle');
+  /* Solo interrumpe lo que bloquea: lo que espera sin interrumpir se ve al abrir, en «Te esperan». */
+  const interrupts = alerts.filter((alert) => (alert.notice ?? 'interrupt') === 'interrupt');
+  const hasLine = !open && (exchange != null || interrupts.length > 0);
+  const face: TitiMood = mood ?? (listening || interrupts.length > 0 ? 'attention' : busy ? 'working' : 'idle');
   const talk = commandOf('voice.toggle');
   const filled = groups.filter((group) => group.rows.length > 0);
 
@@ -421,8 +431,8 @@ export function Phantom({
             ) : (
               hasLine && (
                 <Line
-                  alert={alerts[0]}
-                  more={alerts.length - 1}
+                  alert={interrupts[0]}
+                  more={interrupts.length - 1}
                   exchange={exchange}
                   busy={busy}
                   onAlert={onAlert}
