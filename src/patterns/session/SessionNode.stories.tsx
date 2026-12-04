@@ -20,6 +20,11 @@ const SESSIONS = {
   review: fixtures.review,
   finished: fixtures.finished,
   stalled: fixtures.stalled,
+  idle: fixtures.idle,
+  loop: fixtures.loop,
+  awaitingTask: fixtures.awaitingTask,
+  awaitingProcess: fixtures.awaitingProcess,
+  pendingClose: fixtures.pendingClose,
   compacting: fixtures.compacting,
   offline: fixtures.offline,
   terminal: fixtures.terminal,
@@ -121,6 +126,18 @@ export const Review: Story = { args: { state: 'review' } };
 /** Terminó sin nada pendiente: neutro, sin amarillo. */
 export const Finished: Story = { args: { state: 'finished' } };
 /** La misma caja con la vista de terminal. */
+/** Su turno terminó y espera a la tarea que delegó (ADR 0008). */
+export const AwaitingTask: Story = { args: { state: 'awaitingTask' } };
+
+/** Quieta dentro del tope: «Sin actividad», no sube. */
+export const Idle: Story = { args: { state: 'idle' } };
+
+/** El harness sospecha un bucle. */
+export const Loop: Story = { args: { state: 'loop' } };
+
+/** Dejó deberes: va al resumen de Titi. */
+export const PendingClose: Story = { args: { state: 'pendingClose' } };
+
 export const Terminal: Story = { args: { state: 'terminal' } };
 /** Claude en una terminal que pregunta en pantalla: se responde desde el nodo. */
 export const TerminalAsking: Story = { args: { state: 'terminalAsking' } };

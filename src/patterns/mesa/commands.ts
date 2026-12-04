@@ -23,6 +23,21 @@ export interface CommandContext {
   session?: { id: string; status: StatusKey };
 }
 
+/**
+ * Cuánto hace Titi por su cuenta con un comando (ADR 0008). `view`: solo lo enseña. `suggest`: lo propone
+ * con vista previa (`--dry-run`) y aplicarlo pide tu sí. `ask`: lo prepara y espera tu sí, porque gasta,
+ * corta o destruye. `auto`: lo hace sola y lo cuenta en el resumen. Lo pulsas tú: siempre se ejecuta.
+ */
+export type CommandAutonomy = 'view' | 'suggest' | 'ask' | 'auto';
+
+/** Los cuatro niveles en la interfaz, de menos a más autonomía. */
+export const AUTONOMY_LABEL: Record<CommandAutonomy, string> = {
+  view: 'Ver',
+  suggest: 'Sugerir',
+  ask: 'Con tu sí',
+  auto: 'Sola',
+};
+
 export interface CommandSpec {
   label: string;
   icon?: IconName;
@@ -35,8 +50,10 @@ export interface CommandSpec {
   tone?: MenuItemTone;
   /** Sin él, vale siempre. */
   when?: (ctx: CommandContext) => boolean;
-  /** Destruye o corta algo: Phantom no lo ejecuta sin tu aprobación. */
-  confirm?: boolean;
+  /** Qué hace Titi sin preguntarte. Sin él, `auto`. Generaliza el antiguo `confirm: true` (= `ask`). */
+  autonomy?: CommandAutonomy;
+  /** La herramienta real que lo ejecuta («canvas arrange --zones»): para el ADR y la ayuda, no para la vista. */
+  tool?: string;
 }
 
 const running = (ctx: CommandContext) => ctx.session?.status === 'working' || ctx.session?.status === 'attention';
@@ -58,7 +75,7 @@ export const COMMANDS = {
   'voice.toggle': { label: 'Hablar con Phantom', shortcut: 'V', surfaces: [] },
 
   'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
-  'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, confirm: true },
+  'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, autonomy: 'ask', tool: 'session.stop' },
   'session.resume': {
     label: 'Reanudar',
     icon: 'play',
@@ -66,7 +83,18 @@ export const COMMANDS = {
     when: (ctx) => hasSession(ctx) && !running(ctx),
   },
   'session.rename': { label: 'Renombrar', icon: 'edit', surfaces: ['row-menu'], when: hasSession },
-  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession, confirm: true },
+  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession, autonomy: 'ask', tool: 'session.archive' },
+
+  /* Organizar: los verbos de Titi (ADR 0008). Sin superficie: los pinta Phantom como pasos, con su nivel. */
+  'canvas.arrange': { label: 'Agrupar', icon: 'layers', surfaces: [], autonomy: 'suggest', tool: 'canvas arrange --zones' },
+  'canvas.zone': { label: 'Marcar zona', icon: 'layers', surfaces: [], autonomy: 'auto', tool: 'canvas zone' },
+  'canvas.hide': { label: 'Ocultar', icon: 'eye', surfaces: [], autonomy: 'auto', tool: 'canvas hide / show' },
+  'comment.resolve': { label: 'Cerrar comentario', icon: 'check', surfaces: [], autonomy: 'auto', tool: 'canvas reply / resolve' },
+  'comment.assign': { label: 'Encargar arreglo', icon: 'edit', surfaces: [], autonomy: 'ask', tool: 'canvas review' },
+  'task.handoff': { label: 'Encargar', icon: 'external', surfaces: [], autonomy: 'ask', tool: 'agent handoff · phantom create / run' },
+  'process.stop': { label: 'Cerrar', icon: 'stop', surfaces: [], autonomy: 'ask', tool: 'agent stop' },
+  'branch.clean': { label: 'Quitar ramas integradas', icon: 'trash', surfaces: [], autonomy: 'auto', tool: 'branches clean' },
+  'branch.integrate': { label: 'Integrar', icon: 'check', surfaces: [], autonomy: 'ask', tool: 'agent merge · branches integrate' },
 } as const satisfies Record<string, CommandSpec>;
 
 export type CommandId = keyof typeof COMMANDS;
@@ -94,6 +122,12 @@ void shortcutsAreUnique;
 export const commandIds = Object.keys(COMMANDS) as CommandId[];
 
 export const commandOf = (id: CommandId): Command => ({ id, ...(COMMANDS[id] as CommandSpec) });
+
+/** El nivel de un comando: lo que Titi hace sin ti. */
+export const autonomyOf = (id: CommandId): CommandAutonomy => (COMMANDS[id] as CommandSpec).autonomy ?? 'auto';
+
+/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). */
+export const needsApproval = (id: CommandId) => autonomyOf(id) !== 'auto';
 
 /** Los comandos de una superficie que valen en este momento, en el orden del registro. */
 export function commandsFor(surface: CommandSurface, ctx: CommandContext = {}): Command[] {
