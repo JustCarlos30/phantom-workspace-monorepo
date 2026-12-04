@@ -603,7 +603,8 @@ const missingPackage = /ERR_MODULE_NOT_FOUND|Cannot find package 'jsonc-parser'/
 test('los checks de hijos y de integración importan una dependencia real enlazada sin alterar snapshots ni el origen', async t => {
   const f = await coordinationFixture(t), modules = await withDependencyChecks(f), manifest = path.join(modules, 'jsonc-parser', 'package.json');
   const base = await snapshot(f.root), before = await readFile(manifest, 'utf8'), task = f.store.create(f.spec);
-  const result = await executeCoordinated(f.store, task.id, options(f));
+  const links = [];
+  const result = await executeCoordinated(f.store, task.id, options(f, { start: async child => { links.push(await readlink(path.join(child.contract.workspace, 'node_modules'))); } }));
   assert.equal(result.status, 'completed', result.reason);
   const run = f.store.run(result.latestRun), read = async name => JSON.parse(await readFile(path.join(run.artifacts, name), 'utf8'));
   assert.equal(run.children.length, 2);
@@ -611,12 +612,12 @@ test('los checks de hijos y de integración importan una dependencia real enlaza
     const task = f.store.task(link.taskId), child = f.store.run(task.latestRun), proof = child.evidence.at(-1).checks[0];
     assert.equal(proof.passed, true); assert.equal(proof.exitCode, 0); assert.match(proof.stdout, marker);
     assert.equal(child.base.index, base.index); assert.equal(child.base.revision, base.revision);
-    assert.equal(await readlink(path.join(task.contract.workspace, 'node_modules')), await realpath(modules));
   }
+  assert.deepEqual(links, [await realpath(modules), await realpath(modules)]);
   const baseline = await read('baseline-checks.json');
   assert.equal(baseline[0].passed, false); assert.match(baseline[0].stdout, marker, 'La importación ya se ejecutaba en la base, antes de delegar');
   for (const proof of [(await read('integration-checks.json')).checks[0], (await read('verification-0.json')).checks[0]]) { assert.equal(proof.passed, true); assert.match(proof.stdout, marker); }
-  assert.equal(await readlink(path.join(run.artifacts, 'workspaces', 'integration', 'node_modules')), await realpath(modules));
+  await assert.rejects(access(path.join(run.artifacts, 'workspaces', 'integration')), { code: 'ENOENT' });
   const final = await snapshot(f.root);
   assert.equal(final.index, base.index); assert.equal(final.revision, base.revision); assert.equal(run.result.snapshot, final.hash);
   assert.equal(await readFile(manifest, 'utf8'), before); assert.equal((await lstat(path.join(f.root, 'node_modules'))).isSymbolicLink(), true);

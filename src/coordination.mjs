@@ -7,6 +7,7 @@ import { planReuse, assertDelivery as assertDeliveryState, receiptOf } from './c
 import { prepareContext, deliveryFor, withoutBodies } from './delegation-context.mjs';
 import { check, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
+import { retireRunWorktrees, TERMINAL_TASK } from './retention.mjs';
 import { SkillSession } from './skills.mjs';
 import { modelRef } from './opencode.mjs';
 import { responsePolicy, encodeContext } from './communication.mjs';
@@ -44,6 +45,14 @@ export async function executeCoordinated(store, taskId, options) {
   let parentSkills, initialFiles, integrationRoot, sharedContext = null, published = false;
   let baseline = [];
   const save = async (name, value) => { const file = path.join(directory, name); await writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 }); return file; };
+  const retire = async mode => {
+    try {
+      const results = await retireRunWorktrees(directory, mode);
+      store.event(taskId, run.id, 'worktree.retired', { mode, removed: results.filter(r => r.removed).length, errors: results.filter(r => r.error).map(r => ({ worktree: r.worktree, error: r.error })) });
+    } catch (failure) {
+      try { store.event(taskId, run.id, 'worktree.retention_failed', { reason: failure?.message ?? String(failure) }); } catch {}
+    }
+  };
   const timed = async (name, action) => {
     const phase = { name, startMs: performance.now() - clock, status: 'running' }; timings.phases.push(phase);
     try { const value = await action(); phase.status = 'completed'; return value; }
@@ -319,6 +328,7 @@ export async function executeCoordinated(store, taskId, options) {
     await save('publication.json', { status: 'verified', snapshot: final.hash, children: receipts, patch });
     await settleUsage();
     await authority(); await assertSnapshot(root, final); stopSignal.throwIfAborted();
+    await retire('all');
     return store.finish(run.id, 'completed', 'Conjunto integrado y comprobado sobre el workspace final', {
       snapshot: final.hash, changed: proof.changed, artifacts: directory, children: receipts, ...(reuseReport ? { reuse: reuseReport } : {}),
       ...(spec.judge ? { judge: { passed: true, snapshot: expected.hash } } : {}),
@@ -335,6 +345,9 @@ export async function executeCoordinated(store, taskId, options) {
     try { await save('interrupted-workspace.json', { snapshot: await snapshot(root), diff: diff(root), publicationObserved: published }); }
     catch (failure) { store.event(taskId, run.id, 'workspace.observation_failed', { reason: failure.message }); }
     try { await settleUsage(); } catch (failure) { store.event(taskId, run.id, 'usage.unavailable', { reason: failure.message }); }
+    let terminal = false;
+    try { terminal = TERMINAL_TASK.includes(store.task(taskId).status); } catch {}
+    await retire(terminal ? 'all' : 'integration');
     return store.finish(run.id, signal?.aborted ? 'cancelled' : 'blocked', reason, { artifacts: directory, publicationObserved: published, childStates: states, ...(reuseReport ? { reuse: reuseReport } : {}) });
   }
 }

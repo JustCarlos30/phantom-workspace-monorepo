@@ -62,6 +62,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   expire --older-than Nd [--workspace RUTA] [--dry-run]
                                        Pasar a expired (terminal) tareas ready/blocked sin cambios hace más de N días
                                        (N >= 1); nunca con intento activo o lease, ni hijos de una card vigente
+  artifacts-prune [--dry-run] [--json] Quitar worktrees de intentos terminales (conserva .patch y evidencia)
   cancel ID                            Cancelar una tarea/card pendiente o bloqueada
   amend ID [--max-tokens N] [--max-turns N] [--max-tools N] --reason T [--contract-revision R]
                                        Ampliar (solo crecer, atómico) límites de una tarea ready/blocked
@@ -374,6 +375,15 @@ try {
         const claudeHits = await exists('claude', claudeDir) ? await claudeLimitHits(claudeDir, { since }) : null;
         const result = board({ tasks, runs, since, workspace: values.workspace, claudeHits, codexQuota: quota });
         if (values.json) output(result); else console.log(renderBoard(result));
+      } else if (command === 'artifacts-prune') {
+        if (argument) throw new Error('artifacts-prune no recibe argumentos posicionales');
+        const { pruneArtifacts } = await import('../src/retention.mjs');
+        const dbFile = path.join(data, 'phantom.sqlite');
+        store = new Store(dbFile, { readOnly: true });
+        const found = (table, id) => { const row = store.db.prepare(`SELECT document FROM ${table} WHERE id=?`).get(id); return row ? JSON.parse(row.document) : null; };
+        const result = await pruneArtifacts({ artifacts: path.join(data, 'artifacts'), runOf: id => found('runs', id), taskOf: id => found('tasks', id), dryRun: values['dry-run'] === true });
+        if (values.json) output(result);
+        else console.log(`${result.dryRun ? 'quitaría' : 'quitados'} ${result.removed.length}; conservados ${result.kept.length}; errores ${result.errors.length}`);
       } else if (command === 'lane') {
         if (!values.workspace || positionals.length < 2) throw new Error('lane requiere ARCHIVO... y --workspace');
         const { judgePolicy, laneFor } = await import('../src/policy.mjs');
