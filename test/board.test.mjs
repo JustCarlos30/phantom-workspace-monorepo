@@ -147,6 +147,42 @@ test('limits.waiting: cuenta tareas en espera, vencidas y próximo reinicio (nul
   assert.equal(board({ tasks: [tasks[2]], since: '2026-11-01', now }).limits.waiting.nextResetAt, null);
 });
 
+const dayAgo = (now, days) => new Date(now - days * 86400000).toISOString();
+const now0 = Date.parse('2026-11-20T00:00:00.000Z');
+const open = (id, status, days, extra = {}) => ({ id, status, updatedAt: dayAgo(now0, days), contract: { goal: `g-${id}`, workspace: '/w/proj' }, ...extra });
+
+test('unclosed: cuenta por estado y antigüedad, ordena por días y usa createdAt sin updatedAt', () => {
+  const tasks = [open('a', 'blocked', 5), open('b', 'ready', 2), open('c', 'recovering', 3), open('d', 'ready', 0.5), open('e', 'completed', 9),
+    { id: 'f', status: 'blocked', createdAt: dayAgo(now0, 1), contract: {} }];
+  const { unclosed } = board({ tasks, now: now0 });
+  assert.equal(unclosed.minDays, 1);
+  assert.equal(unclosed.total, 4);
+  assert.deepEqual(unclosed.byStatus, { blocked: { count: 2, maxDays: 5 }, ready: { count: 1, maxDays: 2 }, recovering: { count: 1, maxDays: 3 } });
+  assert.deepEqual(unclosed.tasks.map(item => [item.id, item.days]), [['a', 5], ['c', 3], ['b', 2], ['f', 1]]);
+  assert.equal(unclosed.tasks[0].goal, 'g-a');
+  assert.equal(unclosed.tasks[3].project, '?');
+  assert.equal(board({ now: now0 }).unclosed, null);
+});
+
+test('unclosed: respeta el filtro workspace', () => {
+  const tasks = [open('a', 'blocked', 5, { project: '/w/proj' }), open('b', 'blocked', 5, { project: '/other' })];
+  assert.equal(board({ tasks, now: now0, workspace: '/w' }).unclosed.total, 1);
+  assert.equal(board({ tasks, now: now0 }).unclosed.total, 2);
+});
+
+test('unclosed: nombre de proyecto por commonDir (.git usa el dirname) y por proyecto desc', () => {
+  const tasks = [open('a', 'ready', 2, { project: { commonDir: '/x/alpha/.git' } }), open('b', 'ready', 2, { project: { commonDir: '/x/beta' } }),
+    open('c', 'ready', 2, { project: { commonDir: '/x/beta' } }), open('d', 'ready', 2)];
+  const { unclosed } = board({ tasks, now: now0 });
+  assert.deepEqual(Object.entries(unclosed.byProject), [['beta', 2], ['alpha', 1], ['proj', 1]]);
+});
+
+test('renderBoard: sección Sin cerrar tras Objetivos', () => {
+  const tasks = [open('a', 'blocked', 5), open('b', 'ready', 2), open('c', 'recovering', 3)];
+  const text = renderBoard(board({ tasks, runs: [], since: '2026-11-01', now: now0 }));
+  assert.match(text, /# Objetivos[\s\S]*# Sin cerrar\n  más de 1 día: 3; bloqueadas 1 \(hasta 5 días\); sin correr 1; en recuperación 1\n  por proyecto: proj 3/);
+});
+
 test('CLI board reads a temporary store without writing and warns about absent sources', async t => {
   const dir = await mkdtemp(path.join(tmpdir(), 'board-cli-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

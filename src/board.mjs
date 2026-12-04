@@ -64,7 +64,7 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
       return !root || inside(root, workspaceOf(run, byTask.get(run.taskId)));
     });
   }
-  const result = { since: since ?? null, workspace: root, budget: null, blocks: null, phases: null, objectives: null, limits: null };
+  const result = { since: since ?? null, workspace: root, budget: null, blocks: null, phases: null, objectives: null, limits: null, unclosed: null };
 
   if (selected && tasks) {
     const grouped = new Map();
@@ -142,6 +142,29 @@ export function board({ tasks = null, runs = null, since, workspace = null, clau
       tally.byMode[c?.mode ?? 'unclassified'] = (tally.byMode[c?.mode ?? 'unclassified'] ?? 0) + 1;
     }
     result.classification = tally;
+    const DAY = 86400000;
+    const projectName = task => {
+      const common = task.project?.commonDir;
+      if (typeof common === 'string' && common) return path.basename(common).endsWith('.git') ? path.basename(path.dirname(common)) : path.basename(common);
+      const ws = task.contract?.workspace;
+      return typeof ws === 'string' && ws ? path.basename(ws) : '?';
+    };
+    const byStatus = { blocked: { count: 0, maxDays: 0 }, ready: { count: 0, maxDays: 0 }, recovering: { count: 0, maxDays: 0 } };
+    const old = [];
+    for (const task of inScope) {
+      if (!byStatus[task.status]) continue;
+      const stamp = Date.parse(task.updatedAt ?? task.createdAt);
+      if (Number.isNaN(stamp) || now - stamp < DAY) continue;
+      const days = Math.floor((now - stamp) / DAY);
+      byStatus[task.status].count++;
+      byStatus[task.status].maxDays = Math.max(byStatus[task.status].maxDays, days);
+      old.push({ id: task.id, status: task.status, days, project: projectName(task), goal: task.contract?.goal ?? null });
+    }
+    old.sort((a, b) => b.days - a.days);
+    const counts = {};
+    for (const item of old) counts[item.project] = (counts[item.project] ?? 0) + 1;
+    result.unclosed = { minDays: 1, total: old.length, byStatus,
+      byProject: Object.fromEntries(Object.entries(counts).sort((a, b) => b[1] - a[1])), tasks: old };
   } else result.classification = null;
 
   const claudeAvailable = selected !== null || claudeHits !== null;
@@ -195,6 +218,9 @@ export function renderBoard(data) {
   });
   section('Objetivos', data.objectives, ({ aggregate: a }) => lines.push(
     `  objetivos ${a.objectives}; logrados ${a.achieved}; tras más de un intento ${a.achievedAfterRetry}; tokens por logrado ${short(a.tokensPerAchieved)}; tokens en nunca logrados ${short(a.tokensInNeverAchieved)}`));
+  section('Sin cerrar', data.unclosed ?? null, ({ minDays, total, byStatus: s, byProject }) => lines.push(
+    `  más de ${minDays} día: ${total}; bloqueadas ${s.blocked.count} (hasta ${s.blocked.maxDays} días); sin correr ${s.ready.count}; en recuperación ${s.recovering.count}`,
+    `  por proyecto: ${Object.entries(byProject).map(([name, n]) => `${name} ${n}`).join('; ') || 'ninguno'}`));
   section('Clasificación', data.classification ?? null, ({ total, byRisk, byMode, live }) => {
     const list = counts => Object.entries(counts).map(([key, n]) => `${key} ${n}`).join('; ') || 'ninguna';
     lines.push(`  tareas ${total}; live (aparte) ${live}`, `  por riesgo: ${list(byRisk)}`, `  por modo: ${list(byMode)}`);

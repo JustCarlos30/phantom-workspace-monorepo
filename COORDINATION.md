@@ -426,8 +426,13 @@ workspaces/child-CLAVE/          worktrees de los hijos
 engines/CLAVE.sqlite             base de OpenCode por hijo
 ```
 
-Los worktrees y evidencias se conservan para revisión; no se hacen commits,
-merges, resets ni limpieza automática del trabajo del usuario. La publicación
+Retención: al cerrar el intento, `workspaces/*` se retira (todo si la card queda
+terminal; solo `integration` si queda abierta, para conservar los worktrees de los
+hijos reutilizables). Antes de quitar cada worktree se guarda su `workspaces/NOMBRE.patch`;
+la evidencia y `task.patch` se conservan, y el evento `worktree.retired` registra el resultado.
+`phantom artifacts-prune [--dry-run] [--json]` aplica la misma regla a intentos antiguos
+(nunca a intentos activos o desconocidos). No se hacen commits, merges, resets ni limpieza
+del trabajo del usuario. La publicación
 es por archivo, no una transacción global del filesystem. Si falla después de
 publicar parte del cambio, la card queda bloqueada y registra los efectos
 observados; no hace un rollback que pueda sobrescribir cambios ajenos. Examina
