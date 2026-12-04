@@ -78,7 +78,20 @@ Faltan las piezas que los ordenan: tiempo de asiento, no molestar, resumen, hist
 6. **Lo que el nivel de abajo resuelve no sube** (§1). `auto` y `orchestrator` solo llegan a ti si caducan (propuesta: 15 min sin resolverse); entonces suben como «Sin avances».
 7. **Título legible siempre.** Sin título, se usa la rama o la carpeta; nunca un id.
 
-**Por decidir con Carlos:** hoy «Para revisar» es `needsYou` y sale en amarillo. Con la regla 4 seguiría en amarillo en la lista, pero no interrumpiría.
+**Decidido con Carlos (2026-12-03):**
+
+- Solo interrumpe lo que bloquea a una sesión y únicamente tú destrabas: un permiso, una credencial o una pregunta.
+- «Para revisar» sigue en amarillo en la lista, pero no interrumpe.
+- Los eventos de subagentes, tareas y procesos cuelgan de la sesión que los lanzó. Nunca llegan sueltos: con 50 terminales abiertas, solo se ve la sesión.
+
+**Estados que faltan.** La barra lateral llama «En reposo» a todo lo que no esté en `BUSY` (`phantom-workspace`, `src/hooks/sidebarModel.mjs:158`). Por eso se ven igual una sesión que espera a su tarea, una atorada y una que ya terminó. El harness emite `run.idle` y `run.loop_suspected` desde el 2026-12-03, pero la app solo los enseña dentro de la vista de la corrida (`src/hooks/run-progress-view.mjs`). Faltan cuatro estados en `sessionState`:
+
+| Estado | Cuándo | ¿Sube a ti? |
+| --- | --- | --- |
+| Esperando a «tarea» | Su turno terminó, pero una tarea, card o proceso suyo sigue corriendo | No |
+| Sin actividad | Debería estar trabajando y lleva N min sin eventos (`run.idle`, o la terminal sin salida) | Si pasa el tope de la regla 6 |
+| En bucle | Repite las mismas llamadas (`run.loop_suspected`) | Si su sesión no lo corta |
+| Pendiente de cerrar | Dejó una tarea para revisar, bloqueada o con cambios sin registrar, y ya no hace nada | No: va al resumen de Titi como deber pendiente |
 
 ## 4. Previews: un Docker por proyecto y una vista por sesión
 
@@ -157,7 +170,7 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 | Apariencia | Tamaño, fondo (marea, brasa, liso, ascii o imagen), seis acentos propios, Titi y su presencia, pulso, concentración y retícula. No tiene claro y oscuro. | Decidido: claro y oscuro como par, color del proyecto en lugar de acentos, densidad holgada o compacta | Llevar a ajustes lo decidido y retirar los acentos y fondos de V3. |
 | Voz | Idioma, vocabulario, correcciones, motor y proveedor, pausas y VAD, `npm run setup:voice`. | `VoiceAura`, `useVoice` | La sección. |
 | Teléfono | Pasarela Android (QR, dispositivos, permisos por capacidad) y, anidado dentro de ella, el emparejamiento por navegador. | Nada | Un solo emparejamiento. |
-| Conexiones | Bitácora de videos y Convenciones (solo si ya está lista). No hay sección de plugins: el centro de plugins redirige aquí. | Nada | Plugins como sección propia. |
+| Conexiones | Bitácora de videos y Convenciones (solo si ya está lista). No hay sección de plugins: el centro de plugins redirige aquí. | Nada | La sección. Plugins queda fuera por ahora (decidido el 2026-12-03). |
 | Datos y respaldo | Exportar (con o sin historial), importar (reemplaza todo) y carpeta de datos. | Nada | La sección. |
 | Avanzado | Cerrar la ventana, detener todo y salir, versión y JSON crudo. | Nada | La sección. |
 | Atajos | Modal aparte, editable y con detección de conflictos. | Registro de comandos con atajos sin conflicto (ADR 0007) | Atajos como sección de ajustes, leyendo el registro. |
@@ -194,14 +207,14 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 | Qué | App | Rediseño | Falta |
 | --- | --- | --- | --- |
 | Organizadora | Cuatro piezas (§1): orquestador de integración, chat «Phantom», Bandeja global y la mascota. | Phantom, la isla: avisos, conversación, pasos del registro, «Te esperan», uso de proveedores | Que sea una sola, con niveles (§6) y resumen (§3). |
-| Incorporaciones | Cola con plan de solo lectura; reintentar, retirar y configurar. `plan`, `order`, `note`, `reject` y `merge` existen, pero solo para el orquestador. | `integration` en el estado de la sesión (en cola, conflicto, integrada) | La cola como superficie de Titi: orden, nota, integrar y rechazar, con tu sí. |
+| Incorporaciones | Cola con plan de solo lectura; reintentar, retirar y configurar. `plan`, `order`, `note`, `reject` y `merge` existen, pero solo para el orquestador. | `integration` en el estado de la sesión (en cola, conflicto, integrada) | Por aclarar con Carlos: si la cola sigue y qué enseña. |
 | Fases | Tira de «Plan» y «Cola» de solo lectura; editarlas solo desde la CLI. `PlanPhases.jsx` solo se usa en stories. | `plan` de la sesión | Ver y mover fases desde la sesión. |
 | Subagentes | Lista viva de 12 por terminal y árbol de trazas; en el chat, como partes del mensaje. | `AgentPart` en el hilo | Mostrarlos en la propia sesión, no en un tablero aparte. |
 | Tareas y cards con hijos | Hasta 16 hijos; el tablero «Agentes» con el árbol de encargos. | `SessionRun` (fase, ronda, checks, hijos, presupuesto, bloqueo), `DelegationPart` y el grafo de tareas | El árbol completo de una sesión: subagentes, tareas, hijos, procesos y servicios. |
 | Procesos | «Proceso: …»; «Procesos vivos» en Entorno. «Corriendo» significa que la shell vive, no el comando. | Nada | El proceso con el estado de su comando, puerto y dueño. |
 | Servicios (Docker) | Entorno → Docker, «De una terminal»; la interfaz no puede levantar nada. | Nada | §4. |
 | Encargos entre proyectos | `agent handoff`, solo para agentes. | Nada | Ver de dónde vino un encargo y adónde fue. |
-| Ramas y worktrees | Radar de ramas con conflictos previstos; las filas en «HEAD separado» no admiten ninguna acción. | Nada | El radar, separando ramas de restos de corridas. |
+| Ramas y worktrees | Radar de ramas con conflictos previstos; las filas en «HEAD separado» no admiten ninguna acción. | Nada | Descartado (2026-12-03): cada sesión ya enseña los archivos que toca. Solo queda que Titi distinga ramas de restos de corridas al limpiar. |
 | Eventos y trazas | Solo la salud de la entrega y el historial de trazas. | Nada | Un historial legible para «¿qué pasó mientras no estaba?». |
 
 ### Inconsistencias que el rediseño tiene que cerrar
@@ -217,11 +230,15 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 
 ## 8. Orden propuesto en este repo
 
-1. **Titi organizadora y avisos.** Un ADR con la cadena (§1), los niveles (§6) y las reglas de avisos (§3). Añadir `autonomy` al registro de comandos. Una story, «Titi organiza», con los datos de esta prueba: agrupar, resolver comentarios, cerrar lo que sobra y el resumen al volver. Va primero porque decide cómo se comporta todo lo demás.
-2. **Los objetos del lienzo con una sola anatomía:** navegador (chip de sesión, estado de la vista, «Comparar»), nota (Markdown, suelta o colgada), imagen y grupo (marco plegable). Comparten cabecera, bandas y menú con `SessionNode`.
+Actualizado con las decisiones de Carlos del 2026-12-03:
+
+1. **Titi organizadora y avisos.** Un ADR con la cadena (§1), los niveles (§6), las reglas de avisos y los estados que faltan (§3), y el vocabulario de delegación (§11). Añadir `autonomy` al registro de comandos para que Titi actúe desde la barra sin cambiar de carpeta. Una story, «Titi organiza», con los datos de la prueba: agrupar, resolver comentarios, cerrar lo que sobra, los deberes pendientes y el resumen al volver. Va primero porque decide cómo se comporta todo lo demás.
+2. **Los objetos del lienzo con una sola anatomía:** navegador (chip de sesión, estado de la vista, «Comparar»), nota (Markdown, suelta o colgada), imagen y grupo (marco plegable). Cada uno lleva sus comentarios. Comparten cabecera, bandas y menú con `SessionNode`.
 3. **Procesos y subdelegación:** el árbol dentro de la sesión, con subagentes, tareas y cards con sus hijos, procesos y servicios, y su línea en Phantom.
-4. **Ajustes:** las ocho secciones de hoy más Avisos y Atajos, y Plugins como sección propia.
-5. **Radar e integración:** la cola de incorporaciones como superficie de Titi y las ramas separadas de los restos de corridas.
+4. **Ajustes:** las ocho secciones de hoy más Avisos y Atajos. Plugins queda fuera por ahora.
+5. **Espacios y minimapa:** el selector de espacios en la barra superior y el minimapa en la barra del lienzo.
+
+Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de ramas se descarta, y la cola de integración queda por aclarar.
 
 ## 9. Fuera de este repo
 
@@ -242,11 +259,16 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
   - la revisión de video la rechaza el host (`review` no está en `NODE_TYPES`);
   - `arrange --by` no admite sesión ni misión.
 
-**`harness_engineer`:** una retención de artefactos que quite los worktrees de cada corrida (`git worktree remove` y `prune`).
+**`harness_engineer`:**
 
-**Ahora mismo:** el `docker run` del puerto 6066 (`Storybook revisión visor`) sigue vivo, aunque su rama ya se integró.
+- una retención de artefactos que quite los worktrees de cada corrida (`git worktree remove` y `prune`);
+- la doctrina de delegación (§11), cuando Carlos la cierre.
 
-## 10. Experimentos (2026-12-04)
+**`phantom-mobile`:** pasarla al nuevo sistema de diseño (decidido el 2026-12-03, después de la app).
+
+**Ahora mismo:** sigue vivo el Storybook del puerto 6006 (worktree `8a588e2d`). Su `healthcheck` dice «healthy», pero su worktree ya no tiene `.storybook/`, así que no muestra ninguna historia (§10).
+
+## 10. Experimentos (2026-12-03)
 
 Con el visto bueno de Carlos. Los datos salen del diario real del host; las pruebas en vivo se hicieron en el lienzo de este proyecto.
 
@@ -260,11 +282,35 @@ Con el visto bueno de Carlos. Los datos salen del diario real del host; las prue
 - **Docker:**
   - Hay 7 contenedores vivos. Los 5 de este proyecto vienen de worktrees cuyas ramas ya se integraron, y 4 de ellos sirven 0 historias: son vistas zombis que gastan unos 715 MB de RAM.
   - Las imágenes comparten capas (cada una añade unos 2 MB), así que el disco no es el problema: lo son los contenedores que se quedan y los puertos inventados.
+  - Con el sí de Carlos se cerraron los cuatro zombis (6066, 6056, 6036 y 6016).
+  - El de 6006 también está roto: su `healthcheck` (`wget --spider /`) responde, pero su worktree perdió `.storybook/` y `/.storybook/preview.ts` da 404. Ver si una vista está sana exige pedir una historia, no solo la portada ni el índice.
 - **Subdominios:**
-  - `*.localhost` resuelve sin configurar nada. Un proxy de prueba en un solo puerto (6100) enruta por subdominio, y el websocket de Vite conecta a través de él.
-  - El navegador de la app abre `8a588e2d.refactor.localhost:6100` con las 294 historias en la barra, pero la vista previa de Storybook rechaza un nombre distinto de `localhost` hasta configurar `allowedHosts` o `--host`. Falta probar ese ajuste.
+  - `*.localhost` resuelve sin configurar nada. Un proxy de prueba en un solo puerto (6100) enruta por subdominio.
+  - **Funciona sin tocar la configuración.** Un Storybook de esta rama, detrás del proxy, pinta la historia en `rama.refactor.localhost:6100`. El script arranca con `-h 0.0.0.0` y, en ese caso, Storybook ya abre el control de host de Vite (`allowedHosts = true`). Además, el proxy reescribe el `Host`.
+  - El error que pedía `allowedHosts` engañaba: Storybook lo enseña siempre que la vista previa falla en un nombre distinto de `localhost`. La causa real era que los worktrees de esas vistas ya no tienen archivos.
+  - El websocket de Vite conectó a través del proxy con el Storybook de 6006, pero falló una vez con el recién arrancado. Hay que repetir la prueba en el proxy definitivo.
 - **Navegador:** las dos vistas de agente nacieron en (0,0), una encima de la otra, y con el título «Preview · key», sin sesión.
 - **Verbos de Titi:**
   - Funcionan `zone`, `move`, `rename`, `hide`, `comment`, `reply` y `resolve`.
   - El host no comprueba el dueño al detener un proceso: cualquier terminal del proyecto puede detener cualquiera. Para Titi es poder; para un trabajador, un riesgo.
   - Los servicios de compose de otro worktree no los puede bajar nadie más que su dueño.
+
+## 11. Qué es un phantom y cuándo delegar (propuesta, 2026-12-03)
+
+Hoy la app llama «phantom» a lo que el harness llama tarea. Hay tres formas de delegar y se distinguen por dónde corren:
+
+| Forma | Dónde vive | Qué recibe | Qué puede tocar | Cómo se verifica | Si cierras la terminal |
+| --- | --- | --- | --- | --- | --- |
+| Subagente (`Agent`) | Dentro del mismo proceso de Claude de la sesión | Un encargo; devuelve un resumen | La carpeta de la sesión, con sus permisos | No se verifica | Muere con ella |
+| Tarea del harness (`phantom create` + `agent run`) | En un proceso aparte. El host lanza un controlador, y este arranca en frío un Claude Code (`claude -p`) u OpenCode nuevo | Un contrato: objetivo, archivos, checks y presupuesto | Solo los archivos del contrato y sin shell. Los hijos de una card van en su propio worktree | Checks que corre el controlador y, si toca, un juez | Sigue: es del host |
+| Encargo (`agent handoff`) | En otra terminal interactiva, de otro proyecto o carpeta | Un brief | Lo que esa sesión decida | Lo que esa sesión decida | Sigue |
+
+- **Vocabulario.** En la interfaz, «phantom» pasa a llamarse «tarea»: un agente aparte con una misión y un contrato. Una card es una tarea con hijos. «Subagente» queda para lo que vive dentro de la sesión, y «encargo» para lo que va a otra terminal. «Phantom» sigue siendo el nombre del producto y del harness.
+- **Carriles.** Deciden cuánta ceremonia paga un cambio (`RISK_LANES.md` del harness):
+  - `live`: sin ejecutor. La sesión edita y luego registra, y solo corren los checks baratos.
+  - `direct`: una tarea con un ejecutor.
+  - `coordinated`: una card con hijos en paralelo sobre archivos separados, con integración y juez.
+  - `inspect`: solo lectura.
+- **Por decidir.** Carlos quiere que todo se delegue para verlo en tiempo real. El harness acordó lo contrario el 2026-12-03: delegar requiere una razón y lo normal es trabajar inline (`RISK_LANES.md`, C11). El motivo es que cada tarea paga un ejecutor en frío: 61 s de mediana por ronda y 460 s por hijo de card. La propuesta separa las dos cosas: **todo visible, no todo delegado**.
+  - Lo que la sesión hace inline se ve por sus hooks.
+  - Lo que delega se ve por los eventos de la tarea, colgado de su sesión.
