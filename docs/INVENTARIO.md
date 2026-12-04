@@ -366,6 +366,16 @@ Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La termina
 | Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | En curso |
 | Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Lista para integrar |
 | Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar |
+| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Por lanzar: el host admite como mucho 5 encargos por hora desde una misma sesión, y ya se usaron |
+
+Faltaban en el primer lanzamiento y dependen de otro frente:
+
+- **Titi como única organizadora en la app:** absorbe al orquestador de integración, al chat «Phantom» y a la Bandeja (§1). Va después del ADR 0008.
+- **Las notas como contexto de su sesión** (§5): van después del nodo de nota.
+- **La interfaz de la app en el sistema de diseño:** el rediseño en sí. Va pieza a pieza, a medida que cada una queda lista aquí.
+- **Volver a medir** (§13) cuando entren la cadena de avisos y la retención.
+- **Una cola de encargos para Titi:** el host admite como mucho 5 encargos por hora desde una misma sesión (`phantom-workspace`, `host/handoffs.mjs:68`). Una organizadora que reparte trabajo necesita encolar el resto en vez de fallar.
+- **Decisión de Carlos sobre los hubs** (Trabajo, Git, Entorno, Contexto y Automatizar): si vuelven como paneles o se reparten entre Phantom, la barra superior y el lienzo (§7).
 
 Después, en orden:
 
