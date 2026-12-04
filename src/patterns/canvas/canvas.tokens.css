@@ -49,6 +49,25 @@
 
   /* Fundido al cambiar de banda de detalle. */
   --ph-canvas-motion-band: var(--ph-duration-control);
+
+  /* Grupo (la misión dibujada). Medidas en unidades del plano: deben seguir a group.ts
+     (GROUP_HEAD_HEIGHT y GROUP_CHIP_SIZE). Lejos, el título del grupo es el rótulo del mapa:
+     va más grande que el de un nodo porque el grupo se lee desde más lejos. */
+  --ph-canvas-group-head-height: 136px;
+  --ph-canvas-group-chip-width: 520px;
+  --ph-canvas-group-chip-height: 128px;
+  --ph-canvas-group-stroke-width: 1.5px;
+  --ph-canvas-group-swatch: 14px;
+  --ph-canvas-group-mid-swatch: 22px;
+  --ph-canvas-group-far-swatch: 32px;
+  --ph-canvas-group-mid-title-size: 32px;
+  --ph-canvas-group-mid-title-line-height: 36px;
+  --ph-canvas-group-mid-text-size: 22px;
+  --ph-canvas-group-mid-text-line-height: 28px;
+  --ph-canvas-group-far-title-size: 48px;
+  --ph-canvas-group-far-title-line-height: 56px;
+  --ph-canvas-group-far-text-size: 28px;
+  --ph-canvas-group-far-text-line-height: 36px;
 }
 
 /* Color: se redeclara donde cambian tema o ambiente para resolver los valores locales.
@@ -69,4 +88,17 @@
 
   /* Títulos de columna del plano. */
   --ph-canvas-column-color: var(--ph-ink-2);
+}
+
+/* Cuánto tono lleva el marco: un velo en el relleno (calma en lo grande) y el canto más presente.
+   En claro hace falta algo más de tono para que el marco se separe del lienzo. */
+:root,
+[data-theme="light"] {
+  --ph-canvas-group-fill-share: 5%;
+  --ph-canvas-group-stroke-share: 62%;
+}
+
+[data-theme="dark"] {
+  --ph-canvas-group-fill-share: 6%;
+  --ph-canvas-group-stroke-share: 52%;
 }

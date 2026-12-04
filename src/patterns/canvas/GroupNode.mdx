@@ -1,0 +1,99 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as GroupNodeStories from './GroupNode.stories';
+
+<Meta of={GroupNodeStories} />
+
+<Title />
+
+## Propósito y estado
+
+Un grupo es **la misión dibujada**: un marco con título, como las secciones de Figma o los marcos de Miro, que se pliega a un chip. Desde el 2026-12-04 zonas y misiones son una sola cosa (`DESIGN.md`, «Tres decisiones», 2): el título del grupo es la misión, y su próximo paso es el de la misión.
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Pertenecer es estar dentro.** Una sesión, nota o navegador cuyo centro cae en el marco es de esa misión; sacarlo lo saca (`contains` en `group.ts`). No hay chip de misión en los nodos ni diálogo para asignarla.
+- **El tono es identidad, no estado.** Va en tres sitios: el canto del marco, un velo del relleno y la muestra junto al título. El estado de lo que hay dentro va, como en todo el sistema, en punto (o icono) y palabra.
+- **Un solo estado, por prioridad.** `groupSummary(members)` lee el `sessionState` de cada sesión: «N fallaron», después «N te necesitan» y después «N trabajando». Terminar y estar quieto no suben: un grupo calla cuando nada pide nada. Debajo, lo que contiene («2 sesiones · 1 nota · 1 navegador»).
+- **Plegar no esconde lo que te bloquea.** El chip dice la palabra en amarillo o rojo y el lienzo lo lleva a su borde (`attention` del nodo libre) cuando queda fuera de vista.
+- **Las notas de la misión son una nota dentro del marco.** El grupo no tiene un campo de notas aparte: lo que la app guardaba como notas de la misión pasa a ser un objeto nota dentro de él, y así Titi y las sesiones la leen igual que cualquier nota.
+- **Solo la cabecera es nodo.** El interior del marco deja pasar el arrastre y la rueda al lienzo: se mueve la mesa, no el grupo. La cabecera y el chip se enfocan con Tab, como un nodo.
+- **Titi agrupa por misión.** «Agrúpame todo esto» crea o rellena grupos y `arrange --by group` ordena por ellos (ADR 0008, nivel Sugerir con vista previa).
+
+## Anatomía
+
+1. **Marco:** canto de 1,5 px en el tono al 52 % (oscuro) o 62 % (claro) y velo del 6 % o 5 %. Sin sombra: es una región del lienzo, no un objeto que flota.
+2. **Cabecera** (la de `SessionNode`): muestra de tono, título (la misión), plegar y menú; debajo, la línea de estado y «Próximo».
+3. **Zona de objetos:** empieza a `GROUP_HEAD_HEIGHT` (136 en el plano) desde arriba. Vacía, dice qué hacer con ella.
+4. **Chip** (plegado): la misma cabecera sobre plano opaco (`surface` y sombra de contacto), con el canto de su tono. 520 × 128 en el plano, en las tres bandas.
+
+## Las tres bandas
+
+| Banda | Zoom | Cuenta |
+| --- | --- | --- |
+| Lejos | < 60 % | Muestra y título a 48 px del plano (el rótulo del mapa), y el estado si algo pide; si no, lo que contiene |
+| Media | 60–120 % | Título a 32 px, estado, contenido y «Próximo» |
+| Cerca | ≥ 120 % | Todo a tamaño de pantalla, más plegar y el menú |
+
+El título lejano es más grande que el de un nodo (28 px) porque el grupo se lee desde más lejos: a 35 % de zoom sigue rondando los 17 px en pantalla.
+
+## Los ocho tonos
+
+Los del sistema (`--ph-sys-<tono>`), en el orden del círculo cromático. Sustituyen a los cinco de la app, que hoy se pintan del mismo gris:
+
+| App | Rediseño | Por qué |
+| --- | --- | --- |
+| `iris` | `purple` | |
+| `mint` | `green` | |
+| `amber` | `orange` | El amarillo ya dice «te necesita» dentro del grupo |
+| `rose` | `pink` | |
+| `slate` | `blue` | No hay neutro entre los ocho; slate era gris azulado |
+
+La tabla está en código como `LEGACY_ZONE_TONE`. Amarillo y rojo se pueden elegir, pero solo tiñen el canto y la muestra: la palabra de estado sigue siendo la que avisa.
+
+## Interacción
+
+- **Plegar y desplegar:** la flecha de la cabecera (cerca), «Plegar» en el menú o **Intro** con la cabecera enfocada, en cualquier banda.
+- **Doble clic:** es del lienzo, que vuela al grupo y lo trae a la banda cercana, donde están los controles.
+- **Renombrar la misión:** menú › «Renombrar misión» o **F2**. Intro guarda, Escape deja el nombre que había y salir del campo guarda.
+- **Tono:** menú › «Tono».
+- **Desagrupar:** quita el marco y deja los objetos donde están; dejan de ser de la misión.
+- **Movimiento:** al plegarse, el chip entra con un pequeño rebote; al desplegarse, el marco se abre desde el chip (recorte de arriba a la izquierda hacia fuera). Solo cuando cambia, no al montarse por pasar por la vista. Con movimiento reducido, nada.
+
+<Stories />
+
+## Accesibilidad
+
+- El grupo es un `group` con el nombre de su título, no un landmark: un lienzo con veinte misiones no llena la lista de regiones.
+- La cabecera es un `group` enfocable con nombre «misión, estado, contenido» (y «plegado» si lo está).
+- Los botones son `IconButton` con nombre («Plegar Avisos sin spam», «Más acciones de …»).
+- El estado nunca va solo en color: punto o icono más palabra. El tono del grupo no comunica nada que no diga el título.
+
+## Props
+
+<ArgTypes of={GroupNodeStories} />
+
+## Tokens usados
+
+- Propios (`canvas.tokens.css`): `--ph-canvas-group-head-height`, `--ph-canvas-group-chip-width`, `--ph-canvas-group-chip-height`, `--ph-canvas-group-stroke-width`, `--ph-canvas-group-swatch` (y `mid`/`far`), `--ph-canvas-group-mid-*`, `--ph-canvas-group-far-*`, `--ph-canvas-group-fill-share` y `--ph-canvas-group-stroke-share` (por tema).
+- Sistema: `--ph-sys-<tono>` (vivo, solo en canto, velo y muestra), `--ph-tint` (elegido), `--ph-attention`, `--ph-danger`, `--ph-sys-yellow-text`.
+- Planos: `--ph-surface` y `--ph-shadow-raised` en el chip; el marco no lleva sombra.
+- Forma y medida: `--ph-radius-window` (marco), `--ph-radius-panel` (chip), `--ph-inset-*`, `--ph-space-*`, `--ph-focus-ring*`, `--ph-duration-float`, `--ph-ease-out`, `--ph-ease-spring`, `--ph-scale-in`.
+
+## Hacer / No hacer
+
+| Hacer | No hacer |
+| ----- | -------- |
+| Meter en el marco lo que es de la misión. | Asignar misión con un chip o un diálogo en el nodo. |
+| Dejar que el estado lo digan punto y palabra. | Usar el tono del grupo para decir que algo va mal. |
+| Plegar lo que no estás mirando. | Esconder en un chip plegado un bloqueo sin que se vea. |
+
+## Pendiente
+
+- Arrastrar el marco (con lo que contiene) y redimensionarlo: depende de la edición del lienzo, que aún no existe en este repo.
+- La nota y el navegador como objetos: llegan con el encargo «Objetos del lienzo»; aquí el grupo ya los cuenta.
+- `arrange --by group` en la app y la cabecera común si «Objetos del lienzo» la saca.
