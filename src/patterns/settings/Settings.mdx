@@ -1,0 +1,88 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as SettingsStories from './Settings.stories';
+
+<Meta of={SettingsStories} />
+
+<Title />
+
+## Propósito y estado
+
+La ventana de ajustes de Phantom Workspace, entera y con **una sola entrada**: el comando `settings.open` del registro (G, A; «/ajustes» en Phantom). Diez secciones: Agentes, Git e integración, Apariencia, Avisos y Atajos, que se usan a menudo, y Voz, Teléfono, Conexiones, Datos y respaldo y Avanzado, que se tocan una vez. Plugins queda fuera (INVENTARIO §7, 2026-12-03).
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Un solo borrador.** Lo que cambias queda pendiente hasta «Guardar». El pie dice qué secciones tienen cambios («Cambios sin guardar en Agentes, Avisos y Atajos») y la barra las marca con un punto neutro. «Descartar» vuelve a lo guardado. No hay un «Guardar» por sección.
+- **La apariencia se ve al momento.** La ventana se pinta con el borrador (tema, densidad y tamaño del texto) antes de guardar; «Descartar» la devuelve.
+- **Fila de ajustes: qué es a la izquierda, el control a la derecha.** Etiqueta en tinta y una línea de por qué en `ink-2`. Las filas van en cajas de grupo sobre el plano de la ventana, como los formularios agrupados de macOS e iOS. Deslizadores, listas y campos largos van debajo, a todo el ancho.
+- **Lo que no es un ajuste no se finge.** Lo que protege `main` (la cola, los checks tras el merge, integrar con tu sí) se enseña con un check y sin interruptor; lo que el host detecta (proveedores, versión, job `verify`) se enseña y no se edita.
+- **Búsqueda en la barra.** Filtra secciones por nombre, resumen y palabras clave, sin tildes ni mayúsculas («gpu» lleva a Avanzado, «no molestar» a Avisos).
+
+## Decisiones de este patrón
+
+Para que la organizadora las pase a `DESIGN.md` e `INVENTARIO.md`:
+
+1. **Una sola entrada.** Nuevo comando `settings.open` (Ajustes, icono `settings`, atajo **G, A**, superficie `composer`). No usa Ctrl + , porque el formato de atajos del registro separa pasos con coma.
+2. **Diez secciones en dos bloques**, separados por aire y sin rótulo. Avisos y Atajos entran en el primer bloque: se tocan más que Voz o Teléfono.
+3. **Agentes absorbe las claves sin interfaz de los agentes** (shell y tiempo límite del harness) y la pestaña Contexto · Skills, como decidieron los hubs (2026-12-04). Las skills se ven, no se editan: vienen de Phantom.
+4. **Motor por área solo ofrece proveedores habilitados**, y Codex solo en Chats y Encargos (motores de Settings › Agents).
+5. **Git e integración no tiene modos.** Una incorporación a la vez, checks tras cada merge e integrar con tu sí son fijos (Tres decisiones, 1). Si al proyecto le falta el job `verify`, se dice: «Falta el job verify» en amarillo. Lo único editable es la rama base, la carpeta de worktrees y si Titi quita sola las ramas integradas, que es el nivel de `branch.clean` (Sola o Sugerir): el mismo dato que en Atajos.
+6. **Apariencia sin V3.** Tema como par (Oscuro, Claro, Como el sistema) con miniaturas pintadas con los tokens reales de cada tema; color de cada proyecto con las ocho carpetas de `ProjectMark` (no puntos: el punto es estado); densidad y tamaño del texto. Se retiran los seis acentos, los fondos (marea, brasa, liso, ascii, imagen), el pulso, la concentración y la retícula: el color del proyecto hace de acento.
+7. **Avisos (§3 y ADR 0008).** Se enseñan las tres alturas (Interrumpe, Espera, Resumen) como reglas, no como interruptores. Se puede cambiar: sonido y aviso del sistema (solo sin foco), tiempo de asiento (0–60 s, 20 por defecto), uno por sesión, cuándo sube lo que no avanza (15 min, `ESCALATE_MINUTES`), no molestar con duración, las sesiones en pausa (se reanudan aquí; se silencian desde su menú), el umbral del resumen al volver (10 min) con «Pedirlo ahora» y cuánto se guarda el historial.
+8. **Atajos lee el registro.** Los comandos con tecla, agrupados (Ir, Crear en el lienzo, Phantom, Sesión). «Cambiar» graba una combinación y detecta conflictos al momento (mismo atajo o primer paso de una secuencia), nombrando el comando que ya la usa. Un atajo cambiado enseña el del registro y se restablece con un botón.
+9. **Los niveles de Titi viven en Atajos**, como «Lo que Titi hace sin preguntarte»: cada verbo con `autonomy` en el registro, con su herramienta y un selector Ver / Sugerir / Con tu sí / Sola; el del registro va marcado. **Integrar no admite Sola**: va siempre por el controlador.
+10. **Voz** junta idioma, motor, pausa, sensibilidad, vocabulario, correcciones, audio nativo y la carpeta de modelos (clave sin interfaz). Si falta el modelo, «Instalar» corre `npm run setup:voice`.
+11. **Teléfono: un solo emparejamiento.** El mismo código y QR para la app de Android y para un navegador. Cada dispositivo es una fila plegable con sus permisos por capacidad (ver, responder, hablar con Titi, escribir en terminales) y «Olvidar», que pide confirmación.
+12. **Datos y respaldo.** Exportar (con o sin historial), importar con confirmación en rojo («Elegir archivo y reemplazar») y la carpeta de datos.
+13. **Avanzado** junta las claves sin interfaz que quedaban: GPU, contexto de Docker y ruteo de vistas previas (subdominio o puerto); además, qué pasa al cerrar la ventana, la versión, el archivo JSON (de solo lectura, con «Abrir el archivo») y «Detener todo y salir» en rojo con confirmación.
+14. **Iconos nuevos** en el registro (Hugeicons): `mic`, `phone`, `keyboard`, `palette`, `database` y `qr`.
+
+## Tokens que faltan
+
+No se tocó `src/tokens` ni `tokens.css`; se usó el más cercano:
+
+- **Ancho y alto de la ventana:** `--ph-width-sidebar` + 1,5 × `--ph-width-dialog` de ancho y 1,4 × `--ph-width-dialog` de alto. Propuesta: `--ph-width-settings` y `--ph-height-settings`.
+- **Ancho de la barra de secciones:** `--ph-width-menu`.
+- **Anchos de control en fila:** `--ph-width-tooltip` (selectores largos), `--ph-measure-branch` (cortos) y `--ph-measure-meta` (el medidor de uso). Propuesta: `--ph-width-control-row`.
+- **Tamaño del texto:** la ventana lo prueba con `zoom`; en la app debe escalar la raíz del documento con un ámbito `data-text` en `tokens.css`.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** se cambia cómo se comporta Phantom en todos los proyectos o en este equipo.
+- **No usar cuando:** se actúa sobre una sesión (su menú), se resuelve un aviso (Phantom) o se configura una tarea (su contrato).
+
+## Anatomía
+
+1. Barra: `SearchField` y `RowList` con dos `RowSection`; el punto (`Badge` `dot`) marca cambios.
+2. Cabecera: título de la sección, su resumen y cerrar (dentro de `SettingsWindow`).
+3. Cuerpo: grupos (título, descripción, caja de filas y nota al pie).
+4. Pie: estado del borrador, «Descartar» y «Guardar» (la acción en tinta).
+
+## Variantes y estados
+
+Una story por sección, `Draft` (cambios en tres secciones), `GitWithVerify`, `Empty` (sin dispositivos, sin modelo de voz, sin sesiones en pausa), `Window` (sobre la mesa) y `Matrix` (oscuro y claro).
+
+<Stories />
+
+## Accesibilidad
+
+- **Ventana:** `Modal` de React Aria con velo; Esc y pulsar fuera la cierran. Su raíz lleva `data-keys="settings"`: `CommandProvider` no escucha atajos dentro, así se puede grabar G, N sin disparar nada.
+- **Nombres:** cada control se nombra con la etiqueta de su fila (`aria-labelledby`) y se describe con su línea (`aria-describedby`); llevan también `aria-label` con el mismo texto para cuando la fila queda fuera de la vista.
+- **Grabar un atajo:** el campo recibe el foco, Esc cancela, Enter usa la combinación; el conflicto sale como error del campo.
+- **Lo destructivo** (olvidar dispositivo, importar, detener todo) pasa por `ConfirmDialog` con el foco en Cancelar.
+- **Idioma:** la ventana fija `es-MX` para cifras y unidades («20 s»).
+
+## Props
+
+<ArgTypes of={SettingsStories} />
+
+## Tokens usados
+
+- Planos: `--ph-canvas` (ventana), `--ph-surface` (cajas), `--ph-border`, `--ph-shadow-float`, `--ph-bg-scrim`.
+- Medidas: `--ph-inset-window|panel|group|row|sidebar`, `--ph-gap-section|group|related|inline|stack`, `--ph-radius-window|group|control`, `--ph-size-row-comfortable`.
+- Texto: `--ph-type-title|headline|control|support|micro|code|display`, `--ph-ink`, `--ph-ink-2`.
+- Selección y foco: `--ph-tint`, `--ph-selection`, `--ph-focus-ring`.
