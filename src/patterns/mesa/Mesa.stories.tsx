@@ -92,7 +92,7 @@ const LIVE_BLOCK_MS = 8000;
 let seq = 0;
 const uid = (prefix: string) => `${prefix}${++seq}`;
 
-/** Sin nada que te espere: las que te necesitan quedan trabajando. */
+/** Sin nada que te espere: fuera las que dan aviso, interrumpan (`interrupt`) o esperen (`waits`). */
 const calm = (list: Session[]): Session[] => list.filter((session) => !sessionAlert(session));
 
 /**
@@ -122,7 +122,9 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const list = useMemo<SidebarSession[]>(() => live.map((session) => railSession(session, activeProjectId)), [live, activeProjectId]);
   const alerts = useMemo<PhantomAlert[]>(() => {
     const all = live.flatMap((session) => sessionAlert(session) ?? []);
-    return [...all.filter((alert) => !snoozed.includes(alert.id)), ...snoozed.flatMap((id) => all.find((alert) => alert.id === id) ?? [])].slice(0, 4);
+    const ordered = [...all.filter((alert) => !snoozed.includes(alert.id)), ...snoozed.flatMap((id) => all.find((alert) => alert.id === id) ?? [])];
+    /* Lo que interrumpe va delante: es lo que sube a la línea. Lo que espera, detrás, solo en «Te esperan». */
+    return [...ordered.filter((alert) => alert.notice === 'interrupt'), ...ordered.filter((alert) => alert.notice !== 'interrupt')];
   }, [live, snoozed]);
   const [turns, setTurns] = useState<PhantomTurn[]>(start === 'respuesta' ? demoHistory : []);
   const [focusId, setFocusId] = useState<string | null>(start === 'respuesta' ? 'h3' : null);
@@ -445,6 +447,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
                 /* «Revisar cambios» (o «Ver» un conflicto) abre la hoja desde el nodo; «Incorporar» la manda a la cola. */
                 if (action === 'review' && REVIEWS[session.id]) return openReview(session.id);
                 if (action === 'resolve' && REVIEWS[session.id] && sessionState(session).kind === 'review') return integrate(session.id);
+                /* «Cerrar» los deberes de una sesión que ya no hace nada: en la maqueta, quedan cerrados. */
+                if (action === 'close') return patch(session.id, (current) => ({ ...current, chores: undefined }));
                 goTo(session.id);
               }}
               onSend={(text) => patch(session.id, (current) => sendTo(current, text))}

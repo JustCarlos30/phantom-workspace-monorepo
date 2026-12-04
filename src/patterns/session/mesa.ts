@@ -15,12 +15,17 @@ export function railSession(session: Session, projectId: string): SidebarSession
   return { id: session.id, projectId, title: session.title, agent: session.provider, status: state.tone, word: state.word, updated: session.updated, duration: session.duration, plan };
 }
 
-/** El aviso de Phantom: la cosa (qué pide) y el verbo que la resuelve. Sin él, la sesión no te necesita. */
+/**
+ * El aviso de Phantom: la cosa (qué pide) y el verbo que la resuelve. Sale de `notice` y de nada más (ADR 0008):
+ * `interrupt` va a la línea y a «Te esperan»; `waits`, solo a «Te esperan». Lo que va al resumen o no sube, no
+ * da aviso.
+ */
 export function sessionAlert(session: Session): PhantomAlert | undefined {
   const state = sessionState(session);
-  if (!state.needsYou) return undefined;
+  if (state.notice !== 'interrupt' && state.notice !== 'waits') return undefined;
   return {
     id: `a-${session.id}`,
+    notice: state.notice,
     sessionId: session.id,
     title: session.title,
     status: state.tone === 'error' ? 'error' : 'attention',

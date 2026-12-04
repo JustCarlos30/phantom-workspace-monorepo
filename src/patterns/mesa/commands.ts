@@ -147,8 +147,11 @@ export const commandOf = (id: CommandId): Command => ({ id, ...(COMMANDS[id] as 
 /** El nivel de un comando: lo que Titi hace sin ti. */
 export const autonomyOf = (id: CommandId): CommandAutonomy => (COMMANDS[id] as CommandSpec).autonomy ?? 'auto';
 
-/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). */
-export const needsApproval = (id: CommandId) => autonomyOf(id) !== 'auto';
+/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). Ver solo lo enseña: no pide nada. */
+export const needsApproval = (id: CommandId) => {
+  const autonomy = autonomyOf(id);
+  return autonomy === 'suggest' || autonomy === 'ask';
+};
 
 /** Los nueve atajos de espacio, en orden: `SPACE_COMMANDS[i]` lleva al espacio `i + 1`. */
 export const SPACE_COMMANDS = ['space.1', 'space.2', 'space.3', 'space.4', 'space.5', 'space.6', 'space.7', 'space.8', 'space.9'] as const satisfies readonly CommandId[];
