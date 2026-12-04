@@ -1,0 +1,118 @@
+/* Barra del lienzo: hermana compacta de la barra superior (mismo material, radio de grupo y relleno de
+   barra lateral). El minimapa es otro instrumento encima, alineado a la derecha: crece desde la barra. */
+.root {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ph-gap-related);
+}
+
+.bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  padding: var(--ph-inset-sidebar);
+}
+
+.tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-stack);
+}
+
+.sep {
+  align-self: center;
+}
+
+/* El mapa nace de la barra: escala desde su esquina, con el rebote de lo que flota. */
+.map {
+  padding: var(--ph-inset-sidebar);
+  transform-origin: bottom right;
+  animation: map-in var(--ph-duration-float) var(--ph-ease-spring);
+}
+
+@keyframes map-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--ph-scale-in));
+  }
+}
+
+/* Ayuda: los atajos por grupo en dos columnas (el lienzo a la izquierda, lo demás a la derecha), la
+   palabra a la izquierda y la tecla a la derecha. Cabe entera sin desplazarse. */
+.help {
+  width: var(--ph-width-dialog);
+}
+
+.help-body {
+  display: grid;
+  box-sizing: border-box;
+  padding: var(--ph-inset-group);
+  outline: none;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ph-gap-group);
+  align-items: start;
+}
+
+.help-body > .column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-group);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+}
+
+.title {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-stack);
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ph-gap-related);
+  min-height: var(--ph-size-row);
+  color: var(--ph-ink);
+  font: var(--ph-type-support);
+}
+
+.row dd {
+  margin: 0;
+}
+
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.then {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+}
+
+.note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map {
+    animation: none;
+  }
+}

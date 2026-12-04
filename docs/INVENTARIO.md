@@ -67,12 +67,12 @@ La app ya tiene la regla buena en un sitio: el aviso del sistema solo sale para 
 
 Faltan las piezas que los ordenan: tiempo de asiento, no molestar, resumen, historial y ajustes de avisos. Estas son las reglas que se proponen:
 
-1. **Se avisa un estado, no un evento.** Los avisos salen de `sessionState`, que ya es la única deducción, y solo cuando `needsYou` es verdadero.
+1. **Se avisa un estado, no un evento.** Los avisos salen de `sessionState`, que ya es la única deducción, y leen su `notice` y nada más (ADR 0008). `needsYou` solo pinta el tono.
 2. **Tiempo de asiento.** Un estado tiene que durar antes de avisar (propuesta: 20 s). Un `working → review → working` dentro de ese margen no existe para ti.
 3. **Un aviso por sesión.** El nuevo sustituye al anterior y no se apilan, como ya hace la línea de Phantom.
 4. **Tres alturas:**
-   - **Interrumpe:** permiso, pregunta, bloqueo que solo tú resuelves y error. Sale en la línea de Phantom con la cara de Titi. Sonido o aviso del sistema solo si la ventana no tiene foco.
-   - **Espera sin interrumpir:** para revisar, terminó sin que lo vieras y sin avances. Van a «Te esperan».
+   - **Interrumpe** (`interrupt`): permiso, pregunta o credencial, y el bloqueo que solo tú resuelves (`human`). Sale en la línea de Phantom con la cara de Titi. Sonido o aviso del sistema solo si la ventana no tiene foco.
+   - **Espera sin interrumpir** (`waits`): para revisar, sin avances, en bucle, un fallo con reintento y terminó sin que lo vieras. Van a «Te esperan».
    - **Resumen:** lo que terminó, lo que se integró y lo que se arregló solo. Titi lo cuenta al volver tras un rato fuera (propuesta: 10 min) o cuando se lo pides.
 5. **Nunca avisa de lo que miras:** ni de la sesión con foco ni de aquella a la que le hablas.
 6. **Lo que el nivel de abajo resuelve no sube** (§1). `auto` y `orchestrator` solo llegan a ti si caducan (propuesta: 15 min sin resolverse); entonces suben como «Sin avances».
@@ -89,8 +89,8 @@ Faltan las piezas que los ordenan: tiempo de asiento, no molestar, resumen, hist
 | Estado | Cuándo | ¿Sube a ti? |
 | --- | --- | --- |
 | Esperando a «tarea» | Su turno terminó, pero una tarea, card o proceso suyo sigue corriendo | No |
-| Sin actividad | Debería estar trabajando y lleva N min sin eventos (`run.idle`, o la terminal sin salida) | Si pasa el tope de la regla 6 |
-| En bucle | Repite las mismas llamadas (`run.loop_suspected`) | Si su sesión no lo corta |
+| Sin actividad | Debería estar trabajando y lleva N min sin eventos (`run.idle`, o la terminal sin salida) | No. Pasado el tope de la regla 6, «Sin avances», sin interrumpir |
+| En bucle | Repite las mismas llamadas (`run.loop_suspected`) | Espera sin interrumpir, en «Te esperan», con «Ver» |
 | Pendiente de cerrar | Dejó una tarea para revisar, bloqueada o con cambios sin registrar, y ya no hace nada | No: va al resumen de Titi como deber pendiente |
 
 ## 4. Previews: un Docker por proyecto y una vista por sesión

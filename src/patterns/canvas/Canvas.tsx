@@ -20,7 +20,7 @@ import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators
 import './canvas.tokens.css';
 import styles from './Canvas.module.css';
 import { CanvasBackground } from './CanvasBackground';
-import { bandFor, clampZ, fitRect, intersects, visibleWorld, type Camera } from './engine/camera';
+import { bandFor, clampZ, fitRect, intersects, visibleWorld, type Camera, type Rect } from './engine/camera';
 import type { CanvasStore } from './engine/canvasStore';
 import { createSpatialIndex } from './engine/spatialIndex';
 import { useCamera, usePrefersReducedMotion } from './engine/useCamera';
@@ -33,6 +33,7 @@ import {
   CANVAS_STATUS_ORDER,
   type CanvasBackgroundVariant,
   type CanvasDetail,
+  type CanvasPointerTool,
   type CanvasWorkspace,
 } from './types';
 
@@ -46,6 +47,12 @@ export interface CanvasHandle {
   /** Lleva el zoom a `z` (1 = 100 %) desde el centro. */
   zoomTo(z: number): void;
   getCamera(): Camera;
+  /** Cajas de lo que hay en el plano (tareas y nodos libres), en coordenadas del plano: para el minimapa. */
+  getNodes(): readonly (Rect & { id: string })[];
+  /** Avisa de la parte del plano que se ve, al suscribirse y en cada fotograma que la cambia. */
+  subscribeView(listener: (view: Rect) => void): () => void;
+  /** Centra la vista en un punto del plano sin cambiar el zoom. */
+  centerAt(x: number, y: number): void;
 }
 
 /** Un nodo libre del lienzo (una sesión, una terminal): trae su caja y se pinta él mismo. */
@@ -91,6 +98,11 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   fitPadding?: number;
   /** Avisa cuando cambia el zoom (1 = 100 %), redondeado al porcentaje entero: para la barra que lo enseñe fuera. */
   onZoomChange?: (zoom: number) => void;
+  /**
+   * Herramienta del puntero (la elige la barra del lienzo). `hand`: arrastrar mueve el lienzo también sobre
+   * los nodos. `comment`: cursor de comentario; el pin lo pone quien monta la mesa. Por defecto `select`.
+   */
+  tool?: CanvasPointerTool;
 }
 
 /** Paso de acercar y alejar: el mismo para botones, teclas y quien controle el lienzo desde fuera. */
@@ -156,6 +168,7 @@ export function Canvas({
   chrome = 'header',
   fitPadding,
   onZoomChange,
+  tool = 'select',
   className,
   ...rest
 }: CanvasProps) {
@@ -231,6 +244,8 @@ export function Canvas({
     [free],
   );
   const layout = useMemo(() => withFree(taskLayout), [withFree, taskLayout]);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
   const index = useMemo(() => createSpatialIndex(layout.nodes), [layout]);
   const taskById = useMemo(() => new Map(workspace.tasks.map((task) => [task.id, task])), [workspace.tasks]);
 
@@ -319,11 +334,32 @@ export function Canvas({
       zoomBy: (factor: number) => controller.zoomBy(factor),
       zoomTo: (z: number) => controller.zoomTo(z),
       getCamera: controller.get,
+      getNodes: () => layoutRef.current.nodes,
+      subscribeView: (listener) => {
+        const emit = () => {
+          const { width, height } = controller.size();
+          if (width > 0 && height > 0) listener(visibleWorld(controller.get(), width, height));
+        };
+        emit();
+        const off = controller.onFrame(emit);
+        /* El primer encuadre llega cuando el viewport ya tiene tamaño. */
+        const first = requestAnimationFrame(emit);
+        return () => {
+          cancelAnimationFrame(first);
+          off();
+        };
+      },
+      centerAt: (x, y) => {
+        const { width, height } = controller.size();
+        const { z } = controller.get();
+        controller.stop();
+        controller.set({ x: width / 2 - x * z, y: height / 2 - y * z, z });
+      },
     }),
     [flyToTask, fit, controller],
   );
 
-  useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask });
+  useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask, hand: tool === 'hand' });
 
   /** Encuadre a lo ancho: el contenido llena el ancho y empieza arriba; lo que no cabe queda debajo. */
   const fitWidthCamera = useCallback(
@@ -455,6 +491,7 @@ export function Canvas({
         ref={viewportRef}
         className={styles.viewport}
         data-reduced={reduced || undefined}
+        data-tool={tool === 'select' ? undefined : tool}
         tabIndex={0}
         role="group"
         aria-label="Plano de trabajo"

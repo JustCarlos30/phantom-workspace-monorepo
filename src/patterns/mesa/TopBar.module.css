@@ -121,6 +121,60 @@
   text-align: center;
 }
 
+/* Ruta «proyecto / espacio»: la barra es tipografía, no un icono. */
+.slash {
+  flex: none;
+  color: var(--ph-ink-3);
+  font: var(--ph-type-control);
+  user-select: none;
+}
+
+/* Selector de espacios: búsqueda arriba, lista y «Nuevo espacio» al pie. Ancho de diálogo pequeño: caben
+   el nombre, lo que pasa dentro y el atajo sin cortar. */
+.spaces {
+  width: var(--ph-width-dialog-sm);
+}
+
+.spaces-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-inset-menu);
+  max-height: inherit;
+  padding: var(--ph-inset-menu);
+  outline: none;
+}
+
+.search {
+  flex: none;
+  padding: var(--ph-inset-menu);
+}
+
+/* La lista ya está dentro del relleno del diálogo: no repite el suyo. */
+.space-list {
+  min-width: 0;
+  padding: 0;
+}
+
+.option .state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+.none {
+  margin: 0;
+  padding: var(--ph-inset-row);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+}
+
+.new-space {
+  justify-content: flex-start;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .place,
   .chev {

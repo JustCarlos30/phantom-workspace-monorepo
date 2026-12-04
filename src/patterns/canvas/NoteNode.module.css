@@ -1,0 +1,169 @@
+/* Nota: lo escrito va opaco (surface), sin hundir. Se lee como texto, no como tarjeta: medida corta,
+   ritmo de párrafo y tareas con su casilla. En mid y far el texto va en unidades del plano. */
+
+.bar {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ph-gap-inline);
+  padding-left: var(--ph-space-4);
+}
+
+.tasks {
+  color: var(--ph-ink-3);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  font-variant-numeric: tabular-nums;
+}
+
+.read {
+  flex: 1;
+  min-height: 0;
+  padding: var(--ph-inset-row) var(--ph-inset-group) var(--ph-inset-group);
+  overflow: auto;
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+.read:focus-visible {
+  outline: var(--ph-focus-ring-width) solid var(--ph-focus-ring);
+  outline-offset: calc(var(--ph-focus-ring-width) * -1);
+}
+
+.read:not([data-detail="near"]) {
+  padding: var(--ph-inset-row) var(--ph-inset-panel);
+  overflow: hidden;
+  font-size: var(--text-size);
+  line-height: var(--text-line);
+}
+
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  max-width: var(--ph-measure);
+  color: var(--ph-ink);
+}
+
+.md > * {
+  margin: 0;
+}
+
+.md h4,
+.md h5,
+.md h6 {
+  margin-top: var(--ph-space-8);
+  font: var(--ph-type-title);
+  letter-spacing: var(--ph-tracking-title);
+}
+
+.md h5,
+.md h6 {
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.read:not([data-detail="near"]) .md h4,
+.read:not([data-detail="near"]) .md h5,
+.read:not([data-detail="near"]) .md h6 {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.md ul,
+.md ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  padding-left: var(--ph-space-20);
+}
+
+.md ul[data-tasks] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.md li[data-done] {
+  color: var(--ph-ink-2);
+}
+
+/* La casilla de la tarea: canto fino; hecha, la tinta la llena y el texto se apaga. */
+.md li > [role="img"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: var(--ph-line) solid var(--ph-border-strong);
+  border-radius: var(--ph-radius-mark);
+  vertical-align: -0.12em;
+}
+
+.md li > [role="img"][data-done] {
+  border-color: transparent;
+  background: var(--ph-fill-press);
+  color: var(--ph-ink-2);
+}
+
+.md li > [role="img"] svg {
+  width: 0.8em;
+  height: 0.8em;
+}
+
+.md blockquote {
+  padding-left: var(--ph-space-12);
+  border-left: var(--ph-line) solid var(--ph-border-strong);
+  color: var(--ph-ink-2);
+}
+
+.md code {
+  padding: 0 var(--ph-space-4);
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-fill);
+  font-family: var(--ph-font-mono);
+}
+
+.md pre {
+  padding: var(--ph-space-8) var(--ph-inset-row);
+  overflow: auto;
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-well);
+  box-shadow: var(--ph-well-shadow);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  white-space: pre-wrap;
+}
+
+.md a {
+  color: var(--ph-link);
+  text-decoration-thickness: var(--ph-line);
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- Editar ---------- */
+
+.editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.textarea {
+  flex: 1;
+  min-height: 0;
+  padding: var(--ph-inset-row) var(--ph-inset-group) var(--ph-inset-group);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: var(--ph-ink);
+  font: var(--ph-type-code);
+  letter-spacing: var(--ph-tracking-code);
+  caret-color: var(--ph-cursor);
+}
+
+.textarea::selection {
+  background: var(--ph-selection);
+}

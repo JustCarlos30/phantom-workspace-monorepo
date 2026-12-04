@@ -729,7 +729,7 @@ export function SessionDecision({ session, state, detail, pending, onPermission,
 
   /* Lo demás que tiene verbo (reconectar, reintentar, reanudar, ver): una línea y su botón. */
   if (!state.action) return null;
-  if (near && !state.needsYou && state.kind !== 'offline' && state.kind !== 'stopped') return null;
+  if (near && !state.needsYou && state.kind !== 'offline' && state.kind !== 'stopped' && state.kind !== 'pending-close') return null;
   return (
     <section className={styles.dock} data-tone={state.needsYou ? state.tone : undefined} data-line="" aria-label={state.word}>
       {state.reason ? <p className={styles.docktext}>{state.reason}</p> : null}

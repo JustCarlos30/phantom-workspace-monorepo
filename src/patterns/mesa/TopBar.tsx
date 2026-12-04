@@ -1,23 +1,27 @@
 import type { HTMLAttributes, Ref, RefObject } from 'react';
-import { Button as AriaButton, type Selection } from 'react-aria-components';
+import { Autocomplete, Button as AriaButton, Dialog, DialogTrigger, useFilter, type Selection } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu } from '../../components/Menu/Menu';
+import { PopoverPanel } from '../../components/Popover/Popover';
 import { ProjectMark } from '../../components/ProjectMark/ProjectMark';
+import { SearchField } from '../../components/SearchField/SearchField';
 import { Separator } from '../../components/Separator/Separator';
+import { StatusDot } from '../../components/Status/Status';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../components/cx';
 import { CANVAS_ZOOM_STEP, type CanvasHandle } from '../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../canvas/engine/camera';
-import type { SidebarProject } from './model';
+import { commandOf, SPACE_COMMANDS } from './commands';
+import { spaceSummary, type MesaSpace, type SidebarProject } from './model';
 import instrument from './Instrument.module.css';
 import styles from './TopBar.module.css';
 
 /** Lo que se puede hacer con la vista del lienzo. Las teclas son las del lienzo con foco: la barra no las registra. */
 export type TopBarViewAction = 'zoom-in' | 'zoom-out' | 'fit' | 'actual-size';
 
-const VIEW: Record<TopBarViewAction, { label: string; shortcut: string }> = {
+export const CANVAS_VIEW_KEYS: Record<TopBarViewAction, { label: string; shortcut: string }> = {
   'zoom-in': { label: 'Acercar', shortcut: '+' },
   'zoom-out': { label: 'Alejar', shortcut: '−' },
   fit: { label: 'Ajustar todo', shortcut: '1' },
@@ -37,6 +41,14 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   zoom?: number;
   /** Con ella se pinta la vista del lienzo. Para un `Canvas`, `bindCanvasView(ref)`. */
   onViewAction?: (action: TopBarViewAction) => void;
+  /** Espacios del proyecto activo, en orden: los nueve primeros van con Alt 1–9. Sin ellos no hay selector. */
+  spaces?: MesaSpace[];
+  /** Espacio en pantalla. Si no está en `spaces`, se muestra el primero. */
+  activeSpaceId?: string;
+  /** Espacio elegido en el selector. */
+  onSpaceChange?: (id: string) => void;
+  /** Con él, el selector ofrece «Nuevo espacio». */
+  onNewSpace?: () => void;
   ref?: Ref<HTMLElement>;
 }
 
@@ -70,6 +82,10 @@ export function TopBar({
   onOpenFolder,
   zoom,
   onViewAction,
+  spaces,
+  activeSpaceId,
+  onSpaceChange,
+  onNewSpace,
   className,
   ref,
   ...rest
@@ -127,11 +143,14 @@ export function TopBar({
           )}
         </Menu>
       )}
+      {spaces && spaces.length > 0 && (
+        <SpaceSwitcher spaces={spaces} activeSpaceId={activeSpaceId} onSpaceChange={onSpaceChange} onNewSpace={onNewSpace} />
+      )}
       {onViewAction && (
         <>
           <Separator orientation="vertical" className={styles.sep} />
           <div className={styles.view} role="group" aria-label="Vista del lienzo">
-            <Tooltip content={VIEW['zoom-out'].label} shortcut={VIEW['zoom-out'].shortcut} placement="bottom">
+            <Tooltip content={CANVAS_VIEW_KEYS['zoom-out'].label} shortcut={CANVAS_VIEW_KEYS['zoom-out'].shortcut} placement="bottom">
               <IconButton icon="minus" size="sm" aria-label="Alejar" isDisabled={zoom != null && zoom <= MIN_Z} onPress={() => onViewAction('zoom-out')} />
             </Tooltip>
             <Menu
@@ -148,19 +167,112 @@ export function TopBar({
                   id: 'zoom',
                   items: (['zoom-in', 'zoom-out'] as const).map((id) => ({
                     id,
-                    ...VIEW[id],
+                    ...CANVAS_VIEW_KEYS[id],
                     isDisabled: zoom != null && (id === 'zoom-in' ? zoom >= MAX_Z : zoom <= MIN_Z),
                   })),
                 },
-                { id: 'encuadre', items: (['fit', 'actual-size'] as const).map((id) => ({ id, ...VIEW[id] })) },
+                { id: 'encuadre', items: (['fit', 'actual-size'] as const).map((id) => ({ id, ...CANVAS_VIEW_KEYS[id] })) },
               ]}
             />
-            <Tooltip content={VIEW['zoom-in'].label} shortcut={VIEW['zoom-in'].shortcut} placement="bottom">
+            <Tooltip content={CANVAS_VIEW_KEYS['zoom-in'].label} shortcut={CANVAS_VIEW_KEYS['zoom-in'].shortcut} placement="bottom">
               <IconButton icon="plus" size="sm" aria-label="Acercar" isDisabled={zoom != null && zoom >= MAX_Z} onPress={() => onViewAction('zoom-in')} />
             </Tooltip>
           </div>
         </>
       )}
     </header>
+  );
+}
+
+interface SpaceSwitcherProps {
+  spaces: MesaSpace[];
+  activeSpaceId?: string;
+  onSpaceChange?: (id: string) => void;
+  onNewSpace?: () => void;
+}
+
+/**
+ * Selector de espacios: las páginas del lienzo del proyecto, después del proyecto como en una ruta
+ * («proyecto / espacio»). Se abre con la búsqueda enfocada; cada fila dice lo más urgente que tiene dentro
+ * y su atajo (Alt 1–9). Los atajos los escucha el registro, no la barra.
+ */
+function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace }: SpaceSwitcherProps) {
+  const { contains } = useFilter({ sensitivity: 'base' });
+  const active = spaces.find((space) => space.id === activeSpaceId) ?? spaces[0]!;
+  const position = spaces.indexOf(active) + 1;
+  return (
+    <>
+      <span className={styles.slash} aria-hidden="true">
+        /
+      </span>
+      <DialogTrigger>
+        <AriaButton className={styles.place} aria-label={`Espacio ${active.name}, ${position} de ${spaces.length}. Cambiar de espacio`}>
+          <span className={styles.name}>{active.name}</span>
+          <Icon name="chevron-down" size="sm" className={styles.chev} />
+        </AriaButton>
+        <PopoverPanel placement="bottom start" className={styles.spaces}>
+          <Dialog aria-label="Espacios" className={styles['spaces-body']}>
+            {({ close }) => (
+              <>
+                <Autocomplete filter={contains}>
+                  <SearchField autoFocus aria-label="Buscar espacio" placeholder="Buscar espacio" size="sm" className={styles.search} />
+                  <Menu
+                    aria-label="Espacios"
+                    selectionMode="single"
+                    selectedKeys={[active.id]}
+                    className={styles['space-list']}
+                    onAction={(key) => {
+                      if (String(key) !== active.id) onSpaceChange?.(String(key));
+                      close();
+                    }}
+                    renderEmptyState={() => <p className={styles.none}>Ningún espacio se llama así.</p>}
+                  >
+                    {spaces.map((space, index) => {
+                      const summary = spaceSummary(space);
+                      const command = SPACE_COMMANDS[index];
+                      return (
+                        <Menu.Item
+                          key={space.id}
+                          id={space.id}
+                          textValue={summary ? `${space.name}, ${summary.word}` : space.name}
+                          shortcut={command ? commandOf(command).shortcut : undefined}
+                        >
+                          <span className={styles.option}>
+                            <span className={styles.name}>{space.name}</span>
+                            {summary && (
+                              <span className={styles.state}>
+                                <StatusDot status={summary.status} />
+                                {summary.word}
+                              </span>
+                            )}
+                          </span>
+                        </Menu.Item>
+                      );
+                    })}
+                  </Menu>
+                </Autocomplete>
+                {onNewSpace && (
+                  <>
+                    <Separator />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="plus"
+                      className={styles['new-space']}
+                      onPress={() => {
+                        close();
+                        onNewSpace();
+                      }}
+                    >
+                      Nuevo espacio
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </Dialog>
+        </PopoverPanel>
+      </DialogTrigger>
+    </>
   );
 }

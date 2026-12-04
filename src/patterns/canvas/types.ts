@@ -11,6 +11,9 @@ export type CanvasCheckState = 'pending' | 'running' | 'passed' | 'failed';
 
 export type CanvasDetail = 'far' | 'mid' | 'near';
 
+/** Con qué actúa el puntero: elegir y usar los nodos, mover el lienzo o dejar un comentario. */
+export type CanvasPointerTool = 'select' | 'hand' | 'comment';
+
 export interface CanvasCheck {
   name: string;
   state: CanvasCheckState;

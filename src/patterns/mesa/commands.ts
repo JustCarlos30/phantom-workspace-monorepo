@@ -13,9 +13,10 @@ import type { StatusKey } from '../../components/Status/Status';
 /**
  * Dónde aparece un comando además de su atajo. `dock`: las herramientas de crear. `composer`: la lista de `/`
  * del campo de Phantom, que es también
- * lo que Phantom puede hacer en la mesa (sus pasos son estos mismos ids).
+ * lo que Phantom puede hacer en la mesa (sus pasos son estos mismos ids). `canvas-bar`: la barra del lienzo
+ * (herramientas, minimapa y ayuda).
  */
-export type CommandSurface = 'dock' | 'row-menu' | 'composer';
+export type CommandSurface = 'dock' | 'row-menu' | 'composer' | 'canvas-bar';
 
 /** Lo que el comando necesita saber del momento para decidir si vale. */
 export interface CommandContext {
@@ -76,6 +77,26 @@ export const COMMANDS = {
 
   'voice.toggle': { label: 'Hablar con Phantom', shortcut: 'V', surfaces: [] },
 
+  /* La barra del lienzo: con qué actúa el puntero, el minimapa y la ayuda. Son tus manos: Titi no las usa
+     (sin superficie `composer`). Seleccionar va con S porque V es hablar con Phantom (ver CanvasBar.mdx). */
+  'tool.select': { label: 'Seleccionar', icon: 'cursor', shortcut: 'S', surfaces: ['canvas-bar'] },
+  'tool.hand': { label: 'Mano', icon: 'hand', shortcut: 'H', surfaces: ['canvas-bar'] },
+  'tool.comment': { label: 'Comentario', icon: 'comment', shortcut: 'C', surfaces: ['canvas-bar'] },
+  'view.minimap': { label: 'Minimapa', icon: 'map', shortcut: 'M', surfaces: ['canvas-bar'] },
+  'help.shortcuts': { label: 'Atajos y ayuda', icon: 'help', shortcut: '?', surfaces: ['canvas-bar'] },
+
+  /* Espacios: las páginas del lienzo de un proyecto. El selector vive en la barra superior; aquí, sus
+     atajos. Titi puede llevarte a uno, pero solo lo enseña: no cambia de página por su cuenta. */
+  'space.1': { label: 'Ir al espacio 1', shortcut: 'Alt 1', surfaces: [], autonomy: 'view' },
+  'space.2': { label: 'Ir al espacio 2', shortcut: 'Alt 2', surfaces: [], autonomy: 'view' },
+  'space.3': { label: 'Ir al espacio 3', shortcut: 'Alt 3', surfaces: [], autonomy: 'view' },
+  'space.4': { label: 'Ir al espacio 4', shortcut: 'Alt 4', surfaces: [], autonomy: 'view' },
+  'space.5': { label: 'Ir al espacio 5', shortcut: 'Alt 5', surfaces: [], autonomy: 'view' },
+  'space.6': { label: 'Ir al espacio 6', shortcut: 'Alt 6', surfaces: [], autonomy: 'view' },
+  'space.7': { label: 'Ir al espacio 7', shortcut: 'Alt 7', surfaces: [], autonomy: 'view' },
+  'space.8': { label: 'Ir al espacio 8', shortcut: 'Alt 8', surfaces: [], autonomy: 'view' },
+  'space.9': { label: 'Ir al espacio 9', shortcut: 'Alt 9', surfaces: [], autonomy: 'view' },
+
   'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
   'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, autonomy: 'ask', tool: 'session.stop' },
   'session.resume': {
@@ -128,8 +149,18 @@ export const commandOf = (id: CommandId): Command => ({ id, ...(COMMANDS[id] as 
 /** El nivel de un comando: lo que Titi hace sin ti. */
 export const autonomyOf = (id: CommandId): CommandAutonomy => (COMMANDS[id] as CommandSpec).autonomy ?? 'auto';
 
-/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). */
-export const needsApproval = (id: CommandId) => autonomyOf(id) !== 'auto';
+/** Titi no lo ejecuta sin tu sí (aplicar lo que sugiere, también). Ver solo lo enseña: no pide nada. */
+export const needsApproval = (id: CommandId) => {
+  const autonomy = autonomyOf(id);
+  return autonomy === 'suggest' || autonomy === 'ask';
+};
+
+/** Los nueve atajos de espacio, en orden: `SPACE_COMMANDS[i]` lleva al espacio `i + 1`. */
+export const SPACE_COMMANDS = ['space.1', 'space.2', 'space.3', 'space.4', 'space.5', 'space.6', 'space.7', 'space.8', 'space.9'] as const satisfies readonly CommandId[];
+
+/** Las herramientas del puntero en el lienzo. */
+export type CanvasTool = 'select' | 'hand' | 'comment';
+export const TOOL_COMMANDS = { select: 'tool.select', hand: 'tool.hand', comment: 'tool.comment' } as const satisfies Record<CanvasTool, CommandId>;
 
 /** Los comandos de una superficie que valen en este momento, en el orden del registro. */
 export function commandsFor(surface: CommandSurface, ctx: CommandContext = {}): Command[] {
@@ -172,7 +203,8 @@ export const sameChord = (a: Chord, b: Chord) =>
 
 /** Combinación de un evento de teclado. */
 export function chordOf(event: KeyboardEvent): Chord {
-  const key = event.key.toLowerCase();
+  /* Con Alt, la tecla de un número es su dígito aunque el teclado escriba otro signo (Option 1 = «¡» en macOS). */
+  const key = event.altKey && /^Digit\d$/.test(event.code) ? event.code.slice(5) : event.key.toLowerCase();
   return {
     key,
     ctrl: event.ctrlKey,

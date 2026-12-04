@@ -15,6 +15,27 @@ export interface SidebarProject {
   ambient: SidebarAmbient;
 }
 
+/**
+ * Espacio: una página del lienzo de un proyecto (no un grupo: el grupo es la misión dibujada dentro de un
+ * espacio). Lleva lo justo para elegir uno sin entrar: cuánto te necesita y cuánto trabaja dentro.
+ */
+export interface MesaSpace {
+  id: string;
+  projectId: string;
+  name: string;
+  /** Sesiones de este espacio que te necesitan (permiso, pregunta, fallo). */
+  attention?: number;
+  /** Sesiones de este espacio que trabajan. */
+  working?: number;
+}
+
+/** Lo que dice la fila de un espacio: lo más urgente que tiene dentro, o nada si está en calma. */
+export function spaceSummary(space: MesaSpace): { status: 'attention' | 'working'; word: string } | null {
+  if (space.attention) return { status: 'attention', word: space.attention === 1 ? '1 te necesita' : `${space.attention} te necesitan` };
+  if (space.working) return { status: 'working', word: `${space.working} trabajando` };
+  return null;
+}
+
 export type SidebarAgent = 'claude' | 'codex' | 'opencode' | 'terminal';
 
 export const SIDEBAR_AGENT_LABEL: Record<SidebarAgent, string> = {
