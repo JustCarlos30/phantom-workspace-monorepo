@@ -14,11 +14,13 @@ import * as demoSessions from '../session/fixtures';
 import { railSession, sessionAlert, sessionAttention, sessionSlot } from '../session/mesa';
 import { pendingDecisions, sessionState, type PermissionPart, type Session, type SessionPart } from '../session/model';
 import { SessionNode, type SessionPresence } from '../session/SessionNode';
-import { commandOf } from './commands';
+import { CanvasBar } from './CanvasBar';
+import { commandOf, SPACE_COMMANDS, type CanvasTool } from './commands';
 import { CommandProvider, type CommandHandlers } from './CommandProvider';
 import { Composer, PHANTOM_TARGET } from './Composer';
 import { Dock } from './Dock';
-import { MAP_KIND, mapItems as someMapItems, projects, providers, type MapItem } from './fixtures';
+import { MAP_KIND, mapItems as someMapItems, projects, providers, spacesOf, type MapItem } from './fixtures';
+import { Minimap, useCanvasMinimap, type MinimapMeta } from './Minimap';
 import type { Material, Tone } from './Mesa.decorators';
 import styles from './Mesa.stories.module.css';
 import { needsYou, SIDEBAR_AGENT_ICON, type SidebarSession } from './model';
@@ -103,6 +105,14 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(target ?? null);
   const [zoom, setZoom] = useState<number>();
+  /* La barra del lienzo: herramienta del puntero, minimapa, ayuda y el espacio de cada proyecto. */
+  const [tool, setTool] = useState<CanvasTool>('select');
+  const [minimapOpen, setMinimapOpen] = useState(true);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [spaceByProject, setSpaceByProject] = useState<Record<string, string>>({});
+  const projectSpaces = spacesOf(activeProjectId);
+  const activeSpaceId = spaceByProject[activeProjectId] ?? projectSpaces[0]?.id;
+  const goToSpace = useCallback((id: string) => setSpaceByProject((all) => ({ ...all, [activeProjectId]: id })), [activeProjectId]);
   const [live, setLive] = useState<Session[]>(() => (start === 'calma' ? calm(SESSIONS[scene]) : SESSIONS[scene]));
   const [presence, setPresence] = useState<Record<string, SessionPresence>>({});
   const [created, setCreated] = useState<MapItem[]>([]);
@@ -215,8 +225,16 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
       'canvas.terminal': () => create('terminal', 'zsh'),
       'canvas.browser': () => create('browser', 'Nueva pestaña'),
       'canvas.note': () => create('note', 'Nota sin título'),
+      'tool.select': () => setTool('select'),
+      'tool.hand': () => setTool('hand'),
+      'tool.comment': () => setTool('comment'),
+      'view.minimap': () => setMinimapOpen((open) => !open),
+      'help.shortcuts': () => setHelpOpen((open) => !open),
+      ...Object.fromEntries(
+        SPACE_COMMANDS.slice(0, projectSpaces.length).map((id, index) => [id, () => goToSpace(projectSpaces[index]!.id)]),
+      ),
     }),
-    [pending, selectedId, newSession, create, voice.toggle],
+    [pending, selectedId, newSession, create, voice.toggle, projectSpaces, goToSpace],
   );
 
   /** Ejecuta un paso de Phantom en la mesa. */
@@ -442,6 +460,24 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     [live, selectedId, presence, voice.listening, voice.transcript],
   );
 
+  /* El minimapa: cada sesión en el color de su proyecto y con su estado. */
+  const minimapMeta = useMemo(
+    () =>
+      new Map<string, MinimapMeta>(
+        live.map((session) => [
+          session.id,
+          {
+            kind: 'session',
+            tone: projects.find((item) => item.name === session.project?.name)?.ambient ?? project.ambient,
+            status: sessionState(session).tone,
+            label: session.title,
+          },
+        ]),
+      ),
+    [live, project.ambient],
+  );
+  const minimap = useCanvasMinimap(canvas, minimapMeta);
+
   const approve = (stepId: string) => {
     patchStep(stepId, 'running');
     later(STEP_MS, () => {
@@ -485,6 +521,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           nodes={content === 'tareas' ? undefined : nodes}
           fitPadding={FIT_PADDING}
           defaultCamera={content === 'sesiones' ? 'fit-width' : 'fit'}
+          tool={tool}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
         {/* Te escucha Phantom: la luz recorre el canto de la ventana. Si hablas a una sesión, recorre el de su nodo. */}
@@ -497,6 +534,17 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           onOpenFolder={() => {}}
           zoom={zoom}
           onViewAction={bindCanvasView(canvas)}
+          spaces={projectSpaces}
+          activeSpaceId={activeSpaceId}
+          onSpaceChange={goToSpace}
+        />
+        <CanvasBar
+          className={styles.tools}
+          tool={tool}
+          minimap={<Minimap {...minimap} name={projectSpaces.find((space) => space.id === activeSpaceId)?.name ?? project.name} />}
+          minimapOpen={minimapOpen}
+          helpOpen={helpOpen}
+          onHelpOpenChange={setHelpOpen}
         />
         <div className={styles.command}>
           <Phantom

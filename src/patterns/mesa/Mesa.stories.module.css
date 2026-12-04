@@ -20,6 +20,14 @@
   transform: translateX(-50%);
 }
 
+/* La barra del lienzo, en la esquina de abajo a la derecha (Figma, Miro): lejos del centro de mandos. */
+.tools {
+  position: absolute;
+  right: var(--ph-inset-float);
+  bottom: var(--ph-inset-float);
+  z-index: var(--ph-z-float);
+}
+
 /* El centro de mandos: Phantom (pedir, lo que te necesita) y el dock (crear) conviven abajo, en el centro,
    a la misma altura y separados como dos grupos. Phantom crece hacia arriba; el dock no se mueve. */
 .command {

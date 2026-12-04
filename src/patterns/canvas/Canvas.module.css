@@ -195,6 +195,12 @@
   cursor: grabbing;
 }
 
+/* Herramienta Comentario: el puntero apunta dónde irá el pin, también sobre los nodos. */
+.viewport[data-tool="comment"],
+.viewport[data-tool="comment"] .item {
+  cursor: crosshair;
+}
+
 /* Lienzo vacío: Titi te recibe en el centro, sobre el ambiente del proyecto. */
 .empty {
   position: absolute;

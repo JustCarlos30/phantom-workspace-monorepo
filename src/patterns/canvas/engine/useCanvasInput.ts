@@ -6,6 +6,8 @@ export interface CanvasInputOptions {
   onFit: () => void;
   /** Doble clic en un nodo. */
   onNodeActivate: (id: string) => void;
+  /** Herramienta Mano: arrastrar mueve el lienzo también sobre los nodos, como con Espacio pulsado. */
+  hand?: boolean;
 }
 
 const DRAG_THRESHOLD = 3;
@@ -50,9 +52,11 @@ export function useCanvasInput(
 
     const setHand = (value: boolean) => {
       spaceHeld = value;
-      if (value) el.setAttribute('data-hand', '');
+      if (value || optionsRef.current.hand) el.setAttribute('data-hand', '');
       else el.removeAttribute('data-hand');
     };
+    /* Espacio pulsado o la herramienta Mano. */
+    const handOn = () => spaceHeld || optionsRef.current.hand === true;
 
     const onWheel = (event: WheelEvent) => {
       /* Sobre algo que se desplaza (una conversación, una terminal), la rueda es suya: ni mueve el lienzo ni
@@ -86,8 +90,8 @@ export function useCanvasInput(
       if (!middle && !primary) return;
       if (isUi(event.target) && !middle) return;
       const onNode = event.target instanceof Element && event.target.closest('[data-canvas-node]') !== null;
-      if (primary && onNode && !spaceHeld) return;
-      if (middle || spaceHeld) event.preventDefault();
+      if (primary && onNode && !handOn()) return;
+      if (middle || handOn()) event.preventDefault();
       controller.stop();
       drag = {
         id: event.pointerId,
@@ -95,7 +99,7 @@ export function useCanvasInput(
         startY: event.clientY,
         lastX: event.clientX,
         lastY: event.clientY,
-        active: middle || spaceHeld,
+        active: middle || handOn(),
         samples: [{ t: event.timeStamp, x: event.clientX, y: event.clientY }],
       };
       el.setPointerCapture(event.pointerId);
@@ -216,4 +220,13 @@ export function useCanvasInput(
       controller.setGesture(false);
     };
   }, [viewportRef, controller]);
+
+  /* La herramienta Mano deja la mano puesta; Espacio la pone mientras se pulsa. */
+  const hand = options.hand === true;
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    if (hand) el.setAttribute('data-hand', '');
+    else el.removeAttribute('data-hand');
+  }, [viewportRef, hand]);
 }

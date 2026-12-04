@@ -7,7 +7,7 @@ import * as TopBarStories from './TopBar.stories';
 
 ## Propósito y estado
 
-La barra superior de la mesa responde **¿dónde estoy?** en dos ejes: en qué proyecto (con su marca y su rama) y a qué distancia miras el lienzo.
+La barra superior de la mesa responde **¿dónde estoy?**: en qué proyecto (con su marca y su rama), en qué espacio de ese proyecto y a qué distancia miras el lienzo.
 
 **Estado:** `alpha`
 
@@ -17,8 +17,9 @@ La barra superior de la mesa responde **¿dónde estoy?** en dos ejes: en qué p
 ## Concepto
 
 - **Un solo lugar.** El proyecto, con su marca (`ProjectMark`: carpeta en su color; nunca un punto, que significa estado), su nombre y su rama. Pulsar abre el menú de proyectos: cada fila se lee igual que el lugar (marca, nombre, rama a la derecha) y el activo lleva el check de la selección. «Abrir carpeta…» (con `+`, para no confundirse con un proyecto) aparece si se pasa `onOpenFolder`.
+- **Espacios, después del proyecto** (2026-12-04). Los espacios son las páginas del lienzo de un proyecto (el grupo es otra cosa: la misión dibujada dentro de un espacio). Se leen como una ruta, «proyecto / espacio». El espacio abre un selector con la búsqueda ya enfocada: cada fila lleva el nombre, lo más urgente que tiene dentro (punto y palabra: «1 te necesita» antes que «2 trabajando»; en calma, nada) y su atajo, Alt 1–9 para los nueve primeros. El activo lleva el check. «Nuevo espacio» va al pie si se pasa `onNewSpace`. Sin coincidencias: «Ningún espacio se llama así.». En el botón no hay punto ni cuenta de lo que te espera: eso lo dice Phantom.
 - **Vista del lienzo como en Figma o Miro.** «− 100 % +»: el porcentaje es real (llega del `Canvas`) y abre el menú de vista con Acercar, Alejar, Ajustar todo y Tamaño real, cada uno con la tecla del lienzo. En los límites del zoom se apaga el botón de ese lado.
-- **No registra teclas.** Las teclas (+, −, 1, 0) son las del lienzo con foco; la barra solo las enseña en tooltips y menú. El teclado pertenece a la terminal.
+- **No registra teclas.** Las teclas (+, −, 1, 0) son las del lienzo con foco; la barra solo las enseña en tooltips y menú. Alt 1–9 son comandos del registro (`space.1`…`space.9`, `autonomy: 'view'`) que pone quien monta la mesa. El teclado pertenece a la terminal.
 - **Hermana de la barra de sesiones.** Mismo material, radio de grupo y relleno de barra lateral (`--ph-inset-sidebar`); lugar y controles llevan radio de control. Su fila queda a la altura del filtro de la barra y el brillo del satín es el mismo tramo de luz (`--ph-satin-size`). Estados de la hoja (`data-sheet`).
 - **Compacta.** Declara `data-density="compact"` (44 px de alto): es interfaz alrededor del lienzo y se mira de reojo. Pasar otro `data-density` la cambia.
 
@@ -36,13 +37,27 @@ const [zoom, setZoom] = useState<number>();
   onOpenFolder={openFolder}
   zoom={zoom}
   onViewAction={bindCanvasView(canvas)}
+  spaces={spacesOf(projectId)}
+  activeSpaceId={spaceId}
+  onSpaceChange={setSpaceId}
+  onNewSpace={newSpace}
 />
+```
+
+Y los atajos de espacio, en el registro:
+
+```tsx
+const handlers = {
+  …,
+  ...Object.fromEntries(SPACE_COMMANDS.slice(0, spaces.length).map((id, i) => [id, () => setSpaceId(spaces[i]!.id)])),
+};
 ```
 
 - `onProjectChange` solo recibe ids de `projects`: «Abrir carpeta…» va por `onOpenFolder`.
 - `onViewAction(action)` recibe `'zoom-in' | 'zoom-out' | 'fit' | 'actual-size'`. `bindCanvasView(ref)` lo traduce a `CanvasHandle` con el mismo paso que el lienzo (`CANVAS_ZOOM_STEP`).
 - `Canvas` avisa con `onZoomChange` solo cuando cambia el porcentaje entero, no en cada fotograma.
-- Sin `onViewAction`, la barra pinta solo el lugar.
+- Sin `onViewAction`, la barra pinta solo el lugar. Sin `spaces`, no hay selector de espacios.
+- `MesaSpace` (`model.ts`) trae `attention` y `working` ya contados; `spaceSummary(space)` da la palabra de la fila.
 
 ## Cuándo usar / cuándo no
 
@@ -52,17 +67,19 @@ const [zoom, setZoom] = useState<number>();
 ## Anatomía
 
 1. Lugar: `ProjectMark` del proyecto, nombre, rama con su icono y chevron (gira con el menú abierto). Abre un `Menu` con selección.
-2. `Separator` vertical.
-3. Vista: `IconButton` alejar, `Button` ghost con el porcentaje (abre un `Menu`) e `IconButton` acercar; los dos con `Tooltip` y su tecla.
+2. Espacio (si hay `spaces`): «/» tipográfica y un botón con el nombre y chevron. Abre un `PopoverPanel` con un `Dialog`: `SearchField` + `Menu` filtrado con `Autocomplete`, y «Nuevo espacio» (`Button` fantasma) tras un `Separator`.
+3. `Separator` vertical.
+4. Vista: `IconButton` alejar, `Button` ghost con el porcentaje (abre un `Menu`) e `IconButton` acercar; los dos con `Tooltip` y su tecla.
 
 ## Variantes y estados
 
-`Default`; `Playground` con estado (cambiar de proyecto y de zoom responde); `SingleProject`; `PlaceOnly` sin vista; `LongNames` (la rama cede antes que el nombre); `ZoomLimits` (10 % y 400 %); `Matrix`, materiales y tonos del satín.
+`Default`; `Playground` con estado (cambiar de proyecto, de espacio y de zoom responde; cada proyecto recuerda su espacio); `Spaces` (el selector abierto); `SingleSpace`; `WithoutSpaces`; `SingleProject`; `PlaceOnly` sin vista; `LongNames` (la rama cede antes que el nombre); `ZoomLimits` (10 % y 400 %); `Matrix`, materiales y tonos del satín.
 
 <Stories />
 
 ## Accesibilidad
 
+- **Espacios:** el botón se llama «Espacio X, 2 de 5. Cambiar de espacio» y abre un diálogo «Espacios». La búsqueda filtra la lista sin sacar el foco del campo (las flechas recorren la lista, `Enter` elige y cierra). El nombre accesible de cada fila lleva lo que pasa dentro («Sesiones en el lienzo, 1 te necesita») y su atajo va en `aria-describedby`.
 - **Roles:** el lugar es un botón con nombre «proyecto, rama X. Cambiar de proyecto» que abre un menú; los proyectos son una sección de selección única (React Aria anuncia el elegido). La vista es un `group` «Vista del lienzo»; el porcentaje es un botón «Zoom 100 %. Opciones de vista».
 - **Teclado:** `Tab` entre lugar y controles; `Enter` o `Espacio` abren los menús y las flechas los recorren.
 - **Texto que no cabe:** nombre y rama se cortan con elipsis; el nombre accesible del lugar y de cada fila lleva los dos completos.
@@ -74,6 +91,7 @@ const [zoom, setZoom] = useState<number>();
 
 ## Tokens usados
 
+- Espacios: `--ph-width-dialog-sm` (selector), `--ph-inset-menu`, `--ph-type-support` y `StatusDot`.
 - Medidas: `--ph-inset-sidebar`, `--ph-inset-row`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-gap-related`, `--ph-size-control-sm`, `--ph-radius-group`, `--ph-radius-control`, `--ph-measure-narrow` (nombre), `--ph-measure-branch` (rama), `--ph-measure-meta` (rama en el menú).
 - Estados: `--ph-fill`, `--ph-fill-hover`, `--ph-state-relief` (translúcidos dentro de `data-sheet`), `--ph-focus-ring(-width)`.
 - Movimiento: `--ph-duration-control`, `--ph-ease-out`.
