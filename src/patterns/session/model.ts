@@ -228,6 +228,11 @@ export interface SessionBlocker {
   commands?: string[];
   /** Cuándo se reintenta solo («14:30»). */
   retryAt?: string;
+  /**
+   * Minutos que lleva sin resolverse. Lo que se resuelve abajo (`auto`, `orchestrator`) no sube; si pasa de
+   * `ESCALATE_MINUTES`, caduca y sube como «Sin avances» (ADR 0008).
+   */
+  minutes?: number;
 }
 
 export const BLOCKER_CATEGORY_LABEL: Record<BlockerCategory, string> = {
@@ -276,6 +281,8 @@ export interface SessionRun {
   stalled?: boolean;
   /** Aceptada no es integrada. */
   acceptance?: 'accepted' | 'rejected';
+  /** El harness sospecha un bucle (`run.loop_suspected`): repite la misma llamada. */
+  loop?: { call: string; repeats: number };
 }
 
 /* ---------- Lo demás que puede pasarle ---------- */
@@ -300,6 +307,34 @@ export interface SessionQuota {
   /** Cuándo se reanuda («14:30»). */
   resumesAt?: string;
 }
+
+/** Un proceso o servicio que la sesión lanzó (`agent launch`, `env up`). Es suyo: cuelga de ella. */
+export interface SessionProcess {
+  id: string;
+  /** Nombre legible («Storybook · 6006»). */
+  title: string;
+  running: boolean;
+  url?: string;
+}
+
+/**
+ * Un deber que la sesión dejó sin cerrar: una tarea suya para revisar o bloqueada, o cambios sin registrar.
+ * Va al resumen de Titi, no interrumpe (ADR 0008).
+ */
+export interface SessionChore {
+  kind: 'task-review' | 'task-blocked' | 'task-unrun' | 'uncommitted';
+  /** Qué es («task-c41d · Retirar Patterns/Sidebar», «4 archivos»). */
+  title: string;
+  /** Hace cuánto, ya formateado («3 días»). */
+  age?: string;
+}
+
+export const CHORE_LABEL: Record<SessionChore['kind'], string> = {
+  'task-review': 'Tarea para revisar',
+  'task-blocked': 'Tarea bloqueada',
+  'task-unrun': 'Tarea sin correr',
+  uncommitted: 'Cambios sin registrar',
+};
 
 export type IntegrationStatus = 'queued' | 'ready' | 'conflict' | 'rejected' | 'integrated' | 'failed';
 
@@ -332,8 +367,15 @@ export interface Session {
   terminal?: SessionTerminal;
   quota?: SessionQuota;
   integration?: IntegrationStatus;
-  /** Alerta del workspace: lleva `minutesIdle` sin avanzar. */
+  /**
+   * Debería estar trabajando y lleva estos minutos sin eventos: la alerta `stalled` del workspace, `run.idle`
+   * del harness o la terminal sin salida. Hasta `ESCALATE_MINUTES` es «Sin actividad»; después, «Sin avances».
+   */
   stalledMinutes?: number;
+  /** Procesos y servicios que lanzó. Si su turno terminó y uno sigue vivo, la sesión espera por él. */
+  processes?: SessionProcess[];
+  /** Deberes que dejó sin cerrar. */
+  chores?: SessionChore[];
   /** Estado que el propio agente declaró (`terminal.agent.report`). */
   declared?: { status: 'review' | 'blocked'; reason?: string };
   /** Cambios que dejó el trabajo. */
@@ -366,7 +408,7 @@ export const changesLine = (changes: SessionChanges) => `${changes.files} ${chan
 /* ---------- El estado, en un solo sitio ---------- */
 
 /** Qué resuelve el estado. Cada superficie pinta el mismo verbo. */
-export type SessionActionId = 'allow' | 'deny' | 'answer' | 'open' | 'resolve' | 'review' | 'retry' | 'reconnect' | 'resume';
+export type SessionActionId = 'allow' | 'deny' | 'answer' | 'open' | 'resolve' | 'review' | 'retry' | 'reconnect' | 'resume' | 'close';
 
 export type SessionStateKind =
   | 'offline'
@@ -377,13 +419,27 @@ export type SessionStateKind =
   | 'waiting'
   | 'failed'
   | 'stalled'
+  | 'loop'
+  | 'idle'
   | 'compacting'
   | 'running'
+  | 'awaiting-task'
   | 'integration'
   | 'review'
+  | 'pending-close'
   | 'finished'
   | 'stopped'
   | 'rest';
+
+/**
+ * Hasta dónde sube un estado (ADR 0008). `interrupt`: lo que bloquea a la sesión y solo tú destrabas
+ * (permiso, credencial, pregunta); sale en la línea de Phantom. `waits`: va a «Te esperan» sin interrumpir.
+ * `digest`: Titi lo cuenta en el resumen al volver. `none`: no sube.
+ */
+export type SessionNotice = 'interrupt' | 'waits' | 'digest' | 'none';
+
+/** Minutos que algo que se resuelve abajo puede tardar antes de subir a ti (regla 6 de los avisos). */
+export const ESCALATE_MINUTES = 15;
 
 export interface SessionState {
   kind: SessionStateKind;
@@ -397,6 +453,8 @@ export interface SessionState {
   action?: { id: SessionActionId; label: string };
   /** Bloquea al agente hasta que actúes: es lo único que va en amarillo o rojo. */
   needsYou: boolean;
+  /** Hasta dónde sube. Los avisos leen de aquí, nunca de un evento suelto. */
+  notice: SessionNotice;
 }
 
 const lastOf = <T,>(list: readonly T[]): T | undefined => list[list.length - 1];
@@ -454,6 +512,45 @@ const stepLine = (step: ToolPart | AgentPart) => (step.type === 'agent' ? `${ste
  * lo que la bloquea a ella, lo que hace, lo que dejó».
  */
 export function sessionState(session: Session): SessionState {
+  const state = deriveState(session);
+  return { ...state, notice: noticeOf(state, session) };
+}
+
+/** Solo interrumpe lo que bloquea a la sesión y únicamente tú destrabas. Lo demás espera o va al resumen. */
+function noticeOf(state: Omit<SessionState, 'notice'>, session: Session): SessionNotice {
+  switch (state.kind) {
+    case 'permission':
+    case 'question':
+    case 'screen-approval':
+    case 'needs-you':
+      return 'interrupt';
+    case 'failed':
+      /* Un bloqueo que solo tú sacas interrumpe; un fallo con reintento espera en la lista, en rojo. */
+      return session.run?.blocker?.autonomy === 'human' ? 'interrupt' : 'waits';
+    case 'review':
+    case 'stalled':
+    case 'loop':
+      return 'waits';
+    case 'finished':
+      return session.unseen ? 'waits' : 'none';
+    case 'pending-close':
+      return 'digest';
+    case 'integration':
+      return state.tone === 'done' ? 'digest' : 'none';
+    default:
+      return 'none';
+  }
+}
+
+/** La tarea delegada que sigue en marcha cuando el turno ya terminó: la sesión la espera. */
+function delegatedRun(session: Session): SessionRun | undefined {
+  const { run } = session;
+  if (!run || !RUN_WORD[run.phase]) return undefined;
+  const delegated = session.messages.some((message) => message.parts.some((part) => part.type === 'delegation' && part.taskId === run.taskId));
+  return delegated ? run : undefined;
+}
+
+function deriveState(session: Session): Omit<SessionState, 'notice'> {
   const { run, terminal, quota, integration } = session;
   const blocker = run?.blocker;
 
@@ -492,6 +589,10 @@ export function sessionState(session: Session): SessionState {
   if (quota?.state === 'waiting') {
     return { kind: 'waiting', tone: 'paused', word: 'En espera', reason: quota.resumesAt ? `Cuota · se reanuda a las ${quota.resumesAt}` : 'Cuota agotada', needsYou: false };
   }
+  if (blocker && (blocker.autonomy === 'auto' || blocker.autonomy === 'orchestrator') && (blocker.minutes ?? 0) >= ESCALATE_MINUTES) {
+    /* Lo de abajo caducó: sube como «Sin avances», sin interrumpir. */
+    return { kind: 'stalled', tone: 'attention', word: 'Sin avances', reason: `${blocker.summary} · lleva ${blocker.minutes} min sin resolverse`, action: { id: 'open', label: 'Ver' }, needsYou: true };
+  }
   if (blocker && (blocker.autonomy === 'auto' || blocker.autonomy === 'orchestrator')) {
     const who = blocker.autonomy === 'orchestrator' ? 'Lo resuelve el orquestador' : blocker.retryAt ? `Reintenta a las ${blocker.retryAt}` : 'Reintenta sola';
     return { kind: 'waiting', tone: 'paused', word: 'En espera', reason: `${blocker.summary} · ${who}`, needsYou: false };
@@ -515,13 +616,33 @@ export function sessionState(session: Session): SessionState {
     return { kind: 'failed', tone: 'error', word: 'Falló', reason: reply.error ?? 'El turno falló', action: { id: 'retry', label: 'Reintentar' }, needsYou: true };
   }
 
-  /* Trabaja, pero lleva demasiado quieta. */
-  if (session.stalledMinutes != null || run?.stalled) {
-    const minutes = session.stalledMinutes;
+  /* Repite lo mismo: su sesión debería cortarlo; mientras no, te espera. */
+  if (run?.loop && RUN_WORD[run.phase]) {
+    return { kind: 'loop', tone: 'attention', word: 'En bucle', reason: `Repite ${run.loop.call} · ${run.loop.repeats} veces`, action: { id: 'open', label: 'Ver' }, needsYou: true };
+  }
+
+  /* Trabaja, pero lleva quieta. Hasta el tope es cosa suya; pasado, sube como «Sin avances». */
+  const minutes = session.stalledMinutes;
+  if ((minutes != null && minutes >= ESCALATE_MINUTES) || run?.stalled) {
     return { kind: 'stalled', tone: 'attention', word: 'Sin avances', reason: minutes != null ? `Lleva ${minutes} min sin actividad` : run?.activity, action: { id: 'open', label: 'Ver' }, needsYou: true };
+  }
+  if (minutes != null) {
+    return { kind: 'idle', tone: 'paused', word: 'Sin actividad', reason: `Lleva ${minutes} min sin eventos`, needsYou: false };
   }
 
   if (session.compacting) return { kind: 'compacting', tone: 'working', word: 'Compactando', reason: 'Resume el contexto para seguir', needsYou: false };
+
+  /* Su turno terminó, pero lo que delegó o lanzó sigue: no está en reposo, espera. */
+  const turnOver = !session.running && terminal?.screen !== 'working';
+  const delegated = turnOver ? delegatedRun(session) : undefined;
+  if (delegated) {
+    const reason = delegated.phase === 'children' && delegated.children
+      ? `${delegated.taskId} · ${delegated.children.filter((child) => child.status === 'completed').length} de ${delegated.children.length} hijos`
+      : `${delegated.taskId} · ${RUN_WORD[delegated.phase]!}`;
+    return { kind: 'awaiting-task', tone: 'working', word: 'Esperando a su tarea', reason, needsYou: false };
+  }
+  const process = turnOver && !run ? session.processes?.find((item) => item.running) : undefined;
+  if (process) return { kind: 'awaiting-task', tone: 'working', word: 'Esperando a un proceso', reason: process.title, needsYou: false };
 
   if (run && RUN_WORD[run.phase]) {
     const children = run.children;
@@ -551,6 +672,12 @@ export function sessionState(session: Session): SessionState {
       action: { id: 'review', label: 'Revisar' },
       needsYou: true,
     };
+  }
+  /* Dejó deberes y ya no hace nada: no te interrumpe, va al resumen de Titi. */
+  if (session.chores?.length) {
+    const [first] = session.chores;
+    const more = session.chores.length > 1 ? ` · +${session.chores.length - 1}` : '';
+    return { kind: 'pending-close', tone: 'paused', word: 'Pendiente de cerrar', reason: `${CHORE_LABEL[first!.kind]} · ${first!.title}${more}`, action: { id: 'close', label: 'Cerrar' }, needsYou: false };
   }
   if (reply?.status === 'stopped' || run?.phase === 'cancelled') return { kind: 'stopped', tone: 'paused', word: 'Detenida', action: session.queue?.length ? { id: 'resume', label: 'Reanudar' } : undefined, needsYou: false };
   if (terminal?.process === 'exited') return { kind: 'finished', tone: 'done', word: 'Finalizada', needsYou: false };

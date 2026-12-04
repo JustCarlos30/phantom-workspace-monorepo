@@ -23,6 +23,6 @@ El dock pasa a ser el centro de mandos de la mesa: pedir a un agente, crear en e
 ## Adenda (2026-12-03): Phantom
 
 - **Superficie `composer`.** La lista de `/` del campo de Phantom (`Composer`). Es también el vocabulario de Phantom: sus pasos en la mesa son ids del registro, con el mismo nombre e icono.
-- **`confirm`.** Un comando que destruye o corta (`session.stop`, `session.archive`) lleva `confirm: true`: Phantom no lo ejecuta sin tu aprobación en el paso.
+- **`confirm`.** Un comando que destruye o corta (`session.stop`, `session.archive`) lleva `confirm: true`: Phantom no lo ejecuta sin tu aprobación en el paso. *Sustituido por `autonomy` (ADR 0008): `confirm: true` es `autonomy: 'ask'`.*
 - **`voice.toggle` (V).** Hablar con Phantom. No pertenece a ninguna superficie: lo pinta Titi (su etiqueta y su atajo salen del registro) y el campo enseña la tecla.
 - **Comandos de crear en el lienzo:** `canvas.terminal` (T), `canvas.browser` (B), `canvas.note` (N).

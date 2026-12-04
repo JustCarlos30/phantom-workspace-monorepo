@@ -191,6 +191,15 @@ V1, V2 y V3 rehicieron tres veces la piel de la sesión sin tocar lo de debajo: 
 
 Por decidir con Carlos: si el grafo de tareas convive con las sesiones en el mismo lienzo (`Examples/Mesa`, control `content`); el dibujo de la banda lejana; si el destello de llegada basta o hace falta sonido.
 
+## Titi organiza (2026-12-04, propuesta)
+
+Decisión en el ADR 0008. Lo que cambia en la mesa:
+
+- **Solo interrumpe lo que bloquea** a una sesión y únicamente Carlos destraba (permiso, credencial, pregunta). Cada aviso lleva su acción. Lo demás espera en la lista o va al resumen al volver: `sessionState` da también `notice`.
+- **Cuatro estados que antes eran «En reposo»:** Esperando a su tarea (verde, porque algo suyo trabaja), Sin actividad (neutro), En bucle (amarillo, con «Ver») y Pendiente de cerrar (neutro, con «Cerrar»). Ver la tabla de `SessionNode.mdx`.
+- **Los pasos de Titi llevan su nivel:** Ver, Sugerir, Con tu sí o Sola (`autonomy` en el registro). Sugerir y Con tu sí se pintan como el paso que espera tu aprobación, con «Ahora no» y el verbo del comando.
+- Ejemplo completo en `Examples/Titi organiza`.
+
 ## Pendiente
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).

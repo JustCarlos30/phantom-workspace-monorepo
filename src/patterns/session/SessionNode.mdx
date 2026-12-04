@@ -45,16 +45,22 @@ La primera regla que se cumple gana.
 | 3 | Hay una pregunta pendiente | amarillo | Pregunta | Responder |
 | 4 | La terminal pregunta en pantalla | amarillo | Permiso / Confianza | Ver |
 | 5 | Bloqueo que pide una respuesta tuya (`ask_user`) o declarado por el agente | amarillo | Te necesita | Resolver |
-| 6 | Espera cuota, o un bloqueo que se resuelve solo (`auto`, `orchestrator`) | neutro | En espera | — |
+| 6 | Espera cuota, o un bloqueo que se resuelve solo (`auto`, `orchestrator`); si lleva 15 min o más, sube como Sin avances | neutro | En espera | — |
 | 7 | Bloqueo que solo tú sacas (`human`), integración fallida, proceso perdido, turno fallido | rojo | Bloqueada / Falló | Resolver / Reintentar |
-| 8 | Lleva demasiado sin avanzar (`stalled`) | amarillo | Sin avances | Ver |
-| 9 | Compacta el contexto | verde | Compactando | — |
-| 10 | Ejecución del harness en marcha | verde | Trabajando / Verificando / Reparando / Juzgando / Coordinando | — |
-| 11 | Turno en marcha | verde | Trabajando | — |
-| 12 | Terminó y dejó cambios | amarillo | Para revisar | Revisar |
-| 13 | Detenida | neutro | Detenida | Reanudar (si hay cola) |
-| 14 | Terminó sin nada pendiente | neutro | Terminó / Tu turno / Finalizada | — |
-| 15 | Nada | neutro | En reposo | — |
+| 8 | El harness sospecha un bucle (`run.loop`) | amarillo | En bucle | Ver |
+| 9 | Lleva 15 min o más sin eventos, o el harness la marca `stalled` | amarillo | Sin avances | Ver |
+| 10 | Lleva menos de 15 min sin eventos | neutro | Sin actividad | — |
+| 11 | Compacta el contexto | verde | Compactando | — |
+| 12 | Su turno terminó y la tarea que delegó o un proceso suyo sigue | verde | Esperando a su tarea / a un proceso | — |
+| 13 | Ejecución del harness en marcha | verde | Trabajando / Verificando / Reparando / Juzgando / Coordinando | — |
+| 14 | Turno en marcha | verde | Trabajando | — |
+| 15 | Terminó y dejó cambios | amarillo | Para revisar | Revisar |
+| 16 | Ya no hace nada y dejó deberes (`chores`) | neutro | Pendiente de cerrar | Cerrar |
+| 17 | Detenida | neutro | Detenida | Reanudar (si hay cola) |
+| 18 | Terminó sin nada pendiente | neutro | Terminó / Tu turno / Finalizada | — |
+| 19 | Nada | neutro | En reposo | — |
+
+Cada estado dice además hasta dónde sube (`notice`, ADR 0008): solo interrumpe lo que bloquea y únicamente tú destrabas (2–5, y 7 con un bloqueo `human`). Para revisar, En bucle, Sin avances, los fallos con reintento y lo que terminó sin que lo vieras esperan en «Te esperan». Pendiente de cerrar e Integrada van al resumen de Titi.
 
 ## De dónde sale cada dato
 

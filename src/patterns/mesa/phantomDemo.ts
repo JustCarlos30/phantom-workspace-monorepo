@@ -2,7 +2,7 @@
  * Phantom de maqueta para Storybook: lee el prompt con reglas simples y responde con pasos del registro de
  * comandos. No es el agente: sirve para ver la mesa entera (pedir, ver los pasos, aprobar) con fixtures.
  */
-import type { CommandId } from './commands';
+import { needsApproval, type CommandId } from './commands';
 import { SIDEBAR_AGENT_ICON, SIDEBAR_AGENT_LABEL, type SidebarSession } from './model';
 import type { PhantomAlert, PhantomTurn } from './Phantom';
 
@@ -11,7 +11,7 @@ export interface DemoStep {
   label: string;
   /** Paso libre: llevar la vista a una tarea del lienzo. */
   flyTo?: string;
-  /** Lo que destruye o corta espera aprobación (el `confirm` del registro). */
+  /** Espera tu sí: el nivel del comando en el registro no es `auto` (ADR 0008). */
   confirm?: boolean;
 }
 
@@ -37,7 +37,7 @@ export function demoReply(prompt: string, working?: { id: string; title: string 
   if (has(prompt, /sesi[oó]n|claude|agente/)) steps.push({ command: 'session.new', label: 'Claude · ' + prompt.slice(0, 40) });
   const place = PLACES.find((item) => has(prompt, item.match));
   if (place && has(prompt, /ll[eé]vame|ve a|ir a|mu[eé]strame|enfoca|canvas|lienzo/)) steps.push({ label: place.label, flyTo: place.id });
-  if (working && has(prompt, /det[eé]n|para |frena|stop/)) steps.push({ command: 'session.stop', label: working.title, confirm: true });
+  if (working && has(prompt, /det[eé]n|para |frena|stop/)) steps.push({ command: 'session.stop', label: working.title, confirm: needsApproval('session.stop') });
 
   if (steps.length === 0) {
     return {

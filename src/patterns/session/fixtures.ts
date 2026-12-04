@@ -488,9 +488,53 @@ export const integrated: Session = {
 /** Terminó sin dejar nada pendiente: neutro. */
 export const finished: Session = { ...review, id: 'finished', title: 'Explicar el motor del lienzo', changes: undefined, declared: undefined, plan: undefined, unseen: true };
 
-/** Sin avances: la alerta `stalled` del workspace. */
+/** Sin avances: lleva quieta más del tope (`ESCALATE_MINUTES`) y sube a «Te esperan». */
 export const stalled: Session = { ...working, changes: undefined,
-  id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 9, updated: '9 min', queue: undefined };
+  id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 18, updated: '18 min', queue: undefined };
+
+/** Sin actividad: quieta, pero aún dentro del tope. No sube. */
+export const idle: Session = { ...working, changes: undefined,
+  id: 'idle', title: 'Migrar Select a React Aria', stalledMinutes: 6, updated: '6 min', queue: undefined };
+
+/** En bucle: el harness sospecha que repite la misma llamada (`run.loop_suspected`). */
+export const loop: Session = {
+  ...verifying,
+  id: 'loop',
+  title: 'Contraste del tema claro',
+  run: { ...verifying.run!, taskId: 'task-77b1', goal: 'Contraste AA en el tema claro', phase: 'repair', round: 3, activity: 'Corre npm run typecheck', loop: { call: 'Bash · npm run typecheck', repeats: 7 } },
+};
+
+/** Su turno terminó y espera a la tarea que delegó: no está en reposo. */
+export const awaitingTask: Session = {
+  ...delegated,
+  id: 'awaiting-task',
+  title: 'Retirar la barra lateral de V3',
+  running: false,
+  queue: undefined,
+  messages: delegated.messages.map((message) => (message.status === 'streaming' ? { ...message, status: 'done' } : message)),
+};
+
+/** Su turno terminó y dejó un proceso vivo: espera por él. */
+export const awaitingProcess: Session = {
+  ...finished,
+  id: 'awaiting-process',
+  title: 'Revisión del visor',
+  unseen: false,
+  processes: [{ id: 'p1', title: 'Storybook revisión visor · 6066', running: true, url: 'http://localhost:6066' }],
+};
+
+/** Dejó deberes y ya no hace nada: va al resumen de Titi. */
+export const pendingClose: Session = {
+  ...finished,
+  id: 'pending-close',
+  title: 'Tokens de densidad compacta',
+  unseen: false,
+  updated: '2 días',
+  chores: [
+    { kind: 'task-blocked', title: 'task_91c0 · presupuesto agotado', age: '16 días' },
+    { kind: 'uncommitted', title: '4 archivos', age: '2 días' },
+  ],
+};
 
 /** Compactando el contexto. */
 export const compacting: Session = { ...working, changes: undefined,
@@ -550,4 +594,4 @@ export const terminalAsking: Session = {
 export const fresh: Session = { id: 'fresh', title: 'Nueva sesión', provider: 'claude', view: 'chat', project, model: { requested: 'opus', effort: 'medium' }, permissionMode: 'auto', messages: [], updated: 'ahora', duration: '0 min' };
 
 /** Todas, en el orden «lo que te necesita primero». */
-export const allSessions: Session[] = [permission, question, blocked, review, conflict, stalled, working, delegated, verifying, coordinating, compacting, waiting, failed, queued, integrated, finished, terminal, terminalAsking, offline, fresh];
+export const allSessions: Session[] = [permission, question, blocked, review, conflict, stalled, loop, working, delegated, verifying, coordinating, compacting, awaitingTask, awaitingProcess, idle, waiting, failed, queued, integrated, pendingClose, finished, terminal, terminalAsking, offline, fresh];
