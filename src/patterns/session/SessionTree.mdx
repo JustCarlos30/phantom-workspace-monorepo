@@ -37,6 +37,10 @@ Las fases del plan (`agent phases`) se ven y **se mueven** desde la sesión, que
 - **El menú de cada fase** tiene sus verbos según su estado: Empezar (`phases start`), Marcar hecha (`phases done`), Bloquear… (`phases block`, pide motivo) y Volver a pendiente (`phases reset`), más Subir y Bajar para quien no arrastra. No se ofrece lo que no cambiaría nada (`phaseMoves`).
 - La tarea enlazada (`phases start KEY ID`) va como dato a la derecha. «En cadena» aparece si `chain` lanza la siguiente sola.
 
+## Vista previa
+
+La vista de la sesión (§4) es un servicio de alcance `session`. Su fila, `PreviewRow` (`canvas/BrowserNode.tsx`), queda fija bajo la cabecera del árbol, plegado o abierto, y lleva a su navegador (`onPreview`); si no arrancó, Reintentar va por `onLaunchAction` con `restart`. Usa las palabras del navegador (`previewOf`): Levantando, Lista, Dormida y No arrancó. «En vivo», el servicio del proyecto, sigue siendo una rama más.
+
 ## Qué cuelga de cada forma
 
 | Forma | Fila | Al desplegar | Verbos del menú |
@@ -45,6 +49,7 @@ Las fases del plan (`agent phases`) se ven y **se mueven** desde la sesión, que
 | Tarea / card | objetivo, hijos o checks | bloqueo (categoría, motivo, remedio), hijos con su estado, gasto y duración («Espera a platform» si depende de otro), checks, presupuesto con medidor, carril · id · modelo · ronda · concurrencia · duración | Ver la tarea, Seguir sus eventos (`phantom events --follow`), Ampliar el presupuesto (si el bloqueo es de presupuesto), Cancelar |
 | Proceso | título, puerto | comando, dueño, puerto, shell abierta | Ver la salida, Abrir en el navegador, Parar |
 | Servicio | título, servicio de compose | URL, quién lo levantó, si se baja al cerrar, para qué es | Abrir en el navegador, Reiniciar / Levantar, Bajar |
+| Vista previa (servicio con `scope: 'session'`) | «Vista previa», Levantando / Lista / Dormida / No arrancó | URL y si se apaga al cerrar o se durmió | Abrir la vista / Despertar la vista, Reiniciar / Reintentar, Apagar la vista |
 | Encargo | título | último paso declarado, rama | Ir a la sesión |
 
 ## De dónde sale cada dato

@@ -5,9 +5,10 @@ import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
-import { StatusDot, type StatusKey } from '../../components/Status/Status';
+import { StatusDot } from '../../components/Status/Status';
 import { cx } from '../../components/cx';
 import './canvas.tokens.css';
+import { NodeHead, type NodeHeadState } from './NodeHead';
 import { liveThreads, threadStage, threadSummary, type CommentThread, type OwnerView } from './objects';
 import type { CanvasDetail } from './types';
 import styles from './ObjectNode.module.css';
@@ -173,14 +174,8 @@ export function CommentPins({ threads, active, onPick }: { threads: readonly Com
 
 /* ---------- La caja común ---------- */
 
-export interface ObjectStateLine {
-  tone?: StatusKey;
-  word: string;
-  /** Al lado de la palabra: el host, a quién llega la nota, de dónde salió la imagen. */
-  reason?: string;
-  /** Pulso del punto mientras trabaja (levantando, cargando). */
-  live?: boolean;
-}
+/** La línea de estado de un objeto: la de `NodeHead`. */
+export type ObjectStateLine = NodeHeadState;
 
 export interface ObjectNodeProps extends Omit<ComponentProps<'article'>, 'children' | 'title'> {
   kind: 'browser' | 'note' | 'image' | 'compare';
@@ -279,52 +274,34 @@ export function ObjectNode({
         rest.onPointerLeave?.(event);
       }}
     >
-      <header className={styles.head}>
-        <div className={styles.titleline}>
-          <Icon name={icon} size={near ? 'md' : 'lg'} className={styles.brand} />
-          <h3 className={styles.title}>{title}</h3>
-          {near ? (
-            <>
-              {pending.length ? (
-                <Button variant={open ? 'secondary' : 'ghost'} size="sm" icon="comment" aria-expanded={open} aria-label={`${pending.length} comentarios: ${summary}`} onPress={() => setOpen(!open)}>
-                  {pending.length}
-                </Button>
-              ) : threads.length ? (
-                <IconButton variant={open ? 'secondary' : 'ghost'} size="sm" icon="comment" aria-expanded={open} aria-label={`Comentarios: ${summary}`} onPress={() => setOpen(!open)} />
-              ) : null}
-              {menu?.length ? <Menu placement="bottom end" items={menu} onAction={(key) => onMenuAction?.(String(key))} trigger={<IconButton icon="more" size="sm" aria-label={`Más acciones de ${title}`} />} /> : null}
-            </>
-          ) : pending.length ? (
+      <NodeHead
+        icon={icon}
+        title={title}
+        detail={detail}
+        state={state}
+        age={age}
+        extra={owner ? <OwnerChip owner={owner} onPress={near ? onOwnerPress : undefined} onLink={onLink} /> : null}
+        controls={
+          <>
+            {pending.length ? (
+              <Button variant={open ? 'secondary' : 'ghost'} size="sm" icon="comment" aria-expanded={open} aria-label={`${pending.length} comentarios: ${summary}`} onPress={() => setOpen(!open)}>
+                {pending.length}
+              </Button>
+            ) : threads.length ? (
+              <IconButton variant={open ? 'secondary' : 'ghost'} size="sm" icon="comment" aria-expanded={open} aria-label={`Comentarios: ${summary}`} onPress={() => setOpen(!open)} />
+            ) : null}
+            {menu?.length ? <Menu placement="bottom end" items={menu} onAction={(key) => onMenuAction?.(String(key))} trigger={<IconButton icon="more" size="sm" aria-label={`Más acciones de ${title}`} />} /> : null}
+          </>
+        }
+        glance={
+          pending.length ? (
             <span className={styles.count} aria-hidden="true">
               <Icon name="comment" size="lg" />
               {pending.length}
             </span>
-          ) : null}
-        </div>
-        {state || owner || age ? (
-          <div className={styles.stateline}>
-            {state ? (
-              <span className={styles.state} data-tone={state.tone}>
-                {state.tone === 'done' ? (
-                  <Icon name="check" size={near ? 'sm' : 'lg'} className={styles.dimicon} />
-                ) : state.tone === 'error' ? (
-                  <Icon name="error" size={near ? 'sm' : 'lg'} className={styles.bad} />
-                ) : state.tone ? (
-                  <StatusDot status={state.tone} live={state.live} className={styles.mark} />
-                ) : null}
-                {state.word}
-              </span>
-            ) : null}
-            {state?.reason && detail !== 'far' ? (
-              <span className={styles.reason} title={state.reason}>
-                {state.reason}
-              </span>
-            ) : null}
-            {owner ? <OwnerChip owner={owner} onPress={near ? onOwnerPress : undefined} onLink={onLink} /> : null}
-            {near && age ? <span className={styles.age}>{age}</span> : null}
-          </div>
-        ) : null}
-      </header>
+          ) : null
+        }
+      />
       {near && toolbar ? <div className={styles.toolbar}>{toolbar}</div> : null}
       <div className={styles.body} data-plane={bodyPlane}>
         {children}

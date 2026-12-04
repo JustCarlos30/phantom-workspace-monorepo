@@ -5,11 +5,11 @@ import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { SegmentedControl } from '../../components/SegmentedControl/SegmentedControl';
-import { StatusDot } from '../../components/Status/Status';
 import { Titi } from '../../components/Titi/Titi';
 import { cx } from '../../components/cx';
 import '../canvas/canvas.tokens.css';
 import { VoiceAura } from '../mesa/VoiceAura';
+import { NodeHead } from '../canvas/NodeHead';
 import type { CanvasDetail } from '../canvas/types';
 import {
   contextShare,
@@ -322,38 +322,21 @@ export function SessionNode({
   const label = [session.title, state.word, state.reason, SESSION_PROVIDER_LABEL[session.provider]].filter(Boolean).join(', ');
 
   const head = (
-    <header className={styles.head}>
-      <div className={styles.titleline}>
-        <Icon name={SESSION_PROVIDER_ICON[session.provider]} size={detail === 'near' ? 'md' : 'lg'} className={styles.brand} />
-        <h3 className={styles.title}>{session.title}</h3>
-        {detail === 'near' ? (
-          <>
-            {session.provider !== 'terminal' && session.terminal && onConfigure ? (
-              <SegmentedControl aria-label="Vista" size="sm" iconOnly value={session.view} onChange={(view) => onConfigure({ view })} options={VIEWS} isDisabled={session.running} />
-            ) : null}
-            {actions}
-          </>
-        ) : null}
-      </div>
-      <div className={styles.stateline}>
-        <span className={styles.state} data-tone={state.needsYou ? state.tone : undefined}>
-          {state.tone === 'done' ? (
-            <Icon name="check" size={detail === 'near' ? 'sm' : 'lg'} className={styles.statecheck} />
-          ) : state.tone === 'error' ? (
-            <Icon name="error" size={detail === 'near' ? 'sm' : 'lg'} className={styles.bad} />
-          ) : (
-            <StatusDot status={state.tone} live className={styles.mark} />
-          )}
-          {state.word}
-        </span>
-        {state.reason && detail !== 'far' ? (
-          <span className={styles.reason} title={state.reason}>
-            {state.reason}
-          </span>
-        ) : null}
-        {detail === 'near' && session.updated ? <span className={styles.age}>{session.updated}</span> : null}
-      </div>
-    </header>
+    <NodeHead
+      icon={SESSION_PROVIDER_ICON[session.provider]}
+      title={session.title}
+      detail={detail}
+      state={{ tone: state.tone, word: state.word, reason: state.reason, live: true, emphasize: state.needsYou }}
+      age={session.updated}
+      controls={
+        <>
+          {session.provider !== 'terminal' && session.terminal && onConfigure ? (
+            <SegmentedControl aria-label="Vista" size="sm" iconOnly value={session.view} onChange={(view) => onConfigure({ view })} options={VIEWS} isDisabled={session.running} />
+          ) : null}
+          {actions}
+        </>
+      }
+    />
   );
 
   const ear = listening ? (

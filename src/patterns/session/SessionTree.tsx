@@ -21,6 +21,7 @@ import { Meter } from '../../components/ProgressBar/ProgressBar';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
 import { cx } from '../../components/cx';
 import { BLOCKER_CATEGORY_LABEL, type RunCheck } from './model';
+import { PreviewRow } from '../canvas/BrowserNode';
 import { PlanTicks } from './SessionParts';
 import {
   CHILD_TONE,
@@ -32,14 +33,17 @@ import {
   launchState,
   phaseLine,
   phaseMoves,
+  previewOf,
   PHASE_MOVE_WORD,
   reorderPhases,
+  sessionPreview,
   summaryLine,
   tokensLine,
   treeSummary,
   type Launch,
   type LaunchState,
   type PhaseMove,
+  type ServiceLaunch,
   type SessionTreeData,
   type TaskLaunch,
   type TreeChild,
@@ -82,6 +86,14 @@ function verbsOf(launch: Launch, state: LaunchState): MenuEntry[] {
     }
     case 'service': {
       const up = launch.status === 'healthy' || launch.status === 'running' || launch.status === 'starting';
+      if (launch.scope === 'session') {
+        const preview = previewOf(launch);
+        return [
+          ...(preview.state === 'ready' || preview.state === 'asleep' ? [{ id: 'browse', label: preview.state === 'asleep' ? 'Despertar la vista' : 'Abrir la vista', icon: 'browser' as const }] : []),
+          { id: 'restart', label: preview.state === 'failed' ? 'Reintentar' : 'Reiniciar', icon: 'refresh' },
+          ...(up ? [{ id: 'down', label: 'Apagar la vista', icon: 'stop' as const, isDisabled: !launch.owner.self }] : []),
+        ];
+      }
       return [
         ...(up && launch.url ? [{ id: 'browse', label: 'Abrir en el navegador', icon: 'browser' as const }] : []),
         { id: 'restart', label: up ? 'Reiniciar' : 'Levantar', icon: 'refresh' },
@@ -244,7 +256,11 @@ function branchesOf(launch: Launch, state: LaunchState): ReactNode[] {
     line('facts', facts, <span className={styles.facts}>{facts}</span>);
   }
 
-  if (launch.kind === 'service') {
+  if (launch.kind === 'service' && launch.scope === 'session') {
+    if (launch.url) line('url', launch.url, <span className={styles.command}>{launch.url}</span>);
+    const facts = ['Vista previa de esta sesión', launch.asleep ? 'dormida al pasar el tope de 4 vistas vivas' : 'se apaga al cerrar o integrar la sesión'].join(' · ');
+    line('facts', facts, <span className={styles.facts}>{facts}</span>);
+  } else if (launch.kind === 'service') {
     const owner = launch.owner.self ? 'Lo levantó esta sesión' : `Lo levantó ${launch.owner.title ?? 'otra sesión'}`;
     if (launch.url) line('url', launch.url, <span className={styles.command}>{launch.url}</span>);
     const facts = [owner, launch.lifecycle === 'ephemeral' ? 'se baja al cerrar' : launch.lifecycle === 'persistent' ? 'se queda' : null].filter(Boolean).join(' · ');
@@ -437,6 +453,8 @@ export interface SessionTreeProps extends DisclosureLikeProps {
   onPhasesReorder?: (ids: string[]) => void;
   /** Ir a la sesión de la que vino el encargo. */
   onOrigin?: () => void;
+  /** La fila «Vista previa»: abrir (o despertar) su navegador. Reintentar va por `onLaunchAction` con `restart`. */
+  onPreview?: (launch: ServiceLaunch) => void;
   className?: string;
 }
 
@@ -456,7 +474,7 @@ interface DisclosureLikeProps {
  *
  * @status alpha
  */
-export function SessionTree({ data, onOpen, onLaunchAction, onPhase, onPhasesReorder, onOrigin, defaultExpanded, isExpanded, onExpandedChange, className }: SessionTreeProps) {
+export function SessionTree({ data, onOpen, onLaunchAction, onPhase, onPhasesReorder, onOrigin, onPreview, defaultExpanded, isExpanded, onExpandedChange, className }: SessionTreeProps) {
   const summary = treeSummary(data);
   const groups = groupLaunches(data.launches);
   const phases = data.phases ?? [];
@@ -470,6 +488,7 @@ export function SessionTree({ data, onOpen, onLaunchAction, onPhase, onPhasesReo
     })
     .map((launch) => launch.id);
   const empty = data.launches.length === 0 && phases.length === 0;
+  const preview = sessionPreview(data);
 
   return (
     <Disclosure
@@ -488,6 +507,12 @@ export function SessionTree({ data, onOpen, onLaunchAction, onPhase, onPhasesReo
         ) : null}
         <Icon name="chevron-right" size="sm" className={styles.headchevron} />
       </AriaButton>
+      {/* La vista previa se ve aunque el árbol esté plegado: es lo que más se busca de lo que lanzó. */}
+      {preview ? (
+        <div className={styles.preview}>
+          <PreviewRow preview={previewOf(preview)} host={preview.host} onOpen={() => onPreview?.(preview)} onRetry={() => onLaunchAction?.(preview, 'restart')} />
+        </div>
+      ) : null}
       <DisclosurePanel className={styles.panel}>
         <div className={styles.scroll} data-canvas-scroll="">
           {data.origin ? <Origin origin={data.origin} onOrigin={onOrigin} /> : null}
