@@ -1,0 +1,77 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as ContextStories from './Context.stories';
+
+<Meta of={ContextStories} />
+
+<Title />
+
+## Propósito y estado
+
+La hoja «Contexto» enseña lo que sabe cada proyecto (**memoria**), lo que sabe hacer (**skills**) y lo que tiene escrito y ningún agente lee (**documentos**), por proyecto y en conjunto. Se abre desde Phantom, como decidieron los hubs (DESIGN.md, «Tres decisiones», 3: Contexto · Documentos y memoria). Hasta ahora no había vista: solo `phantom memory-list` y `phantom skill-list`.
+
+**Estado:** `alpha`. El modelo (`model.ts`) es puro y copia los nombres de campo de Phantom. Las fixtures (`fixtures.ts`) salen de los datos reales del 2026-12-04, en solo lectura: títulos, claves, fechas, revisiones, rutas relativas y números, sin cuerpos ni rutas de home.
+
+<Primary />
+<Controls />
+
+## Lo que dicen los datos (2026-12-04)
+
+- **Memoria:** 14 entradas en 15 proyectos. 9 proyectos tienen 0, este repo entre ellos, y `Carlos_World` no es un repositorio Git, así que `memory-list` falla. Solo se usan tres tipos: 9 decisiones, 3 hechos y 2 reglas. De las 14, 10 no tienen evidencia, 2 tienen la fuente cambiada, 1 está retirada y 1 sale `current` aunque su documento ya no existe.
+- **Origen:** ninguna entrada guarda de qué tarea o sesión salió (`origin` siempre es `local_operator`). En 4 el cuerpo nombra una `task_…` y en otra la nombra el historial; la hoja la saca de ahí.
+- **Skills:** 6 en el catálogo central, 3 en el toolkit del harness, 8 en la app, 6 publicadas por proyecto (5 de phantom-workspace y 1 de taller-videos) y 5 en `~/.claude/skills` (dos son paquetes de 15).
+- **Conflictos reales:** el catálogo tiene `phantom-card` 1.2.0 y el toolkit, la 1.4.0; `phantom-entorno` es la 1.1.0 en la app y la 1.0.0 en el catálogo; `phantom-continuar` y `phantom-organizar` no están publicadas, así que `skill-resolve` no las encuentra; y la skill `phantom` de Claude Code (54 líneas) ya no es la del toolkit (81).
+- **Documentos:** ninguna skill ni instrucción de arranque nombra `DESIGN.md`, `INVENTARIO.md`, `STANDARDS.md` ni los ADR.
+
+## Concepto
+
+- **Dos columnas.** A la izquierda, «Todos» y cada proyecto con su número de memorias vivas; un punto amarillo si algo pide mirarse (una fuente cambiada o una propuesta). A la derecha, tres pestañas: Memoria, Skills y Documentos.
+- **Memoria: primero lo que pide decisión.** Arriba, el filtro por tipo; debajo, «Por consolidar» (propuestas con Guardar y Descartar) y luego las entradas en tres grupos: «Revisar la fuente» (cambió o no está), «Vigentes» y, plegadas, «Retiradas». Cada entrada se despliega con su vigencia, clave, alcance, de dónde salió, fuentes (marcando la que cambió o falta) e historial de revisiones.
+- **La vigencia se lee de la evidencia, no solo del estado.** Phantom da `current` a `design-system-v3-fase-1` con `ENOENT` en `changedEvidence`; la hoja la pinta en rojo («Su fuente no está»).
+- **Skills por origen**, en el orden en que llegan a un agente: toolkit, catálogo, app, proyecto y Claude Code. Cada fila lleva acciones, versión, si está publicada (o «Publicada 1.2.0» cuando el archivo va por delante) y sus conflictos. Arriba, un aviso con todos los conflictos.
+- **Documentos con propuesta.** Cada `.md` dice a dónde iría (a memoria con su tipo, a una skill con su nombre, o se queda) y qué parte. «Proponer» se lo encarga a una sesión, que deja una propuesta en «Por consolidar»: la hoja no escribe memoria por su cuenta.
+- **Estado vacío honesto.** Con 0 memorias, la hoja lo dice y apunta a los documentos que nadie lee.
+
+## Propuestas para Phantom (harness)
+
+1. **Tipos nuevos: `bug`, `incident`, `process` y `flow`.** Carlos quiere documentar bugs, incidentes, procesos y flujos, y hoy `memory-add` solo admite `decision`, `fact`, `rule` y `hypothesis`. La hoja ya los muestra en el filtro, marcados «nuevo». Propuesta: aceptarlos en `memory-add` y enseñarlos en `phantom-memory` (`memory.consolidate`), con su forma mínima: el bug con cómo se reproduce y si sigue abierto; el incidente con causa y regla; el proceso con pasos; el flujo con su recorrido.
+2. **Guardar el origen (`source`).** Que `memory-add` acepte la tarea, la sesión o la conversación de la que sale la entrada. Hasta entonces, la hoja lee la `task_…` del cuerpo.
+3. **Guardar las propuestas.** `memory.consolidate` ya pide tipo, ámbito, clave, motivo, evidencia y un ejemplo de recuperación, pero la propuesta se queda en el informe del hijo. Propuesta: un estado `proposed` (o una cola) que el padre o Carlos acepta. La forma está en `MemoryProposal`.
+4. **Bug: una fuente que no existe no es `current`.** `memory-list` debería dar `stale` (o `missing`) cuando `changedEvidence` trae un error de lectura. Va como propuesta de incidente en las fixtures del harness.
+5. **Escanear documentos.** Un `phantom docs --workspace` que liste los `.md` y quién los nombra (skills e instrucciones de arranque). En las fixtures solo está escaneado este repo; los demás proyectos dicen «documentos sin escanear».
+
+## Propuesta para Ajustes › Agentes › Skills
+
+No se tocó `src/patterns/settings/`. Hoy el grupo Skills de Ajustes lista cuatro nombres sueltos (`impeccable`, `card.prepare`, `env.service`, `memory.consolidate`) que mezclan skills y acciones. Propuesta:
+
+- Que Ajustes use `SkillEntry` y `skillConflicts` de `context/model.ts`: una fila por skill con su origen y versión, y un estado «N conflictos» que abre esta hoja en la pestaña Skills.
+- Que Ajustes se quede con lo que se **cambia** (activar una versión o retirarla: `skill-activate` y `skill-retire`, con tu sí), y que esta hoja se quede con lo que se **ve** en conjunto. Hoy ninguna de las dos activa ni retira.
+- Que «Publicar» una skill de la app sin publicar (`phantom-continuar`, `phantom-organizar`) sea un verbo de Titi con nivel «Con tu sí».
+
+## Decisiones de este patrón
+
+1. **Hoja y no panel**, como `ReviewSheet`: opaca, sobre la mesa atenuada, con Esc o clic fuera para cerrar.
+2. **«Todos» es la vista por defecto**: lo que pide decisión en cualquier proyecto sale arriba con su marca de proyecto.
+3. **Las skills de proyecto solo se ven en su proyecto** (y en «Todos»). Por eso, en este repo, `phantom-release` y `phantom-verificar` salen «Sin publicar»: lo están solo para phantom-workspace.
+4. **Que la app o el toolkit tengan la misma versión que el catálogo no es un conflicto**: son su fuente. «Duplicada» es la misma skill publicada dos veces (en general y para un proyecto).
+5. **El color solo en puntos y en la palabra de estado.** La palabra amarilla usa `--ph-alert-warning-ink`, porque `--ph-attention` no llega a 4,5:1 como texto en el tema claro.
+
+## Tokens que faltan
+
+- **Ancho máximo de la hoja:** `--ph-width-sidebar` + 2 × `--ph-width-dialog`. Propuesta: `--ph-width-sheet`.
+- **Meta de `Disclosure`:** va en `--ph-ink-3`, que no llega a 4,5:1 sobre el relleno de hover (axe, 3,92:1). Aquí se sube a `ink-2` en el contenido propio; el arreglo es del componente.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** quieres saber qué sabe un proyecto, consolidar lo que propusieron las sesiones o decidir qué documento pasa a memoria o a skill.
+- **No usar cuando:** lo aprendido es de una sola sesión (va como nota colgada de ella, «Tres decisiones», 3) o quieres activar una versión de una skill (Ajustes › Agentes).
+
+## Anatomía
+
+1. Barra de proyectos: `RowList` con «Todos» y un `RowItem` por proyecto (`ProjectMark`, número o `Badge` `dot`).
+2. Cabecera: nombre, resumen («N memorias · N skills · N documentos que nadie lee») y cerrar.
+3. `Tabs`: Memoria, Skills y Documentos, con su cuenta.
+4. Memoria: `ToggleButton` por tipo (con `Tooltip`), tarjetas de propuesta, y `DisclosureGroup` por grupo de vigencia.
+5. Skills: `Notice` de conflictos y una tabla por origen.
+6. Documentos: tarjetas con la propuesta y «Proponer».
+
+<Stories />
