@@ -356,7 +356,7 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 
 | Qué | Antes | Desde el 3 de diciembre |
 | --- | --- | --- |
-| Tareas bloqueadas | 5 de 75 el 2 de diciembre, todas de este repo | 0 de 77 |
+| Tareas bloqueadas | 5 de 75 el 2 de diciembre, todas de este repo | 1 de 80: la card de «Cadena y avisos» |
 | Objetivos logrados | 544 de 705 en la semana (77 %) | 71 de 73 (97 %) |
 | Mediana de la fase del agente | 57 s por ronda | 37,5 s |
 | Hijo de card, de que se crea a que cierra | 388 s | 74 s de mediana (13 hijos en 3 cards) |
@@ -364,6 +364,7 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 | Tareas clasificadas por riesgo | 0 de 1959 | 4 de 1983 |
 
 - La card de «Arreglos sueltos» corrió sus 4 hijos en paralelo y cerró en 2 min 37 s.
+- La card de «Cadena y avisos» se bloqueó a las 00:36. Sus 6 hijos pasaron, pero la verificación conjunta (suite y build) falló al juntarlos. El harness no mezcló nada y dejó las entregas aisladas: prefiere bloquear a integrar algo roto.
 - El gasto se queda en la décima parte del presupuesto (mediana 0,11): los presupuestos se pueden ajustar.
 - La clasificación por riesgo no se mueve porque las skills que la enseñan aún no están integradas ni propagadas (§12).
 - Lo que frenó estuvo fuera del harness: el sí de Carlos, que Previews todavía espera; el tope de 5 encargos por hora desde una misma sesión; y «Titi organiza», que tardó unos 10 min en dar su primera señal y la dio con un id por título.
@@ -373,23 +374,23 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 
 Carlos aprobó lanzar todo lo necesario para cumplir este inventario. La terminal «Organizadora · plan del inventario» lleva el plan, y sus etapas están en la tira de fases. Estos frentes corren en paralelo, cada uno en su propia terminal:
 
-| Frente | Proyecto | Cómo | Estado (2026-12-04, 00:40) |
+| Frente | Proyecto | Cómo | Estado (2026-12-04, 08:50) |
 | --- | --- | --- | --- |
-| Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story |
+| Titi organiza: ADR, `autonomy` y estados (§8, paso 1) | Este repo | Encargo «Titi organiza: ADR, estados y autonomía» | En main (`a0096f7`): ADR 0008, `autonomy`, cuatro estados y la story. Su seguimiento, «avisos por notice y tres arreglos» (`52712f4`), está listo para integrar |
 | Storybook por sesión (`vista`, §4) | Este repo | Tarea `task_ccd4c5ee`, commit `1c53daa` | Probado y en main (`874a3fd`) |
-| Cadena de sesiones y avisos (§1 y §3) | phantom-workspace | Encargo «Cadena de sesiones y avisos» | Card con 6 hijos hechos; verificando el conjunto |
+| Cadena de sesiones y avisos (§1 y §3) | phantom-workspace | Encargo «Cadena de sesiones y avisos» | Bloqueada desde las 00:36: la verificación conjunta (suite y build) falló al juntar los 6 hijos, y las entregas siguen aisladas. Su sesión no la ha retomado |
 | Previews por sesión (§4) | phantom-workspace | Encargo «Previews: un Docker por proyecto y una vista por sesión» | Espera el sí de Carlos; todavía sin tarea |
 | Arreglos sueltos (§9) | phantom-workspace | Encargo «Arreglos sueltos: zonas, review, arrange y dueño de procesos» | Card con 4 hijos, hecha en 2 min 37 s; lista para integrar |
-| Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | Card con 3 hijos, hecha; lista para integrar |
-| Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Lista para integrar |
+| Retención de worktrees y «Sin cerrar» (§9 y §13) | harness_engineer | Encargo «Retención de worktrees de corridas y «Sin cerrar» en el tablero» | Card con 3 hijos, hecha y con commit; lista para integrar |
+| Skills de delegación y deberes (§12) | harness_engineer | Rama `terminal-7db4e9a3` | Con commit; lista para integrar |
 | Skills de entorno y organizadora (§12) | phantom-workspace | Rama `terminal-5132ca7f` | Lista para integrar |
-| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | Programado para la 01:12, cuando se libera el tope de 5 encargos por hora desde una misma sesión |
-| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | Programado para la 01:16. El grupo espera a que Carlos decida si zonas y misiones son lo mismo |
-| Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | Programado para la 01:16 |
-| Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | Programado para la 01:16 |
-| Espacios y minimapa (§8, paso 5) | Este repo | Encargo | Programado para la 01:16 |
+| Pegar imágenes en el chat, la terminal y las sesiones (§5) | phantom-workspace | Encargo del mismo nombre | En curso desde las 08:50. Lo programado para la madrugada no se disparó |
+| Objetos del lienzo: navegador, nota e imagen (§8, paso 2) | Este repo | Encargo | En curso desde las 08:50. El grupo espera a que Carlos decida si zonas y misiones son lo mismo |
+| Árbol de subdelegación (§8, paso 3) | Este repo | Encargo | En curso desde las 08:50 |
+| Ajustes: las ocho secciones, Avisos y Atajos (§8, paso 4) | Este repo | Encargo | En curso desde las 08:50 |
+| Espacios y minimapa (§8, paso 5) | Este repo | Encargo | En curso desde las 08:50 |
 
-La organizadora pasa revista cada 25 minutos (a las :09 y a las :34). Sigue los frentes, lanza lo que se desbloquea, pasa a `DESIGN.md` lo que decidan los encargos de diseño y solo le avisa a Carlos de lo que necesita su sí. Los encargos de diseño no tocan `DESIGN.md` ni este documento, para no chocar al integrar.
+La organizadora pasa revista cada 25 minutos (a las :09 y a las :34). Sigue los frentes, lanza lo que se desbloquea, pasa a `DESIGN.md` lo que decidan los encargos de diseño y solo le avisa a Carlos de lo que necesita su sí. Los encargos de diseño no tocan `DESIGN.md` ni este documento, para no chocar al integrar. Las rondas viven en la sesión de la organizadora: no corren si la máquina está suspendida o la sesión se cierra.
 
 Faltaban en el primer lanzamiento y dependen de otro frente:
 
@@ -397,15 +398,16 @@ Faltaban en el primer lanzamiento y dependen de otro frente:
 - **Las notas como contexto de su sesión** (§5): van después del nodo de nota.
 - **La interfaz de la app en el sistema de diseño:** el rediseño en sí. Va pieza a pieza, a medida que cada una queda lista aquí.
 - **Volver a medir** (§13) cuando entren la cadena de avisos y la retención.
-- **Una cola de encargos para Titi:** el host admite como mucho 5 encargos por hora desde una misma sesión (`phantom-workspace`, `host/handoffs.mjs:68`). Una organizadora que reparte trabajo necesita encolar el resto en vez de fallar.
+- **Una cola de encargos para Titi:** el host admite como mucho 5 encargos por hora desde una misma sesión (`phantom-workspace`, `host/handoffs.mjs:68`). Una organizadora que reparte trabajo necesita encolar el resto en vez de fallar. Va en el mismo encargo que «Titi como única organizadora».
+- **Cómo llega el sistema de diseño a la app:** el paquete `phantom-design-system` es privado y no tiene `exports`, y la app no lo usa. Las dos van con React 19.3.1 y TypeScript 7; la app es JSX (135 archivos) con Vite 7, y este repo usa Vite 8. Sin esto, la migración no tiene camino. Lo decide Carlos.
 - **Decisión de Carlos sobre los hubs** (Trabajo, Git, Entorno, Contexto y Automatizar): si vuelven como paneles o se reparten entre Phantom, la barra superior y el lienzo (§7).
 
 Después, en orden:
 
 1. Integrar con el sí de Carlos. En este repo ya entraron esta rama y «Titi organiza».
 2. Propagar las skills: reinstalar el harness y sacar un release de la app.
-3. Los objetos del lienzo, Ajustes, Espacios y minimapa, en paralelo con `env up vista`: programados para la 01:16.
-4. El árbol de subdelegación: el ADR 0008 ya entró, así que sale junto con el paso 3.
+3. Los objetos del lienzo, Ajustes, Espacios y minimapa, en paralelo con `env up vista`: en curso desde las 08:50.
+4. El árbol de subdelegación: en curso desde las 08:50, junto con el paso 3.
 5. `phantom-mobile`.
 
 Pendiente de Carlos: si la cola de integración se queda, y si zonas y misiones son una sola cosa (eso define el nodo de grupo).
