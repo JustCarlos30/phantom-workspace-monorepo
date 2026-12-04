@@ -13,7 +13,7 @@ Carlos organiza su trabajo por carpeta y misión. Quiere recuperar sesiones, con
 
 ## Product Purpose
 
-Espacio local que reúne terminales reales, navegador interno, sesiones de agentes, tareas/cards y contexto por proyecto sobre un lienzo. Este repositorio es el sistema de diseño de su rediseño.
+Phantom Workspace es un ADE (*Agentic Development Environment*, entorno de desarrollo agéntico). Es un espacio local que reúne terminales reales, navegador interno, sesiones de agentes, tareas/cards y contexto por proyecto sobre un lienzo. Lo aprendido se propaga a los agentes como skills y se mide (`docs/INVENTARIO.md` §12 y §13). Este repositorio es el sistema de diseño de su rediseño.
 
 ## Capabilities and Constraints
 

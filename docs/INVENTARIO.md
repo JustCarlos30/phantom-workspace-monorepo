@@ -270,7 +270,7 @@ Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de r
 
 ## 10. Experimentos (2026-12-03)
 
-Con el visto bueno de Carlos. Los datos salen del diario real del host; las pruebas en vivo se hicieron en el lienzo de este proyecto.
+Con el visto bueno de Carlos. Los datos salen del diario real del host; las pruebas en vivo se hicieron en el lienzo de este proyecto. Los scripts están en `docs/experimentos/` y se repiten con los comandos del §13.
 
 - **Avisos** (1000 eventos, 48 h, 127 sesiones y cards en 5 proyectos):
   - Si cada cambio avisara, serían 530 avisos, 11 por hora. 195 son idas y vueltas `review → working` de menos de 5 min, es decir, fines de turno.
@@ -314,3 +314,37 @@ Hoy la app llama «phantom» a lo que el harness llama tarea. Hay tres formas de
 - **Por decidir.** Carlos quiere que todo se delegue para verlo en tiempo real. El harness acordó lo contrario el 2026-12-03: delegar requiere una razón y lo normal es trabajar inline (`RISK_LANES.md`, C11). El motivo es que cada tarea paga un ejecutor en frío: 61 s de mediana por ronda y 460 s por hijo de card. La propuesta separa las dos cosas: **todo visible, no todo delegado**.
   - Lo que la sesión hace inline se ve por sus hooks.
   - Lo que delega se ve por los eventos de la tarea, colgado de su sesión.
+
+## 12. Skills: cómo se propaga lo aprendido
+
+Phantom Workspace es un ADE, un entorno de desarrollo agéntico (`PRODUCT.md`). Ningún agente lee un documento como este por su cuenta: lo aprendido solo llega a las demás sesiones si vive en una skill o en las instrucciones de arranque. Hay dos canales:
+
+- **Toolkit del harness** (`harness_engineer/toolkit/`): cualquier agente lo resuelve por el MCP `phantom`, en cualquier proyecto.
+- **Skills de la app** (`phantom-workspace/skills/`) **e instrucciones de arranque** (`host/agent-policy.mjs`): llegan a cada terminal que abre la app.
+
+Ejemplo de lo que pasa sin skill: desde el 2026-12-03 el harness admite clasificar por riesgo, pero ni `card.prepare` ni las instrucciones de arranque lo enseñan, y ninguna tarea está clasificada (0 de 1959).
+
+| Qué se aprendió | Dónde se enseña | Proyecto | Estado |
+| --- | --- | --- | --- |
+| Subagente, tarea y encargo; cuándo delegar; todo visible, no todo delegado (§11) | Skill `phantom` («Efficient orchestration») y `card.prepare` («Plan y ruteo») | harness_engineer | Encargado el 2026-12-03 |
+| Deberes del orquestador: seguir cada tarea hasta cerrarla, apagar lo que lanza y clasificar por riesgo | Las mismas skills y las instrucciones de arranque | harness_engineer y phantom-workspace | Encargado el 2026-12-03 |
+| Previews: nada de `docker run` a mano en puertos inventados; una vista está sana si sirve una página real; se apaga lo que se levanta (§4 y §10) | `phantom-entorno` | phantom-workspace | Encargado el 2026-12-03 |
+| Organizar: solo suben los bloqueos; los estados nuevos, los verbos con su nivel, el resumen y la medición (§3, §6 y §13) | Skill nueva `phantom-organizar`, para Titi | phantom-workspace | Encargado el 2026-12-03 |
+| Usar el sistema de diseño al migrar la app y `phantom-mobile` | Skill del sistema de diseño | Este repo | Cuando empiece la migración |
+
+## 13. Medir
+
+Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2026-12-03 (avisos: ventana de 48 h, 1000 eventos):
+
+| Qué | Base | Hacia dónde | Cómo se mide |
+| --- | --- | --- | --- |
+| Interrupciones por hora | 11 sin reglas; 0,4 con las del §3 | Bajar | `node docs/experimentos/avisos.mjs` |
+| Eventos con un id por título | 39 % | 0 | El mismo |
+| Eventos sin destino | 44 | 0 | El mismo (`entregaDelHost`) |
+| Pico de «Te esperan» | 81 entradas, porque nada caduca | Que quepa en una vista | `node docs/experimentos/te-esperan.mjs` |
+| Deberes sin cerrar | 77 tareas de más de un día: 52 bloqueadas (hasta 16 días), 23 sin correr y 2 en recuperación. Por repositorio: harness_engineer 18, phantom-workspace 18, taller-videos 13, Ya_Cayo 12 y este repo 5 | 0 | `node docs/experimentos/deberes.mjs` |
+| Objetivos no logrados | 161 de 705 en la última semana, con 10,2 M de tokens | Bajar | `phantom board --since FECHA` |
+| Mediana por ronda del agente | 57 s; 388 s por hijo de card | Bajar con los carriles | El mismo |
+| Tareas clasificadas por riesgo | 0 de 1959 | Todas | El mismo, sección «Clasificación» |
+| Storybooks zombis | 5 de 5 en este proyecto; se cerraron 4 y queda el de 6006 | 0 | `docker ps` y pedir una historia en cada puerto |
+| Worktrees de corridas sin quitar | 303 carpetas `child-*` e `integration` | 0 al cerrar la corrida | Contarlas en `~/.local/state/phantom/artifacts` |
