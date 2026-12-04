@@ -106,9 +106,10 @@
   color: inherit;
 }
 
-/* El atajo es un Kbd `plain`; aquí solo su sitio en la fila. */
+/* El atajo es un Kbd `plain`. En el menú va en ink-2: ink-3 sobre el vidrio claro da 4,36:1 y no llega a AA. */
 .item .shortcut {
   margin-left: var(--ph-gap-related);
+  color: var(--ph-ink-2);
 }
 
 .item[data-disabled] .shortcut {

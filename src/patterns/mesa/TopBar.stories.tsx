@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { fn } from 'storybook/test';
 import { CANVAS_ZOOM_STEP } from '../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../canvas/engine/camera';
-import { projects } from './fixtures';
+import { projects, spacesOf } from './fixtures';
 import { MATERIALS, Mesa, onMesa, TONES } from './Mesa.decorators';
 import { TopBar, type TopBarProps, type TopBarViewAction } from './TopBar';
 
@@ -16,6 +16,10 @@ const meta = {
     projects,
     activeProjectId: projects[1]!.id,
     zoom: 1,
+    spaces: spacesOf(projects[1]!.id),
+    activeSpaceId: spacesOf(projects[1]!.id)[1]!.id,
+    onSpaceChange: fn(),
+    onNewSpace: fn(),
     onProjectChange: fn(),
     onOpenFolder: fn(),
     onViewAction: fn(),
@@ -39,11 +43,18 @@ function nextZoom(zoom: number, action: TopBarViewAction) {
 function Live(args: TopBarProps) {
   const [activeProjectId, setActiveProjectId] = useState(args.activeProjectId);
   const [zoom, setZoom] = useState(args.zoom ?? 1);
+  const [spaceByProject, setSpaceByProject] = useState<Record<string, string | undefined>>({ [args.activeProjectId]: args.activeSpaceId });
   return (
     <TopBar
       {...args}
       activeProjectId={activeProjectId}
       zoom={zoom}
+      spaces={spacesOf(activeProjectId)}
+      activeSpaceId={spaceByProject[activeProjectId]}
+      onSpaceChange={(id) => {
+        setSpaceByProject((all) => ({ ...all, [activeProjectId]: id }));
+        args.onSpaceChange?.(id);
+      }}
       onProjectChange={(id) => {
         setActiveProjectId(id);
         args.onProjectChange?.(id);
@@ -63,6 +74,19 @@ export const Playground: Story = { render: (args) => <Live {...args} /> };
 
 /** Un solo proyecto: el menú lo marca y ofrece abrir otra carpeta. */
 export const SingleProject: Story = { args: { projects: projects.slice(0, 1), activeProjectId: projects[0]!.id } };
+
+/** El selector de espacios abierto: búsqueda enfocada, lo que pasa en cada uno y su atajo. */
+export const Spaces: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: /Cambiar de espacio/ }));
+  },
+};
+
+/** Un proyecto con un solo espacio: el selector sigue, para crear el segundo. */
+export const SingleSpace: Story = { args: { activeProjectId: 'mobile', spaces: spacesOf('mobile'), activeSpaceId: undefined } };
+
+/** Sin `spaces`: solo el proyecto, como antes. */
+export const WithoutSpaces: Story = { args: { spaces: undefined } };
 
 /** Sin `onViewAction`: solo el lugar, para vistas que no son el lienzo. */
 export const PlaceOnly: Story = { args: { onViewAction: undefined } };

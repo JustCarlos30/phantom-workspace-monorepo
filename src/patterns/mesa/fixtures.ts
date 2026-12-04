@@ -1,5 +1,5 @@
 import type { IconName } from '../../components/Icon/icons';
-import type { SidebarProject, SidebarSession } from './model';
+import type { MesaSpace, SidebarProject, SidebarSession } from './model';
 
 /** Lo que vive en el lienzo además de las sesiones. */
 export type MapKind = 'browser' | 'note' | 'editor' | 'terminal';
@@ -49,6 +49,24 @@ export const projects: SidebarProject[] = [
   { id: 'mobile', name: 'phantom-mobile', branch: 'main', ambient: 'green' },
   { id: 'empires', name: 'pixel empires', branch: 'combate', ambient: 'orange' },
 ];
+
+/** Espacios de cada proyecto, en el orden del selector (Alt 1–9 sigue este orden). */
+export const spaces: MesaSpace[] = [
+  { id: 'design-mesa', projectId: 'design', name: 'Mesa', working: 1 },
+  { id: 'design-sesiones', projectId: 'design', name: 'Sesiones en el lienzo', attention: 1, working: 2 },
+  { id: 'design-revision', projectId: 'design', name: 'Revisión de cambios' },
+  { id: 'design-tokens', projectId: 'design', name: 'Tokens y materiales' },
+  { id: 'design-titi', projectId: 'design', name: 'Titi organiza', working: 1 },
+  { id: 'phantom-host', projectId: 'phantom', name: 'Host y PTY', attention: 2 },
+  { id: 'phantom-previews', projectId: 'phantom', name: 'Previews por sesión', working: 1 },
+  { id: 'phantom-integracion', projectId: 'phantom', name: 'Integración' },
+  { id: 'mobile-push', projectId: 'mobile', name: 'Notificaciones', working: 1 },
+  { id: 'empires-combate', projectId: 'empires', name: 'Combate', attention: 1 },
+  { id: 'empires-mapa', projectId: 'empires', name: 'Mapa del mundo' },
+];
+
+/** Los espacios de un proyecto. */
+export const spacesOf = (projectId: string) => spaces.filter((space) => space.projectId === projectId);
 
 export const sessions: SidebarSession[] = [
   { id: 's1', projectId: 'design', title: 'Barra lateral con primitivas', agent: 'claude', status: 'working', updated: 'ahora', duration: '1 h 12 min', plan: { done: 2, total: 5 } },

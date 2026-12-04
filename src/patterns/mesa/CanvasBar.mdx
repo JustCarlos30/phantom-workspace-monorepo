@@ -1,0 +1,104 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as CanvasBarStories from './CanvasBar.stories';
+
+<Meta of={CanvasBarStories} />
+
+<Title />
+
+## Propósito y estado
+
+La barra del lienzo responde **¿con qué toco el lienzo y dónde está todo?**: la herramienta del puntero (Seleccionar, Mano, Comentario), el minimapa y la ayuda de atajos. Vive en la esquina de abajo a la derecha, como en Figma y Miro, lejos del centro de mandos (Phantom y el dock).
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Tres herramientas, una elegida.** Seleccionar (S), Mano (H) y Comentario (C) son un grupo de selección única. Con Mano, arrastrar mueve el lienzo también sobre una sesión (igual que con Espacio pulsado, que sigue valiendo sin cambiar de herramienta). Con Comentario el puntero pasa a cruz; el pin y su hilo son de la pieza de comentarios (inventario §7, fila «Comentarios»), que recibirá el punto.
+- **El minimapa crece de la barra.** Es otro instrumento encima, alineado a la derecha; entra desde la esquina con el rebote de lo flotante. M lo muestra y lo oculta.
+- **La ayuda sale del registro.** Cada fila es un comando con su nombre y su tecla; solo se listan los que tienen manejador en esta mesa. Añade las teclas del lienzo (+, −, 1, 0 y Espacio) y los espacios (Alt 1–9). Dos columnas: el lienzo a un lado, crear, Phantom y espacios al otro; cabe entera sin desplazarse.
+- **El zoom no está aquí.** Es la distancia al lienzo y Carlos lo dejó en la barra superior («Barra superior: lugar y vista»); repetirlo daría dos sitios para lo mismo.
+- **Hermana compacta de la barra superior.** Mismo material, radio de grupo, `--ph-inset-sidebar` y `data-density="compact"`.
+
+## Minimapa
+
+`Minimap` pinta todo lo que hay en el plano y el marco de lo que ves.
+
+| Pieza | Forma | Color |
+| --- | --- | --- |
+| Sesión (agente o terminal) | Caja llena | Color de su proyecto al 58 % |
+| Objeto (navegador, nota, editor…) | Contorno con velo | Color de su proyecto |
+| Trabajando | Punto en la esquina | Verde vivo |
+| Te necesita | Punto en la esquina | Amarillo vivo |
+| Falló | Punto en la esquina | Rojo |
+| Listo, en pausa | Nada | Calma: la caja sola |
+| Lo que ves | Marco en `ink-2` con relleno `--ph-fill` | Neutro |
+
+- **Color fuerte en lo pequeño.** El mapa es pequeño, así que el color del proyecto se ve entero; el estado va en el punto, nunca como fondo. Con muchas piezas el punto encoge con su caja (container query) para no taparla.
+- **Encuadre.** El marco abarca el contenido y la vista, con aire y la proporción 3:2 de la caja: nada se deforma y el marco nunca se sale.
+- **Ir.** Pulsar en vacío centra la vista ahí; arrastrar la lleva contigo; pulsar una pieza vuela a ella (`flyToTask`). Con el teclado, las flechas mueven la vista un octavo del plano.
+- **Con un `Canvas`.** `useCanvasMinimap(canvasRef, meta)` lee las cajas del plano y sigue la cámara en cada fotograma; `meta` dice qué es cada id (sesión u objeto, proyecto, estado y nombre). `Canvas` gana para eso `getNodes()`, `subscribeView(listener)` y `centerAt(x, y)` en su handle.
+
+```tsx
+const canvas = useRef<CanvasHandle>(null);
+const [tool, setTool] = useState<CanvasTool>('select');
+const minimap = useCanvasMinimap(canvas, metaPorId);
+
+<Canvas handleRef={canvas} tool={tool} … />
+<CanvasBar
+  tool={tool}
+  minimap={<Minimap {...minimap} name={espacio.name} />}
+  minimapOpen={mapaAbierto}
+  helpOpen={ayuda}
+  onHelpOpenChange={setAyuda}
+/>
+```
+
+Los comandos (`tool.select`, `tool.hand`, `tool.comment`, `view.minimap`, `help.shortcuts`) los pone quien monta la mesa en `CommandProvider`; sin manejador, el botón no sale.
+
+## Decisiones para la organizadora
+
+1. **Seleccionar es S, no V.** V ya es «Hablar con Phantom» (decisión de Carlos del 2026-12-03, enseñada en el campo como «V hablar») y el registro no admite dos comandos con la misma tecla. Se eligió S (libre y mnemotécnica). Si Carlos prefiere V para seleccionar, la voz tiene que mudarse antes.
+2. **El zoom se queda en la barra superior**, no se duplica aquí.
+3. **Las herramientas no son de Titi.** Los comandos `tool.*`, `view.minimap` y `help.shortcuts` no tienen superficie `composer`: son tus manos. Los espacios sí puede ofrecerlos, con `autonomy: 'view'` (te lleva, no cambia de página por su cuenta).
+4. **Comentario solo cambia el puntero** hasta que exista el pin del lienzo.
+5. **Sin token de tamaño para el minimapa:** mide `--ph-width-menu` (12 rem) en proporción 3:2. Si se quiere otro, haría falta `--ph-width-minimap`.
+6. **`ink-3` no llega a AA en claro sobre vidrio** (4,36:1 con texto de 13 px). Los atajos de `Menu` pasan a `ink-2`; los rótulos de la ayuda también. Conviene revisar el token.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** el lienzo ocupa la ventana.
+- **No usar cuando:** la vista no es el lienzo (una hoja de revisión, ajustes).
+
+## Anatomía
+
+1. Herramientas: `ToggleButtonGroup` de tres `ToggleButton` fantasma con `Tooltip` y su tecla.
+2. `Separator` vertical.
+3. Minimapa: `ToggleButton` (si hay `minimap`).
+4. Ayuda: `IconButton` que abre un `PopoverPanel` con un `Dialog` de atajos (`Kbd`).
+5. Encima, cuando está abierto: el instrumento del minimapa con `Minimap`.
+
+## Variantes y estados
+
+`Default`; `Playground` (herramientas, minimapa y marco con estado); `Help`; `WithoutMinimap`; `HandTool`; `EmptyMap` (lienzo nuevo: solo el marco); `Matrix` (materiales); `InCanvas` (un `Canvas` de verdad con doce sesiones de las fixtures: S, H, C, M y ? funcionan).
+
+<Stories />
+
+## Accesibilidad
+
+- **Roles:** la barra es una `section` «Lienzo»; las herramientas, un grupo de botones conmutables «Herramientas» de selección única; el minimapa, un botón conmutable; la ayuda, un diálogo «Atajos de la mesa» con una lista de definiciones por grupo.
+- **Minimapa:** `group` con `aria-roledescription="minimapa"`; su nombre resume lo que hay y nombra lo que te necesita («Minimapa de Mesa: 12 sesiones y 0 objetos; te necesitan: Migrar tokens de V3, …»). Recibe foco y las flechas mueven la vista; la pista va en `aria-describedby`.
+- **Atajos:** los escucha el registro; dentro de una terminal (`data-keys`) no valen y, sin modificador, tampoco escribiendo en un campo.
+- **Movimiento reducido:** el minimapa aparece sin escala.
+
+## Props
+
+<ArgTypes of={CanvasBarStories} />
+
+## Tokens usados
+
+- Medidas: `--ph-inset-sidebar`, `--ph-inset-group`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-gap-related`, `--ph-gap-group`, `--ph-size-row`, `--ph-size-dot`, `--ph-width-menu` (minimapa), `--ph-width-dialog` (ayuda), `--ph-space-2`, `--ph-space-4`, `--ph-line`, `--ph-radius-control`.
+- Color: `--ph-sys-*` (proyecto), `--ph-well`, `--ph-well-shadow`, `--ph-fill`, `--ph-ink`, `--ph-ink-2`, `--ph-focus-ring(-width)`.
+- Movimiento: `--ph-duration-float`, `--ph-ease-spring`, `--ph-scale-in`.
