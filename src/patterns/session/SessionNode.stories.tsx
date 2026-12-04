@@ -125,7 +125,6 @@ export const Failed: Story = { args: { state: 'failed' } };
 export const Review: Story = { args: { state: 'review' } };
 /** Terminó sin nada pendiente: neutro, sin amarillo. */
 export const Finished: Story = { args: { state: 'finished' } };
-/** La misma caja con la vista de terminal. */
 /** Su turno terminó y espera a la tarea que delegó (ADR 0008). */
 export const AwaitingTask: Story = { args: { state: 'awaitingTask' } };
 
@@ -138,6 +137,7 @@ export const Loop: Story = { args: { state: 'loop' } };
 /** Dejó deberes: va al resumen de Titi. */
 export const PendingClose: Story = { args: { state: 'pendingClose' } };
 
+/** La misma caja con la vista de terminal. */
 export const Terminal: Story = { args: { state: 'terminal' } };
 /** Claude en una terminal que pregunta en pantalla: se responde desde el nodo. */
 export const TerminalAsking: Story = { args: { state: 'terminalAsking' } };

@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
 import * as demo from '../session/fixtures';
-import { SESSION_PROVIDER_ICON, SESSION_PROVIDER_LABEL, sessionState, type Session, type SessionNotice, type SessionState } from '../session/model';
+import { sessionAlert } from '../session/mesa';
+import { SESSION_PROVIDER_ICON, sessionState, type Session, type SessionNotice, type SessionState } from '../session/model';
 import { Composer } from './Composer';
 import { onMesa } from './Mesa.decorators';
 import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomRow, type PhantomTurn } from './Phantom';
@@ -38,29 +39,20 @@ const row = (session: Session): PhantomRow => {
   return { id: session.id, title: session.title, icon: SESSION_PROVIDER_ICON[session.provider], status: state.tone, meta: state.word };
 };
 
-/** Solo interrumpe lo que bloquea y únicamente Carlos destraba. Cada aviso lleva su acción. */
-const alerts: PhantomAlert[] = by('interrupt').map((session) => {
-  const state = stateOf(session);
-  return {
-    id: `a-${session.id}`,
-    sessionId: session.id,
-    title: session.title,
-    status: state.tone === 'error' ? 'error' : 'attention',
-    word: state.word,
-    ask: state.reason,
-    action: state.action?.label ?? 'Ver',
-    icon: SESSION_PROVIDER_ICON[session.provider],
-    agent: SESSION_PROVIDER_LABEL[session.provider],
-    at: session.updated,
-  };
-});
+/**
+ * Te esperan: lo que interrumpe (bloquea y solo Carlos destraba) y lo que espera sin interrumpir. Cada aviso
+ * lleva su `notice` y su acción; la línea solo enseña los `interrupt`.
+ */
+const alerts: PhantomAlert[] = [...by('interrupt'), ...by('waits')].flatMap((session) => sessionAlert(session) ?? []);
+const interrupts = alerts.filter((alert) => alert.notice === 'interrupt');
 
-/** Lo demás no interrumpe: espera en la lista, trabaja o queda para el resumen. */
+/** Lo demás no te espera: trabaja, está quieta dentro del tope, queda para el resumen o reposa. */
 const groups: PhantomGroup[] = [
-  { id: 'waits', label: 'Cuando puedas', rows: by('waits').map(row) },
   { id: 'working', label: 'Trabajando', rows: mesa.filter((session) => stateOf(session).tone === 'working').map(row) },
+  /* «Sin actividad» debería estar trabajando: no es reposo. Pasado el tope sube como «Sin avances». */
+  { id: 'idle', label: 'Sin actividad', rows: mesa.filter((session) => stateOf(session).kind === 'idle').map(row) },
   { id: 'chores', label: 'Pendiente de cerrar', rows: mesa.filter((session) => stateOf(session).kind === 'pending-close').map(row) },
-  { id: 'rest', label: 'En reposo', rows: mesa.filter((session) => ['idle', 'finished', 'rest'].includes(stateOf(session).kind)).map(row) },
+  { id: 'rest', label: 'En reposo', rows: mesa.filter((session) => ['finished', 'rest'].includes(stateOf(session).kind)).map(row) },
 ];
 
 const chores = mesa.flatMap((session) => session.chores ?? []);
@@ -70,7 +62,7 @@ const chores = mesa.flatMap((session) => session.chores ?? []);
 const resumen: PhantomTurn = {
   id: 'resumen',
   role: 'phantom',
-  text: `Al volver: 1 integrada, 1 se arregló sola, ${alerts.length} te esperan y ${chores.length} deberes sin cerrar.`,
+  text: `Al volver: 1 integrada, 1 se arregló sola, ${alerts.length} te esperan (${interrupts.length} bloqueadas) y ${chores.length} deberes sin cerrar.`,
   steps: [
     { id: 'r1', icon: 'check', label: 'Integrada · Iconos con Hugeicons', status: 'done' },
     { id: 'r2', icon: 'refresh', label: 'Cuota de Claude · se reanudó sola a las 14:30', status: 'done' },
@@ -154,7 +146,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = { args: { defaultOpen: true, turns: all } };
 export const Playground: Story = { args: { defaultOpen: true, turns: all } };
 
-/** Recogida: solo los bloqueos suben a la línea, cada uno con su acción. */
+/** Recogida: solo los bloqueos (`interrupt`) suben a la línea, cada uno con su acción; lo que espera, al abrir. */
 export const Avisos: Story = { args: { turns: [] } };
 
 /** El resumen al volver, en la línea. */

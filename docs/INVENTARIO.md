@@ -67,12 +67,12 @@ La app ya tiene la regla buena en un sitio: el aviso del sistema solo sale para 
 
 Faltan las piezas que los ordenan: tiempo de asiento, no molestar, resumen, historial y ajustes de avisos. Estas son las reglas que se proponen:
 
-1. **Se avisa un estado, no un evento.** Los avisos salen de `sessionState`, que ya es la única deducción, y solo cuando `needsYou` es verdadero.
+1. **Se avisa un estado, no un evento.** Los avisos salen de `sessionState`, que ya es la única deducción, y leen su `notice` y nada más (ADR 0008). `needsYou` solo pinta el tono.
 2. **Tiempo de asiento.** Un estado tiene que durar antes de avisar (propuesta: 20 s). Un `working → review → working` dentro de ese margen no existe para ti.
 3. **Un aviso por sesión.** El nuevo sustituye al anterior y no se apilan, como ya hace la línea de Phantom.
 4. **Tres alturas:**
-   - **Interrumpe:** permiso, pregunta, bloqueo que solo tú resuelves y error. Sale en la línea de Phantom con la cara de Titi. Sonido o aviso del sistema solo si la ventana no tiene foco.
-   - **Espera sin interrumpir:** para revisar, terminó sin que lo vieras y sin avances. Van a «Te esperan».
+   - **Interrumpe** (`interrupt`): permiso, pregunta o credencial, y el bloqueo que solo tú resuelves (`human`). Sale en la línea de Phantom con la cara de Titi. Sonido o aviso del sistema solo si la ventana no tiene foco.
+   - **Espera sin interrumpir** (`waits`): para revisar, sin avances, en bucle, un fallo con reintento y terminó sin que lo vieras. Van a «Te esperan».
    - **Resumen:** lo que terminó, lo que se integró y lo que se arregló solo. Titi lo cuenta al volver tras un rato fuera (propuesta: 10 min) o cuando se lo pides.
 5. **Nunca avisa de lo que miras:** ni de la sesión con foco ni de aquella a la que le hablas.
 6. **Lo que el nivel de abajo resuelve no sube** (§1). `auto` y `orchestrator` solo llegan a ti si caducan (propuesta: 15 min sin resolverse); entonces suben como «Sin avances».
@@ -89,8 +89,8 @@ Faltan las piezas que los ordenan: tiempo de asiento, no molestar, resumen, hist
 | Estado | Cuándo | ¿Sube a ti? |
 | --- | --- | --- |
 | Esperando a «tarea» | Su turno terminó, pero una tarea, card o proceso suyo sigue corriendo | No |
-| Sin actividad | Debería estar trabajando y lleva N min sin eventos (`run.idle`, o la terminal sin salida) | Si pasa el tope de la regla 6 |
-| En bucle | Repite las mismas llamadas (`run.loop_suspected`) | Si su sesión no lo corta |
+| Sin actividad | Debería estar trabajando y lleva N min sin eventos (`run.idle`, o la terminal sin salida) | No. Pasado el tope de la regla 6, «Sin avances», sin interrumpir |
+| En bucle | Repite las mismas llamadas (`run.loop_suspected`) | Espera sin interrumpir, en «Te esperan», con «Ver» |
 | Pendiente de cerrar | Dejó una tarea para revisar, bloqueada o con cambios sin registrar, y ya no hace nada | No: va al resumen de Titi como deber pendiente |
 
 ## 4. Previews: un Docker por proyecto y una vista por sesión
@@ -140,7 +140,7 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 - **Grupos.** Son marcos con título, como en Figma o Miro, y se pliegan a un chip.
   - En la app ya existen como zonas (`canvas zone`, `arrange --zones`).
   - Su vocabulario de color (`iris`, `mint`, `amber`, `rose`, `slate`) no es el de los ocho tonos del sistema, así que hay que unificarlo. Además, hoy las cinco se pintan del mismo gris (`src/canvas-ui.css`).
-  - Hoy hay tres formas de agrupar que se pisan: zonas (en el espacio), misiones (por lógica, con chip y diálogo) y espacios (páginas). El rediseño debería dejar una: el grupo es la misión dibujada, y los espacios siguen siendo páginas.
+  - Hoy hay tres formas de agrupar que se pisan: zonas (en el espacio), misiones (por lógica, con chip y diálogo) y espacios (páginas). El rediseño debería dejar una: el grupo es la misión dibujada, y los espacios siguen siendo páginas. **Decidido el 2026-12-04:** zonas y misiones son una sola cosa, el grupo (`DESIGN.md`, «Tres decisiones»).
 
 ## 6. Titi organizadora: cuatro niveles
 
@@ -189,9 +189,9 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 | Imagen y referencia | Imagen, video y enlace con «por qué». Revisión de video con marcas, versiones y comentarios con tiempo. | Nada | El nodo de imagen; la revisión de video puede esperar. |
 | Comentarios | Herramienta C: pin sobre un panel o sobre el lienzo, hilo con «Resolver», entrega a un agente o a @phantom. | Comentarios por línea en `ReviewSheet` | El pin y el hilo del lienzo, con la misma pieza que los de la hoja de revisión. |
 | Cambios | Panel de diff de 720 px a la derecha de la sesión. | `ReviewSheet` | Hecho: la hoja lo sustituye. |
-| Grupos | Zonas, misiones y espacios (§5). | Nada | Marco con título, plegable, de los ocho tonos. |
+| Grupos | Zonas, misiones y espacios (§5). | Nada | Marco con título, plegable, de los ocho tonos. Su título es la misión (decidido el 2026-12-04). |
 | Procesos | «Proceso: …» se ve como una terminal más y nada dice quién lo lanzó. | Nada | Fila en la sesión que lo lanzó y nodo con puerto y estado. |
-| Hubs | Trabajo, Git, Entorno, Contexto y Automatizar: paneles con pestañas. | `Canvas` + `TaskNode` (grafo de tareas) | Decidir si vuelven como paneles o se reparten entre Phantom, la barra superior y el lienzo. |
+| Hubs | Trabajo, Git, Entorno, Contexto y Automatizar: paneles con pestañas. | `Canvas` + `TaskNode` (grafo de tareas) | Decidido el 2026-12-04: no vuelven como paneles, se reparten entre la sesión, Phantom, la barra superior y hojas (`DESIGN.md`, «Tres decisiones»). |
 | Paneles de plugins | «Conectar X» hasta que se conecta. | `EmptyState` | Aplicar el estado vacío común. |
 | Espacios | Selector con búsqueda y Alt+1-9. | Nada (la barra superior lleva proyecto y zoom) | El selector, en la barra superior. |
 | Barra del lienzo | Seleccionar V, Mano H, Comentario C, zoom, minimapa y ayuda. | `TopBar` con zoom y menú de vista | Herramientas V, H y C y el minimapa. |
@@ -209,7 +209,7 @@ Los puntos 1 y 2, la asignación de puertos y el proxy son de `phantom-workspace
 | Qué | App | Rediseño | Falta |
 | --- | --- | --- | --- |
 | Organizadora | Cuatro piezas (§1): orquestador de integración, chat «Phantom», Bandeja global y la mascota. | Phantom, la isla: avisos, conversación, pasos del registro, «Te esperan», uso de proveedores | Que sea una sola, con niveles (§6) y resumen (§3). |
-| Incorporaciones | Cola con plan de solo lectura; reintentar, retirar y configurar. `plan`, `order`, `note`, `reject` y `merge` existen, pero solo para el orquestador. | `integration` en el estado de la sesión (en cola, conflicto, integrada) | Por aclarar con Carlos: si la cola sigue y qué enseña. |
+| Incorporaciones | Cola con plan de solo lectura; reintentar, retirar y configurar. `plan`, `order`, `note`, `reject` y `merge` existen, pero solo para el orquestador. | `integration` en el estado de la sesión (en cola, conflicto, integrada) | Decidido el 2026-12-04: la cola se queda como mecanismo del controlador, sin pestaña ni orquestador aparte. La lleva Titi y se ve en la sesión y en «Te esperan». |
 | Fases | Tira de «Plan» y «Cola» de solo lectura; editarlas solo desde la CLI. `PlanPhases.jsx` solo se usa en stories. | `plan` de la sesión | Ver y mover fases desde la sesión. |
 | Subagentes | Lista viva de 12 por terminal y árbol de trazas; en el chat, como partes del mensaje. | `AgentPart` en el hilo | Mostrarlos en la propia sesión, no en un tablero aparte. |
 | Tareas y cards con hijos | Hasta 16 hijos; el tablero «Agentes» con el árbol de encargos. | `SessionRun` (fase, ronda, checks, hijos, presupuesto, bloqueo), `DelegationPart` y el grafo de tareas | El árbol completo de una sesión: subagentes, tareas, hijos, procesos y servicios. |
@@ -240,7 +240,7 @@ Actualizado con las decisiones de Carlos del 2026-12-03:
 4. **Ajustes:** las ocho secciones de hoy más Avisos y Atajos. Plugins queda fuera por ahora.
 5. **Espacios y minimapa:** el selector de espacios en la barra superior y el minimapa en la barra del lienzo.
 
-Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de ramas se descarta, y la cola de integración queda por aclarar.
+Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de ramas se descarta. La cola de integración se queda como mecanismo y la lleva Titi (decidido el 2026-12-04).
 
 ## 9. Fuera de este repo
 
@@ -400,7 +400,7 @@ Faltaban en el primer lanzamiento y dependen de otro frente:
 - **Volver a medir** (§13) cuando entren la cadena de avisos y la retención.
 - **Una cola de encargos para Titi:** el host admite como mucho 5 encargos por hora desde una misma sesión (`phantom-workspace`, `host/handoffs.mjs:68`). Una organizadora que reparte trabajo necesita encolar el resto en vez de fallar. Va en el mismo encargo que «Titi como única organizadora».
 - **Cómo llega el sistema de diseño a la app:** el paquete `phantom-design-system` es privado y no tiene `exports`, y la app no lo usa. Las dos van con React 19.3.1 y TypeScript 7; la app es JSX (135 archivos) con Vite 7, y este repo usa Vite 8. Sin esto, la migración no tiene camino. Lo decide Carlos.
-- **Decisión de Carlos sobre los hubs** (Trabajo, Git, Entorno, Contexto y Automatizar): si vuelven como paneles o se reparten entre Phantom, la barra superior y el lienzo (§7).
+- **Los hubs** (Trabajo, Git, Entorno, Contexto y Automatizar) se reparten (decidido el 2026-12-04, §7). Cada pestaña sale de la app cuando llega su sustituto.
 
 Después, en orden:
 
@@ -410,4 +410,4 @@ Después, en orden:
 4. El árbol de subdelegación: en curso desde las 08:50, junto con el paso 3.
 5. `phantom-mobile`.
 
-Pendiente de Carlos: si la cola de integración se queda, y si zonas y misiones son una sola cosa (eso define el nodo de grupo).
+**Decidido el 2026-12-04** (Carlos lo delegó; se revierte con su palabra): la cola de integración se queda como mecanismo y la lleva Titi; zonas y misiones son una sola cosa, el grupo; y los hubs se reparten. El detalle está en `DESIGN.md`, «Tres decisiones».
