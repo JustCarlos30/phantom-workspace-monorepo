@@ -17,7 +17,7 @@ La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume l
 ## Concepto
 
 - **Como Finder.** Secciones con título pequeño en gris y su conteo al final (Te necesitan, Trabajando, En reposo, En el mapa), sin iconos en las cabeceras ni líneas entre secciones: las separa el aire. En hover y con foco el conteo cede su sitio al chevron. Es `DisclosureGroup variant="sidebar"` con `meta`.
-- **Espacio interior.** La barra es una caja de nivel panel con `--ph-inset-sidebar`: las filas y su selección no tocan el canto. Filas densas (`size="sm"`: 28 px y texto de apoyo) y `--ph-gap-group` entre secciones. Tres franjas separadas por `--ph-gap-related`: filtro, secciones y uso.
+- **Espacio interior.** La barra es una caja de nivel panel con `--ph-inset-sidebar`: las filas y su selección no tocan el canto. Filas de control (`size="md"`: 32 px y texto de 14 px): es el centro de navegación, como el panel de capas de Figma, no una lista secundaria y `--ph-gap-group` entre secciones. Tres franjas separadas por `--ph-gap-related`: filtro, secciones y uso.
 - **Filas: estado y título, nada más.** Claude es el agente por defecto y no lleva marca: su fila empieza por el punto de estado. Las demás (Codex, OpenCode o una terminal) llevan la marca de su agente en gris, con el estado en ella. El estado va en la marca: una señal amarilla en la esquina si te espera, roja si falló; la marca respira mientras trabaja; en reposo, quieta. Es `RowItem` con `icon` y `status`.
 - **Tarjeta de detalle.** Al dejar el puntero sobre una fila (o al llegar con el teclado) sale, desde el canto de la barra y a la altura de la fila, una tarjeta con lo que la fila calla: estado y su motivo, repositorio y rama, agente, cuánto lleva (o cuánto duró), cuándo cambió y el plan. Tarda lo que un tooltip; recorriendo la lista, la siguiente sale al momento. Se va al salir de la fila, al pulsarla, con Escape o al desplazar. No tiene nada que pulsar: el puntero la atraviesa.
 - **Filtro arriba.** `SearchField variant="fill"`: un relleno suave, no un hueco. Filtra por título, repositorio, agente o estado; las secciones sin coincidencias desaparecen y las demás se abren.
@@ -38,7 +38,7 @@ La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume l
 
 1. Cabecera: filtro y botón para contraer.
 2. Secciones: título pequeño en gris y conteo al final; el chevron, en hover.
-3. Filas (`RowItem` densas): marca del agente con su estado y título; «Más» en hover.
+3. Filas (`RowItem` `md`): marca del agente con su estado y título; «Más» en hover.
 4. En el mapa: navegadores, notas, editores y terminales sueltas, con su icono.
 5. Pie: uso de cada proveedor.
 6. Tarjeta de detalle: `PopoverPanel` no modal, anclado al canto de la barra.

@@ -106,9 +106,10 @@ globalStyle(`${item} ${dot}`, {
   position: 'absolute',
   top: 0,
   right: 0,
-  width: `min(${vars.sizeDot}, 50cqmin)`,
-  height: `min(${vars.sizeDot}, 50cqmin)`,
-  outline: `${vars.space2} solid ${vars.well}`,
+  // La mitad del punto de estado: en un mapa de 180 px el punto entero tapaba la pieza.
+  width: `min(calc(${vars.sizeDot} / 2), 50cqmin)`,
+  height: `min(calc(${vars.sizeDot} / 2), 50cqmin)`,
+  outline: `${vars.line} solid ${vars.well}`,
   transform: 'translate(40%, -40%)',
 });
 

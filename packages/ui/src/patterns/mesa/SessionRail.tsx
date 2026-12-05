@@ -97,7 +97,7 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
   return (
     <RowList
       aria-label={label}
-      size="sm"
+      size="md"
       selectionMode="single"
       selectedKeys={selectedId ? [selectedId] : []}
       onSelectionChange={(keys) => {

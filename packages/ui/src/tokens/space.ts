@@ -51,7 +51,7 @@ export const space = group('space', 'root', {
   'inset-float': { value: '0.75rem', description: 'Distancia de lo que flota (instrumentos de la mesa) a la orilla de la ventana.' },
   'measure-meta': { value: '4.5rem', description: 'Ancho máximo de un dato de apoyo a la derecha de una fila (repositorio, hora).' },
   'measure-branch': { value: '9rem', description: 'Ancho máximo de la rama junto al nombre del proyecto (barra superior).' },
-  'width-sidebar': { value: '15rem', description: 'Barra lateral: ancho abierto y ancho de riel contraído.' },
+  'width-sidebar': { value: '17.5rem', description: 'Barra lateral: ancho abierto y ancho de riel contraído.' },
   'width-rail': { value: '3.5rem' },
   'inset-sidebar': { value: '0.75rem', description: 'Relleno de la barra lateral: de su canto a las filas. La selección no toca la orilla (como Finder).' },
   'size-titi-sm': { value: '1.25rem', description: 'Titi, la presencia del agente: en fila, en barra, en panel y en la primera pantalla.' },
