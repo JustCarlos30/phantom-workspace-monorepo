@@ -35,4 +35,6 @@ Termina tu respuesta con una línea: `memoria: add <key>`, `memoria: edit <key>`
 
 ## Documentos
 
+- **Arquitectura:** `docs/arquitectura/<sistema>.md`, con diagramas y `sources:` en el frontmatter. Si cambias código que un documento lista en `sources`, actualízalo con la skill `documentar`. `mcp__phantom__docs` dice cuáles quedaron viejos.
+
 Los ADR van en `docs/adr`; mira el último número antes de crear uno. Los documentos van en español.

@@ -118,8 +118,8 @@ export async function probe(client, cli, data) {
   const initialized = await client.initialize();
   const { tools } = await client.rpc('tools/list');
   const memory = ['memory_add', 'memory_edit', 'memory_retire', 'memory_query'];
-  const names = ['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks', ...memory, 'conventions_register', 'conventions_integrate', 'conventions_query'];
-  ensure(same(tools.map(t => t.name).sort(), names.sort()), 'El MCP instalado debe anunciar exactamente trece herramientas');
+  const names = ['context', 'source', 'docs', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks', ...memory, 'conventions_register', 'conventions_integrate', 'conventions_query'];
+  ensure(same(tools.map(t => t.name).sort(), names.sort()), 'El MCP instalado debe anunciar exactamente catorce herramientas');
   for (const tool of tools) {
     if (memory.includes(tool.name)) {
       ensure(tool.annotations?.readOnlyHint === (tool.name === 'memory_query') && tool.annotations?.destructiveHint === (tool.name === 'memory_retire') &&

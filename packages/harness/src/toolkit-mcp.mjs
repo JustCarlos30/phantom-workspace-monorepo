@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { UsageLedger, usageMetrics } from './usage-ledger.mjs';
+import { docsStatus } from './docs-drift.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills } from './skills.mjs';
 import { Conventions, conventionTools, conventionInput } from './conventions.mjs';
@@ -31,6 +32,8 @@ export const toolkitTools = [
     { ref, name: { type: 'string' }, reload: { type: 'boolean' } }, ['ref', 'name']),
   tool('tasks', 'Consulta tareas de Phantom. runtime devuelve el comando CLI instalado y el motor controlado; list/show/events leen estado registrado. completed solo significa lo acreditado por Phantom, no el cierre del chat nativo.',
     { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, ['operation']),
+  tool('docs', 'Estado de la documentación con `sources:` en su frontmatter: qué documentos quedaron viejos porque su código cambió después de su última edición (commits y cambios sin commit). Solo lectura.',
+    { path: { type: 'string' } }),
   ...memoryMcpTools,
   ...conventionTools,
 ];
@@ -120,6 +123,11 @@ export class Toolkit {
       skillFields(args, ['workspace', 'query', 'path'], 'context');
       const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
       return this.knowledge.contextPacket(root, { query: query(args.query, 2000), within, scopes: [within], maxBytes: 20000, signal });
+    }
+    if (name === 'docs') {
+      skillFields(args, ['workspace', 'path'], 'docs');
+      const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
+      return docsStatus(root, { within });
     }
     if (name === 'source') {
       skillFields(args, ['workspace', 'citation'], 'source');

@@ -7,6 +7,7 @@ import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile, writeFile, mkdir, link, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Toolkit, toolkitConnection, toolkitServerInfo } from './toolkit-mcp.mjs';
+import { docsStatus } from './docs-drift.mjs';
 
 export const DEFAULT_HTTP_PORT = 47817;
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -47,11 +48,16 @@ const validId = id => typeof id === 'string' || typeof id === 'number' && Number
 
 // Texto para SessionStart: normas del proyecto (rule/decision) y cuántos hechos de proyecto hay, con las
 // herramientas exactas para consultarlos y el cierre que se espera. Acotado para no gastar contexto.
-export async function sessionStartContext(backend, cwd, { maxBytes = 6000 } = {}) {
+export async function sessionStartContext(backend, cwd, { maxBytes = 6000, prompt = '' } = {}) {
   if (!cwd || !path.isAbsolute(cwd)) return null;
   let root; try { root = await backend.root(cwd); } catch { return null; }
   const records = (await backend.knowledge.list(root)).filter(r => r.state === 'active' && r.validity?.status === 'current');
-  const rules = records.filter(r => r.kind === 'rule' || r.kind === 'decision'), facts = records.filter(r => r.kind === 'fact' || r.kind === 'hypothesis');
+  // Orden por relevancia frente al primer prompt (palabras compartidas con key, título y cuerpo); a igualdad, lo más
+  // reciente. Así, con cientos de memorias, entra primero lo que toca el encargo y no «las primeras N».
+  const words = new Set((String(prompt).normalize('NFC').toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? []));
+  const score = r => { if (!words.size) return 0; const text = `${r.key} ${r.title} ${r.body}`.toLowerCase(); let n = 0; for (const w of words) if (text.includes(w)) n++; return n; };
+  const ranked = list => list.map(r => ({ r, s: score(r) })).sort((a, b) => b.s - a.s || String(b.r.updatedAt).localeCompare(String(a.r.updatedAt))).map(x => ({ ...x.r, relevance: x.s }));
+  const rules = ranked(records.filter(r => r.kind === 'rule' || r.kind === 'decision')), facts = ranked(records.filter(r => r.kind === 'fact' || r.kind === 'hypothesis'));
   const lines = [`Phantom: memoria del repo ${root} (${rules.length} normas, ${facts.length} hechos vigentes).`,
     'Normas y decisiones del operador (mandan):'];
   for (const r of rules) {
@@ -59,7 +65,16 @@ export async function sessionStartContext(backend, cwd, { maxBytes = 6000 } = {}
     if (Buffer.byteLength(lines.join('\n') + line) > maxBytes - 600) { lines.push(`- … y ${rules.length - (lines.length - 2)} más: mcp__phantom__memory_query`); break; }
     lines.push(line);
   }
-  if (facts.length) lines.push(`Hechos (bugs, trampas, mediciones): ${facts.slice(0, 12).map(f => f.key).join(', ')}${facts.length > 12 ? ', …' : ''}. Antes de tocar esas áreas, léelos con mcp__phantom__memory_query (get).`);
+  if (facts.length) {
+    const relevant = facts.filter(f => f.relevance > 0).slice(0, 6), rest = facts.filter(f => !relevant.includes(f));
+    if (relevant.length) { lines.push('Hechos relacionados con este encargo (léelos con mcp__phantom__memory_query get antes de tocar el área):'); for (const f of relevant) lines.push(`- ${f.key}: ${f.title}`); }
+    if (rest.length) lines.push(`Otros hechos: ${rest.slice(0, 10).map(f => f.key).join(', ')}${rest.length > 10 ? `, … (${rest.length})` : ''}.`);
+  }
+  try {
+    const docs = await docsStatus(root);
+    const stale = docs.docs.filter(d => d.status !== 'current');
+    if (stale.length) lines.push(`Documentación desactualizada (${stale.length}): ${stale.slice(0, 6).map(d => `${d.path}${d.commits ? ` (por ${d.commits.slice(0, 3).map(c => c.hash).join(', ')})` : d.uncommitted ? ' (cambios sin commit)' : d.missing ? ' (sources borrados)' : ''}`).join('; ')}. Si tu encargo toca esa área, actualízala con la skill documentar (mcp__phantom__docs da el detalle).`);
+  } catch { /* sin git o sin docs: nada que avisar */ }
   lines.push('Ciclo: consulta con mcp__phantom__memory_query y mcp__phantom__context antes de Grep; al cerrar, guarda bugs o trampas con mcp__phantom__memory_add (kind fact, space project, evidence) o corrige con memory_edit, y termina con «memoria: add|edit|noop».');
   return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
 }
@@ -110,7 +125,7 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
       if (primed.size > 5000) for (const [key, at] of primed) if (Date.now() - at > 86_400_000 || primed.size > 4000) primed.delete(key);
     }
     try {
-      const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null);
+      const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null, { prompt: typeof payload?.prompt === 'string' ? payload.prompt.slice(0, 2000) : '' });
       backend.usage?.record({ session, client: who, source: 'hook', workspace: context?.root ?? null, tool: 'hook.memory', ms: performance.now() - started,
         metrics: context ? { rules: context.rules, facts: context.facts, bytes: Buffer.byteLength(context.text) } : { skipped: true } });
       reply(res, 200, context ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.text } } : {});

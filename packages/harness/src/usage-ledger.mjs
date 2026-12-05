@@ -43,6 +43,7 @@ export function usageMetrics(tool, args, result) {
     memory: Array.isArray(result.memory) ? result.memory.length : Object.values(result.memory ?? {}).filter(Array.isArray).reduce((n, list) => n + list.length, 0),
     index: result.index?.status ?? null, query: typeof args?.query === 'string' && args.query.trim() !== '', path: args?.path ?? '.' };
   if (tool === 'source') return { status: result.status ?? null };
+  if (tool === 'docs') return { total: result.total ?? 0, stale: result.stale ?? 0 };
   if (tool === 'memory_query') {
     const list = Array.isArray(result) ? result : ['memories', 'history', 'records', 'results'].map(k => result[k]).find(Array.isArray);
     return { operation: args?.operation ?? null, results: list ? list.length : null };

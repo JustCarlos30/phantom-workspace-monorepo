@@ -80,6 +80,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   index --workspace RUTA               Reconciliar índice textual local
   index-status --workspace RUTA        Ver cobertura y última comprobación
   index-gc [--dry-run] [--vacuum]       Quitar índices de worktrees borrados y fragmentos sin uso
+  docs-check [--workspace RUTA] [--json]  Documentos con sources: viejos porque su código cambió
   claude-hooks install|uninstall|status [--port N] [--dry-run]  Hook SessionStart de Claude Code → servidor MCP (normas al abrir sesión)
   usage [--since 7d] [--workspace RUTA] [--json]  Ledger de uso: ¿se consulta memoria, se usa el índice, se consolida?
   search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
@@ -243,6 +244,15 @@ try {
             if (!values.version) throw new Error('Se requiere --version');
             output(await skills[command === 'skill-activate' ? 'activate' : 'retire'](workspace, argument, values.version));
           }
+        }
+      } else if (command === 'docs-check') {
+        const { docsStatus } = await import('../src/docs-drift.mjs');
+        const result = await docsStatus(path.resolve(values.workspace ?? process.cwd()));
+        if (values.json) output(result);
+        else {
+          console.log(`${result.total} documentos con sources · ${result.stale} desactualizados`);
+          for (const d of result.docs) console.log(`  ${d.status === 'current' ? '✓' : '✖'} ${d.path}${d.commits ? `  ← ${d.commitCount} commit(s): ${d.commits.slice(0, 3).map(c => `${c.hash} ${c.subject.slice(0, 50)}`).join(' | ')}` : ''}${d.uncommitted ? `  ← sin commit: ${d.uncommitted.join(', ')}` : ''}${d.missing ? `  ← sources borrados: ${d.missing.join(', ')}` : ''}${d.editing ? '  (en edición)' : ''}`);
+          if (result.stale) process.exitCode = 1;
         }
       } else if (command === 'claude-hooks') {
         const { claudeHooks } = await import('../src/claude-hooks.mjs');

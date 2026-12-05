@@ -161,7 +161,7 @@ test('MCP stdio sirve herramientas desde la CLI sin OpenCode en PATH y cierra li
   assert.equal(initialized.serverInfo.name, 'phantom-harness'); assert.match(initialized.instructions, /ejecutor es Claude Code para modelos claude-code\/<modelo> y OpenCode para el resto/);
   child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   const advertised = (await request('tools/list')).tools;
-  assert.equal(advertised.length, 13);
+  assert.equal(advertised.length, 14);
   for (const name of ['conventions_register', 'conventions_integrate', 'conventions_query']) {
     const definition = advertised.find(tool => tool.name === name);
     assert.equal(definition.annotations.readOnlyHint, name === 'conventions_query');
