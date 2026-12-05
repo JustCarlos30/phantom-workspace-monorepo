@@ -7,7 +7,8 @@ import { claudeModel, startClaudeCode } from './claude-code.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
-import { check, checkCacheKey, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
+import { check, checkCacheKey, checkFailureReason, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, verifyCheck } from './checks.mjs';
+import { captureFiles, createWorktree, removeWorktree } from './worktrees.mjs';
 import { baselineProblem } from './preflight.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
@@ -324,12 +325,31 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       assertNoLinkChanges(base, beforeChecks, changed);
       if (violations.length || beforeChecks.index !== gitPrepared.index || beforeChecks.revision !== base.revision) throw new Error(`Cambio fuera del mandato: ${violations.join(', ') || 'índice/HEAD de Git'}`);
       const results = [], rawResults = [];
-      for (const item of spec.checks) {
-        stopSignal.throwIfAborted();
-        const raw = await check(root, item, stopSignal, tracker);
-        rawResults.push(raw);
-        results.push(evaluateCheckGrowth(raw, item, baseline));
-      }
+      const lastRound = round === spec.budget.maxRepairs;
+      const recheckRoot = path.join(directory, 'workspaces', 'base-recheck');
+      let recheck = null;
+      // La base se reconstruye solo si la ronda bloquearía: fuera del scope el workspace actual, dentro los originales.
+      const runBase = lastRound && base.revision ? async item => {
+        recheck ??= (async () => {
+          const outside = Object.keys(beforeChecks.entries).filter(file => !spec.scope.includes(file));
+          const files = await captureFiles(root, beforeChecks, outside, stopSignal);
+          for (const file of spec.scope) {
+            const entry = base.entries[file];
+            if (entry) files[file] = entry.link !== undefined ? { ...entry } : { ...entry, content: originals[file] };
+          }
+          return createWorktree(root, recheckRoot, base, files, stopSignal, tracker);
+        })();
+        return check(await recheck, item, stopSignal, tracker);
+      } : undefined;
+      try {
+        for (const item of spec.checks) {
+          stopSignal.throwIfAborted();
+          const raw = await verifyCheck(item, { run: s => check(root, s, stopSignal, tracker), runBase, root,
+            baseUnavailable: lastRound && !base.revision ? 'sin revisión Git no se pudo comprobar la base' : undefined });
+          rawResults.push(raw);
+          results.push(evaluateCheckGrowth(raw, item, baseline));
+        }
+      } finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* sin efecto en el veredicto */ }); }
       const verified = await snapshot(root);
       const stable = verified.hash === beforeChecks.hash;
       if (stable) await cacheResults(verified, rawResults);
@@ -426,7 +446,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       }
       if (!stable) throw new Error('Los checks modificaron el artefacto; la evidencia no acredita el resultado final');
       if (spec.lane === 'direct' && !changed.length) throw new Error(`No hay un cambio atribuible que satisfaga el encargo; ${results.every(c => c.passed) ? 'los checks ya pasan, revisa si el objetivo requiere un cambio o una inspección' : 'los checks siguen fallando, consulta la evidencia de verificación'}`);
-      if (round === spec.budget.maxRepairs) throw new Error('Verificación fallida; margen de reparación agotado');
+      if (round === spec.budget.maxRepairs) throw new Error(`Verificación fallida; margen de reparación agotado: ${checkFailureReason(results) || 'el cambio no acredita el encargo'}`);
       store.phase(run.id, 'running');
       prompt = repairPrompt(results, round + 1, spec.budget.maxRepairs);
     }
