@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -75,7 +76,8 @@ test('un origen enlazado fuera del repositorio usa directamente su realpath exis
   await assertSnapshot(f.target, base);
 });
 
-const project = path.resolve(import.meta.dirname, '..', 'node_modules');
+const modulesWith = (dir, name) => { for (let d = dir; ; d = path.dirname(d)) { const m = path.join(d, 'node_modules'); if (existsSync(path.join(m, name, 'package.json'))) return m; if (path.dirname(d) === d) throw new Error(`node_modules con ${name} no encontrado desde ${dir}`); } };
+const project = modulesWith(path.resolve(import.meta.dirname, '..'), 'jsonc-parser');
 const probe = "import { parse } from 'jsonc-parser';\nconsole.log('jsonc-parser:' + JSON.stringify(parse('{\"valor\": /* comentario */ 42}')));\n";
 const probeTest = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { parse } from 'jsonc-parser';\ntest('importa jsonc-parser', () => assert.deepEqual(parse('{\"a\": 1 /* c */}'), { a: 1 }));\n";
 const checks = [{ name: 'Importación directa', kind: 'acceptance', argv: [process.execPath, 'dep-check.mjs'], cwd: '.', timeoutMs: 30000 },

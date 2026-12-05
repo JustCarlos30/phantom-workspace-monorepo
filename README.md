@@ -1,4 +1,19 @@
-# Phantom Workspace — Sistema de diseño
+# Phantom Workspace
+
+Monorepo con npm workspaces (ADR 0009 y ADR 0010):
+
+| Carpeta | Paquete | Qué es |
+| --- | --- | --- |
+| `.` | `phantom-design-system` | Sistema de diseño y Storybook: la línea de diseño de la app |
+| `packages/harness` | `phantom-harness` | El cerebro: tareas, MCP, memoria, skills y coordinación. Traído de `harness_engineer` con su historial (`git subtree`, desde `e38f1ce`) |
+
+```sh
+npm install              # instala todo; las dependencias quedan en node_modules de la raíz
+npm run test:harness     # pruebas del harness
+npm run phantom -- help  # la CLI del harness de este repo
+```
+
+## Sistema de diseño
 
 Storybook 11 + React 19 + Vite 8. Tokens DTCG en `tokens/` → `src/tokens/` (generado, no se commitea).
 

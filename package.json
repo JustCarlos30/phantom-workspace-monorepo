@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "workspaces": ["packages/*"],
   "engines": { "node": ">=26" },
   "scripts": {
     "tokens:build": "style-dictionary build --config style-dictionary.config.mjs",
@@ -10,7 +11,9 @@
     "build-storybook": "npm run tokens:build && storybook build",
     "lint:css": "stylelint 'src/**/*.css' --allow-empty-input",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run tokens:build && npm run lint:css && npm run typecheck"
+    "verify": "npm run tokens:build && npm run lint:css && npm run typecheck",
+    "test:harness": "npm test -w phantom-harness",
+    "phantom": "node packages/harness/bin/phantom.mjs"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "4.4.0",

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, writeFile, rm, readFile, symlink } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -40,7 +41,8 @@ export async function coordinationFixture(t) {
 }
 
 export const dependencyMarker = 'dependencia:jsonc-parser:1';
-const projectModules = path.resolve(import.meta.dirname, '..', 'node_modules');
+const modulesWith = (dir, name) => { for (let d = dir; ; d = path.dirname(d)) { const m = path.join(d, 'node_modules'); if (existsSync(path.join(m, name, 'package.json'))) return m; if (path.dirname(d) === d) throw new Error(`node_modules con ${name} no encontrado desde ${dir}`); } };
+const projectModules = modulesWith(path.resolve(import.meta.dirname, '..'), 'jsonc-parser');
 
 // Los checks importan jsonc-parser (dependencia real de este proyecto) y lo anuncian antes de afirmar nada:
 // su stdout prueba que la importación se ejecutó incluso cuando la aserción posterior falla en la base.

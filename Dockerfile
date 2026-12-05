@@ -1,6 +1,7 @@
 FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
+COPY packages/harness/package.json packages/harness/
 RUN --mount=type=cache,target=/root/.npm \
     if [ -f package-lock.json ]; then npm ci; else npm install; fi
 

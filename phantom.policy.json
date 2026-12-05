@@ -1,7 +1,33 @@
 {
-  "judgeRequired": [],
+  "judgeRequired": [
+    "packages/harness/bin/phantom.mjs",
+    "packages/harness/integrations",
+    "packages/harness/src/checks.mjs",
+    "packages/harness/src/contract.mjs",
+    "packages/harness/src/coordination.mjs",
+    "packages/harness/src/gate.mjs",
+    "packages/harness/src/git-integration.mjs",
+    "packages/harness/src/judge.mjs",
+    "packages/harness/src/managed-process.mjs",
+    "packages/harness/src/opencode.mjs",
+    "packages/harness/src/policy.mjs",
+    "packages/harness/src/recovery.mjs",
+    "packages/harness/src/runtime.mjs",
+    "packages/harness/src/store.mjs",
+    "packages/harness/src/workspace.mjs",
+    "packages/harness/src/worktrees.mjs"
+  ],
   "live": {
-    "paths": ["src", ".storybook", "docs", "tokens", "DESIGN.md", "PRODUCT.md", "README.md"],
+    "paths": [
+      "src",
+      ".storybook",
+      "docs",
+      "tokens",
+      "DESIGN.md",
+      "PRODUCT.md",
+      "README.md",
+      "packages/harness/README.md"
+    ],
     "checks": []
   }
 }

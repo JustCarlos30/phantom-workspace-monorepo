@@ -1,3 +1,7 @@
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { Knowledge } from '../src/knowledge.mjs';
 import { DemandKnowledge, absentQuery, applyProposal, canonicalMemoryBody, evaluateProposal, expectedOperation, goldFor, order, budget, globalBudget, fixtureFiles, currentSource, note, project, scope, policy, sessionCompleted, demandInstruction, output } from '../scripts/benchmark-memory-demand.mjs';
@@ -103,44 +107,52 @@ assert.deepEqual(writes[1].input.evidence, [currentSource]);
 
 // Exercise current local APIs against an isolated in-memory DB. The repository
 // is read-only; evidence is an existing sealed input, not a synthetic git repo.
+// La memoria exige que el workspace sea la raíz de un repositorio Git. En el monorepo el harness
+// vive en packages/harness, así que se sella una copia mínima con los archivos que usa la prueba.
+const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'memory-demand-')));
+for (const file of ['package.json', 'reports/Memory-demand-benchmark-protocol.md', 'scripts/benchmark-memory-demand.mjs']) {
+  await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+  await copyFile(path.join(project, file), path.join(root, file));
+}
+for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=phantom', '-c', 'user.email=phantom@localhost', 'commit', '-qm', 'base']]) execFileSync('git', args, { cwd: root });
 const k = new DemandKnowledge(':memory:');
 try {
   const evidence = ['reports/Memory-demand-benchmark-protocol.md'];
-  const rule = await k.add(project, { key: 'test-scope', kind: 'rule', title: 'Scope', body: policy, scope: '.' });
-  const fact = await k.add(project, { key: 'test-atlas', kind: 'fact', title: 'Atlas transport', body: 'Atlas /assets X-Project atlas-alpha', scope: 'scripts/benchmark-memory-demand.mjs', evidence });
-  const noise = await k.add(project, { key: 'test-colors', kind: 'fact', title: 'Colores', body: 'Colores del panel de informes.', scope: 'scripts/benchmark-memory-demand.mjs', evidence });
+  const rule = await k.add(root, { key: 'test-scope', kind: 'rule', title: 'Scope', body: policy, scope: '.' });
+  const fact = await k.add(root, { key: 'test-atlas', kind: 'fact', title: 'Atlas transport', body: 'Atlas /assets X-Project atlas-alpha', scope: 'scripts/benchmark-memory-demand.mjs', evidence });
+  const noise = await k.add(root, { key: 'test-colors', kind: 'fact', title: 'Colores', body: 'Colores del panel de informes.', scope: 'scripts/benchmark-memory-demand.mjs', evidence });
   const spec = { scope: ['scripts/benchmark-memory-demand.mjs'], goal: 'Atlas' };
   const originalList = k.list.bind(k), selections = [];
   k.list = async (root, opts = {}) => { if (opts.select) selections.push([opts.select(fact), opts.select(noise)]); return originalList(root, opts); };
-  const initial = await k.prepareContext(project, spec);
+  const initial = await k.prepareContext(root, spec);
   assert.deepEqual(initial.profile.knowledge.memory.observations, []);
   assert.deepEqual(selections[0], [false, false], 'No facts fetched then hidden');
   assert.equal(initial.profile.knowledge.memory.metrics.sourcesChecked, 0);
   assert.deepEqual(initial.profile.knowledge.memory.rules.map(r => r.id), [rule.id]);
-  assert.equal(initial.policyStamp, await k.policyStamp(project, spec.scope));
+  assert.equal(initial.policyStamp, await k.policyStamp(root, spec.scope));
   assert.ok(initial.profile.knowledge.index);
   assert.ok(initial.profile.sources.some(s => s.path === 'package.json'));
   assert.equal(k.initializing, false);
-  await assert.rejects(k.prepareContext(project, { scope: ['../outside'], goal: 'Atlas' }));
+  await assert.rejects(k.prepareContext(root, { scope: ['../outside'], goal: 'Atlas' }));
   assert.equal(k.initializing, false, 'Initial sentinel flag clears even on preparation failure');
-  assert.equal((await k.recall(project, { query: absentQuery, scopes: spec.scope })).observations.length, 0);
-  const delivered = await k.contextPacket(project, { query: 'Atlas', scopes: spec.scope });
+  assert.equal((await k.recall(root, { query: absentQuery, scopes: spec.scope })).observations.length, 0);
+  const delivered = await k.contextPacket(root, { query: 'Atlas', scopes: spec.scope });
   assert.deepEqual(delivered.memory.observations.map(r => r.id), [fact.id], 'Real demand query preserved exactly');
-  assert.deepEqual((await k.contextPacket(project, { query: 'Colores', scopes: spec.scope })).memory.observations.map(r => r.id), [noise.id]);
+  assert.deepEqual((await k.contextPacket(root, { query: 'Colores', scopes: spec.scope })).memory.observations.map(r => r.id), [noise.id]);
   // Baseline default selection continues returning same-scope nonmatching facts.
   const before = k.lexicalObservations; k.lexicalObservations = false;
-  const baseline = await Knowledge.prototype.prepareContext.call(k, project, spec);
+  const baseline = await Knowledge.prototype.prepareContext.call(k, root, spec);
   k.lexicalObservations = before;
   assert.deepEqual(new Set(baseline.profile.knowledge.memory.observations.map(r => r.id)), new Set([fact.id, noise.id]));
   assert.deepEqual(initial.profile.sources, baseline.profile.sources);
   assert.equal(initial.policyStamp, baseline.policyStamp);
-  const edited = await k.edit(project, fact.id, 1, { key: fact.key, kind: 'fact', title: fact.title, body: 'Atlas /assets X-Project atlas-beta', scope: fact.scope, evidence });
+  const edited = await k.edit(root, fact.id, 1, { key: fact.key, kind: 'fact', title: fact.title, body: 'Atlas /assets X-Project atlas-beta', scope: fact.scope, evidence });
   assert.equal(edited.id, fact.id); assert.equal(edited.revision, 2);
-  await assert.rejects(k.edit(project, fact.id, 1, { key: fact.key, kind: 'fact', title: fact.title, body: fact.body, evidence }), /memory_conflict/);
-  await k.retire(project, fact.id, 2);
-  assert.equal((await k.get(project, fact.id)).validity.status, 'retired');
-  assert.equal((await k.recall(project, { query: 'Atlas', scopes: spec.scope })).observations.length, 0);
-} finally { k.close(); }
+  await assert.rejects(k.edit(root, fact.id, 1, { key: fact.key, kind: 'fact', title: fact.title, body: fact.body, evidence }), /memory_conflict/);
+  await k.retire(root, fact.id, 2);
+  assert.equal((await k.get(root, fact.id)).validity.status, 'retired');
+  assert.equal((await k.recall(root, { query: 'Atlas', scopes: spec.scope })).observations.length, 0);
+} finally { k.close(); await rm(root, { recursive: true, force: true }); }
 assert.equal(scope.length, 3);
 assert.equal(sessionCompleted([]), false);
 assert.equal(sessionCompleted([{ info: { role: 'assistant', finish: 'stop', time: { completed: 1 } }, parts: [{ type: 'text', text: 'Listo' }] }]), true);
