@@ -326,3 +326,15 @@ test('migración: cuerpos del esquema anterior pasan a fragmentos por contenido 
   // withKnowledge cierra k al final: se reabre para que ese cierre no falle.
   Object.assign(k, new Knowledge(file));
 }));
+
+test('una docena de normas con evidencia cabe en context: el paquete no arrastra hashes ni raíces', async t => withKnowledge(t, async ({ root, k }) => {
+  for (let i = 0; i < 12; i++) await k.add(root, { key: `norma-${i}`, kind: 'rule', title: `Norma ${i}`, body: 'Texto de norma de tamaño realista. '.repeat(12), scope: '.', evidence: ['sum.mjs'] });
+  const packet = await k.contextPacket(root, { query: 'sum', within: '.', scopes: ['.'], maxBytes: 14000 });
+  assert.equal(packet.memory.rules.length, 12);
+  assert.deepEqual(packet.memory.rules[0].evidence, ['sum.mjs']);
+  assert.equal(packet.memory.rules[0].validity.status, 'current');
+  assert.ok(packet.memory.rules[0].revision >= 1 && packet.memory.rules[0].id);
+  // assertPolicy sigue funcionando con el paquete compacto.
+  const stamp = await k.policyStamp(root, ['sum.mjs']);
+  await k.assertPolicy(root, ['sum.mjs'], stamp);
+}));

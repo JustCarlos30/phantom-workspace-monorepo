@@ -119,7 +119,7 @@ export class Toolkit {
     if (name === 'context') {
       skillFields(args, ['workspace', 'query', 'path'], 'context');
       const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
-      return this.knowledge.contextPacket(root, { query: query(args.query, 2000), within, scopes: [within], maxBytes: 14000, signal });
+      return this.knowledge.contextPacket(root, { query: query(args.query, 2000), within, scopes: [within], maxBytes: 20000, signal });
     }
     if (name === 'source') {
       skillFields(args, ['workspace', 'citation'], 'source');
