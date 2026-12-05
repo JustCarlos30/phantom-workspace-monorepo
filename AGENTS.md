@@ -4,11 +4,11 @@ ADE para Linux, y pronto Mac. Es un monorepo: `apps/desktop` (Electron), `packag
 
 El MCP `phantom` (servidor compartido) da memoria, índice de código y tareas. En cada herramienta, `workspace` es la raíz Git absoluta de tu checkout.
 
-## Al empezar
+## Al empezar: obligatorio, antes de cualquier Grep o Read
 
-1. `memory_query` con lo que pide el encargo. Las `rule` y `decision` son del operador y mandan; los `fact` e `hypothesis` son contexto.
-2. ¿Área que no conoces? Usa `context` (con `query` y `path`) antes de un grep amplio, y `source` para citar. Si devuelve `stale`, relee el archivo; no te fíes del fragmento.
-3. ¿El encargo es una card? Usa `tasks` con `show`: si está `blocked`, su campo `next` dice el paso.
+1. Tu primera llamada es `mcp__phantom__memory_query` con `operation: "list"` y `workspace` = la raíz del repo. Si es una herramienta diferida, cárgala con ToolSearch (`select:mcp__phantom__memory_query,mcp__phantom__context,mcp__phantom__memory_edit,mcp__phantom__memory_retire,mcp__phantom__memory_add`).
+2. Antes de buscar con Grep, pide `mcp__phantom__context` con `query` y `path` del área. Grep va después, para lo que falte.
+3. Contrasta cada memoria que toque tu área con lo que veas en el código. Si un `fact` es falso, corrígelo con `mcp__phantom__memory_edit` o retíralo con `mcp__phantom__memory_retire`, en esta misma sesión. Lo que no comprobaste no se queda en el `fact`: quítalo o dilo («sin verificar»).
 
 ## Mientras trabajas
 
