@@ -1,5 +1,5 @@
 import { workspaceRoot, snapshot } from './workspace.mjs';
-import { check, evaluateCheckBaseline } from './checks.mjs';
+import { check, checkTiming, evaluateCheckBaseline, measuredCheck } from './checks.mjs';
 
 // Reglas de admisión sobre los resultados base; mismo orden y textos que el preflight de un run.
 export function baselineProblem(baseline, checks) {
@@ -14,13 +14,13 @@ export function baselineProblem(baseline, checks) {
   return null;
 }
 
-export async function validateContract(spec, { signal } = {}) {
+export async function validateContract(spec, { signal, store } = {}) {
   const root = await workspaceRoot(spec.workspace);
-  const base = await snapshot(root);
+  const base = await snapshot(root), timing = checkTiming(store, root);
   const results = [];
   for (const item of spec.checks) {
     signal?.throwIfAborted();
-    results.push(evaluateCheckBaseline(await check(root, item, signal), item));
+    results.push(evaluateCheckBaseline(await measuredCheck(item, s => check(root, s, signal), timing), item));
   }
   const baseline = results.map(r => ({ name: r.name, passed: r.passed, error: r.error ?? null, tests: r.tests?.counts?.passed ?? null }));
   if ((await snapshot(root)).hash !== base.hash) return { ok: false, error: 'Las comprobaciones iniciales modificaron el workspace; revisa sus efectos', baseline };

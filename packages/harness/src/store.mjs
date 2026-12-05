@@ -20,14 +20,29 @@ export class Store {
     if (!readOnly) mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(file, { readOnly });
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
-    if (![0, 1].includes(version)) { this.db.close(); throw new Error(`Versión de estado no soportada: ${version}`); }
+    if (![0, 1, 2].includes(version)) { this.db.close(); throw new Error(`Versión de estado no soportada: ${version}`); }
     if (readOnly) return;
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id), document TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS leases(workspace TEXT PRIMARY KEY, run_id TEXT UNIQUE NOT NULL REFERENCES runs(id));
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT REFERENCES runs(id), task_id TEXT REFERENCES tasks(id), at TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL);
-      PRAGMA user_version=1;`);
+      CREATE TABLE IF NOT EXISTS check_durations(seq INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, check_key TEXT NOT NULL, at TEXT NOT NULL, duration_ms INTEGER NOT NULL, passed INTEGER NOT NULL, outcome TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS check_durations_key ON check_durations(project, check_key, seq);
+      PRAGMA user_version=2;`);
+  }
+  // Duraciones medidas por proyecto y check (ADR 0010): ventana acotada de las últimas corridas por clave.
+  recordCheckDuration(project, key, { durationMs, passed, outcome }, window = 20) {
+    if (!Number.isFinite(durationMs) || durationMs < 0) return;
+    this.transaction(() => {
+      this.db.prepare('INSERT INTO check_durations(project,check_key,at,duration_ms,passed,outcome) VALUES (?,?,?,?,?,?)').run(project, key, now(), Math.round(durationMs), passed ? 1 : 0, outcome ?? (passed ? 'passed' : 'failed'));
+      this.db.prepare('DELETE FROM check_durations WHERE project=? AND check_key=? AND seq NOT IN (SELECT seq FROM check_durations WHERE project=? AND check_key=? ORDER BY seq DESC LIMIT ?)').run(project, key, project, key, window);
+    });
+  }
+  // Duraciones de las corridas aprobadas dentro de la ventana, de la más reciente a la más antigua.
+  checkDurations(project, key) {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='check_durations'").get()) return [];
+    return this.db.prepare('SELECT duration_ms FROM check_durations WHERE project=? AND check_key=? AND passed=1 ORDER BY seq DESC').all(project, key).map(row => row.duration_ms);
   }
   close() { this.db.close(); }
   transaction(fn) {

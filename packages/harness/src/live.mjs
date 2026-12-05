@@ -5,7 +5,7 @@ import { workspaceRoot, snapshot, hash } from './workspace.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { judgePolicy, laneFor } from './policy.mjs';
 import { processTracker } from './managed-process.mjs';
-import { check } from './checks.mjs';
+import { check, checkTiming, measuredCheck } from './checks.mjs';
 
 const save = (file, value) => writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 const inside = (root, file) => { const rel = path.relative(root, file); return rel === '' || rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
@@ -76,7 +76,7 @@ export async function registerLive(store, { goal, workspace, artifacts, signal, 
     const initial = await snapshot(root);
     if (JSON.stringify(liveChanges(root)) !== JSON.stringify(changed)) throw new Error('El workspace cambió durante la admisión live');
     store.phase(run.id, 'verifying');
-    const checks = []; for (const item of spec.checks) checks.push(await check(root, item, stop, tracker));
+    const checks = [], timing = checkTiming(store, root); for (const item of spec.checks) checks.push(await measuredCheck(item, s => check(root, s, stop, tracker), timing));
     stop.throwIfAborted();
     const final = await snapshot(root), stable = final.hash === initial.hash;
     const patch = await writeTaskPatch(path.join(directory, 'revision-0'), root, spec, originals, base, final);

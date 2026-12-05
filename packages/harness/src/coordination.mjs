@@ -5,7 +5,7 @@ import { workspaceRoot, projectIdentity, boundedPath, snapshot, changes, diff, a
 import { captureFiles, createWorktree, applyFiles, assertSnapshot, afterFiles, removeWorktree } from './worktrees.mjs';
 import { planReuse, assertDelivery as assertDeliveryState, receiptOf } from './coordination-resume.mjs';
 import { prepareContext, deliveryFor, withoutBodies } from './delegation-context.mjs';
-import { check, checkFailureReason, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, verifyCheck } from './checks.mjs';
+import { check, checkFailureReason, checkTiming, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, measuredCheck, verifyCheck } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { retireRunWorktrees, TERMINAL_TASK } from './retention.mjs';
 import { SkillSession } from './skills.mjs';
@@ -31,7 +31,7 @@ export async function executeCoordinated(store, taskId, options) {
   const prepared = knowledge ? await knowledge.prepareContext(root, spec) : null;
   const base = await snapshot(root);
   if (!base.revision) throw new Error('La coordinación requiere un repositorio con un commit inicial');
-  const project = (await projectIdentity(root)).id;
+  const project = (await projectIdentity(root)).id, timing = checkTiming(store, root);
   const run = store.begin(taskId, base, root), directory = path.join(artifactRoot, run.id);
   store.patchRun(run.id, { artifacts: directory });
   const tracker = processTracker(store, run.id, directory);
@@ -100,7 +100,7 @@ export async function executeCoordinated(store, taskId, options) {
     for (const item of checks) {
       stopSignal.throwIfAborted();
       const run = spec => check(workspace, spec, stopSignal, tracker);
-      const result = final ? await verifyCheck(item, { run, runBase, root: workspace }) : await run(item);
+      const result = final ? await verifyCheck(item, { run, runBase, root: workspace, timing }) : await measuredCheck(item, run, timing);
       results.push(final ? evaluateCheckGrowth(result, item, baseline) : result);
     }
     stopSignal.throwIfAborted(); return results;

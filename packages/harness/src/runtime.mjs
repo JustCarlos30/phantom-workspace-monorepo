@@ -7,7 +7,7 @@ import { claudeModel, startClaudeCode } from './claude-code.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from './gate.mjs';
 import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
-import { check, checkCacheKey, checkFailureReason, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, verifyCheck } from './checks.mjs';
+import { check, checkCacheKey, checkFailureReason, checkTiming, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, measuredCheck, verifyCheck } from './checks.mjs';
 import { captureFiles, createWorktree, removeWorktree } from './worktrees.mjs';
 import { baselineProblem } from './preflight.mjs';
 import { writeTaskPatch } from './evidence.mjs';
@@ -196,7 +196,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     }
   };
   store.patchRun(run.id, { artifacts: directory });
-  const tracker = processTracker(store, run.id, directory);
+  const tracker = processTracker(store, run.id, directory), timing = checkTiming(store, root);
   const deadline = AbortSignal.timeout(spec.budget.timeoutMs);
   const stopSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const bootstrapAbort = new AbortController();
@@ -255,7 +255,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         const dependencies = checkCache && dependencyFingerprint(root, item.cwd);
         const key = checkCache && checkCacheKey(base, item, dependencies), cached = checkCache && await checkCache.get(key);
         keys.push(key);
-        const raw = cached ? cached.rawResult : await check(root, item, stopSignal, tracker);
+        const raw = cached ? cached.rawResult : await measuredCheck(item, s => check(root, s, stopSignal, tracker), timing);
         rawResults.push(raw);
         if (cached) hits.push(item.name);
         baseline.push(evaluateCheckBaseline(cached ? { ...raw, cached: { key, runId: cached.provenance.runId, at: cached.provenance.at } } : raw, item));
@@ -344,7 +344,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       try {
         for (const item of spec.checks) {
           stopSignal.throwIfAborted();
-          const raw = await verifyCheck(item, { run: s => check(root, s, stopSignal, tracker), runBase, root,
+          const raw = await verifyCheck(item, { run: s => check(root, s, stopSignal, tracker), runBase, root, timing,
             baseUnavailable: lastRound && !base.revision ? 'sin revisión Git no se pudo comprobar la base' : undefined });
           rawResults.push(raw);
           results.push(evaluateCheckGrowth(raw, item, baseline));

@@ -406,7 +406,7 @@ try {
           if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
           if (values.validate) {
             const { validateContract } = await import('../src/preflight.mjs');
-            const result = await validateContract(normalized, { signal: abort.signal });
+            const result = await validateContract(normalized, { signal: abort.signal, store });
             if (!result.ok) {
               const lines = result.baseline.map(r => `- ${r.name}: ${r.passed ? 'aprobado' : 'falla'}${r.error ? ` (${r.error})` : ''}${r.tests === null ? '' : `, ${r.tests} tests`}`);
               throw new Error(`Validación de contrato: ${result.error}\n${lines.join('\n')}`);

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { boundedPath } from './workspace.mjs';
+import { boundedPath, projectIdentity } from './workspace.mjs';
 import { checkedArgv, isNodeTest, testEvidence } from './test-report.mjs';
 import { stopProcess } from './managed-process.mjs';
 import { reduceNodeTestArgv } from './affected-tests.mjs';
@@ -89,13 +89,61 @@ function composeRetry(first, retry, reduced, spec) {
     stdout: retry.stdout, stderr: retry.stderr, durationMs: (first.durationMs ?? 0) + (retry.durationMs ?? 0) };
 }
 
+// Topes derivados de lo medido (ADR 0010): p95 de las últimas corridas aprobadas por 1,5, nunca por debajo del configurado.
+export const MEASURED_MIN_SAMPLES = 5, MEASURED_TIMEOUT_CEILING_MS = 30 * 60 * 1000;
+
+export const checkTimingKey = spec => createHash('sha256').update(JSON.stringify({ name: spec.name, argv: spec.argv, cwd: spec.cwd ?? '.' })).digest('hex');
+
+export function measuredTimeout(configuredMs, durations = []) {
+  const samples = durations.filter(value => Number.isFinite(value) && value >= 0).sort((a, b) => a - b);
+  if (samples.length < MEASURED_MIN_SAMPLES) return { configuredMs, effectiveMs: configuredMs, source: 'configured', samples: samples.length, p95Ms: null };
+  const p95Ms = samples[Math.ceil(samples.length * 0.95) - 1];
+  const measured = Math.min(Math.ceil(p95Ms * 1.5), MEASURED_TIMEOUT_CEILING_MS);
+  return measured > configuredMs ? { configuredMs, effectiveMs: measured, source: 'measured', samples: samples.length, p95Ms }
+    : { configuredMs, effectiveMs: configuredMs, source: 'configured', samples: samples.length, p95Ms };
+}
+
+// Historial de duraciones del proyecto en el store; sin store o identidad, cada check usa su tope configurado.
+// Medir nunca altera un veredicto: un fallo del historial cae al tope configurado y una escritura fallida se ignora.
+export function checkTiming(store, root) {
+  if (!store?.checkDurations || !root) return null;
+  let project;
+  try { project = projectIdentity(root).id; } catch { return null; }
+  return {
+    plan(spec) {
+      try { return measuredTimeout(spec.timeoutMs, store.checkDurations(project, checkTimingKey(spec))); }
+      catch { return measuredTimeout(spec.timeoutMs); }
+    },
+    record(spec, result) {
+      const outcome = result.outcome ?? checkOutcome(result);
+      if (outcome === 'cancelled' || result.cached) return;
+      try { store.recordCheckDuration(project, checkTimingKey(spec), { durationMs: result.durationMs, passed: result.passed === true, outcome }); } catch {}
+    },
+  };
+}
+
+// Un check suelto con el tope efectivo; el resultado declara qué tope se usó y por qué.
+export async function measuredCheck(spec, run, timing) {
+  const timeout = timing?.plan(spec) ?? measuredTimeout(spec.timeoutMs);
+  const result = await run(timeout.effectiveMs === spec.timeoutMs ? spec : { ...spec, timeoutMs: timeout.effectiveMs });
+  timing?.record(spec, result);
+  return { ...result, timeout };
+}
+
 const attempt = (result, spec) => ({ outcome: result.outcome ?? checkOutcome(result), durationMs: result.durationMs ?? null, timeoutMs: spec.timeoutMs, error: result.error ?? null });
 
 // Política de verificación: un timeout se repite con el doble de tope; una falla de pruebas o de salida se repite una vez
 // (solo los archivos fallidos si es seguro); si vuelve a fallar se contrasta con la base, sin aceptar nunca la entrega.
-export async function verifyCheck(spec, { run, runBase, root, baseUnavailable } = {}) {
+// El doble del reintento se aplica sobre el tope efectivo (medido o configurado).
+export async function verifyCheck(spec, { run, runBase, root, baseUnavailable, timing } = {}) {
+  const configured = spec, timeout = timing?.plan(spec) ?? measuredTimeout(spec.timeoutMs);
+  if (timeout.effectiveMs !== spec.timeoutMs) spec = { ...spec, timeoutMs: timeout.effectiveMs };
+  const execute = run;
+  // Solo las corridas completas del check alimentan su historial; el reintento reducido a archivos fallidos no.
+  run = async item => { const result = await execute(item); if (item.argv === spec.argv) timing?.record(configured, result); return result; };
   const first = await run(spec);
   first.outcome ??= checkOutcome(first);
+  first.timeout = timeout;
   let final, last = spec;
   if (first.outcome === 'timeout') {
     last = { ...spec, timeoutMs: spec.timeoutMs * 2 };
@@ -107,6 +155,7 @@ export async function verifyCheck(spec, { run, runBase, root, baseUnavailable } 
     if (final.passed) final.flaky = reduced ? reduced.files : [spec.name];
   } else return first;
   final.outcome = checkOutcome(final);
+  final.timeout = timeout;
   final.retries = [attempt(first, spec)];
   if (final.passed || final.outcome === 'cancelled') return final;
   if (!runBase) {
@@ -123,15 +172,19 @@ export async function verifyCheck(spec, { run, runBase, root, baseUnavailable } 
   return final;
 }
 
+const measuredNote = timeout => timeout?.source === 'measured'
+  ? ` (tope medido: p95 de ${timeout.p95Ms} ms × 1,5 sobre ${timeout.samples} corridas aprobadas; configurado ${timeout.configuredMs} ms)` : '';
+
 export function checkFailureReason(results) {
   return results.filter(result => !result.passed).map(result => {
     const previous = result.retries?.[0];
     let text;
     if (result.timedOut) {
+      const cap = `agotó el tope de tiempo de ${previous.timeoutMs} ms${measuredNote(result.timeout)}`;
       text = result.outcome === 'timeout'
-        ? `agotó el tope de tiempo de ${previous.timeoutMs} ms y se reintentó con el doble (${previous.timeoutMs * 2} ms) sin terminar`
-        : `agotó el tope de tiempo de ${previous.timeoutMs} ms; al reintentar con el doble (${previous.timeoutMs * 2} ms) ${result.error === 'test_failures' ? 'hay pruebas que fallan' : `falló (${result.error ?? `salida ${result.exitCode}`})`}`;
-    } else if (result.outcome === 'timeout') text = 'agotó el tope de tiempo';
+        ? `${cap} y se reintentó con el doble (${previous.timeoutMs * 2} ms) sin terminar`
+        : `${cap}; al reintentar con el doble (${previous.timeoutMs * 2} ms) ${result.error === 'test_failures' ? 'hay pruebas que fallan' : `falló (${result.error ?? `salida ${result.exitCode}`})`}`;
+    } else if (result.outcome === 'timeout') text = `agotó el tope de tiempo${result.timeout ? ` de ${result.timeout.effectiveMs} ms` : ''}${measuredNote(result.timeout)}`;
     else if (result.error === 'test_failures') text = previous ? 'pruebas que fallan también al repetir' : 'pruebas que fallan';
     else text = result.error ? `falló (${result.error})` : `falló con salida ${result.exitCode}${previous ? ' también al repetir' : ''}`;
     if (result.failsInBase) text += '; el fallo ya estaba en la base';
