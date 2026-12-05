@@ -15,7 +15,7 @@ Tres niveles. Cada uno responde una pregunta y solo habla con el de arriba:
 | Orquestador | Cada terminal o sesión: una rama, una misión | Planea, delega y entrega | Titi |
 | Subtarea | Subagentes, tareas y cards del harness con sus hijos, procesos y servicios | Ejecuta | Su orquestador |
 
-- **Sube solo lo que el nivel no puede resolver.** Cada bloqueo ya dice quién lo resuelve (`BlockerAutonomy` en `src/patterns/session/model.ts`: `auto`, `orchestrator`, `ask_user`, `human`). Lo `auto` se queda en la subtarea, lo `orchestrator` llega a la terminal, y solo `ask_user` y `human` llegan a Titi. Titi decide si te interrumpe (§3).
+- **Sube solo lo que el nivel no puede resolver.** Cada bloqueo ya dice quién lo resuelve (`BlockerAutonomy` en `packages/ui/src/patterns/session/model.ts`: `auto`, `orchestrator`, `ask_user`, `human`). Lo `auto` se queda en la subtarea, lo `orchestrator` llega a la terminal, y solo `ask_user` y `human` llegan a Titi. Titi decide si te interrumpe (§3).
 - **Baja un encargo, no una orden suelta.** De Titi al orquestador: `agent handoff` o un mensaje a la sesión. Del orquestador a la subtarea: `phantom create`/`run`, `Agent`, `agent launch` o `agent env up`.
 - **Lo que ya existe en cada tramo:**
   - De la subtarea al orquestador: trazas de subagentes (hook `agent subagent`) y `phantom events ID --follow`, con fases, checks e hijos.
@@ -272,7 +272,7 @@ Las ocho inconsistencias se cierran a medida que entra cada pieza. El radar de r
 
 ## 10. Experimentos (2026-12-03)
 
-Con el visto bueno de Carlos. Los datos salen del diario real del host; las pruebas en vivo se hicieron en el lienzo de este proyecto. Los scripts están en `docs/experimentos/` y se repiten con los comandos del §13.
+Con el visto bueno de Carlos. Los datos salen del diario real del host; las pruebas en vivo se hicieron en el lienzo de este proyecto. Los scripts están en `research/experimentos/` y se repiten con los comandos del §13.
 
 - **Avisos** (1000 eventos, 48 h, 127 sesiones y cards en 5 proyectos):
   - Si cada cambio avisara, serían 530 avisos, 11 por hora. 195 son idas y vueltas `review → working` de menos de 5 min, es decir, fines de turno.
@@ -340,11 +340,11 @@ Cada número tiene su comando, para repetirlo y ver si mejora. Línea base del 2
 
 | Qué | Base | Hacia dónde | Cómo se mide |
 | --- | --- | --- | --- |
-| Interrupciones por hora | 11 sin reglas; 0,4 con las del §3 | Bajar | `node docs/experimentos/avisos.mjs` |
+| Interrupciones por hora | 11 sin reglas; 0,4 con las del §3 | Bajar | `node research/experimentos/avisos.mjs` |
 | Eventos con un id por título | 39 % | 0 | El mismo |
 | Eventos sin destino | 44 | 0 | El mismo (`entregaDelHost`) |
-| Pico de «Te esperan» | 81 entradas, porque nada caduca | Que quepa en una vista | `node docs/experimentos/te-esperan.mjs` |
-| Deberes sin cerrar | 77 tareas de más de un día: 52 bloqueadas (hasta 16 días), 23 sin correr y 2 en recuperación. Por repositorio: harness_engineer 18, phantom-workspace 18, taller-videos 13, Ya_Cayo 12 y este repo 5 | 0 | `node docs/experimentos/deberes.mjs` |
+| Pico de «Te esperan» | 81 entradas, porque nada caduca | Que quepa en una vista | `node research/experimentos/te-esperan.mjs` |
+| Deberes sin cerrar | 77 tareas de más de un día: 52 bloqueadas (hasta 16 días), 23 sin correr y 2 en recuperación. Por repositorio: harness_engineer 18, phantom-workspace 18, taller-videos 13, Ya_Cayo 12 y este repo 5 | 0 | `node research/experimentos/deberes.mjs` |
 | Objetivos no logrados | 161 de 705 en la última semana, con 10,2 M de tokens | Bajar | `phantom board --since FECHA` |
 | Mediana por ronda del agente | 57 s; 388 s por hijo de card | Bajar con los carriles | El mismo |
 | Tareas clasificadas por riesgo | 0 de 1959 | Todas | El mismo, sección «Clasificación» |

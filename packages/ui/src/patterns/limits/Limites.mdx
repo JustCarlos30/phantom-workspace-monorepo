@@ -1,0 +1,87 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as LimitesStories from './Limites.stories';
+
+<Meta of={LimitesStories} />
+
+<Title />
+
+## Propósito y estado
+
+Hasta dónde se rompe la mesa con los datos reales del host y del harness. No es rendimiento (eso es `Patterns/Canvas › Stress`): es lo que las piezas de hoy dicen con ese dato y lo que dirían con la regla.
+
+**Estado:** `alpha`. Los datos se congelaron el 2026-12-04 hacia las 22:20 UTC (`realData.ts`, solo lectura, sin rutas de home ni secretos).
+
+<Primary />
+<Controls />
+
+## Cómo está hecha
+
+- **El dato es real.** `realData.ts` guarda, tal cual, un trozo del diario del host (`workspace-events.json`: 1000 eventos y 131 sesiones y cards en 64 h), del lienzo (`state.json` y `terminals.json`), de la corrida bloqueada `run_66af0c0e` del harness y de la entrega de avisos (`event-delivery.json`). Las vistas zombis son la medición del 2026-12-03 (`docs/INVENTARIO.md` §10).
+- **El modelo es puro.** `limits.ts` lee la forma real del evento (`HostEvent`) y aplica cada regla: asiento, pausa por sesión, caducidad, título legible, «fallaba antes», enviado frente a escrito, dueño cerrado, marcos que se pisan y vista sana pidiendo una historia. No pinta nada.
+- **Las piezas son las de verdad.** Phantom, SessionRail, SessionNode, BrowserNode, PreviewRow, Canvas y GroupNode, sin tocarlas. `LimitCase` solo enmarca: el dato, **Hoy**, **Con la regla** y **Qué se rompe**.
+- **Una pieza por página.** Cuando hoy y la regla piden la misma pieza, la regla va en cifras: dos Phantom o dos SessionNode en la misma página repiten sus regiones con nombre (axe `landmark-unique`).
+
+## Los nueve límites
+
+| # | Límite | Dato real | Hoy | Con la regla |
+| --- | --- | --- | --- | --- |
+| 1 | «Te esperan» no caduca | Pico de 90 entradas a la vez; 40 ya cerradas | 90 | 50 esperan, 40 al resumen |
+| 2 | La misma sesión interrumpe | 3 bloqueos en 9 min (14:17, 14:20, 14:26) y un cuarto a las 14:31 | 4 interrupciones | 2, con pausa de 10 min |
+| 3 | Títulos que son un id | 31 de las 90 entradas; 370 de 1000 eventos (37 %) | uuid en fila, aviso y nodo | 26 con su objetivo; 5 «Sesión sin título» |
+| 4 | Idas y vueltas | 11 cambios entre trabajando y revisión en 4 min | 11 | 0, con 20 s de asiento |
+| 5 | Check que ya fallaba | `npm test` acaba por tiempo a los 300 s en la base y al final; 6 hijos pasan | «La verificación conjunta falló» | «suite ya fallaba antes», no se admite; 10 min menos |
+| 6 | Entregado sin enviar | 2 avisos contados entre 377 entregados, escritos en el campo | Entregado | Escrito sin enviar |
+| 7 | Objetos huérfanos | 10 navegadores de una terminal que ya no existe; 11 sin dueño; 150 referencias sin dueño | «Página», sin dueño | Huérfano |
+| 8 | Escala | 56 terminales, títulos de 80 caracteres, ramas de 53, 20 zonas con 5 pares que se pisan | 13 terminales perdidas en «Te necesitan» | Sin arreglo aquí |
+| 9 | Vista zombi | 5 Storybooks «healthy» sin servir una historia; 715 MB en los 4 de puertos inventados | Lista | Zombi |
+
+<Stories />
+
+## Hallazgos
+
+Lo que se rompe, dónde, cuánto y qué pieza lo arreglaría. **Bloquea:** impide usar la mesa. **Engaña:** dice algo falso. **Ruido:** molesta o esconde. Nada de esto se arregló aquí: el encargo no toca componentes ni patrones existentes.
+
+| # | Qué se rompe | Dónde | Gravedad | Qué pieza lo arreglaría |
+| --- | --- | --- | --- | --- |
+| 1 | 90 entradas a la vez: lo cerrado sigue pidiendo | Phantom · `alerts` | Bloquea | La caducidad en el host: lo cerrado o integrado sale y pasa al resumen |
+| 1 | 37 son «Sin atender» de cards que nadie mira | `event-delivery` (host) | Engaña | Titi como única organizadora (ADR 0009) |
+| 1 | Se ven 6 de 90 avisos con desplazamiento, sin cuenta ni proyecto | Phantom · «Te esperan» | Ruido | Cuenta en la cabecera y agrupar por proyecto con «Mostrar N más» |
+| 2 | El asiento de 20 s no basta: los 4 bloqueos duraron más | Reglas de avisos (§3) | Ruido | Pausa por sesión en quien entrega los avisos |
+| 2 | La línea apila avisos de la misma sesión | Phantom · `alerts` | Ruido | Un aviso por `sessionId` |
+| 2 | «+N» se llama «Ver el otro aviso»: su texto no está en su nombre (axe `label-content-name-mismatch`) | Phantom · línea | Ruido | Nombre que empiece por su texto |
+| 2 | `terminal:blocked` llega sin `blocker.autonomy` | Evento del host | Engaña | El hook de la terminal declara quién lo resuelve |
+| 3 | 37 % de los eventos traen un id por título | `evento.title` (host) | Engaña | El host pone el objetivo del registro, que ya tiene |
+| 3 | 5 de las 31 no tienen nada que dé nombre: terminales sin objetivo, o «Terminal» a secas | `terminals` (host) | Engaña | Nombrar la terminal al crearla |
+| 3 | Con el objetivo, 3 cards distintas se llaman igual: son reintentos | Registro de tareas | Ruido | Agrupar reintentos o numerar el intento |
+| 3 | Fila, aviso y nodo pintan el uuid tal cual | SessionRail, Phantom, SessionNode | Ruido | `readableTitle` en el modelo de sesión |
+| 4 | Cada fin de turno es «Para revisar» y el mensaje siguiente lo borra | Estado `review` (host) | Ruido | Asiento en quien entrega (ADR 0008, punto 5) |
+| 4 | `sessionState` no sabe de tiempo: pinta amarillo al instante | `session/model.ts` | Ruido | El host entrega el estado asentado |
+| 4 | Fin de turno no es «Para revisar» | Estado `review` (host) | Engaña | Solo `declared.status` o `run.phase: completed` |
+| 5 | Midió la base, vio el fallo y corrió los 6 hijos: 10 min para bloquear al final | Harness · preflight | Bloquea | No admitir un check que falla en la base (ADR 0009, punto 1) |
+| 5 | «La verificación conjunta falló» parece culpa de los hijos | SessionNode · `blocker.summary` | Engaña | `checkVerdicts` en el harness: «fallaba antes» frente a «lo rompió» |
+| 5 | El check guarda «timeout», no qué quedó colgado | `RunCheck` | Ruido | El check informa sus pendientes |
+| 6 | Texto y Enter en un solo `write`: no se envía | phantom-workspace · `host/server.mjs:438` | Bloquea | Texto y Enter por separado, confirmado con `UserPromptSubmit` |
+| 6 | «Entregado» solo quiere decir «escrito» | `event-delivery` (host) | Engaña | Un estado más: escrito → enviado |
+| 6 | SessionNode no puede enseñar texto pendiente en su campo | SessionNode · campo | Ruido | Un `draft` controlado con la marca «sin enviar» |
+| 7 | 10 navegadores de terminales que ya no existen; 7 ocultos | BrowserNode · `owner` | Engaña | Al cerrar o archivar la sesión, sus objetos se cierran o pasan a «sin dueño» en el resumen |
+| 7 | `OwnerView` necesita una sesión viva | `canvas/objects.ts` | Ruido | `OwnerView` con estado `closed` |
+| 7 | 150 referencias no guardan dueño; 149 ocultas | Nodos `reference` (host) | Engaña | El host guarda el dueño al crear la referencia |
+| 8 | 13 terminales perdidas llenan «Te necesitan» | `sessionState` · `lost` | Engaña | Una terminal perdida de una sesión cerrada va a «Pendiente de cerrar» |
+| 8 | 5 pares de grupos se pisan (4 anidados); un objeto en el cruce es de 2 grupos | `canvas/group.ts` · `contains` | Engaña | Un solo grupo por objeto, el más pequeño; anidar como subgrupo explícito |
+| 8 | Ajustar no cabe: 12 200 × 12 750 con zoom mínimo de 10 %; se ven 4 de 20 zonas | `canvas/engine/camera.ts` · `MIN_Z` | Engaña | Zoom mínimo según el contenido, o grupos plegados al alejarse |
+| 8 | Títulos cortados con «…» desde el host; ramas `phantom/terminal-<uuid>` | SessionNode · cabecera | Ruido | Título entero en el host; rama corta en la pieza |
+| 8 | La pantalla de terminal es `<pre aria-label>` (axe `aria-prohibited-attr`) | SessionNode · pantalla | Ruido | `role="img"` o una región con nombre |
+| 8 | 10 procesos se llaman «Proceso: cd ~/… && npm run video» | Terminales de proceso (host) | Ruido | `x-phantom.purpose` o el script como título |
+| 9 | El `healthcheck` pide la portada: 5 de 5 «sanos» sin historias | `compose.yaml` · healthcheck | Engaña | Pedir una historia o `/.storybook/preview.ts` |
+| 9 | `PreviewState` no tiene «zombi»: se pinta «Lista» | `canvas/objects.ts` | Engaña | Estado `zombie` con motivo y «Reiniciar» |
+| 9 | 4 contenedores sobrevivieron a su rama, unos 715 MB | `docker run` a mano | Ruido | Vistas por sesión que se apagan al cerrar o integrar (§4) |
+
+## Lo que no se midió
+
+- **El pico cambia con la ventana.** El diario guarda los últimos 1000 eventos: el §13 midió 81 y 84 el 2026-12-03; esta ventana da 90. Las idas y vueltas del encargo («9 en 7 min») salieron de otra ventana; aquí la peor es de 11 en 4 min.
+- **Caso 6:** el texto del aviso en el campo es el del ADR 0009; el campo de la terminal no se guarda en el estado del host, así que no se pudo leer.
+- **Caso 9:** la RAM es la suma de los 4 zombis medida el 2026-12-03, no por contenedor. Los dos Storybooks vivos hoy (6006 y el `vista` de otra sesión) sirven historias.
+
+## Cómo se repite
+
+Los números salen de los mismos comandos del §13 (`node research/experimentos/avisos.mjs` y `te-esperan.mjs`). Para congelar otra ventana, se vuelve a extraer `realData.ts` con los mismos campos: título, estado, alerta, `blocker.autonomy`, hora y proyecto de cada evento, y si la terminal o la card ya se cerró.

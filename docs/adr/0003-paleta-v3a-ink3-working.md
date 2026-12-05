@@ -23,4 +23,4 @@ La base visual es la paleta v3, dirección A, sobre fondo oscuro `#141414`. El t
 - El texto terciario cumple AA sin excepciones.
 - `ink-3` es menos tenue de lo previsto: la jerarquía se apoya más en tamaño y peso.
 - Cualquier cambio de estos valores requiere un ADR nuevo y revisar el contraste.
-- Los valores se definen como primitivos en `tokens/` y se exponen solo mediante tokens semánticos.
+- Los valores se definen como primitivos en `packages/ui/tokens/` y se exponen solo mediante tokens semánticos.

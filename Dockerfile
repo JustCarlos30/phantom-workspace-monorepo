@@ -2,6 +2,8 @@ FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY packages/harness/package.json packages/harness/
+COPY packages/ui/package.json packages/ui/
+COPY apps/desktop/package.json apps/desktop/
 RUN --mount=type=cache,target=/root/.npm \
     if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
@@ -12,12 +14,12 @@ CMD ["npm", "run", "storybook"]
 
 FROM deps AS verify
 COPY . .
-RUN npm run verify
+RUN npm run verify -w phantom-ui
 
 FROM deps AS build
 COPY . .
-RUN npm run tokens:build && npm run build-storybook
+RUN npm run build-storybook -w phantom-ui
 
 FROM nginx:alpine AS preview
-COPY --from=build /app/storybook-static /usr/share/nginx/html
+COPY --from=build /app/packages/ui/storybook-static /usr/share/nginx/html
 EXPOSE 80

@@ -1,7 +1,7 @@
 # ADR 0002: Tokens en DTCG con Style Dictionary
 
 - **Fecha:** 2026-12-02
-- **Estado:** Aceptada
+- **Estado:** Sustituida por el ADR 0011 (tokens en TypeScript con vanilla-extract).
 
 ## Contexto
 
@@ -9,7 +9,7 @@ El sistema necesita una fuente única de tokens, con tres niveles (primitivo →
 
 ## Decisión
 
-La fuente única es `tokens/*.tokens.json` en formato DTCG (Design Tokens Community Group). Style Dictionary genera los artefactos con `npm run tokens:build`. Los componentes consumen solo tokens semánticos o de componente.
+La fuente única es `packages/ui/tokens/*.tokens.json` en formato DTCG (Design Tokens Community Group). Style Dictionary genera los artefactos con `npm run tokens:build`. Los componentes consumen solo tokens semánticos o de componente.
 
 ## Alternativas
 

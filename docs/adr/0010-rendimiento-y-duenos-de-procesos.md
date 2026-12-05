@@ -7,7 +7,7 @@
 
 Phantom Workspace es un ADE para Linux, y pronto para Mac. Sus procesos «rompen todo»: se acumulan, nadie los cierra y nada les pone tope.
 
-**Censo del 2026-12-05, 07:15** (`node docs/experimentos/censo.mjs`), app de hoy: 79 procesos y 5 GB de 23 GB.
+**Censo del 2026-12-05, 07:15** (`node research/experimentos/censo.mjs`), app de hoy: 79 procesos y 5 GB de 23 GB.
 
 | Qué | Procesos | Memoria | Por qué |
 | --- | --- | --- | --- |
@@ -80,7 +80,7 @@ SQLite, o log de solo añadir, para chats, terminales y eventos. Los hilos se ca
 
 ### 7. Renderer con el motor de `ENGINE.md`
 
-- Cámara fuera de React, 0 commits durante un gesto, culling y un solo lienzo montado (`src/patterns/canvas/ENGINE.md`).
+- Cámara fuera de React, 0 commits durante un gesto, culling y un solo lienzo montado (`packages/ui/src/patterns/canvas/ENGINE.md`).
 - Un solo reloj compartido en lugar de intervalos por componente.
 - Terminales fuera de pantalla sin pintar.
 
@@ -94,7 +94,7 @@ Carpetas temporales, puerto 0 y la concurrencia que da la máquina. Las lentas v
 
 ## Presupuesto
 
-Cada cambio se mide antes y después con `docs/experimentos/censo.mjs`.
+Cada cambio se mide antes y después con `research/experimentos/censo.mjs`.
 
 | Qué | Hoy | Meta |
 | --- | --- | --- |
