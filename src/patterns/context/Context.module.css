@@ -1,0 +1,421 @@
+/* Hoja «Contexto». Opaca, como la de revisión: es una lista entera que se lee, no algo que flota. A la izquierda
+   los proyectos; a la derecha lo que sabe el elegido. El color solo en puntos y en la palabra de estado. */
+
+/* ---------- Velo y hoja ---------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: var(--ph-inset-window);
+  background: var(--ph-bg-scrim);
+  z-index: var(--ph-z-scrim);
+}
+
+.overlay[data-entering] {
+  animation: veil-in var(--ph-duration-float) var(--ph-ease-out);
+}
+
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-entering] {
+    animation: none;
+  }
+}
+
+.sheet {
+  display: flex;
+  flex: 1;
+  max-width: calc(var(--ph-width-sidebar) + 2 * var(--ph-width-dialog));
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--ph-radius-window);
+  outline: none;
+  background: var(--ph-surface);
+  box-shadow: var(--ph-shadow-float);
+  color: var(--ph-ink);
+  font: var(--ph-type-body);
+  letter-spacing: var(--ph-tracking-body);
+  z-index: var(--ph-z-modal);
+}
+
+.dialog {
+  display: grid;
+  flex: 1;
+  grid-template-columns: var(--ph-width-sidebar) minmax(0, 1fr);
+  min-width: 0;
+  outline: none;
+}
+
+/* ---------- Proyectos ---------- */
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  min-height: 0;
+  padding: var(--ph-inset-sidebar);
+  overflow-y: auto;
+  border-right: var(--ph-line) solid var(--ph-border);
+  scrollbar-width: none;
+}
+
+.navtitle {
+  margin: 0;
+  padding: var(--ph-space-4) var(--ph-inset-row);
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+}
+
+.project {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Principal ---------- */
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  padding: var(--ph-inset-group) var(--ph-inset-panel) var(--ph-space-8);
+}
+
+.titleline {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+  min-height: var(--ph-size-control-sm);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font: var(--ph-type-headline);
+  letter-spacing: var(--ph-tracking-headline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  flex: none;
+}
+
+.summary {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tablist {
+  padding: 0 var(--ph-inset-panel);
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  padding: var(--ph-inset-group) var(--ph-inset-panel) var(--ph-inset-panel);
+  overflow-y: auto;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-section);
+  max-width: calc(2 * var(--ph-width-dialog));
+}
+
+/* ---------- Bloques ---------- */
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+}
+
+.blocktitle {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  margin: 0;
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-space-4);
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.count,
+.meta {
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--ph-font-mono);
+  letter-spacing: var(--ph-tracking-code);
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--ph-ink-2);
+}
+
+.flag {
+  color: var(--ph-alert-warning-ink);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+}
+
+/* ---------- Filtros por tipo ---------- */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ph-space-4);
+}
+
+.filters .count {
+  margin-inline-start: var(--ph-space-4);
+}
+
+.new {
+  margin-inline-start: var(--ph-space-4);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+/* ---------- Tarjetas: propuestas y documentos ---------- */
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-gap-related);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-6);
+  padding: var(--ph-inset-row) var(--ph-inset-group);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+}
+
+.cardhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+}
+
+.cardhead > .meta {
+  margin-inline-start: auto;
+}
+
+.kind {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+.cardtitle {
+  margin: 0;
+  font: var(--ph-type-control);
+  letter-spacing: var(--ph-tracking-control);
+}
+
+.support {
+  margin: 0;
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.cardactions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ph-gap-inline);
+}
+
+.cardactions > .meta {
+  margin-inline-end: auto;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-space-4);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
+
+/* ---------- Ficha de una memoria ---------- */
+
+.rowmeta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ph-gap-inline);
+
+  /* El meta de Disclosure va en ink-3, que no llega a 4,5:1 sobre el relleno de hover. */
+  color: var(--ph-ink-2);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--ph-space-4) var(--ph-gap-group);
+  margin: 0;
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.facts dt {
+  color: var(--ph-ink-2);
+}
+
+.facts dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.plain,
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- Skills ---------- */
+
+.table {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  list-style: none;
+}
+
+.skill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ph-space-2) var(--ph-gap-group);
+  padding: var(--ph-inset-row) var(--ph-inset-group);
+}
+
+.skill + .skill {
+  border-top: var(--ph-line) solid var(--ph-border);
+}
+
+.skillname {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ph-gap-inline);
+  min-width: 0;
+}
+
+.skillmeta {
+  display: flex;
+  grid-row: span 2;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ph-space-2);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+}
+
+.skill > .support {
+  grid-column: 1;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--ph-space-4);
+  margin: 0;
+}
+
+.action {
+  padding: 0 var(--ph-space-4);
+  border-radius: var(--ph-radius-mark);
+  background: var(--ph-fill);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-micro);
+  font-family: var(--ph-font-mono);
+  letter-spacing: var(--ph-tracking-code);
+}
+
+.conflict {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--ph-space-6);
+  margin: 0;
+  color: var(--ph-alert-warning-ink);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
