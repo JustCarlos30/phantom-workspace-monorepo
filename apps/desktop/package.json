@@ -1,11 +1,11 @@
 {
-  "name": "phantom-app",
+  "name": "phantom-desktop",
   "private": true,
   "version": "0.0.0",
   "description": "Phantom Workspace: la app de escritorio (Electron) construida con el sistema de diseño de la raíz",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "npm --prefix ../.. run tokens:build && electron-vite dev",
+    "dev": "install-electron && npm --prefix ../../packages/ui run tokens:build && electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json"

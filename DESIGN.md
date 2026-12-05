@@ -1,6 +1,6 @@
 # Diseño de Phantom Workspace
 
-Registro de lo decidido. Los valores viven en `src/foundations/tokens.css`; aquí solo el porqué.
+Registro de lo decidido. Los valores viven en `packages/ui/src/foundations/tokens.css`; aquí solo el porqué.
 
 ## Dirección
 
@@ -57,7 +57,7 @@ Nunca: un color de estado como fondo de panel; dos vidrios teñidos a la vez; un
 
 ## Propuesta del 2026-12-02 (pendiente de ajuste visual)
 
-Valores en `src/foundations/tokens.css`; piezas de muestra provisionales en `FoundationKit.tsx`.
+Valores en `packages/ui/src/foundations/tokens.css`; piezas de muestra provisionales en `FoundationKit.tsx`.
 
 ### Espaciado
 
@@ -91,11 +91,11 @@ Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como s
 
 ## Componentes (desde 2026-12-02)
 
-Los fundamentos quedan como punto de partida: lo que cambie después parte de `src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
+Los fundamentos quedan como punto de partida: lo que cambie después parte de `packages/ui/src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
 
-La librería vive en `src/components/` (35 piezas): Titi, Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice, Disclosure y ProjectMark.
+La librería vive en `packages/ui/src/components/` (35 piezas): Titi, Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice, Disclosure y ProjectMark.
 
-Todo lo que muestra Storybook sale de ahí (decisión de Carlos, 2026-12-02): las páginas de Foundations y el patrón Canvas usan los componentes reales y solo tokens vigentes. Se retiraron `FoundationKit`, las clases de control de `specimen.css` y `docs-kit/TokenTable`. El marco de Storybook lleva tema propio (`.storybook/theme.ts`, traducción a hex del tema oscuro).
+Todo lo que muestra Storybook sale de ahí (decisión de Carlos, 2026-12-02): las páginas de Foundations y el patrón Canvas usan los componentes reales y solo tokens vigentes. Se retiraron `FoundationKit`, las clases de control de `specimen.css` y `docs-kit/TokenTable`. El marco de Storybook lleva tema propio (`packages/ui/.storybook/theme.ts`, traducción a hex del tema oscuro).
 
 ### Relieve y material en los controles (2026-12-02)
 
@@ -113,7 +113,7 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 
 - **Titi es la presencia del agente**, no un adorno (decisión de Carlos). Componente `Titi`: cuerpo blanco y ojos oscuros en los dos temas; la cara sigue al estado (reposo, trabajando, atención, error, listo, en pausa) y el punto de estado va sobre el hombro. La palabra la pone quien lo contiene. Trabajando flota y parpadea; con movimiento reducido queda quieto. Dibujo provisional.
 - **Primera pantalla:** el lienzo vacío recibe con Titi grande, el nombre del proyecto y una sola acción principal («Nueva sesión»). Ejemplo en `Examples/Mesa` (escena vacía).
-- **Barra lateral de V3** (`Patterns/Sidebar`): **retirada** el 2026-12-02 por decisión de Carlos, junto con sus pruebas de Storybook (`Examples/Primera pantalla` y las variantes de material y tono de `Examples/Mesa`; material y tono siguen en los controles del Playground). La sustituye la barra de sesiones de la mesa. Su modelo de datos vive en `src/patterns/mesa/model.ts`.
+- **Barra lateral de V3** (`Patterns/Sidebar`): **retirada** el 2026-12-02 por decisión de Carlos, junto con sus pruebas de Storybook (`Examples/Primera pantalla` y las variantes de material y tono de `Examples/Mesa`; material y tono siguen en los controles del Playground). La sustituye la barra de sesiones de la mesa. Su modelo de datos vive en `packages/ui/src/patterns/mesa/model.ts`.
 - Tokens nuevos: `--ph-width-sidebar`, `--ph-width-rail`, `--ph-size-titi-*`, `--ph-titi-body|eyes|shadow|drift`, `--ph-duration-drift|blink`.
 
 ## Propuesta: la mesa y los materiales (2026-12-02, en evaluación)
@@ -159,23 +159,23 @@ Carlos pidió alinearla con la mesa y mejorar su UX y DX. Eligió la vista de Fi
 
 Carlos eligió el dock como núcleo de la interacción, como la barra inferior de Figma y Miro. Responde a tres verbos más la presencia: **pedir** a un agente, **crear** en el lienzo e **ir** a algo, con Titi diciendo qué pasa. El dock es global y no cambia con la selección; lo contextual irá junto al objeto. Plan por fases:
 
-1. **Alineación con la barra de sesiones (hecha).** Material, luz y medidas las resuelve «Barra superior: lugar y vista» (`--ph-satin-size`, instrumentos compactos, dock de 44 px). Aquí, la tarjeta al pasar de la barra pasa a ser `HoverCard` (`src/patterns/mesa/HoverCard.tsx`), lista para que la reutilice el dock: nace del canto de su instrumento.
+1. **Alineación con la barra de sesiones (hecha).** Material, luz y medidas las resuelve «Barra superior: lugar y vista» (`--ph-satin-size`, instrumentos compactos, dock de 44 px). Aquí, la tarjeta al pasar de la barra pasa a ser `HoverCard` (`packages/ui/src/patterns/mesa/HoverCard.tsx`), lista para que la reutilice el dock: nace del canto de su instrumento.
 2. **Registro de comandos (hecho).** Nombre, icono, atajo y superficies de cada acción en un solo sitio (ADR 0007). El dock y el menú de las filas ya leen de él. La vista del lienzo se queda en la barra superior: sus teclas son del lienzo con foco.
-3. **Phantom, la isla (hecho, alpha, 2026-12-03).** El chat lateral desaparece. Phantom es el corazón de la mesa y por eso es lo único con diseño propio (`src/patterns/mesa/Phantom.tsx`):
+3. **Phantom, la isla (hecho, alpha, 2026-12-03).** El chat lateral desaparece. Phantom es el corazón de la mesa y por eso es lo único con diseño propio (`packages/ui/src/patterns/mesa/Phantom.tsx`):
    - **Solo Phantom lleva el índigo de Titi.** Sin tokens nuevos: es un instrumento más en satín con `data-satin="titi"`; los demás (barra superior, barra de sesiones) van en satín neutro, que pasa a ser el tono por defecto. La isla es oscura también en tema claro (`data-theme="dark"` en su raíz). Su campo va en relleno (`--ph-fill`, translúcido en `data-sheet`), como el campo de una barra: no abre un pozo.
    - **Pequeña: píldora y una línea.** Cerrada es una píldora (Titi y el campo `Composer`: «Pide o busca…», destino delante, `/` comandos del registro, `Ctrl K`). Si pasa algo, una sola línea encima: el aviso (palabra de estado, sesión, lo que pide, `+N` y el verbo que lo resuelve) o lo que Phantom hace ahora (el paso en curso; si corta trabajo, «Ahora no» y su verbo). No hay pila ni frase grande: el centro de mandos no crece solo.
    - **La barra lateral vive en la conversación.** La mesa ya no monta `SessionRail`. Titi abre la isla hacia arriba y dentro está todo: «Te esperan» (avisos enteros, con «Luego»), «Trabajando», «En reposo», «En el lienzo» (filas `Row`; elegir una hace que el campo le hable a ella), «Lo que has pedido» (tu línea tras «›» y los pasos, que son ids del registro) y el uso de proveedores al pie. Los grupos se separan por rótulo y línea, no por cajas.
    - **Lo que te necesita: la cosa, no la cuenta.** Phantom lo cuenta sin que preguntes; no hay contador ni punto amarillo. Un solo Titi por escena, sin punto: la cara dice el ánimo.
    - **Phantom y el dock conviven.** Abajo, en el centro, dos piezas a la misma altura y con la separación de lo relacionado: Phantom (pedir y lo que te necesita; índigo) y el `Dock` (crear; neutro). El dock son las herramientas, como la barra inferior de Figma: los comandos de la superficie `dock` del registro (terminal T, navegador B, nota N) y «Nueva sesión» (A), la única acción en tinta. Ya no lleva Titi, voz, bandeja ni búsqueda: son de Phantom. Phantom crece hacia arriba; el dock no se mueve.
    - **Espacios por regla.** En la isla y el campo solo hay rellenos por nivel (`--ph-inset-sidebar` en la superficie de la isla y del dock, el mismo aire que la barra superior; `--ph-inset-row` en filas) y separaciones por relación (`--ph-gap-stack`, `inline`, `related`); nada lleva margen ni `--ph-space-*` suelto. Radio de ventana con relleno de menú. El desplazamiento de la conversación no enseña barra (`scrollbar-width: none`, como las pestañas): el contenido se desvanece arriba y abajo para decir que hay más.
-   - **La voz (2026-12-03).** Se le habla a Phantom, no se dicta en un campo: no hay botón de micrófono. Se pulsa a Titi (`voice.toggle`, tecla V) y Titi se adelanta y late con la voz; la conversación se abre con su propio botón (el cheurón). Mientras escucha, el campo dice «Te escucho…», escribe lo que oye y lo deja para corregir o enviar con Enter. En toda la mesa, `VoiceAura` (`src/patterns/mesa/VoiceAura.tsx`) un vórtice: anillos de luz que nacen en el borde de la mesa y caen girando hacia Titi (su posición llega en `--voice-x` / `--voice-y`), y al callar todo se recoge en él; con los colores de sistema que ya existen (`--ph-sys-purple`, `-blue`, `-cyan`, `-pink`; sin color nuevo), sobre el lienzo y bajo los instrumentos; el lienzo se apaga un punto. Sigue el volumen real del micrófono con `--voice-level` (0–1), que `useVoice` escribe en la raíz de la mesa (lo heredan el aura y Titi) sin volver a pintar React; el atajo se enseña en el propio campo («V hablar») y enviar lleva una flecha (`arrow-up`) distinta del cheurón de la conversación; sin micrófono gira sola y con movimiento reducido queda quieta. Es decorativa: que escucha lo dicen Titi y el campo.
+   - **La voz (2026-12-03).** Se le habla a Phantom, no se dicta en un campo: no hay botón de micrófono. Se pulsa a Titi (`voice.toggle`, tecla V) y Titi se adelanta y late con la voz; la conversación se abre con su propio botón (el cheurón). Mientras escucha, el campo dice «Te escucho…», escribe lo que oye y lo deja para corregir o enviar con Enter. En toda la mesa, `VoiceAura` (`packages/ui/src/patterns/mesa/VoiceAura.tsx`) un vórtice: anillos de luz que nacen en el borde de la mesa y caen girando hacia Titi (su posición llega en `--voice-x` / `--voice-y`), y al callar todo se recoge en él; con los colores de sistema que ya existen (`--ph-sys-purple`, `-blue`, `-cyan`, `-pink`; sin color nuevo), sobre el lienzo y bajo los instrumentos; el lienzo se apaga un punto. Sigue el volumen real del micrófono con `--voice-level` (0–1), que `useVoice` escribe en la raíz de la mesa (lo heredan el aura y Titi) sin volver a pintar React; el atajo se enseña en el propio campo («V hablar») y enviar lleva una flecha (`arrow-up`) distinta del cheurón de la conversación; sin micrófono gira sola y con movimiento reducido queda quieta. Es decorativa: que escucha lo dicen Titi y el campo.
    - **Hover y acción rápida (2026-12-03).** La etiqueta flotante es lo más alto de la mesa: lleva `--ph-shadow-float` y, sobre Phantom, su material (`Tooltip tone="titi"`: el índigo de Titi un paso más claro), nunca gris. La de Titi sale a su izquierda, fuera de la isla, y la del cheurón sobre la isla entera (`triggerRef`), para no tapar el aviso ni su acción. Recogido, la línea dice lo que desatasca (la palabra del estado y qué pide; de quién es, al pasar el cursor y al abrir) y su acción va en relleno (`secondary`): la única acción en tinta de la mesa sigue siendo «Nueva sesión».
-   - **Elevación sin ambigüedad (2026-12-03).** No había tokens que añadir, sino un orden que cumplir: en oscuro cada plano es más claro que el de debajo. Lienzo (`--ph-canvas`) < nodos (`--ph-surface` + `--ph-shadow-raised`; antes usaban `--ph-bg-elevated` y eran lo más claro de la pantalla) < lo que flota (satín, que en oscuro parte de `--ph-bg-elevated` como ya hacía en claro; antes se mezclaba con el lienzo y quedaba por debajo de los nodos). `--ph-shadow-float` gana en oscuro un contorno, porque la sombra sola no se ve sobre casi negro. El contrato está en el comentario «Elevación» de `src/foundations/tokens.css`.
+   - **Elevación sin ambigüedad (2026-12-03).** No había tokens que añadir, sino un orden que cumplir: en oscuro cada plano es más claro que el de debajo. Lienzo (`--ph-canvas`) < nodos (`--ph-surface` + `--ph-shadow-raised`; antes usaban `--ph-bg-elevated` y eran lo más claro de la pantalla) < lo que flota (satín, que en oscuro parte de `--ph-bg-elevated` como ya hacía en claro; antes se mezclaba con el lienzo y quedaba por debajo de los nodos). `--ph-shadow-float` gana en oscuro un contorno, porque la sombra sola no se ve sobre casi negro. El contrato está en el comentario «Elevación» de `packages/ui/src/foundations/tokens.css`.
 4. **Herramientas y presencia (hecho, 2026-12-03).** Terminal (T), navegador (B), nota (N) y sesión de agente (A) en el dock; la bandeja y la presencia pasaron a Phantom (punto 3).
 
 ## Sesiones en el lienzo (2026-12-03)
 
-V1, V2 y V3 rehicieron tres veces la piel de la sesión sin tocar lo de debajo: el estado se deducía en ocho sitios que se contradecían, chat y terminal eran dos productos en un nodo y había dos juegos de umbrales de zoom. Esta vez se empezó por lo que el host y el harness exponen de verdad (`src/patterns/session/model.ts`).
+V1, V2 y V3 rehicieron tres veces la piel de la sesión sin tocar lo de debajo: el estado se deducía en ocho sitios que se contradecían, chat y terminal eran dos productos en un nodo y había dos juegos de umbrales de zoom. Esta vez se empezó por lo que el host y el harness exponen de verdad (`packages/ui/src/patterns/session/model.ts`).
 
 - **Un solo estado.** `sessionState` es la única deducción: tono, palabra, motivo y verbo. De él leen el nodo, la línea de Phantom, sus filas y el borde del lienzo. El orden está en `SessionNode.mdx`.
 - **Amarillo y rojo solo si te bloquea.** Lo que separa «te necesita», «falló» y «se arregla sola» es la autonomía del bloqueo (`ask_user`, `human`, `auto`/`orchestrator`), no la palabra «bloqueada». Terminar va en neutro; esperar cuota es una espera con hora.
@@ -243,7 +243,7 @@ Carlos las delegó; cualquiera se revierte con su palabra. Los datos están en `
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
 2. Elegir la variante de pulsación: relleno, atenuar o escala.
-3. Retirar la tubería legado (`tokens/*.json`, Style Dictionary, `tokens:build`) y declarar `react-aria` en `package.json`.
+3. Retirar la tubería legado (`packages/ui/tokens/*.json`, Style Dictionary, `tokens:build`) y declarar `react-aria` en `package.json`.
 4. Componente `Link`; nivel de apilado para flotantes dentro de un diálogo; línea de datos del nodo del Canvas, que se corta.
 5. Después, moléculas y vistas.
 6. Phantom: referencias con `@` en el campo; decidir si `SessionRail` y `HoverCard` se retiran (la mesa ya no los monta) o si su filtro y el menú por fila pasan a la conversación; probar la voz con micrófono real.

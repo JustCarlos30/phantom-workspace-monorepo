@@ -19,10 +19,11 @@
   ],
   "live": {
     "paths": [
-      "src",
-      ".storybook",
+      "packages/ui/src",
+      "packages/ui/.storybook",
+      "packages/ui/tokens",
+      "apps/desktop/src",
       "docs",
-      "tokens",
       "DESIGN.md",
       "PRODUCT.md",
       "README.md",

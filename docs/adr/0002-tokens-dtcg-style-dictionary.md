@@ -9,7 +9,7 @@ El sistema necesita una fuente única de tokens, con tres niveles (primitivo →
 
 ## Decisión
 
-La fuente única es `tokens/*.tokens.json` en formato DTCG (Design Tokens Community Group). Style Dictionary genera los artefactos con `npm run tokens:build`. Los componentes consumen solo tokens semánticos o de componente.
+La fuente única es `packages/ui/tokens/*.tokens.json` en formato DTCG (Design Tokens Community Group). Style Dictionary genera los artefactos con `npm run tokens:build`. Los componentes consumen solo tokens semánticos o de componente.
 
 ## Alternativas
 

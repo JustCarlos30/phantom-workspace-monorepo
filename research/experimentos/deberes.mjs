@@ -1,6 +1,6 @@
 // Deberes sin cerrar: tareas del harness bloqueadas, sin correr o en recuperación (docs/INVENTARIO.md §13).
 // Solo lectura: usa `phantom list --json`.
-// Uso: node docs/experimentos/deberes.mjs [--dias N]   N es la antigüedad mínima en días (por defecto 1).
+// Uso: node research/experimentos/deberes.mjs [--dias N]   N es la antigüedad mínima en días (por defecto 1).
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 

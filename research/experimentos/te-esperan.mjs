@@ -1,6 +1,6 @@
 // ¿Cuántas sesiones esperarían a la vez en «Te esperan» y qué interrumpiría? (docs/INVENTARIO.md §3, §10 y §13).
 // Solo lectura: lee ~/.local/state/phantom-workspace/workspace-events.json.
-// Uso: node docs/experimentos/te-esperan.mjs
+// Uso: node research/experimentos/te-esperan.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

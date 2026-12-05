@@ -1,6 +1,6 @@
 // Mide las reglas de avisos de docs/INVENTARIO.md §3 contra el diario real del host (resultados en §10 y §13).
 // Solo lectura: lee ~/.local/state/phantom-workspace/workspace-events.json y event-delivery.json.
-// Uso: node docs/experimentos/avisos.mjs        Otro tiempo de asiento: SETTLE_MS=60000 node docs/experimentos/avisos.mjs
+// Uso: node research/experimentos/avisos.mjs        Otro tiempo de asiento: SETTLE_MS=60000 node research/experimentos/avisos.mjs
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

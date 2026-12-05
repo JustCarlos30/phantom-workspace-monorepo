@@ -1,6 +1,6 @@
 // Censo de lo que sigue vivo: sesiones, procesos de la app, contenedores y huérfanos, por instancia (ADR 0009).
 // Solo lectura: usa ps, /proc, git, docker y `phantom list --json`. Compara la app de hoy con Phantom Workspace 2.
-// Uso: node docs/experimentos/censo.mjs [--horas N]   N es la edad desde la que una sesión cuenta como vieja (por defecto 8).
+// Uso: node research/experimentos/censo.mjs [--horas N]   N es la edad desde la que una sesión cuenta como vieja (por defecto 8).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';

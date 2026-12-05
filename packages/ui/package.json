@@ -1,0 +1,47 @@
+{
+  "name": "phantom-ui",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Sistema de diseño de Phantom Workspace: tokens, componentes, patrones y Storybook",
+  "scripts": {
+    "tokens:build": "style-dictionary build --config style-dictionary.config.mjs",
+    "storybook": "npm run tokens:build && storybook dev -p 6006 -h 0.0.0.0 --no-open",
+    "build-storybook": "npm run tokens:build && storybook build",
+    "lint:css": "stylelint \"src/**/*.css\" --allow-empty-input",
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run tokens:build && npm run lint:css && npm run typecheck"
+  },
+  "dependencies": {
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@hugeicons/react": "1.1.10",
+    "@fontsource-variable/figtree": "5.3.0",
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/onest": "5.3.1",
+    "@fontsource-variable/wix-madefor-display": "5.3.0",
+    "@fontsource-variable/wix-madefor-text": "5.3.0",
+    "@fontsource/commit-mono": "5.3.0",
+    "@fontsource/maple-mono": "5.3.0",
+    "react": "19.3.1",
+    "react-aria-components": "1.22.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "11.0.1",
+    "@storybook/addon-docs": "11.0.1",
+    "@storybook/addon-themes": "11.0.1",
+    "@storybook/react-vite": "11.0.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "storybook": "11.0.1",
+    "style-dictionary": "5.8.0",
+    "stylelint": "18.2.0",
+    "stylelint-config-standard": "41.1.0",
+    "stylelint-declaration-strict-value": "1.13.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}

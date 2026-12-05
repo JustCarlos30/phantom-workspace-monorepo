@@ -1,6 +1,6 @@
 // Prototipo del §4 de docs/INVENTARIO.md: un solo puerto (6100) y un subdominio por sesión, `<sesión>.<proyecto>.localhost`.
 // Enruta por la primera etiqueta del Host a puertos locales y pasa también WebSocket (HMR). Resultado en §10.
-// Uso: node docs/experimentos/proxy-subdominios.mjs RUTAS.json
+// Uso: node research/experimentos/proxy-subdominios.mjs RUTAS.json
 //   RUTAS.json: { "<sesión>": <puerto> }. Se relee en cada petición, así que se pueden añadir rutas en caliente.
 //   PROYECTO=refactor (por defecto) solo cambia las URLs que imprime.
 // Registra en consola las respuestas 4xx/5xx: así salió que el error de `allowedHosts` era un 404 del worktree.
@@ -12,7 +12,7 @@ const PORT = 6100;
 const PROJECT = process.env.PROYECTO ?? 'refactor';
 const ROUTES_FILE = process.argv[2];
 if (!ROUTES_FILE) {
-  console.error('Uso: node docs/experimentos/proxy-subdominios.mjs RUTAS.json');
+  console.error('Uso: node research/experimentos/proxy-subdominios.mjs RUTAS.json');
   process.exit(1);
 }
 const routes = () => JSON.parse(fs.readFileSync(ROUTES_FILE, 'utf8'));

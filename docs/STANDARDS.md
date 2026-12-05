@@ -8,14 +8,14 @@ Cada dato tiene un solo sitio. Si dos documentos se contradicen, manda el de est
 
 | Qué | Dónde |
 | --- | --- |
-| Valores (color, tipo, espacio, radio, sombra, movimiento) | `src/foundations/tokens.css` |
+| Valores (color, tipo, espacio, radio, sombra, movimiento) | `packages/ui/src/foundations/tokens.css` |
 | Porqué de cada decisión visual | `DESIGN.md` |
 | Normas de construcción | este documento |
 | Decisiones transversales y su historia | `docs/adr/` |
 | Producto, usuarios y compromisos de marca | `PRODUCT.md` |
 | Qué falta frente a la app y el harness | `docs/INVENTARIO.md` |
-| Registro de iconos | `src/components/Icon/icons.ts` |
-| Componentes | `src/components/<Nombre>/` |
+| Registro de iconos | `packages/ui/src/components/Icon/icons.ts` |
+| Componentes | `packages/ui/src/components/<Nombre>/` |
 
 Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este documento en el mismo commit.
 
@@ -23,14 +23,14 @@ Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este do
 
 - **Profundidad y vidrio.** Calma en lo grande y color fuerte en lo pequeño; oscuro por defecto con claro como par completo. *Porqué:* ver `DESIGN.md`. *Verificación:* cada página muestra oscuro y claro lado a lado.
 - **Holgada por defecto, compacta opcional.** La densidad se cambia en un solo punto con `data-density="compact"`. *Porqué:* la app se usa durante horas; el aire reduce fatiga y la densidad queda a elección. *Verificación:* los componentes toman alturas y rellenos de tokens de tamaño, nunca fijos.
-- **El teclado pertenece a la terminal.** Los componentes NO DEBEN capturar atajos globales ni robar teclas que la terminal necesite. Los atajos de la mesa se declaran en el registro de comandos (`src/patterns/mesa/commands.ts`) y solo los escucha `CommandProvider`, que calla dentro de `[data-keys]`: la terminal (`data-keys="terminal"`, ADR 0007) y la hoja de revisión (`data-keys="review"`), que son modales del teclado. *Porqué:* una tecla interceptada rompe el flujo del usuario. *Verificación:* revisión de API.
+- **El teclado pertenece a la terminal.** Los componentes NO DEBEN capturar atajos globales ni robar teclas que la terminal necesite. Los atajos de la mesa se declaran en el registro de comandos (`packages/ui/src/patterns/mesa/commands.ts`) y solo los escucha `CommandProvider`, que calla dentro de `[data-keys]`: la terminal (`data-keys="terminal"`, ADR 0007) y la hoja de revisión (`data-keys="review"`), que son modales del teclado. *Porqué:* una tecla interceptada rompe el flujo del usuario. *Verificación:* revisión de API.
 - **El color solo señala estado.** El color DEBE limitarse a un punto, un icono o una palabra de estado; NO DEBE pintar fondos de estado ni frases. La acción principal va en tinta. *Porqué:* el color es escaso y, si se usa de forma general, deja de significar algo. *Verificación:* revisión de diseño.
 - **Cuatro planos.** Hundido, plano, elevado (sombra corta) y flotante (vidrio y sombra larga). Solo lo que flota lleva vidrio. *Porqué:* cada plano se lee sin explicación. *Verificación:* `--ph-shadow-float` y `--ph-glass-*` aparecen solo en menús, popovers, diálogos y avisos.
 
 ## 2. Tokens
 
-- La fuente única vigente DEBE ser `src/foundations/tokens.css` (ADR 0005). *Porqué:* evita duplicar valores. *Verificación:* ningún otro archivo define `--ph-*` de fundamento.
-- Los tokens de `tokens/*.tokens.json` son legado: NO DEBEN usarse en archivos nuevos. *Porqué:* traen la paleta descartada con otros nombres. *Verificación:* revisión; solo Canvas, `global.css` y `TokenTable` los usan hasta su migración.
+- La fuente única vigente DEBE ser `packages/ui/src/foundations/tokens.css` (ADR 0005). *Porqué:* evita duplicar valores. *Verificación:* ningún otro archivo define `--ph-*` de fundamento.
+- Los tokens de `packages/ui/tokens/*.tokens.json` son legado: NO DEBEN usarse en archivos nuevos. *Porqué:* traen la paleta descartada con otros nombres. *Verificación:* revisión; solo Canvas, `global.css` y `TokenTable` los usan hasta su migración.
 - Los componentes DEBEN consumir solo tokens con prefijo `--ph-`, y DEBERÍAN preferir el de rol (`--ph-action`, `--ph-focus-ring`, `--ph-inset-control`) al de escala (`--ph-space-16`). *Porqué:* el rol sobrevive a un cambio de valor. *Verificación:* stylelint y revisión.
 - Si a un componente le falta un token, DEBE añadirse a `tokens.css`, no escribirse el valor en el componente. *Porqué:* el valor suelto no sigue al tema. *Verificación:* stylelint.
 - Los temas DEBEN cambiar valores, nunca nombres. *Porqué:* un nombre estable es contrato de API. *Verificación:* revisión.
@@ -55,14 +55,14 @@ Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este do
 ## 5. Storybook
 
 - La taxonomía DEBE ser Foundations / Components / Patterns / Examples, con máximo dos subniveles. *Porqué:* navegación predecible. *Verificación:* revisión de `title`.
-- El selector de tema DEBE ofrecer oscuro y claro, y toda story se pinta sobre `--ph-canvas`. *Porqué:* el claro es par completo. *Verificación:* `.storybook/preview.ts`.
+- El selector de tema DEBE ofrecer oscuro y claro, y toda story se pinta sobre `--ph-canvas`. *Porqué:* el claro es par completo. *Verificación:* `packages/ui/.storybook/preview.ts`.
 - Las stories DEBEN ir en este orden: `Default`, `Playground`, una story fija por estado o variante en PascalCase (`Pending`, `Disabled`, `Danger`…) y una `Matrix`. *Porqué:* cada estado queda documentado y listo para regresión visual. *Verificación:* revisión.
 - Los args compartidos DEBEN ir en `meta`. *Porqué:* evita repetición. *Verificación:* revisión.
 - La regla de a11y es `'error'` global, pero hoy no la ejecuta ningún runner: por decisión del 2026-12-02 no se añaden pruebas todavía. Las violaciones se ven en el panel Accessibility de cada story.
 
 ## 6. Carpeta y página de componente
 
-Cada componente vive en `src/components/<Nombre>/` con cinco archivos:
+Cada componente vive en `packages/ui/src/components/<Nombre>/` con cinco archivos:
 
 | Archivo | Contenido |
 | --- | --- |
@@ -72,9 +72,9 @@ Cada componente vive en `src/components/<Nombre>/` con cinco archivos:
 | `<Nombre>.docs.tsx` | Espécimen, Uso y Tokens de la página. |
 | `<Nombre>.mdx` | La página. |
 
-La página DEBE seguir el mismo orden que las de Foundations, según `docs/templates/ComponentPage.mdx`: estado; **Regla** (un párrafo); espécimen con oscuro y claro lado a lado; **Uso** (Sí / No con ejemplos reales); **Pruébalo** (story con controles); **Accesibilidad**; **Tokens**. *Porqué:* una sola forma de leer todo el sistema. *Verificación:* revisión.
+La página DEBE seguir el mismo orden que las de Foundations, según `packages/ui/templates/ComponentPage.mdx`: estado; **Regla** (un párrafo); espécimen con oscuro y claro lado a lado; **Uso** (Sí / No con ejemplos reales); **Pruébalo** (story con controles); **Accesibilidad**; **Tokens**. *Porqué:* una sola forma de leer todo el sistema. *Verificación:* revisión.
 
-Las piezas de página (`Section`, `ThemePair`, `Uso`, `TablaTokens`, `Cases`) se importan de `src/components/docs/Specimen`. Una página NO DEBE recrear un componente con clases propias: importa el real. *Porqué:* lo que se documenta es lo que se usa. *Verificación:* revisión de imports.
+Las piezas de página (`Section`, `ThemePair`, `Uso`, `TablaTokens`, `Cases`) se importan de `packages/ui/src/components/docs/Specimen`. Una página NO DEBE recrear un componente con clases propias: importa el real. *Porqué:* lo que se documenta es lo que se usa. *Verificación:* revisión de imports.
 
 ## 7. Accesibilidad
 
