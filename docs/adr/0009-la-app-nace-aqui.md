@@ -22,6 +22,10 @@ Las cards «Cadena de sesiones y avisos» (`task_acc4ee51`) y «Pegar imágenes�
 2. **El aviso llegó, pero no se envió.** El host escribe el aviso y el Enter en un solo `write` (`phantom-workspace`, `host/server.mjs:438`). Claude Code lo toma como texto pegado: el aviso de bloqueo sigue sin enviar en el campo de las dos terminales, y el host lo contó como entregado. Regla: el texto y el Enter van por separado, y se confirma el envío (hook `UserPromptSubmit`).
 3. **La escalada fue a un sitio que nadie mira.** A los 5 min, «sin atender» fue al feed global (`global-feed.json`). Sigue sin verse, y el piloto automático no puede actuar en la app real porque `global.autopilot.set` no está permitido. Regla: lo que nadie atiende llega a Titi, en «Te esperan».
 
+## Decidido después
+
+- **2026-12-05:** la interfaz nueva se construye en este repo (Carlos). El rendimiento y los dueños de procesos van en el ADR 0010, que propone la opción A y Electron.
+
 ## Por decidir con Carlos
 
 1. **Arquitectura.**
