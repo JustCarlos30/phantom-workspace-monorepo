@@ -4,7 +4,7 @@ import { Chip } from '../components/Chip/Chip';
 import type { IconName } from '../components/Icon/icons';
 import { IconButton } from '../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../components/Menu/Menu';
-import { PopoverSurface } from '../components/Popover/Popover';
+import { PopoverSurface } from '../components/Popover/Popover.specimen';
 import { RowItem, RowList } from '../components/Row/Row';
 import { SegmentedControl } from '../components/SegmentedControl/SegmentedControl';
 import { Separator } from '../components/Separator/Separator';

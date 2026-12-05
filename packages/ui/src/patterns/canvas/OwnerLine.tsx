@@ -1,5 +1,5 @@
 import { ownerLine, type Box } from './objects';
-import styles from './OwnerLine.module.css';
+import * as styles from './OwnerLine.css';
 
 export interface OwnerLineProps {
   from: Box;

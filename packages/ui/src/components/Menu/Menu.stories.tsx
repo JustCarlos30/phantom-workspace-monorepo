@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../Button/Button';
 import { Backdrop } from '../docs/Specimen';
-import { PopoverSurface } from '../Popover/Popover';
+import { PopoverSurface } from '../Popover/Popover.specimen';
 import { Menu } from './Menu';
 import { SESSION_ITEMS } from './Menu.docs';
 

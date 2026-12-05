@@ -48,13 +48,15 @@ Only `ready` or `blocked` direct tasks without parent/children are eligible;
 active runs/leases in the workspace, recovery and terminal tasks are rejected. IDs and previous runs,
 events and evidence remain intact. `contractHistory` and `task.contract_revised`
 record full before/after contracts, revisions, reason and the previous run ID.
-`amend` still only increases tokens; it also advances `contractRevision`.
+`amend` only raises limits (`--max-tokens`, `--max-turns`, `--max-tools`), requires
+`--reason` and also advances `contractRevision`; `--contract-revision R` makes it
+fail if the current contract revision is not R.
 
 After revision, use `run task_ID` for a new attempt and fresh acceptance; `verify`
 cannot reuse a recovered attempt from an older contract revision. All other
 contract fields, including workspace, goal, budget and judge, must stay
-identical. The `--revision` argument of `amend` remains the expected token limit,
-whereas `revise --revision` is the contract revision.
+identical. The `--revision` argument of `amend` remains the expected token limit
+(it requires `--max-tokens`), whereas `revise --revision` is the contract revision.
 
 ### Authorizing model revisions
 
@@ -71,6 +73,8 @@ After integrating this change, the operator must add `engines` to the real polic
 with the authorized providers, preserving its existing `judgeRequired` and other
 authorized providers. The policy is protected: executors must not edit it.
 Policies containing only `judgeRequired` keep their existing judge behavior.
+The only other accepted key is `live` (`paths`, `checks`, `lowRisk`), which
+assigns files to the live lane; its paths cannot overlap `judgeRequired`.
 
 Any change to `model` or `variant` requires an explicit resulting `model` whose
 provider (before the first `/`) appears exactly in `engines`. A missing policy,

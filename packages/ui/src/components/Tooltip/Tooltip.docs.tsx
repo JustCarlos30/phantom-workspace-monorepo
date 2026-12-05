@@ -2,7 +2,8 @@ import type { CSSProperties } from 'react';
 import { Button } from '../Button/Button';
 import { Backdrop, Case, Cases, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
 import { IconButton } from '../IconButton/IconButton';
-import { Tooltip, TooltipBubble } from './Tooltip';
+import { Tooltip } from './Tooltip';
+import { TooltipBubble } from './Tooltip.specimen';
 
 const column: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--ph-float-offset)' };
 const stage: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 'var(--ph-gap-section)' };

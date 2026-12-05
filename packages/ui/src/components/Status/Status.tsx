@@ -1,32 +1,27 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
-import styles from './Status.module.css';
+import * as styles from './Status.css';
+import { isLiveStatus, STATUS_LABEL, type StatusKey } from './status';
 
-export type StatusKey = 'working' | 'attention' | 'error' | 'done' | 'paused';
-
-export const STATUS_LABEL: Record<StatusKey, string> = {
-  working: 'Trabajando',
-  attention: 'Necesita atención',
-  error: 'Error',
-  done: 'Listo',
-  paused: 'En pausa',
-};
+export { isLiveStatus, STATUS_LABEL, type StatusKey } from './status';
 
 export interface StatusDotProps extends HTMLAttributes<HTMLSpanElement> {
   status: StatusKey;
   /** Pulso lento mientras trabaja. Con movimiento reducido queda quieto. */
   live?: boolean;
+  ref?: Ref<HTMLSpanElement>;
 }
 
 /** El punto solo, para piezas que ya traen su palabra (chips, filas). Decorativo. */
 export function StatusDot({ status, live = false, className, ...rest }: StatusDotProps) {
+  const pulsing = isLiveStatus(status, live);
   return (
     <span
       {...rest}
-      className={cx(styles.dot, className)}
+      className={cx(styles.dot({ status, live: pulsing }), className)}
       data-status={status}
-      data-live={live && status === 'working' ? '' : undefined}
+      data-live={pulsing ? '' : undefined}
       aria-hidden="true"
     />
   );

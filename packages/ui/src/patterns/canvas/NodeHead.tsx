@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
 import type { CanvasDetail } from './types';
-import styles from './NodeHead.module.css';
+import * as styles from './NodeHead.css';
 
 export interface NodeHeadState {
   tone?: StatusKey;

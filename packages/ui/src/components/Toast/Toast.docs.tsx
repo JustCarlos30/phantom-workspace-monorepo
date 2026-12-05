@@ -36,21 +36,21 @@ export function ToastSpecimen() {
         <ThemePair>
           <Backdrop>
             <div style={stack}>
-              <Toast tone="success" title={SAMPLES.success.title} action={SAMPLES.success.action} onClose={noop}>{SAMPLES.success.description}</Toast>
-              <Toast tone="info" title={SAMPLES.info.title} onClose={noop}>{SAMPLES.info.description}</Toast>
-              <Toast tone="warning" title={SAMPLES.warning.title} action={SAMPLES.warning.action} onClose={noop}>{SAMPLES.warning.description}</Toast>
-              <Toast tone="danger" title={SAMPLES.danger.title} action={SAMPLES.danger.action} onClose={noop}>{SAMPLES.danger.description}</Toast>
+              <Toast tone="success" title={SAMPLES.success.title} action={SAMPLES.success.action} onDismiss={noop}>{SAMPLES.success.description}</Toast>
+              <Toast tone="info" title={SAMPLES.info.title} onDismiss={noop}>{SAMPLES.info.description}</Toast>
+              <Toast tone="warning" title={SAMPLES.warning.title} action={SAMPLES.warning.action} onDismiss={noop}>{SAMPLES.warning.description}</Toast>
+              <Toast tone="danger" title={SAMPLES.danger.title} action={SAMPLES.danger.action} onDismiss={noop}>{SAMPLES.danger.description}</Toast>
             </div>
           </Backdrop>
         </ThemePair>
       </Section>
 
-      <Section id="toast-minimo" title="Lo mínimo" lede="Solo el título basta para lo que no necesita explicación. Sin onClose no lleva botón de cerrar.">
+      <Section id="toast-minimo" title="Lo mínimo" lede="Solo el título basta para lo que no necesita explicación. Sin onDismiss no lleva botón de cerrar.">
         <ThemePair>
           <Backdrop>
             <div style={stack}>
               <Toast tone="success" title="Ruta copiada" />
-              <Toast tone="info" title="Worktree creado" onClose={noop} />
+              <Toast tone="info" title="Worktree creado" onDismiss={noop} />
             </div>
           </Backdrop>
         </ThemePair>
@@ -70,7 +70,7 @@ export function ToastUso() {
     <Uso
       si={[
         { ejemplo: <Toast tone="success" title="Rama publicada" action={{ label: 'Abrir solicitud', onPress: noop }}>feat/colas-nats ya está en origin.</Toast>, texto: 'Contar algo que ya pasó, con una acción opcional para seguir.' },
-        { ejemplo: <Toast tone="danger" title="No se pudo conectar con el contenedor" action={{ label: 'Reintentar', onPress: noop }} onClose={noop} />, texto: 'Un fallo en segundo plano: queda hasta que se cierra y ofrece reintentar.' },
+        { ejemplo: <Toast tone="danger" title="No se pudo conectar con el contenedor" action={{ label: 'Reintentar', onPress: noop }} onDismiss={noop} />, texto: 'Un fallo en segundo plano: queda hasta que se cierra y ofrece reintentar.' },
       ]}
       no={[
         { ejemplo: <Toast tone="warning" title="¿Descartar los cambios sin confirmar?" action={{ label: 'Descartar', onPress: noop }} />, texto: 'Una decisión que no puede perderse: el aviso se va solo. Eso es un diálogo.' },

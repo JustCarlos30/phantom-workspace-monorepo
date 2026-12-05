@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../Button/Button';
-import { ICON_NAMES } from '../Icon/icons';
+import { ICON_NAMES } from '../Icon/iconNames';
 import { EmptyState } from './EmptyState';
 
 const meta = {
@@ -8,14 +8,14 @@ const meta = {
   component: EmptyState,
   tags: ['!autodocs'],
   args: {
-    size: 'panel',
+    size: 'md',
     icon: 'terminal',
     title: 'No hay sesiones abiertas',
     children: 'Abre una sesión para lanzar un agente o una terminal en este proyecto.',
     actions: <Button variant="primary" icon="plus">Nueva sesión</Button>,
   },
   argTypes: {
-    size: { control: 'inline-radio', options: ['compact', 'panel'] },
+    size: { control: 'inline-radio', options: ['sm', 'md'] },
     icon: { control: 'select', options: [undefined, ...ICON_NAMES] },
     headingLevel: { control: 'inline-radio', options: [2, 3, 4] },
     actions: { control: false },
@@ -35,7 +35,7 @@ export const Playground: Story = {
   },
 };
 export const Compact: Story = {
-  args: { size: 'compact', icon: 'inbox', title: 'Sin avisos', children: 'Los agentes que te necesiten aparecerán aquí.', actions: undefined },
+  args: { size: 'sm', icon: 'inbox', title: 'Sin avisos', children: 'Los agentes que te necesiten aparecerán aquí.', actions: undefined },
 };
 export const WithoutIcon: Story = { args: { icon: undefined } };
 export const WithoutActions: Story = {
@@ -45,10 +45,10 @@ export const WithoutActions: Story = {
 export const Matrix: Story = {
   render: (args) => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 24rem))', gap: 16, alignItems: 'start' }}>
-      <EmptyState {...args} size="panel" />
-      <EmptyState {...args} size="compact" actions={<Button size="sm" icon="plus">Nueva sesión</Button>} />
-      <EmptyState {...args} size="panel" icon={undefined} actions={undefined} />
-      <EmptyState {...args} size="compact" icon={undefined} actions={undefined} />
+      <EmptyState {...args} size="md" />
+      <EmptyState {...args} size="sm" actions={<Button size="sm" icon="plus">Nueva sesión</Button>} />
+      <EmptyState {...args} size="md" icon={undefined} actions={undefined} />
+      <EmptyState {...args} size="sm" icon={undefined} actions={undefined} />
     </div>
   ),
 };

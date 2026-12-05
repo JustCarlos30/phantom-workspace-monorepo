@@ -1,7 +1,7 @@
 import { Case, Cases, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
 import { Button } from '../Button/Button';
 import { Icon } from './Icon';
-import { ICON_NAMES } from './icons';
+import { ICON_NAMES } from './iconNames';
 
 export function IconSpecimen() {
   return (

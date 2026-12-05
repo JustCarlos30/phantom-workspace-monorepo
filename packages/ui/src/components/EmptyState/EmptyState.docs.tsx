@@ -31,12 +31,12 @@ export function EmptyStateSpecimen() {
         <ThemePair>
           <div style={pila}>
             <div style={lateral}>
-              <EmptyState size="compact" icon="branch" title="Sin worktrees" actions={<Button size="sm" icon="plus">Crear worktree</Button>}>
+              <EmptyState size="sm" icon="branch" title="Sin worktrees" actions={<Button size="sm" icon="plus">Crear worktree</Button>}>
                 Trabaja una rama sin tocar la principal.
               </EmptyState>
             </div>
             <div style={{ ...pozo, maxWidth: '17rem' }}>
-              <EmptyState size="compact" icon="inbox" title="Sin avisos">
+              <EmptyState size="sm" icon="inbox" title="Sin avisos">
                 Los agentes que te necesiten aparecerán aquí.
               </EmptyState>
             </div>
@@ -47,7 +47,7 @@ export function EmptyStateSpecimen() {
       <Section id="empty-variantes" title="Sin icono o sin acción" lede="Una búsqueda sin resultados no necesita botón; un hueco pequeño puede ir sin icono. El título no falta nunca.">
         <ThemePair>
           <div style={pozo}>
-            <EmptyState size="compact" icon="search" title="Sin resultados para «pty-resize»">
+            <EmptyState size="sm" icon="search" title="Sin resultados para «pty-resize»">
               Prueba con el nombre de la rama o de la sesión.
             </EmptyState>
           </div>
@@ -62,21 +62,21 @@ export function EmptyStateUso() {
     <Uso
       si={[
         {
-          ejemplo: <EmptyState size="compact" icon="bot" title="Ningún agente en marcha" actions={<Button size="sm" variant="primary" icon="play">Lanzar agente</Button>}>Elige una rama y dale un encargo.</EmptyState>,
+          ejemplo: <EmptyState size="sm" icon="bot" title="Ningún agente en marcha" actions={<Button size="sm" variant="primary" icon="play">Lanzar agente</Button>}>Elige una rama y dale un encargo.</EmptyState>,
           texto: 'Qué falta, una línea de contexto y una sola acción principal.',
         },
         {
-          ejemplo: <EmptyState size="compact" icon="search" title="Sin resultados">Ninguna sesión coincide con «canvas».</EmptyState>,
+          ejemplo: <EmptyState size="sm" icon="search" title="Sin resultados">Ninguna sesión coincide con «canvas».</EmptyState>,
           texto: 'Sin acción cuando no hay nada que hacer salvo cambiar la búsqueda.',
         },
       ]}
       no={[
         {
-          ejemplo: <EmptyState size="compact" icon="warning" title="No se pudo leer el worktree">Permiso denegado en ~/phantom/canvas.</EmptyState>,
+          ejemplo: <EmptyState size="sm" icon="warning" title="No se pudo leer el worktree">Permiso denegado en ~/phantom/canvas.</EmptyState>,
           texto: 'Un error: el vacío es una pausa neutra; un fallo va en un Notice de tono danger.',
         },
         {
-          ejemplo: <EmptyState size="compact" title="Vacío" actions={<><Button size="sm" variant="primary">Nueva sesión</Button><Button size="sm" variant="primary">Nuevo worktree</Button><Button size="sm">Importar</Button></>} />,
+          ejemplo: <EmptyState size="sm" title="Vacío" actions={<><Button size="sm" variant="primary">Nueva sesión</Button><Button size="sm" variant="primary">Nuevo worktree</Button><Button size="sm">Importar</Button></>} />,
           texto: 'Título que no dice qué falta y tres acciones compitiendo.',
         },
       ]}

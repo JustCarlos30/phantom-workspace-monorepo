@@ -1,5 +1,6 @@
 import { Button } from '../components/Button/Button';
-import { Dialog, DialogSurface } from '../components/Dialog/Dialog';
+import { Dialog } from '../components/Dialog/Dialog';
+import { DialogSurface } from '../components/Dialog/Dialog.specimen';
 import { Menu } from '../components/Menu/Menu';
 import { Separator } from '../components/Separator/Separator';
 import { Skeleton } from '../components/Skeleton/Skeleton';

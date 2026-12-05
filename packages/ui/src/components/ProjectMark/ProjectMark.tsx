@@ -1,12 +1,13 @@
 import type { HTMLAttributes, Ref } from 'react';
-import { cx } from '../cx';
+import { graphicLabel } from '../../internal/a11y';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
-import styles from './ProjectMark.module.css';
+import { projectMark, type ProjectMarkVariants } from './ProjectMark.css';
 
 /** Color del proyecto: uno de los ocho tonos de sistema. */
-export type ProjectMarkTone = 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'cyan';
+export type ProjectMarkTone = NonNullable<ProjectMarkVariants['tone']>;
 /** `sm` 16 px; `md` 20 px. */
-export type ProjectMarkSize = 'sm' | 'md';
+export type ProjectMarkSize = NonNullable<ProjectMarkVariants['size']>;
 
 export interface ProjectMarkProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   tone: ProjectMarkTone;
@@ -24,13 +25,7 @@ export interface ProjectMarkProps extends Omit<HTMLAttributes<HTMLSpanElement>, 
  */
 export function ProjectMark({ tone, size = 'md', label, className, ...rest }: ProjectMarkProps) {
   return (
-    <span
-      {...rest}
-      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
-      className={cx(styles.root, className)}
-      data-size={size}
-      data-tone={tone}
-    >
+    <span {...rest} {...graphicLabel(label)} className={cx(projectMark({ size, tone }), className)} data-size={size} data-tone={tone}>
       <Icon name="folder" size={size === 'sm' ? 'md' : 'lg'} />
     </span>
   );

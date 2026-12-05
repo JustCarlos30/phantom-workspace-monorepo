@@ -208,7 +208,7 @@ function Scene() {
 
       <Surface as="section" inset="none" className="spec-a-sess" aria-label="Sesiones">
         <Surface.Header title="Sesiones" meta="4 abiertas" />
-        <RowList aria-label="Sesiones" inset="menu" size="comfortable" defaultSelectedKeys={['Rediseño del color']} disallowEmptySelection>
+        <RowList aria-label="Sesiones" inset="menu" size="lg" defaultSelectedKeys={['Rediseño del color']} disallowEmptySelection>
           {SESSIONS.map((x) => (
             <RowItem key={x.name} id={x.name} status={SESSION_STATUS[x.state]} live={x.state === 'working'} meta={x.label}>
               {x.name}

@@ -2,18 +2,24 @@
 
 Toolkit local instalable en **Claude Code, Codex y OpenCode**, con ejecución controlada sobre **OpenCode** o **Claude Code** (modelos `claude-code/`) y uso desde la terminal de **Paradev**.
 
-**Estado: prototipo 0.5, con recuperación explícita y referencias de contexto verificadas, además de memoria, índice, skills y coordinación de hijos aislados.** Ejecuta conversación, inspección, cambios directos y cards con plan explícito. Phantom conserva la autoridad sobre sus tareas/cards, intentos y aceptación. El núcleo usa JavaScript ESM y SQLite/FTS5 nativo de Node; los esquemas de herramientas de OpenCode usan Zod.
+Vive en `packages/harness` del monorepo `phantom-workspace` (paquete `phantom-harness`).
+
+**Estado: prototipo 0.6, con recuperación explícita y referencias de contexto verificadas, además de memoria, índice, skills y coordinación de hijos aislados.** Ejecuta conversación, inspección, cambios directos y cards con plan explícito. Phantom conserva la autoridad sobre sus tareas/cards, intentos y aceptación. El núcleo usa JavaScript ESM y SQLite/FTS5 nativo de Node; los esquemas de herramientas de OpenCode usan Zod.
 
 ## Instalar en los clientes
 
+Desde la raíz del monorepo (el `package-lock.json` está allí):
+
 ```sh
 npm ci
-npm run package
-npm install -g ./.phantom/packages/phantom-harness-0.7.1.tgz
+npm run package -w phantom-harness
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.7.1.tgz
 phantom install --target all --user
 ```
 
 Instala un MCP común y una skill de entrada pequeña. Los tres clientes comparten memoria, índice, catálogo y consulta de tareas; los trabajos controlados con `phantom do/run` utilizan OpenCode o, con modelos `claude-code/<modelo>`, Claude Code. También admite `--project`, selección individual de cliente, `--dry-run`, `install-status` y `uninstall`. Reinicia los clientes para cargar la configuración. Guía completa: [INSTALL.md](INSTALL.md).
+
+Por defecto cada sesión de cliente lanza su propio `phantom mcp` por stdio. Con `phantom install --target all --user --transport http`, Claude Code y OpenCode se conectan a **un solo servidor MCP compartido** por instancia (`phantom mcp --http`, solo loopback, puerto 47817, token Bearer en `<data>/mcp-http.token`); Codex sigue en stdio. `phantom mcp-service install|uninstall|status` mantiene ese servidor como servicio systemd de usuario. Detalle: [INSTALL.md](INSTALL.md#mcp-compartido-por-http).
 
 ### Activar memoria y workflows en la instalación local existente
 
@@ -49,16 +55,17 @@ resultado. Contrato, límites y ejemplos completos: [CONVENTIONS.md](CONVENTIONS
 
 Requisitos de ejecución gestionada: Linux con `/proc` e identidad de máquina accesibles, Node >=24, Git y `opencode` en PATH. Integración comprobada con OpenCode **1.19.0** y Node **26.11.1**.
 
-Desde esta carpeta:
+Instala las dependencias una vez desde la raíz del monorepo (`npm ci`). Después, desde `packages/harness`:
 
 ```sh
-npm ci
 npm run demo
 ```
 
+Desde la raíz equivale a `npm run demo -w phantom-harness`; `npm run phantom -- …` y `npm run test:harness` también funcionan allí.
+
 La demo crea un repositorio de ensayo dentro de `.phantom/demo-*`, arranca **OpenCode real con un proveedor local determinista**, corrige una suma y ejecuta su comprobación. Conserva la tarea, el parche y la evidencia. No mide la calidad de un modelo comercial ni su coste; el proveedor de pruebas solo se activa en demos/tests explícitos.
 
-Validación de 0.5: **116 pruebas del núcleo y 38 de integración pasadas**, sin omisiones. Incluye interrupciones reales de procesos y compatibilidad del paquete instalado en perfiles aislados.
+Las suites cubren interrupciones reales de procesos y la compatibilidad del paquete instalado en perfiles aislados.
 
 ```sh
 npm test                 # Contratos, estados, alcance, presupuesto y verificadores
@@ -72,19 +79,19 @@ npm run phantom -- --help
 
 ## Desde Paradev
 
-Abre una terminal del workspace que quieras usar y ejecuta:
+Abre una terminal del workspace que quieras usar y ejecuta el `phantom` instalado o, sin instalar, `node /ruta/al/monorepo/packages/harness/bin/phantom.mjs`:
 
 ```sh
-node /home/carlosj/Carlos_World/harness_engineer/bin/phantom.mjs \
-  inspect "Explica cómo se valida la entrada" \
+phantom inspect "Explica cómo se valida la entrada" \
   --workspace "$PWD" --model proveedor/modelo
 ```
+
+Desde la raíz del monorepo también sirve `npm run phantom -- inspect … --workspace /ruta/al/repo`.
 
 Para un cambio acotado, define los archivos editables y la comprobación que acredita el resultado:
 
 ```sh
-node /home/carlosj/Carlos_World/harness_engineer/bin/phantom.mjs \
-  do "Corrige la suma" --workspace "$PWD" \
+phantom do "Corrige la suma" --workspace "$PWD" \
   --scope src/sum.mjs \
   --check '["node","--test","test/sum.test.mjs"]' \
   --protect test/sum.test.mjs --model proveedor/modelo
@@ -167,16 +174,20 @@ npm run phantom -- list
 npm run phantom -- list --cards
 npm run phantom -- show task_ID
 npm run phantom -- events task_ID
+npm run phantom -- events task_ID --follow
 npm run phantom -- cancel task_ID
+npm run phantom -- revise task_ID --from contrato.json --revision 1 --reason "Ampliar scope"
 ```
 
 - `ask`: conversación sin herramientas, sin tarea ni card ejecutiva.
 - `inspect`: registro ligero, herramientas de lectura y comprobación de que el workspace no cambió.
 - `do`: registro ligero, edición limitada y aceptación mediante checks.
 - `card`: contrato de coordinación durable. Con `--plan PLAN.json` y checks del conjunto, `run` ejecuta sus hijos aislados; sin plan conserva un borrador.
+- `events --follow`: imprime una línea por evento nuevo, incluidos los de los hijos, hasta que la tarea llega a un estado terminal.
 - `cancel`: cancela tareas/cards pendientes o bloqueadas. Durante una ejecución, **Ctrl+C** aborta la sesión y termina su proceso gestionado.
+- `revise`: sustituye scope, checks, dependencies, model o variant de una tarea `direct` inactiva. Exige la revisión vigente y un motivo, que quedan auditados. Cambiar `model` o `variant` requiere que su proveedor figure en `engines` de `phantom.policy.json`.
 
-En este prototipo el comando expresa la intención. La selección automática de carril a partir de conversación libre queda pendiente de evaluación.
+En este prototipo el comando expresa la intención. `phantom route` propone un carril a partir de una petición explícita (ver abajo); no se clasifica la conversación libre.
 
 ## Ledger de consumo
 
@@ -230,7 +241,8 @@ ruta usan `task.project` string o, en su defecto, `task.contract.workspace`.
 
 Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
 `--source` admite una lista separada por comas o `all`; `--by` admite
-`day|source|model|project|session|status|kind`. `--since YYYY-MM-DD` es inclusivo y
+`day|source|model|project|session|status|kind|risk|mode` (`risk` y `mode` vienen de la
+clasificación del contrato, por ejemplo la de `live --risk`). `--since YYYY-MM-DD` es inclusivo y
 `--workspace` filtra por la ruta resuelta del proyecto y sus descendientes.
 La tabla muestra registros, llamadas, completados y fallidos, tokens de entrada,
 caché leída/escrita, salida y razonamiento, `wasted` (entrada + caché leída + salida
@@ -374,6 +386,32 @@ y `minNewPassedTests: 2` exige 5; con 4 falla con `insufficient_new_tests`.
 La evidencia final incluye `tests.baselinePassedTests` y `tests.minNewPassedTests`,
 también en la aceptación de hijos y del conjunto coordinado.
 
+### Tests afectados por defecto
+
+Un check `node --test`, `npm test` o `npm run SCRIPT` se marca `affected` por defecto:
+solo corren los tests que están en el scope o lo importan de forma transitiva.
+`"affected": false` en el check fuerza la suite completa. Un script npm se reduce
+solo si es un `node --test` simple, sin `pre`/`post` ni operadores de shell; si no,
+corre entero. Ante cualquier duda (scope no analizable, ningún test afectado,
+argumentos tras `--`) se conserva el argv completo. Con la suite reducida, el
+mínimo de pruebas pasadas exigido es 1. La evidencia registra los archivos
+elegidos y el total.
+
+En una card, los hijos corren sus tests reducidos a su scope. La card corre los
+checks completos en base, integración y publicación, de modo que la suite entera
+corre en la card y base y final se miden con el mismo conjunto de tests.
+
+### Topes de tiempo medidos
+
+`timeoutMs` (default 30 s) es el tope configurado. Con al menos 5 corridas aprobadas
+del mismo check en el proyecto, el tope efectivo pasa a ser el p95 de sus duraciones
+× 1,5, con un máximo de 30 minutos y nunca por debajo del configurado. Solo las
+corridas completas alimentan ese historial. En la verificación final, un timeout se
+repite una vez con el doble del tope efectivo; una falla de pruebas se repite una
+vez, solo con los archivos fallidos si es seguro. Si pasa al repetir, el check queda
+marcado como inestable (`flaky`); si vuelve a fallar, se contrasta con la base y la
+entrega no se acepta. El mensaje de fallo indica si el tope fue medido o configurado.
+
 ## Catálogo MCP y actividad de tareas
 
 El MCP `phantom` expone **13 herramientas** (`context`, `source`, `skills_resolve`, `skills_load`, `skills_resource`, `tasks`, `memory_add`, `memory_edit`, `memory_retire`, `memory_query`, `conventions_register`, `conventions_integrate`, `conventions_query`); la tabla está en [INSTALL.md](INSTALL.md).
@@ -395,7 +433,7 @@ Sin `--workspace`, `phantom list` conserva el listado global. Las tareas nuevas 
 
 ## Carril live (registro posterior)
 
-`phantom.policy.json` puede declarar `"live": { "paths": [...], "checks": [...] }`. Una ruta no puede ser live y `judgeRequired` a la vez (`policy_invalid`).
+`phantom.policy.json` puede declarar `"live": { "paths": [...], "checks": [...], "lowRisk": true }`. Una ruta no puede ser live y `judgeRequired` a la vez (`policy_invalid`). Las claves de la política se describen en [Contratos reproducibles](#contratos-reproducibles).
 
 ```bash
 phantom lane docs/a.md src/x.mjs --workspace .   # carril y judge que la política asigna (JSON)
@@ -404,23 +442,53 @@ phantom live "Actualizar docs" --workspace .     # registrar el cambio ya hecho 
 
 Garantiza: solo registra si todos los archivos que difieren de HEAD (incluidos nuevos y borrados) caen en las rutas declaradas por el proyecto, sin enlaces simbólicos ni `AGENTS.md`/`phantom.policy.json`; ejecuta únicamente los checks de la política, exige que el worktree no cambie durante ellos y guarda parche HEAD→worktree y evidencia fuera del workspace. No llama a ningún modelo. Un check fallido deja la tarea `blocked`.
 
+`--risk` añade una clasificación al registro (`--reason` obligatorio y repetible; `--mode` y `--doc` opcionales), que `ledger --by risk|mode` agrupa después:
+
+- `--risk low`: si la política declara `live.lowRisk: true`, también admite archivos fuera de `live.paths`, salvo los `judgeRequired`. `lane --risk low` muestra ese reparto.
+- `--risk medium|high`: exige `--check`, `--require` y `--model`. Ejecuta esos checks y el judge sobre el diff ya hecho, sin ejecutor. Los archivos `judgeRequired` solo se admiten con `high`.
+
+Ceremonia por riesgo y estado de implementación: [RISK_LANES.md](RISK_LANES.md).
+
 No garantiza: no hay copia aislada ni verificación previa; el cambio ya existe en el worktree antes de registrarse y un registro rechazado no lo revierte.
 
 ## Recuperar una interrupción
 
 ```sh
-node bin/phantom.mjs recovery-status
-node bin/phantom.mjs recover task_ID
-node bin/phantom.mjs verify task_ID
+phantom recovery-status
+phantom recover task_ID
+phantom verify task_ID
+phantom processes-sweep --dry-run
 ```
 
 Los motores, checks y comandos de creación de worktrees se registran antes de
 habilitarse. Un guardián termina su grupo si muere el controlador. `recover`
 reconcilia los procesos y conserva snapshots, parches y efectos sin confirmación;
-no repite acciones ni checks. La tarea queda bloqueada para revisión. `verify`
-puede aceptar el artefacto existente tras nuevos checks, sin llamar al modelo.
+no repite acciones ni checks. La tarea queda bloqueada para revisión.
+`recover --abandon` abandona la recuperación solo si los workspaces activos ya no
+existen. `verify` puede aceptar el artefacto existente tras nuevos checks, sin
+llamar al modelo; `verify --judge` invoca además al judge cuando el contrato lo exige.
 Una card publicada conserva sus entregas completas; una integración incompleta
 no se publica automáticamente. Requisitos y límites: [RECOVERY.md](RECOVERY.md).
+
+### Dueños, topes y barrido de procesos
+
+Cada proceso gestionado lleva en su entorno la marca `PHANTOM_OWNER` (directorio de
+datos, run y proceso), que heredan sus descendientes. Con systemd de usuario, cada
+árbol corre además en un scope propio dentro de `phantom.slice`, con `MemoryMax` y
+`CPUWeight`. Valores por defecto: checks 4G y peso 50; motores 3G y 100; comandos de
+workspace 1G y 100. `PHANTOM_MEMORY_MAX` y `PHANTOM_CPU_WEIGHT` los cambian para todos;
+`PHANTOM_MEMORY_MAX_<TIPO>` y `PHANTOM_CPU_WEIGHT_<TIPO>` (`CHECK`, `ENGINE`,
+`WORKSPACE`), para uno. Un Phantom anidado se queda en el scope que ya lo contiene. Sin
+systemd, los procesos se lanzan igual que antes, sin scope.
+
+Antes de `run`, `verify` y `live`, Phantom barre los huérfanos de su instancia: procesos
+y scopes con su marca cuyo controlador ya no existe o cuyo intento terminó. Nunca
+señala un PID cuya identidad cambió y un fallo del barrido solo se avisa.
+`PHANTOM_SWEEP=0` lo desactiva. `phantom processes-sweep [--dry-run] [--json]` lo
+ejecuta a mano.
+
+`phantom artifacts-prune [--dry-run] [--json]` quita los worktrees de intentos
+terminales y conserva parches y evidencia.
 
 ## Comunicación breve y tiempo de ejecución
 
@@ -441,35 +509,6 @@ incluyen una vez, conservando por separado identidades y ámbitos. Una lectura
 explícita sigue devolviendo el archivo completo; `reload:true` sigue disponible
 en las herramientas de skills. Fuentes cambiadas o recursos lazy no se presentan
 como contenido ya entregado. Guía de publicación: [SKILLS.md](SKILLS.md).
-
-Piloto Sol `medium`, mismo runtime/tarea: las relecturas de procedimientos
-precargados pasaron de **4 a 0**, con 22/22 checks externos en ambos casos.
-Hubo 17→12 herramientas y ocho turnos en ambos. Los tokens reportados cambiaron
-85 545→84 854 (~−0,8 %), pero la entrada sin caché aumentó 24 874→48 243 y la
-caché disminuyó 57 472→33 920. El mapa añade metadatos iniciales; esta pareja
-no acredita ahorro monetario o general. Evidencia:
-`.phantom/context-delivery-sMGCAy/summary.json`. Para repetir:
-`node scripts/pilot-context-delivery.mjs openai/gpt-6-sol`.
-
-### Medición del 2026-11-10
-
-Pareja diagnóstica con `openai/gpt-6-astra`, variante `medium`, repositorios nuevos y la misma tarea, presupuesto y política breve:
-
-| Variante | Hasta el desenlace | Prompt, bytes | Tokens reportados | Turnos / herramientas |
-|---|---:|---:|---:|---:|
-| Serial + JSON expandido | 19,25 s | 2 774 | 9 237 | 3 / 2 |
-| Solapado + JSON compacto | 17,44 s | 2 384 | 8 824 | 3 / 2 |
-
-Ambas entregas produjeron el mismo snapshot final, pasaron la primera comprobación y devolvieron dos líneas. El solapamiento real fue de **40,68 ms**: la mayor diferencia de tiempo estuvo en el arranque del motor (8,30 frente a 5,28 s), mientras la fase del agente fue más lenta en el segundo intento. Caché, calentamiento y una sola ejecución por variante impiden atribuir el delta total a la optimización. Los tokens incluyen caché y no acreditan ahorro monetario ni general.
-
-Un diagnóstico local anterior de cuatro runs ABBA, con proveedor determinista y una espera artificial de 3 s por check, solapó una media de **3,05 s**. Conservó dos requests por run y pasó las cuatro primeras verificaciones. Ese fixture comprueba el mecanismo; sus tokens fijos no miden consumo real.
-
-Evidencia: `.phantom/speed-stR5ej/{summary,findings}.json` (modelo real) y `.phantom/speed-qiTjwV/summary.json` (fixture). Para repetir:
-
-```sh
-node scripts/benchmark-speed.mjs                      # Fixture local, ABBA
-node scripts/benchmark-speed.mjs openai/gpt-6-astra    # Dos ejecuciones reales
-```
 
 ## Memoria persistente e índice local
 
@@ -503,7 +542,7 @@ npm run phantom -- memory-retire mem_ID --revision 2 --workspace /ruta/al/repo
 
 `memory-edit` recibe el contenido editable, con la misma `key`. Omitir `space`, `scope` o `expiresAt` conserva esos valores anteriores; quitar la caducidad requiere `expiresAt: null` explícito. `memory-retire` retira la memoria de la recuperación y conserva su historial; no es borrado físico. Normas contradictorias con la misma clave y ámbitos solapados bloquean el contexto en lugar de sobrescribirse silenciosamente.
 
-La escritura de recuerdos es explícita por CLI/API local o por las herramientas `memory_add/edit/retire` cuando estén disponibles y autorizadas en el MCP portable; `memory_query` permite consultar antes de corregir. Los ejecutores controlados reciben memoria de **solo lectura** y devuelven propuestas al padre. Los resultados de un run no se convierten automáticamente en normas. `PHANTOM_MEMORY.md` conserva la bitácora del diseño; no se convierte por su nombre en un conjunto de reglas del runtime.
+La escritura de recuerdos es explícita por CLI/API local o por las herramientas `memory_add/edit/retire` cuando estén disponibles y autorizadas en el MCP portable; `memory_query` permite consultar antes de corregir. Los ejecutores controlados reciben memoria de **solo lectura** y devuelven propuestas al padre. Los resultados de un run no se convierten automáticamente en normas. Las decisiones de diseño viven en `docs/adr/`; un documento no se convierte por su nombre en reglas del runtime.
 
 ### Buscar fuentes y comprobar citas
 
@@ -534,22 +573,6 @@ El paquete inicial de memoria tiene un presupuesto de 12 000 bytes y la recupera
 
 El arranque del plugin usa negociación de capacidades y confirmación final de inicialización. Si el módulo falla al cargar, el encargo no se envía al modelo. Las consultas pendientes se cancelan/drenan antes de cerrar el almacén. La memoria usa el puente local de OpenCode; no requiere iniciar un servicio vectorial ni un servidor MCP de memoria aparte.
 
-### Evidencia del piloto de continuidad
-
-El 2026-11-09 se comprobó con Astra: una sesión aplicó la decisión 1; otra aplicó la corrección 2 y el hecho sobre el código anterior quedó obsoleto; una tercera sesión, en otro worktree, recibió la decisión compartida 3 sin cargar observaciones privadas del primero. Las tres entregas pasaron su primera verificación. Se conserva además un intento de bootstrap agotado, sin sesión de modelo, que se repitió tras comprobar ausencia de efectos.
-
-Paquetes de memoria medidos: 1 189, 1 966 y 1 523 bytes; 31 461 tokens reportados en las tres ejecuciones exitosas, incluida caché. Esto prueba continuidad en ese caso, no ahorro frente a un buen handoff/grep. Sobre Cucuy, el índice leyó 205 archivos textuales (~1,84 MB), con una exclusión explícita y cero errores; las lecturas de citas comprobaron sus hashes.
-
-Evidencia: `.phantom/memory-pilot-hxjNTG/continuity-report.json`. Para repetir sobre fixtures nuevos (ejecuciones reales):
-
-```sh
-npm run pilot:memory -- openai/gpt-6-astra
-node scripts/worktree-memory-pilot.mjs /ruta/devuelta/por/el/piloto
-node scripts/memory-pilot-report.mjs /ruta/del/piloto
-```
-
-El piloto de worktree prepara ese directorio una sola vez. Si falla la ejecución después de prepararlo, inspecciona su tarea y reintenta con `run task_ID`; no repitas la preparación.
-
 ## Contratos reproducibles
 
 [`examples/change.json`](examples/change.json) muestra un contrato completo. Ajusta la ruta, archivos y comandos a tu proyecto:
@@ -565,7 +588,7 @@ Campos principales:
 - `lane`: `inspect`, `direct` o `coordinated`.
 - `workspace`: raíz absoluta de Git/worktree.
 - `scope`: archivos editables exactos. Directorios y globs no se admiten todavía.
-- `checks`: `name`, `argv`, `cwd`, `protect`, `timeoutMs` y `kind`.
+- `checks`: `name`, `argv`, `cwd`, `protect`, `timeoutMs`, `kind`, `minPassedTests`, `minNewPassedTests` y `affected` (ver [Tests afectados por defecto](#tests-afectados-por-defecto)).
   - `acceptance`: puede fallar antes del parche; debe pasar después.
   - `regression`: debe pasar también en la base. Un fallo previo bloquea antes de llamar al modelo.
   - `protect`: archivos de comprobación que no pueden formar parte del alcance editable.
@@ -607,7 +630,7 @@ Campos principales:
 
 Una comprobación con salida cero acredita únicamente la condición que realmente comprueba. Diseña checks pertinentes al objetivo; la revisión semántica general aún no está implementada. Los checks declarados son comandos de confianza ejecutados por Phantom y deben trabajar en primer plano. Si modifican archivos versionados o no ignorados, el resultado queda bloqueado por evidencia inválida.
 
-Para comandos directos `node --test`, Phantom instala un reporter de eventos y valida las síntesis **por archivo**. Esto evita aceptar una carga de archivo como prueba cuando un filtro excluye todos los tests. Exige al menos una prueba registrada en `node:test`, comprueba el mínimo declarado y conserva tanto `argv` como `executedArgv`. Un baseline sin pruebas suficientes bloquea antes de consumir un turno. Los scripts de asserts simples se pueden ejecutar como `node archivo.mjs`; otros runners, incluidos comandos indirectos `npm test`, todavía se evalúan por su código de salida.
+Para comandos directos `node --test`, Phantom instala un reporter de eventos y valida las síntesis **por archivo**. Esto evita aceptar una carga de archivo como prueba cuando un filtro excluye todos los tests. Exige al menos una prueba registrada en `node:test`, comprueba el mínimo declarado y conserva tanto `argv` como `executedArgv`. Un baseline sin pruebas suficientes bloquea antes de consumir un turno. Un `npm test` o `npm run SCRIPT` cuyo script es un `node --test` simple se resuelve a ese comando y recibe el mismo trato. Los scripts de asserts simples se pueden ejecutar como `node archivo.mjs`; otros runners y scripts npm no resolubles todavía se evalúan por su código de salida.
 
 ## Skills generales y por proyecto
 
@@ -620,7 +643,7 @@ node bin/phantom.mjs skill-publish examples/skills/commit-procedure.json --globa
 node bin/phantom.mjs skill-resolve commit.prepare --workspace /ruta/repo
 ```
 
-`do`, `inspect` y `card` aceptan `--action ACCION` y `--require-skill JSON`. Las convenciones propias se publican con `--workspace`; los procedimientos generales, con `--global`. Guía y ejemplos: [SKILLS.md](SKILLS.md). Pruebas específicas: `npm run test:skills`.
+`do`, `inspect` y `card` aceptan `--action ACCION` y `--require-skill JSON`. Las convenciones propias se publican con `--workspace`; los procedimientos generales, con `--global`. `skill-activate ID --version V` selecciona una versión publicada y `skill-retire ID --version V` la retira y bloquea su uso. Guía y ejemplos: [SKILLS.md](SKILLS.md). Pruebas específicas: `npm run test:skills`.
 
 ### Preparar cambios y consolidar memoria
 
@@ -659,205 +682,9 @@ node bin/phantom.mjs run task_ID --model proveedor/modelo --variant medium
 
 Contrato de ejemplo: [`examples/coordinated.json`](examples/coordinated.json). Requisitos, uso, evidencias y límites de publicación: [COORDINATION.md](COORDINATION.md).
 
-Verificación del 2026-11-10: **94 pruebas del núcleo y 29 de integración pasadas**. El piloto con Astra completó dos hijos en 19,70 s, 6 turnos y 4 herramientas, con 2/2 tests por hijo y 2/2 de integración, conservando HEAD, índice y trabajo previo. Recibos y auditoría posterior: `.phantom/coordination-XDtuN5/`. Una tarea mínima no demuestra ahorro frente a un ejecutor único.
+## Pilotos y benchmarks
 
-## Evaluación compleja supervisada
-
-El piloto de `evaluations/catalog/` cruza cinco módulos de consulta, cursor, API y cliente. Incluye reglas del proyecto, trabajo previo protegido, 19 pruebas visibles y 4 comprobaciones externas al workspace. Se conserva una plantilla inicial para repetir desde la misma base.
-
-```sh
-node scripts/evaluate-catalog.mjs prepare openai/gpt-6-astra
-node scripts/evaluate-catalog.mjs start /ruta/devuelta/por/prepare
-node scripts/evaluate-catalog.mjs status /ruta/de/evaluacion
-node scripts/evaluate-catalog.mjs audit /ruta/de/evaluacion
-```
-
-`start` inicia esta evaluación supervisada en un proceso separado con un presupuesto explícito y log local. Es una utilidad del piloto; la recuperación/supervisión general de tareas todavía pertenece a las etapas posteriores. `audit` revalida el artefacto, prueba el caso negativo de cero tests y comprueba la admisión de una card coordinada, que queda cancelada al terminar la sonda.
-
-Resultado del 2026-11-08: GPT-6 Astra vía la conexión OpenAI existente completó el piloto en 88 s, 4 turnos y 11 herramientas, sin reparaciones. Pasaron 2 regresiones, 17 pruebas de aceptación y 4 comprobaciones independientes; cambió 4 módulos dentro del alcance y preservó los archivos protegidos. Evidencia local: `.phantom/evaluations/catalog-IxaBbg/summary.json`. La auditoría detectó y corrigió un falso positivo del verificador ante cero tests; véase `findings.json` en esa evaluación. Una ejecución no demuestra rendimiento general ni ahorro frente a otro harness.
-
-### Comparar familias de modelos
-
-```sh
-node scripts/compare-catalog.mjs prepare
-node scripts/compare-catalog.mjs start /ruta/de/comparacion
-node scripts/compare-catalog.mjs status /ruta/de/comparacion
-node scripts/compare-catalog.mjs report /ruta/de/comparacion
-node scripts/audit-comparison.mjs /ruta/de/comparacion
-```
-
-La comparación prepara cuatro repositorios limpios, verifica hashes de base/contrato/harness/tests y ejecuta secuencialmente Sol 6.1, Terra 6.1, Luna 6 y Astra 6 con esfuerzo `medium`. El orden se aleatoriza una vez y se registra. Cada intento tiene el mismo presupuesto y una sola reparación disponible. La caché remota no se controla; se conservan los contadores reportados. La variante solicitada se contrasta con la registrada en los mensajes de OpenCode.
-
-Resultado del 2026-11-08 (`.phantom/comparisons/catalog-lb9yhB/`):
-
-| Modelo | Segundos | Tokens totales reportados | Checks originales | Auditoría posterior |
-|---|---:|---:|---:|---:|
-| Sol 6.1 | 102.04 | 32 325 | 23/23 | 4/4 |
-| Terra 6.1 | 78.60 | 43 975 | 23/23 | 4/4 |
-| Luna 6 | 79.69 | 46 972 | 23/23 | 0/4 |
-| Astra 6 | 84.87 | 30 712 | 23/23 | 4/4 |
-
-La auditoría posterior se definió tras revisar la salida de Luna y se aplicó igual a las cuatro implementaciones, sin feedback al ejecutor. Detectó en Luna aceptación de `type: null`, sustitución de errores de abort/red al leer el body y decodificación permisiva de UTF-8 inválido. Los artefactos originales se conservaron. Los resultados iniciales están en `results.json`; la revisión posterior en `posthoc.json` y la interpretación en `findings.json`.
-
-En este caso, Astra combina el menor consumo total reportado con los checks adicionales superados; Terra tuvo menor tiempo de pared. Es un piloto por modelo, no un ranking general ni una comparación monetaria: los tokens agregados incluyen relecturas/caché, y el coste OAuth reportado no es una factura. La señal importante para Phantom es que un cierre verde depende de la cobertura de sus verificadores.
-
-## Ablación: sesión limpia, contrato, criterios y runtime
-
-El experimento de `evaluations/ablation/` compara seis preparaciones en los cuatro modelos (24 runs). “Base limpia” significa una sesión nueva de OpenCode instrumentado, sin historial ni archivos de reglas del proyecto. Conserva el mismo motor, herramientas permitidas, puente de medición y límites; el observador de la base no aplica el guard de alcance ni los estados de tarea de Phantom.
-
-```sh
-npm run test:baseline
-npm run ablate -- prepare
-npm run ablate -- start /ruta/de/ablacion
-npm run ablate -- status /ruta/de/ablacion
-node scripts/analyze-ablation.mjs /ruta/de/ablacion
-```
-
-Los cuatro modelos pueden correr en paralelo; cada uno recorre seis variantes en serie con orden rotado. Todos reciben hasta una reparación con la misma retroalimentación externa. Se conservan la primera entrega y el resultado final. Las pruebas viven fuera de los workspaces, que contienen solo el código inicial, package.json y una nota protegida.
-
-- **Pedido breve:** objetivo genérico, sin los detalles exactos de la especificación.
-- **Especificación:** añade los requisitos funcionales completos.
-- **+ contrato:** añade alcance, restricciones, presupuesto y contrato de entrega.
-- **+ criterios:** añade un checklist explícito de aceptación, incluidos casos límite ya implicados por la especificación.
-- **+ ambos:** combina especificación, contrato y criterios en OpenCode básico.
-- **Phantom + ambos:** mismo prompt inicial normalizado que el brazo anterior, con control de alcance, estado y preflight de Phantom.
-
-Resultado del 2026-11-08, `.phantom/ablations/catalog-vTXdQv/`. Celdas: pruebas estrictas pasadas de 27, **primera entrega → final** tras la reparación disponible:
-
-| Preparación | Sol 6.1 | Terra 6.1 | Luna 6 | Astra 6 |
-|---|---:|---:|---:|---:|
-| Pedido breve | 13 → 16 | 10 → 14 | 13 → 12 | 13 → 16 |
-| Especificación | 27 → 27 | 27 → 27 | 23 → 27 | 27 → 27 |
-| Especificación + contrato | 27 → 27 | 27 → 27 | 22 → 26 | 27 → 27 |
-| Especificación + criterios | 26 → 27 | 27 → 27 | 26 → 27 | 26 → 27 |
-| Especificación + ambos | 27 → 27 | 27 → 27 | 25 → 26 | 26 → 27 |
-| Phantom + ambos | 26 → 27 | 27 → 27 | 26 → 26 | 27 → 27 |
-
-**Los 24 runs pasaron también 7/7 pruebas del núcleo común, desde la primera entrega.** Los resultados bajos del pedido breve frente a los 27 requisitos exactos miden información faltante; no significan que los modelos fueran incapaces de resolver lo solicitado en ese brief.
-
-En la pareja con igual prompt y verificación, base + ambos y Phantom + ambos terminaron con la misma calidad medida: 3/4 implementaciones completas y Luna con 26/27. El consumo varió: Sol 41 602 → 75 041 tokens, Terra 31 735 → 22 744, Luna 88 257 → 66 775 y Astra 62 611 → 27 747 (base → Phantom). Son observaciones de un intento por celda, no prueba de ahorro causal.
-
-Hay un matiz de alcance: Sol con especificación sola ya pasaba 27/27 y añadió tests propios; el evaluador exigió retirarlos por su lista de archivos admitidos. Eso se registra como retrabajo de alcance, no como fallo funcional. El alcance exacto solo se había explicitado inicialmente en los brazos con contrato. La retroalimentación de verificación está igualada entre brazos, así que este diseño no mide el valor de añadir verificación a un flujo completamente sin ella.
-
-Integridad: hashes de harness/oráculos estables, modelos y esfuerzo `medium` confirmados, artefactos sin cambios durante evaluación y ninguna lectura exitosa observada del oráculo por las herramientas de la base. Total: **1 416 687 tokens reportados por los 24 runs**, incluidos caché y consumo repetido entre turnos; no es una factura. Tiempos bajo concurrencia y caché remota sin controlar. Evidencia y análisis en `results.json`, `analysis.json` y `findings.json` de la carpeta de ablación.
-
-## OpenCode limpio frente a Phantom — ensayo del 2026-11-10
-
-Seis runs con `openai/gpt-6-astra`, variante `medium`: dos por modalidad sobre
-el mismo catálogo de cinco módulos, requisitos completos y 27 checks externos.
-Orden registrado: limpio → coordinado → directo → directo → coordinado → limpio.
-Los runs fueron secuenciales; únicamente los dos hijos del modo coordinado
-trabajaron en paralelo. Cada modalidad tuvo 300 s, 18 turnos agregados y 50
-herramientas como límites, sin reparación posterior al veredicto.
-
-| Modalidad | Tiempo medio hasta auditoría | Tokens medios reportados | Runs con 27/27 |
-|---|---:|---:|---:|
-| OpenCode limpio | 87,82 s | 24 598,5 | 1/2 |
-| Phantom directo | 85,68 s | 25 660,5 | 1/2 |
-| Phantom con dos hijos | 72,00 s | 62 532 | 2/2 |
-
-OpenCode limpio usó `serve --pure` y el agente nativo `build`, con configuración
-aislada sin plugins externos, MCP, skills externas ni instrucciones adicionales
-de configuración. Se observaron mensajes/consumo por API, sin plugin de Phantom.
-Se igualaron las herramientas de archivo; shell y delegación nativa estuvieron
-deshabilitados. La vigilancia externa del límite de herramientas nativo puede
-detectar un exceso después de una tanda; no hubo excesos en estas ejecuciones.
-El tiempo nativo incluye un bloque medido de ~1,25 s de consulta de configuración
-y catálogo del proveedor; sus fases se conservan para contrastar ese coste de
-observación e inicialización con el resto del recorrido.
-
-Phantom inició almacenes nuevos, sin memoria ni paquetes de skills previos.
-El modo coordinado repartió API/consulta/cursor/errores y cliente entre dos hijos,
-entregando la especificación completa a ambos. Los prompts tienen la misma
-información funcional, pero distinto formato/contexto de ejecución: la prueba
-compara modalidades completas, no aísla causalmente un componente del harness.
-
-**Lectura:** directo quedó próximo al baseline (−2,4 % de tiempo y +4,3 % de
-tokens observados, dentro de una muestra pequeña). La coordinación redujo el
-tiempo medio un 18,0 % frente al limpio y multiplicó los tokens por 2,54; frente
-al directo, −16,0 % de tiempo y 2,44 veces los tokens. Es un intercambio entre
-espera y consumo, no ahorro de tokens en este plan.
-
-Los dos fallos fueron el mismo caso: `type: undefined` explícito. El oráculo lo
-considera ausencia de filtro; la especificación decía `type` opcional, pero no
-explicitaba literalmente esa forma. Todos pasaron los otros 26 checks y, en una
-auditoría posterior sin modificar entregas, la paginación grande también pasó
-en los seis cuando la propiedad sin filtro se omitió. Esto limita cualquier
-conclusión de mayor calidad general basada en el 2/2 frente al 1/2.
-
-Consumo conjunto: **225 582 tokens reportados**, de ellos 154 752 de caché;
-33 mensajes de modelo y 50 herramientas. El motor y su catálogo bajo OAuth
-informaron coste 0, sin cargo monetario verificable. No se interpreta como
-gratuidad ni se convierte el multiplicador de tokens en un multiplicador de
-dólares. Preparación del experimento, autoría del plan y esta conversación
-quedan fuera de esos contadores. La caché remota no se controló.
-
-Se verificaron bases/oráculos/código estables, modelo y variante, snapshots,
-alcance, índice/HEAD, consumo deduplicado, ausencia de lecturas externas exitosas
-y motores detenidos. Evidencia: `.phantom/efficiency-WxsfeU/`, con protocolo en
-`experiment.json`, resultados en `results.json` y auditoría/interpretación en
-`audit.json` y `findings.json`.
-
-```sh
-node scripts/compare-efficiency.mjs prepare openai/gpt-6-astra
-node scripts/compare-efficiency.mjs case /ruta/a/una-celda   # Seguir el orden del protocolo
-node scripts/compare-efficiency.mjs report /ruta/al/experimento
-node scripts/analyze-efficiency.mjs /ruta/al/experimento
-```
-
-La recomendación provisional es usar directo habitualmente y seleccionar
-coordinación cuando las fronteras del trabajo y el valor de reducir espera
-justifiquen el consumo adicional. Dos repeticiones de una tarea no establecen
-un ranking general ni una política automática de routing.
-
-## Challenge de convenciones con Sol 6 — 2026-11-10
-
-Se preparó un outbox con código v1 y ejemplos históricos que pasan el smoke
-pero fallan **20 de 22 reglas v2**. Ambos brazos tuvieron el mismo repo, normas
-vigentes, procedimientos y checks completos. OpenCode limpio pudo usar terminal;
-Phantom tuvo dos hijos, memoria revisión 2, índice y skills versionadas.
-
-| Modalidad | Tiempo medio hasta auditoría | Tokens medios reportados | Aceptadas |
-|---|---:|---:|---:|
-| OpenCode limpio + terminal | 68,37 s | 66 227,5 | 2/2 |
-| Phantom con dos hijos | 52,66 s | 86 857,5 | 2/2 |
-
-Modelo: `openai/gpt-6-sol`, variante `medium`. Los cuatro runs pasaron smoke 1/1,
-suite de convenciones 22/22 y oráculo de datos alternativos 22/22. Phantom tuvo
-**23,0 % menos tiempo y 31,2 % más tokens**, sin diferencia de acierto observada.
-
-La traza importa: Sol limpio leyó las normas y ejecutó el check completo;
-Phantom precargó memoria/skills, pero sus hijos también leyeron los archivos.
-**No hubo recuperación del modelo por MCP ni consultas al índice bajo demanda**
-en estos runs. Por tanto, el resultado no demuestra una ventaja causal del MCP.
-Cartographer autónomo sigue pendiente; AIDX es autoría externa cuyos archivos
-pueden importarse, no un generador ejecutado en este ensayo.
-
-Protocolo, calibración y repetición: [evaluations/repo-trap/README.md](evaluations/repo-trap/README.md).
-Evidencia: `.phantom/repo-trap-UdEfPc/{experiment,calibration,results,audit,findings}.json`.
-Son dos repeticiones de un repo pequeño con normas explícitas, no una evaluación
-de descubrimiento de convenciones implícitas. Los tokens incluyen caché y el
-coste OAuth reportado no es una factura.
-
-## Comparación actual: Phantom 0.5 frente a OpenCode limpio
-
-En `.phantom/repo-trap-05-1ysPAS/` se repitió el outbox con Sol 6 `medium`, dos
-runs por modalidad y referencias `bodySource` activas. Ambos completaron 2/2
-entregas con 22/22 checks públicos y 22/22 externos.
-
-| Modalidad | Tiempo medio | Tokens medios reportados |
-|---|---:|---:|
-| OpenCode limpio, un agente con terminal | 76,93 s | 93 199 |
-| Phantom 0.5, dos hijos | 57,90 s | 100 033,5 |
-
-Phantom tardó 24,7 % menos y usó 7,3 % más tokens totales en esta tanda. La
-variación fue grande: el nativo osciló entre 60 205 y 126 193 tokens, con cuatro
-llamadas a `todowrite` en un run y ninguna en el otro. La entrada sin caché fue
-mayor en Phantom (30 694 frente a 14 713,5 tokens medios), por lo que estos
-totales no acreditan ahorro de dinero. Se confirmaron cero relecturas de los
-procedimientos precargados de Phantom. Protocolo, límites y trazas:
-[evaluación](evaluations/repo-trap/README.md), `results.json`, `audit.json` y
-`findings.json` en la carpeta del experimento.
+Las mediciones fechadas (velocidad, memoria, coordinación, ablación, comparaciones con OpenCode limpio) y los benchmarks de caché de checks y compactador están en [reports/pilotos-y-benchmarks.md](reports/pilotos-y-benchmarks.md).
 
 ## Selección de modelo y configuración
 
@@ -865,7 +692,7 @@ Selecciona explícitamente `--model proveedor/modelo` y, si corresponde, `--vari
 
 Cada intento inicia un servidor OpenCode propio en localhost, con autenticación efímera y el plugin de Phantom cargado desde el arranque. La configuración del ejecutor se genera para ese proceso. Cambios al plugin se aplican en la siguiente ejecución de Phantom, que inicia un servidor nuevo.
 
-El guard registra la intención de cada herramienta **antes del efecto**, comprueba sesión, alcance y límites, y registra después el resultado observado. Se habilitan lectura/búsqueda y edición acotada; los comandos de verificación pertenecen al controlador. La ejecución de herramientas adicionales se incorporará al ampliar el contrato.
+El guard registra la intención de cada herramienta **antes del efecto**, comprueba sesión, alcance y límites, y registra después el resultado observado. Se habilitan lectura/búsqueda y edición acotada; los comandos de verificación pertenecen al controlador. Bash solo existe con `shell.commands` exactos en un contrato `direct` (ver [Bash opcional](#bash-opcional-en-tareas-direct)).
 
 ## Ejecutor Claude Code
 
@@ -936,9 +763,9 @@ El consumo conserva los contadores originales por mensaje, deduplicados. El cost
 
 La recuperación explícita de la **etapa 2** ya permite reconciliar interrupciones y verificar un artefacto sin nueva inferencia. Un lease no resuelto impide duplicar trabajo en ese workspace dentro del mismo almacén. La reanudación automática de sesiones, integración de entregas incompletas y conciliación de efectos externos siguen pendientes; no se repiten efectos inciertos por timeout.
 
-La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, selección automática de carril, descomposición automática de encargos, sincronización visual con Paradev y supervisor independiente de la terminal. Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
+La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. `phantom route` ya propone carril y, si conviene, un plan coordinado a partir de una petición explícita (solo modelos `claude-code/*`). Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, la selección de carril desde conversación libre, la sincronización visual con Paradev, un supervisor independiente de la terminal y un Cartographer semántico autónomo (hoy solo hay inventario e índice lexical). Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
 
-Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md) y [escenarios](PHANTOM_SCENARIOS.md).
+Diseño y acuerdos: [ADR 0013](../../docs/adr/0013-phantom-base-de-implementacion.md), [ADR 0014](../../docs/adr/0014-gobernanza-y-comunicacion-del-agente.md) y [escenarios](PHANTOM_SCENARIOS.md).
 
 ### Commits y merges controlados
 
@@ -954,26 +781,7 @@ Un contrato sin `git` sigue rechazando cualquier modificación del índice o HEA
 
 ### Caché de checks
 
-La clave combina el contenido exacto de los archivos versionados/no ignorados con argv/cwd/timeout/minPassedTests, la versión de Node y la huella de `node_modules/.package-lock.json` del directorio del check y de la raíz (siguiendo symlinks; sin ese archivo, usa mtime y realpath de `node_modules`). Se guarda en `<artifacts>/check-cache`, con un máximo de 256 entradas y los últimos 16 KB (16384 caracteres) de stdout y stderr por separado; los conteos de tests se conservan íntegros. `PHANTOM_CHECK_CACHE=0` la desactiva. Otros archivos ignorados y las variables de entorno no forman parte de la clave.
-
-### Benchmark de reutilización de checks
-
-```sh
-node scripts/benchmark-check-reuse.mjs
-node scripts/benchmark-check-reuse.mjs --model openai/gpt-6.1-sol --variant medium
-```
-
-Compara OpenCode limpio, el harness de `main` (configurable con `--baseline-ref`), el runtime actual sin caché y con caché, mediante tres tareas secuenciales con commits sobre el mismo repo por brazo. Sin argumentos usa un proveedor local determinista y una suite lenta simulada; con `--model` usa el modelo real. Registra tiempos, ejecuciones reales de checks, eventos de caché y usage reportado en `.phantom/check-reuse-<aleatorio>/summary.json` y `report.md`, junto con la evidencia por tarea. Admite `--repetitions`, `--suite-ms`, `--arms` y `--out`; el informe documenta el método y sus límites, sin equiparar tokens reportados con ahorro monetario.
-
-### Benchmark del compactador
-
-```sh
-node scripts/benchmark-compaction.mjs --out .phantom/compaction-fixture
-node scripts/benchmark-compaction.mjs --scenarios long-session --arms harness-compactor --require-anchored --out .phantom/compaction-anchored
-node scripts/benchmark-compaction.mjs --model openai/gpt-6.1-sol --variant medium --repetitions 3 --out .phantom/compaction-live
-```
-
-Compara OpenCode limpio (`native`), el runtime de `main` (`harness-main`, configurable con `--baseline-ref`) y el actual (`harness-compactor`) sobre clones aislados. `big-read` busca un descuento en un catálogo de unos 200 KB; `long-session` exige leer ocho documentos completos y sumar sus claves. Sin `--model` usa un fixture local con usage proporcional a los bytes del request y contexto de 24000 tokens (ajustable con `--context-limit`, solo fixture). Registra corrección externa, tiempo, turnos, herramientas, tokens reportados, compactación, bytes originales/entregados y evidencia del estado anclado; calcula deltas emparejados por escenario y repetición en `summary.json` y `report.md`. Admite `--scenarios`, `--arms` y `--require-anchored`; sin `--out` crea `.phantom/compaction-<aleatorio>`. **Un `--out` existente se elimina y recrea.** El fixture no mide razonamiento y usage no equivale a factura; el informe conserva fallos y límites sin presuponer mejoras.
+La clave combina el contenido exacto de los archivos versionados/no ignorados con argv/cwd/timeout/minPassedTests, el scope afectado si el check se reduce, la versión de Node y la huella de `node_modules/.package-lock.json` del directorio del check y de la raíz (siguiendo symlinks; sin ese archivo, usa mtime y realpath de `node_modules`). Se guarda en `<artifacts>/check-cache`, con un máximo de 256 entradas y los últimos 16 KB (16384 caracteres) de stdout y stderr por separado; los conteos de tests se conservan íntegros. `PHANTOM_CHECK_CACHE=0` la desactiva. Otros archivos ignorados y las variables de entorno no forman parte de la clave.
 
 ## Límites de presupuesto y ampliación de una tarea detenida
 
@@ -1007,4 +815,4 @@ phantom amend ID --max-turns 300 --max-tools 1500 --max-tokens 200000 --contract
 phantom run ID --model proveedor/modelo
 ```
 
-Pendiente (no incluido): contexto compartido entre hijos y el benchmark comparativo final. No hay benchmark que compare OpenCode virgen con el harness para estos cambios; no se afirma mejora de rendimiento.
+No hay benchmark que compare OpenCode virgen con el harness para estos cambios de presupuesto; no se afirma mejora de rendimiento.

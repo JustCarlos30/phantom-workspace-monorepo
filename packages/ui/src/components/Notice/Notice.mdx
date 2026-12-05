@@ -29,7 +29,7 @@ El aviso en línea vive dentro del contenido, no flota: plano elevado neutro con
 
 ## Accesibilidad
 
-- **Rol:** `status` para `info` y `success` (anuncio cortés) y `alert` para `warning` y `danger` (anuncio inmediato). Cambia `role` si el aviso ya estaba en pantalla al cargar.
+- **Rol:** sin rol por defecto: un aviso que ya está en la página al cargar no se anuncia. Pasa `urgent` (`role="alert"`, anuncio inmediato) solo si aparece por algo que acaba de pasar y exige atención.
 - **Color:** el tono nunca se comunica solo con color: el icono cambia de forma y el título lo dice.
 - **Cerrar:** el botón tiene nombre accesible (`dismissLabel`, «Cerrar aviso» por defecto) y aro de foco de teclado.
 

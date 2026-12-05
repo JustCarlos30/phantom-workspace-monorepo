@@ -1,26 +1,19 @@
 import { type HTMLAttributes, type ReactNode, type Ref, useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../Button/Button';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
-import type { IconName } from '../Icon/icons';
 import { IconButton } from '../IconButton/IconButton';
-import styles from './Toast.module.css';
+import { TONE_ICON } from '../Notice/Notice';
+import * as styles from './Toast.css';
 
-export type ToastTone = 'info' | 'success' | 'warning' | 'danger';
-export type ToastState = 'entering' | 'visible' | 'exiting';
+export type ToastTone = NonNullable<styles.ToastVariants['tone']>;
+export type ToastState = NonNullable<styles.ToastVariants['state']>;
 
 export interface ToastAction {
   label: string;
   onPress: () => void;
 }
-
-const TONE_ICON: Record<ToastTone, IconName> = {
-  info: 'info',
-  success: 'success',
-  warning: 'warning',
-  danger: 'error',
-};
 
 export interface ToastProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
   /** El tono solo colorea el icono; el aviso sigue siendo vidrio neutro. */
@@ -31,22 +24,24 @@ export interface ToastProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'
   /** Una sola acción: deshacer, ver, reintentar. */
   action?: ToastAction;
   /** Si se pasa, el aviso lleva botón de cerrar. */
-  onClose?: () => void;
-  closeLabel?: string;
+  onDismiss?: () => void;
+  /** Nombre accesible del botón de cerrar. */
+  dismissLabel?: string;
   /** Lo fija `ToastRegion` para animar la entrada y la salida. */
   state?: ToastState;
   ref?: Ref<HTMLDivElement>;
 }
 
 /**
- * Aviso flotante: icono de color, título, texto y una acción. Presentación sola; la cola la lleva `ToastRegion`.
+ * Aviso flotante: icono de color, título, texto y una acción. Presentación sola: no lleva rol propio;
+ * lo anuncia la región viva de `ToastRegion`, que ya existe antes de que llegue el aviso.
  *
  * @status alpha
  */
-export function Toast({ tone = 'info', title, children, action, onClose, closeLabel = 'Cerrar aviso', state, className, ...rest }: ToastProps) {
+export function Toast({ tone = 'info', title, children, action, onDismiss, dismissLabel = 'Cerrar aviso', state = 'visible', className, ...rest }: ToastProps) {
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} {...rest} className={cx(styles.root, className)} data-tone={tone} data-state={state}>
-      <span className={styles.icon}><Icon name={TONE_ICON[tone]} /></span>
+    <div {...rest} className={cx(styles.toast({ tone, state }), className)} data-tone={tone} data-state={state}>
+      <span className={styles.iconSlot}><Icon name={TONE_ICON[tone]} /></span>
       <div className={styles.body}>
         <div className={styles.title}>{title}</div>
         {children != null && <div className={styles.text}>{children}</div>}
@@ -56,7 +51,11 @@ export function Toast({ tone = 'info', title, children, action, onClose, closeLa
           </div>
         )}
       </div>
-      {onClose && <IconButton icon="x" size="sm" aria-label={closeLabel} className={styles.close} onPress={onClose} />}
+      {onDismiss && (
+        <span className={styles.dismiss}>
+          <IconButton icon="x" size="xs" aria-label={dismissLabel} onPress={onDismiss} />
+        </span>
+      )}
     </div>
   );
 }
@@ -133,12 +132,6 @@ export const toastQueue = createToastQueue();
 /** API imperativa mínima: `toast({ title: 'Rama publicada', tone: 'success' })`. */
 export const toast = (options: ToastOptions) => toastQueue.add(options);
 
-/** Lee una cola y devuelve sus avisos y acciones. */
-export function useToasts(queue: ToastQueue = toastQueue) {
-  const toasts = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
-  return { toasts, add: queue.add, dismiss: queue.dismiss, clear: queue.clear };
-}
-
 /** Margen por si la animación de salida no llega a avisar (pestaña oculta, animación anulada). */
 const EXIT_FALLBACK = 600;
 
@@ -161,7 +154,7 @@ function QueuedToast({ record, queue, paused }: { record: ToastRecord; queue: To
       title={title}
       state={state}
       action={action && { label: action.label, onPress: () => { action.onPress(); queue.dismiss(id); } }}
-      onClose={() => queue.dismiss(id)}
+      onDismiss={() => queue.dismiss(id)}
       onAnimationEnd={(event) => {
         if (state === 'exiting' && event.target === event.currentTarget) queue.remove(id);
       }}
@@ -181,12 +174,14 @@ export interface ToastRegionProps extends Omit<HTMLAttributes<HTMLDivElement>, '
 
 /**
  * Región de avisos: los apila abajo a la derecha, el más nuevo al final. Va una sola vez, en la raíz de la app.
+ * Es una región viva (`aria-live="polite"`) que existe desde el montaje, vacía: así el lector de pantalla
+ * anuncia cada aviso que se inserta, cosa que un `role="status"` en el propio aviso no garantiza.
  * El contador se detiene mientras el cursor o el foco están dentro.
  *
  * @status alpha
  */
 export function ToastRegion({ queue = toastQueue, label = 'Avisos', className, ...rest }: ToastRegionProps) {
-  const { toasts } = useToasts(queue);
+  const toasts = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = (hovered || focused) && toasts.length > 0;
@@ -198,6 +193,8 @@ export function ToastRegion({ queue = toastQueue, label = 'Avisos', className, .
       {...rest}
       role="region"
       aria-label={label}
+      aria-live="polite"
+      aria-relevant="additions text"
       className={cx(styles.region, className)}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}

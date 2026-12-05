@@ -100,3 +100,31 @@ export function groupByState(sessions: readonly SidebarSession[]): SidebarGroup[
     sessions: sessions.filter((session) => stateGroupOf(session.status) === key),
   })).filter((group) => group.sessions.length > 0);
 }
+
+/** Lo que vive en el lienzo además de las sesiones. */
+export type MapKind = 'browser' | 'note' | 'editor' | 'terminal';
+
+export const MAP_KIND: Record<MapKind, { icon: IconName; label: string }> = {
+  browser: { icon: 'browser', label: 'Navegador' },
+  note: { icon: 'note', label: 'Nota' },
+  editor: { icon: 'code', label: 'Editor' },
+  terminal: { icon: 'terminal', label: 'Terminal' },
+};
+
+export interface MapItem {
+  id: string;
+  kind: MapKind;
+  title: string;
+  projectId: string;
+}
+
+export interface Provider {
+  id: string;
+  label: string;
+  /** Conectado y con sesión iniciada. */
+  connected: boolean;
+  /** Uso de la ventana más cargada, 0–100. Sin dato si no está conectado. */
+  percent?: number;
+  /** Nombre de esa ventana («5 h», «semana»). */
+  window?: string;
+}

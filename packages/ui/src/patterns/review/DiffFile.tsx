@@ -21,7 +21,7 @@ import {
   type Hunk,
   type ReviewFile,
 } from './model';
-import styles from './Review.module.css';
+import * as styles from './Review.css';
 
 export type DiffMode = 'unified' | 'split';
 

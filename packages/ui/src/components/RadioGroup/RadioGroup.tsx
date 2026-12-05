@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   Label,
   Radio as AriaRadio,
@@ -7,8 +7,9 @@ import {
   type RadioGroupProps as AriaRadioGroupProps,
   type RadioProps as AriaRadioProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
-import styles from './RadioGroup.module.css';
+import { cx } from '../../internal/cx';
+import { useLabelledParts } from '../Field/labelling';
+import * as styles from './RadioGroup.css';
 
 export type RadioGroupOrientation = 'vertical' | 'horizontal';
 
@@ -59,17 +60,15 @@ export interface RadioProps extends Omit<AriaRadioProps, 'className' | 'style' |
  * @status alpha
  */
 export function Radio({ description, className, children, ...rest }: RadioProps) {
-  const id = useId();
-  const labelId = `${id}-label`;
-  const descriptionId = description != null ? `${id}-description` : undefined;
+  const { labelId, descriptionId, ...aria } = useLabelledParts({
+    hasLabel: true,
+    hasDescription: description != null,
+    labelledBy: rest['aria-labelledby'],
+    describedBy: rest['aria-describedby'],
+  });
 
   return (
-    <AriaRadio
-      {...rest}
-      className={cx(styles.radio, className)}
-      aria-labelledby={rest['aria-labelledby'] ?? (descriptionId ? labelId : undefined)}
-      aria-describedby={[rest['aria-describedby'], descriptionId].filter(Boolean).join(' ') || undefined}
-    >
+    <AriaRadio {...rest} {...aria} className={cx(styles.radio, className)}>
       <span className={styles.slot}>
         <span className={styles.circle}>
           <span className={styles.dot} />

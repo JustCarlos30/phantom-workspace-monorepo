@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef, type RefObject } from 'react';
-import styles from './PerfOverlay.module.css';
+import * as styles from './PerfOverlay.css';
 import type { CameraController } from './engine/useCamera';
 
 export interface PerfStats {
