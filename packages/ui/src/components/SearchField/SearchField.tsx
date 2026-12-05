@@ -1,19 +1,19 @@
 import type { ReactNode, Ref } from 'react';
 import { Input, SearchField as AriaSearchField, type SearchFieldProps as AriaSearchFieldProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import {
   Field,
   FieldFrame,
   FieldIcon,
-  fieldStyles,
   type FieldErrorMessage,
   type FieldShape,
   type FieldSize,
   type FieldVariant,
 } from '../Field/Field';
+import { fieldInput, fieldRoot } from '../Field/Field.css';
 import { IconButton } from '../IconButton/IconButton';
 import { Kbd } from '../Kbd/Kbd';
-import styles from './SearchField.module.css';
+import * as styles from './SearchField.css';
 
 export type SearchFieldSize = FieldSize;
 export type SearchFieldShape = FieldShape;
@@ -61,13 +61,19 @@ export function SearchField({
   const named = label != null || rest['aria-label'] != null || rest['aria-labelledby'] != null;
 
   return (
-    <AriaSearchField {...rest} {...(named ? null : { 'aria-label': 'Buscar' })} className={cx(fieldStyles.root, styles.root, className)}>
+    <AriaSearchField {...rest} {...(named ? null : { 'aria-label': 'Buscar' })} className={cx(fieldRoot, styles.root, className)}>
       <Field label={label} description={description} errorMessage={errorMessage}>
         <FieldFrame size={size} shape={shape} variant={variant} isDisabled={rest.isDisabled} className={styles.frame}>
           <FieldIcon name="search" />
-          <Input ref={inputRef} className={cx(fieldStyles.input, styles.input)} placeholder={placeholder} />
+          <Input ref={inputRef} className={cx(fieldInput, styles.input)} placeholder={placeholder} />
           {shortcut && <Kbd variant="plain" className={styles.shortcut}>{shortcut}</Kbd>}
-          <IconButton icon="x" size="sm" aria-label="Limpiar búsqueda" className={styles.clear} />
+          <IconButton
+            icon="x"
+            size="xs"
+            shape={shape}
+            aria-label="Limpiar búsqueda"
+            className={styles.clear}
+          />
         </FieldFrame>
       </Field>
     </AriaSearchField>

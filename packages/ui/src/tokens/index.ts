@@ -6,6 +6,7 @@
  * - `vars`: referencias tipadas para `.css.ts` (`vars.ink2` → `'var(--ph-ink-2)'`).
  */
 import { mono, sans, userAxes } from './axes.ts';
+import { canvas, canvasAmbient, canvasByTheme } from './canvas.ts';
 import { color, colorAmbient, colorByTheme, colorRoles } from './color.ts';
 import { cssVar, type Category, type Group, type Scope, type Status, type ThemedGroup } from './define.ts';
 import { layer } from './layer.ts';
@@ -18,13 +19,14 @@ import { typographyRoles } from './typography.ts';
 export * from './axes.ts';
 export * from './define.ts';
 
-export const themedGroups = [colorByTheme, materialByTheme] as const;
+export const themedGroups = [colorByTheme, materialByTheme, canvasByTheme] as const;
 
 export const groups = [
   colorRoles,
   materialRoles,
   colorAmbient,
   materialAmbient,
+  canvasAmbient,
   typographyRoles,
   color,
   material,
@@ -32,17 +34,19 @@ export const groups = [
   shape,
   motion,
   layer,
+  canvas,
 ] as const;
 
 type TokensOf<G> = G extends { tokens: infer T } ? keyof T & string : never;
-type AxisTokens<A> = A extends { options: Record<string, infer O> } ? keyof O & string : never;
 
 /** Nombre de cualquier token, sin prefijo: `'ink-2'`, `'radius-control'`… */
 export type TokenName =
   | TokensOf<(typeof themedGroups)[number]>
   | TokensOf<(typeof groups)[number]>
-  | AxisTokens<typeof sans>
-  | AxisTokens<typeof mono>;
+  /** Familias: las definen los ejes `sans` y `mono`. */
+  | 'font-sans'
+  | 'font-display'
+  | 'font-mono';
 
 type Camel<S extends string> = S extends `${infer H}-${infer T}` ? `${H}${Capitalize<Camel<T>>}` : S;
 

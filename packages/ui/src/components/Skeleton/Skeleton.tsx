@@ -1,8 +1,8 @@
 import type { CSSProperties, HTMLAttributes, Ref } from 'react';
-import { cx } from '../cx';
-import styles from './Skeleton.module.css';
+import { cx } from '../../internal/cx';
+import { skeleton, type SkeletonVariants, stack } from './Skeleton.css';
 
-export type SkeletonShape = 'line' | 'block' | 'circle';
+export type SkeletonShape = NonNullable<SkeletonVariants['shape']>;
 
 export interface SkeletonProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   /** `line`: una línea de texto. `block`: una caja (tarjeta, miniatura, terminal). `circle`: avatar o icono. */
@@ -29,13 +29,22 @@ export function Skeleton({ shape = 'line', width, height, lines = 1, className, 
 
   if (shape === 'line' && lines > 1) {
     return (
-      <span {...rest} className={cx(styles.stack, className)} style={width != null ? { ...style, width } : style} aria-hidden="true">
-        {Array.from({ length: lines }, (_, i) => (
-          <span key={i} className={styles.root} data-shape="line" data-last={i === lines - 1 ? '' : undefined} style={height != null ? { height } : undefined} />
-        ))}
+      <span {...rest} className={cx(stack, className)} style={width != null ? { ...style, width } : style} aria-hidden="true">
+        {Array.from({ length: lines }, (_, i) => {
+          const last = i === lines - 1;
+          return (
+            <span
+              key={i}
+              className={skeleton({ shape: 'line', last })}
+              data-shape="line"
+              data-last={last ? '' : undefined}
+              style={height != null ? { height } : undefined}
+            />
+          );
+        })}
       </span>
     );
   }
 
-  return <span {...rest} className={cx(styles.root, className)} data-shape={shape} style={size} aria-hidden="true" />;
+  return <span {...rest} className={cx(skeleton({ shape }), className)} data-shape={shape} style={size} aria-hidden="true" />;
 }

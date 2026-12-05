@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
-import type { ComponentProps } from 'react';
+import { type ComponentProps, memo } from 'react';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { Spinner } from '../../components/Spinner/Spinner';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
-import './canvas.tokens.css';
-import styles from './TaskNode.module.css';
+import { formatTokens } from '../session/model';
+import * as styles from './TaskNode.css';
 import {
   CANVAS_CHECK_LABEL,
   CANVAS_LANE_LABEL,
@@ -51,8 +51,6 @@ export function TaskMark({ status, size = 'md' }: TaskMarkProps) {
   return <StatusDot status={key} live data-size={size} className={styles.mark} />;
 }
 
-const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-
 /** Caracteres mono que caben en una línea del scope. */
 const PATH_CHARS = 34;
 
@@ -72,7 +70,7 @@ export function shortenPath(path: string, max = PATH_CHARS): string {
  *
  * Estado: alpha.
  */
-export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeProps) {
+export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeProps) {
   const total = task.checks.length;
   const passedCount = task.checks.filter((check) => check.state === 'passed').length;
   const hasFailed = task.checks.some((check) => check.state === 'failed');
@@ -171,7 +169,7 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
                   <li key={check.name} className={styles.check}>
                     <span className={styles.glyph} data-state={check.state}>
                       {check.state === 'running' ? (
-                        <Spinner size="sm" className={styles.spin} />
+                        <Spinner size="sm" />
                       ) : (
                         <Icon name={CHECK_ICON[check.state]} size="sm" />
                       )}
@@ -187,4 +185,4 @@ export function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeP
       ) : null}
     </div>
   );
-}
+});

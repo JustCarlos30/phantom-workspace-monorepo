@@ -44,6 +44,8 @@ const preview: Preview = {
           'Foundations',
           [
             'Introducción',
+            'Tokens',
+            'Temas',
             'Color',
             ['Principios', 'Contrato de uso', 'Neutros y fondos', 'Colores de sistema', 'Ambiente', 'Estados', 'Alertas', 'Terminal'],
             'Material',

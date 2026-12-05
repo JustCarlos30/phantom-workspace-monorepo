@@ -1,13 +1,13 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import styles from './EmptyState.module.css';
+import * as styles from './EmptyState.css';
 
-export type EmptyStateSize = 'compact' | 'panel';
+export type EmptyStateSize = NonNullable<styles.EmptyStateVariants['size']>;
 
 export interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
-  /** `panel`: llena un panel o una vista, con el icono en una ficha. `compact`: dentro de una lista o barra lateral. */
+  /** `md`: llena un panel o una vista, con el icono en una ficha. `sm`: dentro de una lista o barra lateral. */
   size?: EmptyStateSize;
   /** Icono neutro que nombra lo que falta. */
   icon?: IconName;
@@ -27,18 +27,18 @@ export interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 't
  *
  * @status alpha
  */
-export function EmptyState({ size = 'panel', icon, title, children, actions, headingLevel = 3, className, ...rest }: EmptyStateProps) {
+export function EmptyState({ size = 'md', icon, title, children, actions, headingLevel = 3, className, ...rest }: EmptyStateProps) {
   const Heading = `h${headingLevel}` as const;
   return (
-    <div {...rest} className={cx(styles.root, className)} data-size={size}>
+    <div {...rest} className={cx(styles.root({ size }), className)} data-size={size}>
       {icon && (
-        <span className={styles.mark}>
-          <Icon name={icon} size={size === 'panel' ? 'lg' : 'md'} />
+        <span className={styles.mark({ size })}>
+          <Icon name={icon} size={size === 'md' ? 'lg' : 'md'} />
         </span>
       )}
-      <div className={styles.copy}>
-        <Heading className={styles.title}>{title}</Heading>
-        {children != null && <p className={styles.text}>{children}</p>}
+      <div className={styles.copy({ size })}>
+        <Heading className={styles.title({ size })}>{title}</Heading>
+        {children != null && <p className={styles.text({ size })}>{children}</p>}
       </div>
       {actions != null && <div className={styles.actions}>{actions}</div>}
     </div>

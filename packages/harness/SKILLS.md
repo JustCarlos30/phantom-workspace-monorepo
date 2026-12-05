@@ -185,6 +185,8 @@ ni deduplicación universal de todo el historial de OpenCode.
 La pareja diagnóstica de `.phantom/context-delivery-sMGCAy/` eliminó cuatro
 relecturas de procedimientos manteniendo 22/22 checks externos. El coste total
 reportado quedó próximo y la caché cambió; no acredita ahorro monetario general.
+Ese recibo, como los de demos citados más abajo, se generó en el checkout
+independiente previo al monorepo y no está en este `.phantom/`.
 
 ### Declarar una acción
 
@@ -223,7 +225,8 @@ catálogo. Su ejecución coordinada sigue el carril de coordinación de Phantom.
 
 ## 3. Consultar cuando la necesidad aparece durante el trabajo
 
-Si el catálogo tiene entradas visibles, OpenCode recibe tres herramientas:
+Si el catálogo tiene entradas visibles, el motor gestionado (OpenCode o Claude
+Code) recibe tres herramientas; Claude Code las ve como `mcp__phantom__skills_*`:
 
 | Herramienta | Resultado |
 |---|---|
@@ -237,7 +240,7 @@ se expresan en el contrato: todavía no hay un clasificador automático de toda
 la intención de la conversación ni un scheduler de pasos.
 
 El MCP es un endpoint local autenticado y efímero del controlador, configurado
-por Phantom en su OpenCode gestionado. Las llamadas se correlacionan con la
+por Phantom en el motor que gestiona. Las llamadas se correlacionan con la
 autorización del guard y consumen el presupuesto de herramientas. Los comandos
 de publicación y retirada pertenecen a la CLI del operador.
 
@@ -319,4 +322,5 @@ conservó los archivos protegidos y registró ambas referencias y sus hashes.
 Evidencia: `.phantom/skills-demo-I9JGto/summary.json` y su directorio de artefactos.
 La demo de precarga determinista también completó el recorrido:
 `.phantom/skills-demo-UHBIK5/summary.json`. Son comprobaciones funcionales del
-runtime integrado, no una nueva comparación de rendimiento.
+runtime integrado, no una nueva comparación de rendimiento. Ambos recibos
+quedaron en el checkout independiente previo al monorepo.

@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Input, TextField as AriaTextField } from 'react-aria-components';
 import { Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
-import { Field, FieldFrame, FieldIcon, fieldStyles } from './Field';
+import { Field, FieldFrame, FieldIcon } from './Field';
+import { fieldInput, fieldRoot } from './Field.css';
 
 const grid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(13rem, 1fr))', gap: '1.25rem', alignItems: 'start' };
 
@@ -16,19 +17,19 @@ export function FieldSpecimen() {
       <Section id="field-anatomia" title="Anatomía" lede="Etiqueta, marco, ayuda y error, siempre en ese orden. El marco es un plano hundido con borde fino; dentro van el icono, el control y lo que acompañe al final.">
         <ThemePair>
           <FieldGrid>
-            <AriaTextField className={fieldStyles.root} defaultValue="~/proyectos/phantom">
+            <AriaTextField className={fieldRoot} defaultValue="~/proyectos/phantom">
               <Field label="Directorio de trabajo" description="Ruta absoluta donde arranca la terminal.">
                 <FieldFrame mono>
                   <FieldIcon name="folder" />
-                  <Input className={fieldStyles.input} />
+                  <Input className={fieldInput} />
                 </FieldFrame>
               </Field>
             </AriaTextField>
-            <AriaTextField className={fieldStyles.root} defaultValue="~/proyectos/fantom" isInvalid>
+            <AriaTextField className={fieldRoot} defaultValue="~/proyectos/fantom" isInvalid>
               <Field label="Directorio de trabajo" errorMessage="La ruta no existe en este equipo.">
                 <FieldFrame mono>
                   <FieldIcon name="folder" />
-                  <Input className={fieldStyles.input} />
+                  <Input className={fieldInput} />
                 </FieldFrame>
               </Field>
             </AriaTextField>
@@ -40,20 +41,20 @@ export function FieldSpecimen() {
         <ThemePair>
           <FieldGrid>
             {(['sm', 'md', 'lg'] as const).map((size) => (
-              <AriaTextField key={size} className={fieldStyles.root} defaultValue="main">
+              <AriaTextField key={size} className={fieldRoot} defaultValue="main">
                 <Field label={`size ${size}`}>
                   <FieldFrame size={size} mono>
                     <FieldIcon name="branch" />
-                    <Input className={fieldStyles.input} />
+                    <Input className={fieldInput} />
                   </FieldFrame>
                 </Field>
               </AriaTextField>
             ))}
-            <AriaTextField className={fieldStyles.root}>
+            <AriaTextField className={fieldRoot}>
               <Field label="shape pill">
                 <FieldFrame shape="pill">
                   <FieldIcon name="user" />
-                  <Input className={fieldStyles.input} placeholder="Asignar a…" />
+                  <Input className={fieldInput} placeholder="Asignar a…" />
                 </FieldFrame>
               </Field>
             </AriaTextField>
@@ -64,18 +65,18 @@ export function FieldSpecimen() {
       <Section id="field-estados" title="Estados" lede="Deshabilitado pierde la tinta, también en etiqueta y ayuda. Solo lectura deja de ser un hueco: pierde el fondo hundido y conserva el borde.">
         <ThemePair>
           <FieldGrid>
-            <AriaTextField className={fieldStyles.root} defaultValue="Sesión archivada" isDisabled>
+            <AriaTextField className={fieldRoot} defaultValue="Sesión archivada" isDisabled>
               <Field label="isDisabled" description="Las sesiones archivadas no se renombran.">
                 <FieldFrame isDisabled>
-                  <Input className={fieldStyles.input} />
+                  <Input className={fieldInput} />
                 </FieldFrame>
               </Field>
             </AriaTextField>
-            <AriaTextField className={fieldStyles.root} defaultValue="phantom/terminal-8a588e2d" isReadOnly>
+            <AriaTextField className={fieldRoot} defaultValue="phantom/terminal-8a588e2d" isReadOnly>
               <Field label="isReadOnly" description="La rama la crea Phantom.">
                 <FieldFrame mono>
                   <FieldIcon name="lock" />
-                  <Input className={fieldStyles.input} />
+                  <Input className={fieldInput} />
                 </FieldFrame>
               </Field>
             </AriaTextField>
@@ -88,10 +89,10 @@ export function FieldSpecimen() {
 
 function Mini({ label, description, errorMessage, value }: { label?: string; description?: string; errorMessage?: string; value?: string }) {
   return (
-    <AriaTextField className={fieldStyles.root} style={{ width: '14rem' }} defaultValue={value} isInvalid={errorMessage != null} aria-label={label ? undefined : 'Rama'}>
+    <AriaTextField className={fieldRoot} style={{ width: '14rem' }} defaultValue={value} isInvalid={errorMessage != null} aria-label={label ? undefined : 'Rama'}>
       <Field label={label} description={description} errorMessage={errorMessage}>
         <FieldFrame mono>
-          <Input className={fieldStyles.input} placeholder={label ? undefined : 'Rama'} />
+          <Input className={fieldInput} placeholder={label ? undefined : 'Rama'} />
         </FieldFrame>
       </Field>
     </AriaTextField>

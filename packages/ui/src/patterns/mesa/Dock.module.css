@@ -1,8 +1,0 @@
-/* Las herramientas, en fila, con el aire de la barra superior: relleno de barra y separación en línea. */
-.root {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ph-gap-inline);
-  padding: var(--ph-inset-sidebar);
-}

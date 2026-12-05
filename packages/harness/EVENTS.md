@@ -83,7 +83,9 @@ def. 100). Resultado:
 
 ### `events/stream`
 
-Petición larga sobre stdio. Orden de mensajes:
+Petición larga. Funciona sobre stdio (`phantom mcp`) y sobre HTTP (`phantom mcp --http`,
+un servidor por instancia, solo loopback y con token Bearer). Por HTTP la respuesta
+pasa a SSE en cuanto el servidor emite la primera notificación. Orden de mensajes:
 
 1. `notifications/events/active` `{ cursor, truncated, heartbeatMs, _meta }`.
 2. `notifications/events/event` `{ eventId, name, timestamp, data, cursor, _meta }` por evento.
@@ -183,7 +185,7 @@ virgen. Los resultados son sintéticos y solo cubren lo observado.
 
 ## Límites
 
-- Extensión Beta; sin webhook; solo stdio.
+- Extensión Beta; sin webhook; transporte stdio o HTTP/SSE local.
 - El estado entre procesos depende de un SQLite local compartido.
 - `integration` nunca se registra; la aceptación refleja el cierre del harness,
   no una revisión humana.

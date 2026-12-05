@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../Button/Button';
 import { Backdrop } from '../docs/Specimen';
-import { Popover, PopoverSurface } from './Popover';
+import { Popover } from './Popover';
+import { PopoverSurface } from './Popover.specimen';
 import { SessionDetail } from './Popover.docs';
 
 const PLACEMENTS = ['bottom start', 'bottom', 'bottom end', 'top start', 'top', 'top end', 'left', 'right'] as const;

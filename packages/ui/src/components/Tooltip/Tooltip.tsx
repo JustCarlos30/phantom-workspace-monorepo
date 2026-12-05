@@ -1,22 +1,30 @@
-import type { HTMLAttributes, ReactElement, ReactNode, Ref } from 'react';
+import type { ReactElement, ReactNode, Ref } from 'react';
 import {
   Tooltip as AriaTooltip,
   type TooltipProps as AriaTooltipProps,
   TooltipTrigger,
   type TooltipTriggerComponentProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Kbd } from '../Kbd/Kbd';
 import { FLOAT_OFFSET } from '../Popover/Popover';
-import styles from './Tooltip.module.css';
+import { text, tooltip, type TooltipVariants } from './Tooltip.css';
+
+export type TooltipTone = NonNullable<TooltipVariants['tone']>;
+
+/** Espera antes de abrir, en ms: lo justo para no saltar al cruzar la barra con el cursor. */
+export const TOOLTIP_DELAY = 600;
+/** Espera antes de cerrar, en ms: deja pasar de un control al vecino sin parpadeo. */
+export const TOOLTIP_CLOSE_DELAY = 100;
 
 /* React Aria fija un z-index en línea al colocar lo flotante; el del sistema entra por la misma vía. */
 const STACK = { zIndex: 'var(--ph-z-tooltip)' };
 
-function Content({ content, shortcut }: { content: ReactNode; shortcut?: string }) {
+/** Texto y atajo. Lo comparten el tooltip y su espécimen fijo. */
+export function TooltipContent({ content, shortcut }: { content: ReactNode; shortcut?: string }) {
   return (
     <>
-      <span className={styles.text}>{content}</span>
+      <span className={text}>{content}</span>
       {shortcut && <Kbd variant="plain" size="sm">{shortcut}</Kbd>}
     </>
   );
@@ -30,7 +38,7 @@ export interface TooltipProps
   /** Atajo de teclado, a la derecha del texto. */
   shortcut?: string;
   /** Tono del material: neutro, o el índigo de Titi cuando nombra un control de Phantom. */
-  tone?: 'neutral' | 'titi';
+  tone?: TooltipTone;
   /** El control al que acompaña. Debe poder recibir foco (`Button`, `IconButton`…). */
   children: ReactElement;
   className?: string;
@@ -50,8 +58,8 @@ export function Tooltip({
   className,
   placement = 'top',
   offset = FLOAT_OFFSET,
-  delay = 600,
-  closeDelay = 100,
+  delay = TOOLTIP_DELAY,
+  closeDelay = TOOLTIP_CLOSE_DELAY,
   isOpen,
   defaultOpen,
   onOpenChange,
@@ -71,24 +79,9 @@ export function Tooltip({
     >
       {children}
       {/* Oscuro en los dos temas: el fondo es `--ph-tooltip-bg` y el tema local hace que tinta y borde salgan del oscuro. */}
-      <AriaTooltip {...rest} placement={placement} offset={offset} className={cx(styles.root, className)} style={STACK} data-theme="dark" data-satin={tone}>
-        <Content content={content} shortcut={shortcut} />
+      <AriaTooltip {...rest} placement={placement} offset={offset} className={cx(tooltip({ tone }), className)} style={STACK} data-theme="dark" data-satin={tone}>
+        <TooltipContent content={content} shortcut={shortcut} />
       </AriaTooltip>
     </TooltipTrigger>
-  );
-}
-
-export interface TooltipBubbleProps extends Omit<HTMLAttributes<HTMLDivElement>, 'content'> {
-  content: ReactNode;
-  shortcut?: string;
-  ref?: Ref<HTMLDivElement>;
-}
-
-/** La misma etiqueta, fija en la página y sin comportamiento: para especímenes y maquetas. */
-export function TooltipBubble({ content, shortcut, className, ...rest }: TooltipBubbleProps) {
-  return (
-    <div {...rest} className={cx(styles.root, className)} data-theme="dark">
-      <Content content={content} shortcut={shortcut} />
-    </div>
   );
 }

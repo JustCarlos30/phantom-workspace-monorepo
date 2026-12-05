@@ -7,6 +7,8 @@ const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;',
 /** La ficha como marcado estático: el mismo `TaskDocument` de la hoja, con su título de página. */
 export const taskMarkup = (task: TaskRecord) => renderToStaticMarkup(<TaskDocument task={task} level={1} />);
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** Las clases que usa un marcado. */
 function classesOf(markup: string): Set<string> {
   const found = new Set<string>();
@@ -22,12 +24,15 @@ const isTokenRule = (rule: CSSStyleRule) =>
 
 /**
  * El CSS que necesita un marcado, sacado de las hojas cargadas en la página: las reglas de tokens (`--ph-*`
- * en `:root` y `[data-theme]`), las que nombran alguna de sus clases (CSS Modules incluidos, con su nombre ya
- * resuelto) y las animaciones que estas usan. Las fuentes no se incrustan: el `.html` cae en las del sistema.
+ * en `:root` y `[data-theme]`), las que nombran alguna de sus clases y las animaciones que estas usan.
+ * Las clases son las que genera vanilla-extract (`TaskSheet_doc__1a2b3c` en desarrollo, un hash corto en
+ * producción): se buscan por su nombre literal en el selector, así que valen igual las reglas de `style()`
+ * que los `globalStyle` que las citan (`.a > summary`, `details[open] .b`). Los keyframes también llevan
+ * nombre generado y se encuentran igual. Las fuentes no se incrustan: el `.html` cae en las del sistema.
  */
 export function collectCss(markup: string, sheets: Iterable<CSSStyleSheet> = typeof document === 'undefined' ? [] : document.styleSheets): string {
   const classes = [...classesOf(markup)];
-  const patterns = classes.map((name) => new RegExp(`\\.${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`));
+  const patterns = classes.map((name) => new RegExp(`\\.${escapeRegExp(name)}(?![\\w-])`));
   const named = (selector: string) => patterns.some((pattern) => pattern.test(selector));
   const out: string[] = [];
   const keyframes = new Map<string, string>();
@@ -57,7 +62,7 @@ export function collectCss(markup: string, sheets: Iterable<CSSStyleSheet> = typ
     out.push(...walk(rules));
   }
   const css = out.join('\n');
-  const animations = [...keyframes].filter(([name]) => new RegExp(`(animation(-name)?:[^;]*\\b${name}\\b)`).test(css)).map(([, text]) => text);
+  const animations = [...keyframes].filter(([name]) => new RegExp(`(animation(-name)?:[^;]*(?<![\\w-])${escapeRegExp(name)}(?![\\w-]))`).test(css)).map(([, text]) => text);
   return [css, ...animations].join('\n');
 }
 
@@ -97,13 +102,46 @@ ${taskMarkup(task)}
 `;
 }
 
-/** Descarga el `.html` de la ficha (navegador). */
-export function downloadTaskHtml(task: TaskRecord, theme?: 'dark' | 'light') {
-  const html = taskHtml(task, { css: collectCss(taskMarkup(task)), theme: theme ?? (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark') });
+/** Margen antes de soltar la URL del blob: revocarla en el mismo tick puede cortar la descarga. */
+const REVOKE_AFTER_MS = 10_000;
+
+export interface DownloadTaskHtmlOptions {
+  /** Tema del `.html`. Por defecto, el del elemento origen (ver `themeOf`). */
+  theme?: 'dark' | 'light';
+  /** Elemento desde el que se exporta (p. ej. el botón): su tema manda sobre el de `<html>`. */
+  source?: Element | null;
+}
+
+/**
+ * Tema efectivo de un elemento: el `data-theme` de su ancestro más cercano que lo tenga (él incluido),
+ * y si no hay ninguno, el de `<html>`. Un panel puede fijar su propio tema dentro de la ventana; la
+ * exportación debe salir como se ve ahí. Todo lo que no sea `light` cuenta como `dark`.
+ */
+export function themeOf(source?: Element | null): 'dark' | 'light' {
+  const value = source?.closest('[data-theme]')?.getAttribute('data-theme') ?? document.documentElement.dataset.theme;
+  return value === 'light' ? 'light' : 'dark';
+}
+
+/**
+ * Descarga el `.html` de la ficha (navegador). Devuelve una limpieza que revoca la URL del blob ya
+ * (y cancela el temporizador que lo haría solo): quien la llame desde un componente la ejecuta al
+ * desmontarse. Si nadie la llama, la URL se revoca sola pasados `REVOKE_AFTER_MS`.
+ */
+export function downloadTaskHtml(task: TaskRecord, { theme, source }: DownloadTaskHtmlOptions = {}): () => void {
+  const html = taskHtml(task, { css: collectCss(taskMarkup(task)), theme: theme ?? themeOf(source) });
   const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = `ficha-${shortId(task.id)}.html`;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
+    timer = undefined;
+    URL.revokeObjectURL(url);
+  }, REVOKE_AFTER_MS);
+  return () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    URL.revokeObjectURL(url);
+  };
 }

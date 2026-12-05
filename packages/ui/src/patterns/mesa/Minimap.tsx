@@ -1,10 +1,26 @@
-import { useEffect, useId, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type Ref, type RefObject } from 'react';
+import { assignInlineVars, setElementVars } from '@vanilla-extract/dynamic';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type PointerEvent,
+  type Ref,
+  type RefObject,
+} from 'react';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import type { CanvasHandle } from '../canvas/Canvas';
 import type { Rect } from '../canvas/engine/camera';
 import type { SidebarAmbient } from './model';
-import styles from './Minimap.module.css';
+import { plural } from './format';
+import * as css from './Minimap.css';
 
 /** `session`: una sesión de agente o terminal. `object`: lo demás que vive en el lienzo (navegador, nota…). */
 export type MinimapKind = 'session' | 'object';
@@ -23,10 +39,21 @@ export interface MinimapItem extends Rect, MinimapMeta {
   id: string;
 }
 
+/** La vista del lienzo, en vivo: avisa en cada fotograma que la cambia y devuelve cómo desuscribirse. */
+export type MinimapViewSource = (listener: (view: Rect) => void) => () => void;
+
 export interface MinimapProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onKeyDown' | 'onPointerDown'> {
   items: readonly MinimapItem[];
-  /** Parte del plano que se ve ahora. Sin ella (el lienzo aún no midió), no se pinta el marco. */
-  view: Rect | null;
+  /**
+   * Parte del plano que se ve, fija (stories, pruebas). Sin ella ni `subscribeView` (el lienzo aún no
+   * midió), no se pinta el marco.
+   */
+  view?: Rect | null;
+  /**
+   * Vista en vivo. El marco se escribe por DOM en cada fotograma, sin re-renderizar el minimapa ni a quien
+   * lo monta (ADR 0010 §7). Gana a `view`.
+   */
+  subscribeView?: MinimapViewSource;
   /** Centra la vista en un punto del plano: al pulsar en vacío, al arrastrar y con las flechas. */
   onNavigate: (x: number, y: number) => void;
   /** Pulsar una pieza: vuela a ella. Sin él, también centra. */
@@ -76,16 +103,13 @@ function frameOf(items: readonly Rect[], view: Rect | null): Rect {
   };
 }
 
-const pct = (value: number) => `${(value * 100).toFixed(3)}%`;
-
 /** Resumen para el lector de pantalla: qué hay y qué te necesita, por su nombre. */
 function summaryOf(items: readonly MinimapItem[]) {
   const sessions = items.filter((item) => item.kind === 'session').length;
   const objects = items.length - sessions;
-  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const needs = items.filter((item) => item.status === 'attention' || item.status === 'error').map((item) => item.label);
   const working = items.filter((item) => item.status === 'working').length;
-  const parts = [`${count(sessions, 'sesión', 'sesiones')} y ${count(objects, 'objeto', 'objetos')}`];
+  const parts = [`${plural(sessions, 'sesión', 'sesiones')} y ${plural(objects, 'objeto', 'objetos')}`];
   if (needs.length > 0) parts.push(`te necesita${needs.length > 1 ? 'n' : ''}: ${needs.join(', ')}`);
   if (working > 0) parts.push(`${working} trabajando`);
   return parts.join('; ');
@@ -99,14 +123,46 @@ function summaryOf(items: readonly MinimapItem[]) {
  *
  * @status alpha
  */
-export function Minimap({ items, view, onNavigate, onActivate, name, className, ref, ...rest }: MinimapProps) {
-  const frame = useMemo(() => frameOf(items, view), [items, view]);
+export function Minimap({ items, view, subscribeView, onNavigate, onActivate, name, className, ref, ...rest }: MinimapProps) {
   const surface = useRef<HTMLDivElement>(null);
+  const viewBox = useRef<HTMLSpanElement>(null);
   const dragging = useRef<{ id: number; moved: boolean; item: string | null } | null>(null);
+  /* Lo último que se pintó, para el puntero y las flechas: se lee al vuelo, no se renderiza. */
+  const latest = useRef<{ view: Rect | null; frame: Rect }>({ view: null, frame: frameOf(items, null) });
   const hintId = useId();
+
+  /* Encuadre y marco por DOM: variables en la superficie y el CSS coloca cada pieza. */
+  const paint = useEffectEvent((next: Rect | null) => {
+    const frame = frameOf(items, next);
+    latest.current = { view: next, frame };
+    const el = surface.current;
+    if (!el) return;
+    setElementVars(el, {
+      [css.frameX]: String(frame.x),
+      [css.frameY]: String(frame.y),
+      [css.frameW]: String(frame.width),
+      [css.frameH]: String(frame.height),
+      ...(next && {
+        [css.viewX]: String(next.x),
+        [css.viewY]: String(next.y),
+        [css.viewW]: String(next.width),
+        [css.viewH]: String(next.height),
+      }),
+    });
+    viewBox.current?.toggleAttribute('data-ready', next !== null);
+  });
+
+  /* Antes de pintar: al montar y cada vez que cambian las piezas, con la última vista conocida. */
+  useLayoutEffect(() => {
+    paint(subscribeView ? latest.current.view : (view ?? null));
+  }, [items, view, subscribeView]);
+
+  /* En vivo: un fotograma de pan solo escribe variables, nunca un estado de React. */
+  useEffect(() => subscribeView?.((next) => paint(next)), [subscribeView]);
 
   const toWorld = (event: PointerEvent<HTMLDivElement>) => {
     const box = surface.current!.getBoundingClientRect();
+    const { frame } = latest.current;
     return {
       x: frame.x + ((event.clientX - box.left) / box.width) * frame.width,
       y: frame.y + ((event.clientY - box.top) / box.height) * frame.height,
@@ -142,23 +198,17 @@ export function Minimap({ items, view, onNavigate, onActivate, name, className, 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
     const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
-    if ((dx === 0 && dy === 0) || !view) return;
+    const { view: current, frame } = latest.current;
+    if ((dx === 0 && dy === 0) || !current) return;
     event.preventDefault();
-    onNavigate(view.x + view.width / 2 + dx * frame.width * KEY_STEP, view.y + view.height / 2 + dy * frame.height * KEY_STEP);
+    onNavigate(current.x + current.width / 2 + dx * frame.width * KEY_STEP, current.y + current.height / 2 + dy * frame.height * KEY_STEP);
   };
-
-  const place = (rect: Rect) => ({
-    left: pct((rect.x - frame.x) / frame.width),
-    top: pct((rect.y - frame.y) / frame.height),
-    width: pct(rect.width / frame.width),
-    height: pct(rect.height / frame.height),
-  });
 
   return (
     <div
       {...rest}
       ref={ref}
-      className={cx(styles.root, className)}
+      className={cx(css.root, className)}
       role="group"
       aria-roledescription="minimapa"
       aria-label={`${name ? `Minimapa de ${name}` : 'Minimapa'}: ${summaryOf(items)}`}
@@ -166,12 +216,12 @@ export function Minimap({ items, view, onNavigate, onActivate, name, className, 
       tabIndex={0}
       onKeyDown={onKeyDown}
     >
-      <span id={hintId} className={styles.hint}>
+      <span id={hintId} className={css.hint}>
         Las flechas mueven la vista; pulsa en el mapa para ir a ese punto.
       </span>
       <div
         ref={surface}
-        className={styles.surface}
+        className={css.surface}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -180,43 +230,49 @@ export function Minimap({ items, view, onNavigate, onActivate, name, className, 
         {items.map((item) => (
           <span
             key={item.id}
-            className={styles.item}
+            className={cx(css.item, css.itemTone[item.tone])}
             data-kind={item.kind}
-            data-tone={item.tone}
             data-minimap-id={item.id}
-            style={place(item)}
+            style={assignInlineVars({
+              [css.itemX]: String(item.x),
+              [css.itemY]: String(item.y),
+              [css.itemW]: String(item.width),
+              [css.itemH]: String(item.height),
+            })}
           >
-            {item.status && LOUD.has(item.status) && <StatusDot status={item.status} className={styles.dot} />}
+            {item.status && LOUD.has(item.status) && <StatusDot status={item.status} className={css.dot} />}
           </span>
         ))}
-        {view && <span className={styles.view} style={place(view)} aria-hidden="true" />}
+        <span ref={viewBox} className={css.view} aria-hidden="true" />
       </div>
     </div>
   );
 }
 
 /**
- * Conecta un minimapa con un `Canvas`: lee las cajas del plano, sigue la vista en cada fotograma y devuelve
- * las props del `Minimap`. `meta` dice qué es cada pieza por su id; lo que no está en `meta` no sale.
+ * Conecta un minimapa con un `Canvas`: lee las cajas del plano y devuelve las props del `Minimap`, con la
+ * vista en vivo (`subscribeView`). `meta` dice qué es cada pieza por su id; lo que no está en `meta` no sale.
+ *
+ * Quien lo usa (la mesa entera) no re-renderiza con la cámara: la vista va por DOM dentro de `Minimap`, y
+ * este hook solo pone estado cuando cambia la lista de cajas del lienzo (`getNodes()` devuelve la misma
+ * referencia mientras no cambie la distribución).
  */
 export function useCanvasMinimap(
   canvas: RefObject<CanvasHandle | null>,
   meta: ReadonlyMap<string, MinimapMeta>,
-): Pick<MinimapProps, 'items' | 'view' | 'onNavigate' | 'onActivate'> {
-  const [view, setView] = useState<Rect | null>(null);
+): Pick<MinimapProps, 'items' | 'subscribeView' | 'onNavigate' | 'onActivate'> {
   const [nodes, setNodes] = useState<readonly (Rect & { id: string })[]>([]);
 
-  useEffect(() => {
-    const handle = canvas.current;
-    if (!handle) return;
-    return handle.subscribeView((next) => {
-      setView((current) =>
-        current && current.x === next.x && current.y === next.y && current.width === next.width && current.height === next.height ? current : next,
-      );
-      const latest = canvas.current?.getNodes() ?? [];
-      setNodes((current) => (current === latest ? current : latest));
-    });
-  }, [canvas]);
+  /* La vista se reparte por aquí: cada fotograma comprueba (por referencia, sin coste) si las cajas cambiaron. */
+  const subscribeView = useCallback<MinimapViewSource>(
+    (listener) =>
+      canvas.current?.subscribeView((next) => {
+        const latest = canvas.current?.getNodes();
+        if (latest) setNodes((current) => (current === latest ? current : latest));
+        listener(next);
+      }) ?? (() => {}),
+    [canvas],
+  );
 
   /* Al cambiar lo que hay (una sesión nueva) sin mover la vista. */
   useEffect(() => {
@@ -232,10 +288,8 @@ export function useCanvasMinimap(
     [nodes, meta],
   );
 
-  return {
-    items,
-    view,
-    onNavigate: (x, y) => canvas.current?.centerAt(x, y),
-    onActivate: (id) => canvas.current?.flyToTask(id),
-  };
+  const onNavigate = useCallback((x: number, y: number) => canvas.current?.centerAt(x, y), [canvas]);
+  const onActivate = useCallback((id: string) => canvas.current?.flyToTask(id), [canvas]);
+
+  return { items, subscribeView, onNavigate, onActivate };
 }

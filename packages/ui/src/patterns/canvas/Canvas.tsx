@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import {
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -16,16 +17,26 @@ import { Chip } from '../../components/Chip/Chip';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Status } from '../../components/Status/Status';
 import { Titi } from '../../components/Titi/Titi';
+import { cx } from '../../internal/cx';
+import { usePrefersReducedMotion } from '../../internal/usePrefersReducedMotion';
 import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators';
-import './canvas.tokens.css';
-import styles from './Canvas.module.css';
+import * as styles from './Canvas.css';
 import { CanvasBackground } from './CanvasBackground';
-import { bandFor, clampZ, fitRect, intersects, visibleWorld, type Camera, type Rect } from './engine/camera';
+import { bandFor, clampZ, fitRect, intersects, visibleWorld, ZOOM_STEP, type Camera, type Rect } from './engine/camera';
 import type { CanvasStore } from './engine/canvasStore';
-import { createSpatialIndex } from './engine/spatialIndex';
-import { useCamera, usePrefersReducedMotion } from './engine/useCamera';
+import { createSpatialIndex, cullCell, snapToCells } from './engine/spatialIndex';
+import { useCamera } from './engine/useCamera';
 import { useCanvasInput } from './engine/useCanvasInput';
-import { deriveLayout, type CanvasLayout, type LayoutEdge, type LayoutNode } from './layout';
+import {
+  COLUMN_HEADER,
+  deriveLayout,
+  NODE_WIDTH,
+  type CanvasLayout,
+  type LayoutColumn,
+  type LayoutEdge,
+  type LayoutNode,
+  type LayoutRegion,
+} from './layout';
 import { PerfOverlay, type PerfStats } from './PerfOverlay';
 import { CANVAS_STATUS_KEY, TaskMark, TaskNode } from './TaskNode';
 import {
@@ -34,6 +45,7 @@ import {
   type CanvasBackgroundVariant,
   type CanvasDetail,
   type CanvasPointerTool,
+  type CanvasTask,
   type CanvasWorkspace,
 } from './types';
 
@@ -55,7 +67,14 @@ export interface CanvasHandle {
   centerAt(x: number, y: number): void;
 }
 
-/** Un nodo libre del lienzo (una sesión, una terminal): trae su caja y se pinta él mismo. */
+/**
+ * Pinta un nodo libre. `onscreen` es el viewport estricto (sin el margen de culling): fuera de vista el nodo
+ * sigue montado, pero puede dejar de pintar lo caro (la terminal). Debe ser estable (`useCallback`): si
+ * cambia, se repintan todos los huecos visibles.
+ */
+export type CanvasRenderNode = (id: string, detail: CanvasDetail, onscreen: boolean) => ReactNode;
+
+/** Un nodo libre del lienzo (una sesión, una terminal): solo datos; lo pinta `renderNode` del Canvas. */
 export interface CanvasFreeNode {
   id: string;
   /** Posición en su zona del plano, a la derecha de las tareas. */
@@ -68,13 +87,19 @@ export interface CanvasFreeNode {
   attention?: 'blocked' | 'review';
   /** Mantiene su banda aunque cambie el zoom (está dictando, por ejemplo). */
   hold?: boolean;
-  render: (detail: CanvasDetail) => ReactNode;
+  /**
+   * @deprecated Usa `renderNode` en el Canvas. Un closure por nodo cambia en cada render del padre y
+   * obliga a repintar el hueco aunque su caja y su banda no cambien.
+   */
+  render?: (detail: CanvasDetail, onscreen: boolean) => ReactNode;
 }
 
 export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   workspace: CanvasWorkspace;
   /** Nodos libres: sesiones y lo demás que vive en el lienzo sin ser una tarea. */
   nodes?: readonly CanvasFreeNode[];
+  /** Pinta los nodos libres por id. Estable entre renders (`useCallback`). */
+  renderNode?: CanvasRenderNode;
   /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
   defaultCamera?: Camera | 'fit' | 'fit-width';
   /** Zoom inicial anclado al origen del plano. */
@@ -105,9 +130,8 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   tool?: CanvasPointerTool;
 }
 
-/** Paso de acercar y alejar: el mismo para botones, teclas y quien controle el lienzo desde fuera. */
-export const CANVAS_ZOOM_STEP = 1.2;
-const ZOOM_STEP = CANVAS_ZOOM_STEP;
+/** Paso de acercar y alejar (vive en `engine/camera`): el mismo para botones, teclas y quien controle el lienzo. */
+export const CANVAS_ZOOM_STEP = ZOOM_STEP;
 const REGION_RADIUS = 10;
 /** Margen de culling, en pantallas por lado. */
 const CULL_MARGIN = 1;
@@ -121,11 +145,20 @@ const FREE_FLY_Z = 1.25;
 const FIT_WIDTH_PAD = 48;
 const EDITABLE = 'textarea, input, [contenteditable="true"]';
 
+type PlacedFree = CanvasFreeNode & { left: number; top: number };
+
+interface FreeSlotProps {
+  node: PlacedFree;
+  band: CanvasDetail;
+  onscreen: boolean;
+  renderNode?: CanvasRenderNode;
+}
+
 /**
  * Hueco de un nodo libre. Su banda se congela mientras escribes dentro (o mientras él lo pida): lo que
  * lees o escribes no cambia de forma por rozar un umbral de zoom.
  */
-function FreeSlot({ node, band }: { node: CanvasFreeNode & { left: number; top: number }; band: CanvasDetail }) {
+function FreeSlotView({ node, band, onscreen, renderNode }: FreeSlotProps) {
   const [editing, setEditing] = useState(false);
   const shown = useRef(band);
   if (!editing && !node.hold) shown.current = band;
@@ -136,13 +169,52 @@ function FreeSlot({ node, band }: { node: CanvasFreeNode & { left: number; top: 
       onFocus={(event) => (event.target as Element).matches(EDITABLE) && setEditing(true)}
       onBlur={() => setEditing(false)}
     >
-      {node.render(shown.current)}
+      {renderNode ? renderNode(node.id, shown.current, onscreen) : node.render?.(shown.current, onscreen)}
     </div>
   );
 }
 
-/** Nivel de detalle según la escala: far < 0.6 ≤ mid < 1.2 ≤ near. */
-export const detailForZoom = (zoom: number): CanvasDetail => bandFor(zoom);
+/* Solo se repinta si cambia su caja, su banda, si entra o sale de la vista o cambia quien lo pinta. */
+const FreeSlot = memo(
+  FreeSlotView,
+  (a, b) =>
+    a.band === b.band &&
+    a.onscreen === b.onscreen &&
+    a.renderNode === b.renderNode &&
+    a.node.render === b.node.render &&
+    a.node.hold === b.node.hold &&
+    a.node.left === b.node.left &&
+    a.node.top === b.node.top &&
+    a.node.width === b.node.width &&
+    a.node.height === b.node.height,
+);
+
+/** Hueco de una tarea: la caja sale del layout de la banda; `TaskNode` también es `memo`. */
+const TaskSlot = memo(function TaskSlot({ node, task, band }: { node: LayoutNode; task: CanvasTask; band: CanvasDetail }) {
+  return (
+    <div className={styles.item} style={{ left: node.x, top: node.y, width: node.width, height: node.height }}>
+      <TaskNode task={task} detail={band} />
+    </div>
+  );
+});
+
+/** Lo montado: nodos, aristas, regiones y títulos de columna que tocan el área visible. */
+interface Visible {
+  rect: Rect | null;
+  nodes: LayoutNode[];
+  edges: LayoutEdge[];
+  regions: LayoutRegion[];
+  columns: LayoutColumn[];
+}
+
+const NOTHING: Visible = { rect: null, nodes: [], edges: [], regions: [], columns: [] };
+
+/** `document.hidden` como valor de React: solo hace commit al ocultarse o mostrarse la ventana. */
+function subscribeVisibility(onChange: () => void) {
+  document.addEventListener('visibilitychange', onChange);
+  return () => document.removeEventListener('visibilitychange', onChange);
+}
+const isHidden = () => document.hidden;
 
 const fullRect = (layout: CanvasLayout) => ({ x: 0, y: 0, width: layout.width, height: layout.height });
 
@@ -156,6 +228,7 @@ const fullRect = (layout: CanvasLayout) => ({ x: 0, y: 0, width: layout.width, h
 export function Canvas({
   workspace,
   nodes: freeNodes,
+  renderNode,
   defaultCamera,
   defaultZoom,
   showCancelled = false,
@@ -262,20 +335,24 @@ export function Canvas({
     [layoutFor, withFree, fitPadding],
   );
 
+  /* Área montada: lo visible más una pantalla por lado, ampliado al borde de celdas que crecen al alejar.
+     La clave ES el rectángulo: misma clave, mismo conjunto montado, sin commit. */
   const viewKey = useSyncExternalStore(
     controller.subscribe,
     () => {
       const { width, height } = controller.size();
       if (width === 0 || height === 0) return 'none';
-      return index.cellKey(visibleWorld(controller.get(), width, height, CULL_MARGIN));
+      const camera = controller.get();
+      const rect = snapToCells(visibleWorld(camera, width, height, CULL_MARGIN), cullCell(camera.z));
+      return `${rect.x},${rect.y},${rect.width},${rect.height}`;
     },
     () => 'none',
   );
 
-  const visible = useMemo((): { nodes: LayoutNode[]; edges: LayoutEdge[] } => {
-    const { width, height } = controller.size();
-    if (viewKey === 'none') return { nodes: [], edges: [] };
-    const rect = visibleWorld(controller.get(), width, height, CULL_MARGIN);
+  const visible = useMemo((): Visible => {
+    if (viewKey === 'none') return NOTHING;
+    const [x = 0, y = 0, width = 0, height = 0] = viewKey.split(',').map(Number);
+    const rect = { x, y, width, height };
     const nodes = index.query(rect);
     if (focusId !== null && !nodes.some((node) => node.id === focusId)) {
       const extra = layout.nodes.find((node) => node.id === focusId);
@@ -285,8 +362,44 @@ export function Canvas({
     const edges = layout.edges.filter(
       (edge) => mounted.has(edge.from) || mounted.has(edge.to) || intersects(edge.bounds, rect),
     );
-    return { nodes, edges };
-  }, [controller, viewKey, index, layout, focusId]);
+    const regions = layout.regions.filter((region) => intersects(region, rect));
+    const columns = layout.columns.filter((column) =>
+      intersects({ x: column.x, y: column.y, width: NODE_WIDTH, height: COLUMN_HEADER }, rect),
+    );
+    return { rect, nodes, edges, regions, columns };
+  }, [viewKey, index, layout, focusId]);
+
+  /* Nodos libres en el viewport estricto (sin margen). Son pocos: se recorren en cada fotograma y solo hay
+     commit cuando uno entra o sale de la vista. */
+  const onscreenKey = useSyncExternalStore(
+    controller.subscribe,
+    () => {
+      const { width, height } = controller.size();
+      if (width === 0 || height === 0 || free.length === 0) return '';
+      const rect = visibleWorld(controller.get(), width, height);
+      let key = '';
+      for (const node of free) {
+        if (intersects({ x: node.left, y: node.top, width: node.width, height: node.height }, rect)) key += `${node.id}\n`;
+      }
+      return key;
+    },
+    () => '',
+  );
+  const onscreen = useMemo(() => new Set(onscreenKey.split('\n')), [onscreenKey]);
+
+  /* El SVG mide solo la parte del plano que se ve (no el plano entero): menos superficie que rasterizar. */
+  const svgBox = useMemo(() => {
+    const rect = visible.rect;
+    if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
+    const x = Math.max(0, rect.x);
+    const y = Math.max(0, rect.y);
+    return {
+      x,
+      y,
+      width: Math.max(0, Math.min(layout.width, rect.x + rect.width) - x),
+      height: Math.max(0, Math.min(layout.height, rect.y + rect.height) - y),
+    };
+  }, [visible.rect, layout.width, layout.height]);
 
   const attention = useMemo<AttentionTarget[]>(
     () =>
@@ -385,29 +498,33 @@ export function Canvas({
   onZoomChangeRef.current = onZoomChange;
 
   useEffect(() => {
-    // Por porcentaje entero: durante una animación de zoom no hay un aviso por fotograma.
+    // Por porcentaje entero: durante una animación de zoom no hay un aviso (ni una escritura) por fotograma.
     const percent = (z: number) => Math.round(z * 100);
     let last = percent(controller.get().z);
     onZoomChangeRef.current?.(last / 100);
     return controller.onFrame((camera) => {
-      if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${Math.round(camera.z * 100)}%`;
-      store?.set(workspaceId, { camera });
-      if (percent(camera.z) !== last) {
-        last = percent(camera.z);
-        onZoomChangeRef.current?.(last / 100);
-      }
+      if (percent(camera.z) === last) return;
+      last = percent(camera.z);
+      if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${last}%`;
+      onZoomChangeRef.current?.(last / 100);
     });
+  }, [controller]);
+
+  /* La cámara se guarda al asentarse (fin de gesto o de animación) y al desmontar, no en cada fotograma. */
+  useEffect(() => {
+    if (!store) return;
+    const save = () => store.set(workspaceId, { camera: controller.get() });
+    const off = controller.onSettle(save);
+    return () => {
+      off();
+      save();
+    };
   }, [controller, store, workspaceId]);
 
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const update = () =>
-      root.style.setProperty('--canvas-pulse-state', reduced || document.hidden ? 'paused' : 'running');
-    update();
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, [reduced]);
+  /* Pausa: con movimiento reducido o la ventana oculta, el eje `data-motion="paused"` detiene toda animación
+     infinita del subárbol (puntos, spinners, cursor) sin tocar el interior de los componentes (STANDARDS §3). */
+  const hidden = useSyncExternalStore(subscribeVisibility, isHidden, () => false);
+  const paused = reduced || hidden;
 
   useEffect(() => {
     if (focusId === null) return;
@@ -458,13 +575,16 @@ export function Canvas({
       ref={rootRef}
       role="region"
       aria-label={`Canvas de ${workspace.name}`}
-      className={[styles.root, className].filter(Boolean).join(' ')}
+      data-motion={paused ? 'paused' : undefined}
+      className={cx(styles.root, className)}
     >
       <div className={styles.header} hidden={chrome === 'none'}>
         <span className={styles.name}>{workspace.name}</span>
-        <Chip variant="outline" icon="branch">
-          {workspace.branch}
-        </Chip>
+        {workspace.branch ? (
+          <Chip variant="outline" icon="branch">
+            {workspace.branch}
+          </Chip>
+        ) : null}
         <ul className={styles.counts} aria-label="Tareas por estado">
           {CANVAS_STATUS_ORDER.filter((status) => counts.has(status)).map((status) => (
             <li key={status} className={styles.count}>
@@ -507,24 +627,32 @@ export function Canvas({
         {layout.nodes.length === 0 ? (
           <div className={styles.empty}>
             <Titi size="xl" />
-            <div className={styles['empty-copy']}>
-              <h2 className={styles['empty-title']}>Nada en marcha en {workspace.name}</h2>
-              <p className={styles['empty-text']}>
+            <div className={styles.emptyCopy}>
+              <h2 className={styles.emptyTitle}>Nada en marcha en {workspace.name}</h2>
+              <p className={styles.emptyText}>
                 Dale un encargo a un agente. Lo que haga aparecerá aquí, ordenado de lista a completada, con lo que
                 necesite de ti al frente.
               </p>
             </div>
-            {emptyActions != null ? <div className={styles['empty-actions']}>{emptyActions}</div> : null}
+            {emptyActions != null ? <div className={styles.emptyActions}>{emptyActions}</div> : null}
           </div>
         ) : null}
         <div ref={planeRef} className={styles.plane} data-detail={band}>
-          <svg className={styles.svg} width={layout.width} height={layout.height} aria-hidden="true" focusable="false">
+          <svg
+            className={styles.svg}
+            style={{ left: svgBox.x, top: svgBox.y }}
+            width={svgBox.width}
+            height={svgBox.height}
+            viewBox={`${svgBox.x} ${svgBox.y} ${Math.max(1, svgBox.width)} ${Math.max(1, svgBox.height)}`}
+            aria-hidden="true"
+            focusable="false"
+          >
             <defs>
               <marker id={markerId} markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
                 <path d="M0 0L6 3L0 6z" className={styles.arrow} />
               </marker>
             </defs>
-            {layout.regions.map((region) => (
+            {visible.regions.map((region) => (
               <rect
                 key={region.id}
                 className={styles.region}
@@ -539,38 +667,32 @@ export function Canvas({
               <path key={edge.id} className={styles.edge} d={edge.path} markerEnd={`url(#${markerId})`} />
             ))}
           </svg>
-          {layout.columns.map((column) => (
+          {visible.columns.map((column) => (
             <div key={column.index} className={styles.column} style={{ left: column.x, top: column.y }}>
               {column.label}
             </div>
           ))}
-          {layout.regions.map((region) => (
+          {visible.regions.map((region) => (
             <div key={region.id} className={styles.regionlabel} style={{ left: region.x, top: region.y }}>
               <TaskMark status={region.task.status} size={band === 'far' ? 'lg' : 'md'} />
               <span className={styles.regiontitle}>{region.task.title}</span>
               <span className={styles.regionstatus}>{CANVAS_STATUS_LABEL[region.task.status]}</span>
             </div>
           ))}
-          {/* Sin `key` de banda: un nodo libre conserva su estado (lo que escribes) al cruzar de banda. */}
+          {/* Nodos libres: fuera del fundido de banda, conservan su estado (lo que escribes) al cruzar de banda. */}
           <div>
             {visible.nodes.map((node) => {
               const item = freeById.get(node.id);
-              return item ? <FreeSlot key={node.id} node={item} band={band} /> : null;
+              return item ? (
+                <FreeSlot key={node.id} node={item} band={band} onscreen={onscreen.has(node.id)} renderNode={renderNode} />
+              ) : null;
             })}
           </div>
-          <div key={band} className={styles.nodes}>
+          {/* Tareas: sin `key` de banda, nada se remonta al cruzarla. El fundido lo hace el contenedor (Canvas.css). */}
+          <div className={styles.nodes}>
             {visible.nodes.map((node) => {
               const task = taskById.get(node.id);
-              if (!task) return null;
-              return (
-                <div
-                  key={node.id}
-                  className={styles.item}
-                  style={{ left: node.x, top: node.y, width: node.width, height: node.height }}
-                >
-                  <TaskNode task={task} detail={band} />
-                </div>
-              );
+              return task ? <TaskSlot key={node.id} node={node} task={task} band={band} /> : null;
             })}
           </div>
         </div>

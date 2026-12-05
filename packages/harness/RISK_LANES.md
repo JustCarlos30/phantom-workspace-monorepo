@@ -1,12 +1,10 @@
 # Ceremonia proporcional al riesgo
 
 Estado: acordado con el usuario el 2026-12-03; implementado en parte, ver "Estado de implementación".
-El «Estado técnico de partida» describe el código del commit `e8323da`; sus referencias `archivo:línea` se
-actualizaron el 2026-12-05 para localizar cada pieza en el código vigente (lo que ya cambió se indica entre corchetes).
 
 ## Problema
 
-Hoy todo cambio paga la misma ceremonia (contrato, ejecutor en frío, checks, a veces judge) sin importar su riesgo.
+Hasta el 2026-12-03 todo cambio pagaba la misma ceremonia (contrato, ejecutor en frío, checks, a veces judge) sin importar su riesgo.
 Tablero global del 2026-11-19 al 2026-12-03 (`phantom board --since 2026-11-19`):
 
 - 337 de 1125 tareas terminaron fallidas o bloqueadas.
@@ -107,61 +105,26 @@ toque. Los tests se escriben sobre lo que quedó, no sobre cada intento.
 
 ## Estado técnico de partida
 
-- **Carriles.** El contrato admite `inspect`, `direct`, `coordinated` y `live` (`src/contract.mjs:55`). Rechaza
-  cualquier campo desconocido (`src/contract.mjs:52-53`), así que no hay dónde guardar riesgo, razones ni documentación.
-  [Hoy existe `classification`: `src/contract.mjs:33-48`.]
-- **Clasificación.** `phantom lane` decide solo por ruta: `live` si todos los archivos caen en `live.paths`, si no
-  `direct` (`src/policy.mjs:90-95`). `phantom route` ya tiene un planificador que devuelve `lane`, `rationale`,
-  `complexity` y `judge` (`src/routing.mjs:26-58`), sin riesgo ni modo.
-- **Carril live.** Registra un cambio ya hecho contra `HEAD`, corre `live.checks` y cierra sin llamar al modelo
-  (`src/live.mjs:33-115`). Solo admite archivos dentro de `live.paths`. [Hoy también riesgo bajo con `live.lowRisk`
-  y cierre de exploración con judge: `src/live.mjs:40-52`.]
-- **Checks obligatorios.** Un `direct` sin checks se rechaza (`src/contract.mjs:86`). La skill `card.prepare` no exige
-  tests: pide decidirlos "de forma proporcional al riesgo", sin rúbrica (`toolkit/phantom-card.md`).
-- **TDD.** Existe como `minNewPassedTests`, que cuenta tests nuevos que pasan (`src/checks.mjs:259-270`). Mide cantidad,
-  no calidad, y no hay fase de refactor.
-- **Judge.** Corre si el contrato lo declara o si el alcance toca `judgeRequired`. Recibe objetivo, requisitos, parche y
-  un resumen de checks sin su salida (`src/judge.mjs:50`). Su prompt no habla de calidad de tests [hoy sí: ítem `tests`,
-  `src/judge.mjs:9-16`]. Un veredicto negativo bloquea el run sin ronda de reparación [hoy hay reparación tras rechazo:
-  `src/runtime.mjs:422-425`]; las reparaciones reaccionan a checks fallidos (`src/runtime.mjs:454`).
-- **Selección de tests.** No existe: cada check corre su `argv` tal cual (`src/checks.mjs:272`). Una card corre el
-  conjunto completo del padre tres veces (`src/coordination.mjs:204`, `:284`, `:336`), además de los checks de cada
-  hijo. [Hoy `affected: true` y reutilización de la verificación del conjunto: `src/coordination.mjs:331-336`.]
-- **Registro.** Cada run genera un registro en el ledger. Un run `live` aparece con cero llamadas y sin dato de tokens;
-  ni el ledger ni el tablero lo distinguen como categoría.
-- **Bloqueos.** `classifyBlock` asigna una causa (`src/board.mjs:25-42`), pero el mensaje casi nunca nombra el comando
-  siguiente. La excepción es recuperación, que devuelve `next` (`src/recovery.mjs:96-99`).
-- **Documentación.** Hay índice y búsqueda con citas y hash de vigencia (`phantom search`, `phantom source`). El
-  planificador no tiene un paso de documentación.
-- **Feedback de hijos.** Existe un flujo push (`events/stream`, evento `phantom.task.activity`), pero su lista cerrada
-  excluye los eventos por herramienta y por petición al modelo (`src/task-events.mjs:49-57`). No hay `events --follow`
-  en la CLI, ni timeout por inactividad, ni detección de llamadas repetidas. [Hoy sí: `run.progress`,
-  `run.loop_suspected` y `run.idle` en `src/gate.mjs:40` y `:121`; `events --follow` en `bin/phantom.mjs:57`.]
-- **Procesos.** El rastreador mata por grupo de procesos lo que lanzan motores y checks. No cubre contenedores (corren
-  bajo `dockerd`) ni procesos que se separan del grupo (`RECOVERY.md`). En este repo no hay ciclo de vida de servicios
-  compose; `env up` y `x-phantom` viven en phantom-workspace.
-
-## Empate
-
-| Comportamiento | Hoy | Cambio propuesto | Archivos |
-|---|---|---|---|
-| C4, C5, C9 clasificación y registro | sin campo | campo `classification` en el contrato: `mode`, `risk`, `reasons`, `docs`; el lint rechaza un riesgo menor que alto si el alcance toca `judgeRequired`; ledger y tablero agrupan por modo y riesgo | `src/contract.mjs`, `src/store.mjs`, `src/ledger.mjs`, `src/board.mjs` |
-| C5 riesgo bajo sin ceremonia | `live` solo por ruta | `phantom live` admite cambios declarados de riesgo bajo fuera de `live.paths`, nunca sobre `judgeRequired` ni archivos protegidos, con opt-in por proyecto en la política | `src/live.mjs`, `src/policy.mjs`, `bin/phantom.mjs` |
-| C4 cierre de exploración | no existe | registrar un diff ya hecho como tarea de riesgo medio: corre checks y judge sin ejecutor, como hace `verify` con un artefacto recuperado | `src/live.mjs`, `src/runtime.mjs` |
-| C2, C3 análisis con documentación | planificador sin paso de documentación | el planificador busca documentación primero y devuelve `risk`, `reasons` y citas en `docs` | `src/routing.mjs`, `toolkit/phantom-card.md` |
-| C6, C7 judge de calidad de tests | rúbrica sin tests; rechazo bloquea | rúbrica de tests en el prompt (comportamiento, no texto); el veredicto negativo alimenta una ronda de reparación; perfil acotado para riesgo medio | `src/judge.mjs`, `src/runtime.mjs` |
-| C8 tests afectados | `argv` literal; conjunto del padre tres veces | derivar los archivos de test desde las dependencias del alcance; correr el conjunto completo una vez por card; suite completa periódica sobre `main` | `src/checks.mjs`, `src/coordination.mjs` |
-| C10 bloqueos que guían | solo causa | campo `next` en todo cierre bloqueado, derivado de la causa de `classifyBlock` | `src/store.mjs`, `src/board.mjs`, `src/runtime.mjs` |
-| C12 feedback en vivo | push sin detalle por herramienta | evento resumido de progreso en la lista permitida, `phantom events --follow` y timeout por inactividad | `src/task-events.mjs`, `src/gate.mjs`, `bin/phantom.mjs` |
-| C13 limpieza | grupos de procesos, no contenedores | por investigar en phantom-workspace, donde vive `env up` | fuera de este repo |
-
-`src/contract.mjs`, `src/store.mjs`, `src/policy.mjs`, `src/runtime.mjs`, `src/judge.mjs`, `src/checks.mjs`,
-`src/coordination.mjs`, `src/gate.mjs` y `bin/phantom.mjs` están en `judgeRequired`: casi todos estos cambios son de
-riesgo alto por la regla propuesta.
+- **Carriles.** El contrato admite `inspect`, `direct`, `coordinated` y `live`, más un campo `classification`
+  (`mode`, `risk`, `reasons`, `docs`). `phantom lane` decide por ruta y, con `--risk low` y `live.lowRisk: true`,
+  manda a `live` lo que no toca `judgeRequired`. `phantom route` planifica `lane`, `rationale`, `complexity` y
+  `judge`, todavía sin riesgo ni documentación.
+- **Carril live.** Registra un cambio ya hecho contra `HEAD` sin ejecutor. En riesgo medio o alto corre checks y judge.
+- **Judge.** En tareas `direct` añade un ítem `tests` cuando el parche toca tests, abre una ronda de reparación tras
+  un rechazo y reintenta una vez un veredicto inválido. En cards coordinadas sigue sin ítem de tests ni reparación.
+- **Tests.** Un check con `affected: true` corre solo los tests afectados por el alcance. Una card corre la suite
+  completa una vez, en integración, y la verificación final la reutiliza si el contenido publicado coincide. El
+  timeout de cada check sube a p95×1,5 de sus duraciones medidas cuando hay muestras suficientes.
+- **Bloqueos.** `task.next` y el evento `task.blocked` llevan comandos concretos.
+- **Feedback de hijos.** El gate emite `run.progress`, `run.loop_suspected` y `run.idle`; `phantom events ID --follow`
+  los muestra. Ver [EVENTS.md](EVENTS.md).
+- **Procesos.** Cada motor o check corre bajo un guardián, en su grupo y, con systemd, en un scope propio con topes de
+  memoria y CPU. Los procesos llevan la marca `PHANTOM_OWNER` y un barrido termina los huérfanos antes de `run`,
+  `verify` y `live`. Los contenedores siguen fuera: corren bajo `dockerd`. Ver [RECOVERY.md](RECOVERY.md).
 
 ## Estado de implementación
 
-Actualizado el 2026-12-03. Implementado en este repo, con tests:
+Actualizado el 2026-12-05. Implementado en este repo, con tests:
 
 | Comportamiento | Estado | Dónde |
 |---|---|---|
@@ -169,9 +132,11 @@ Actualizado el 2026-12-03. Implementado en este repo, con tests:
 | C5 riesgo bajo sin ceremonia | hecho | `live.lowRisk: true` en la política y `phantom live --risk low --reason T` |
 | C4 cierre de exploración | hecho | `phantom live --risk medium\|high --reason T --check JSON --require T --model P/M`: checks y judge, sin ejecutor |
 | C6, C7 judge de calidad de tests | hecho en tareas direct | ítem `tests` cuando el parche toca tests; ronda de reparación tras rechazo; un reintento de veredicto inválido |
-| C8 tests afectados | hecho | check con `affected: true`; una card reutiliza la verificación del conjunto tras publicar |
+| C8 tests afectados | hecho | check con `affected: true`; una card corre la suite una vez y reutiliza la verificación tras publicar |
 | C10 bloqueos que guían | hecho | `task.next` con comandos concretos, también en el evento `task.blocked` |
 | C12 feedback en vivo | hecho | eventos `run.progress`, `run.loop_suspected`, `run.idle`; `phantom events ID --follow` |
+| C13 limpieza de procesos | hecho, sin contenedores | scopes de systemd, marca `PHANTOM_OWNER`, barrido automático y `phantom processes-sweep` |
+| Deberes del orquestador | hecho | sección «Sin cerrar» en `phantom board`: tareas blocked, ready o recovering de más de un día, por proyecto |
 
 Pendiente:
 
@@ -179,24 +144,23 @@ Pendiente:
 - C6, C7 en cards coordinadas y en la adopción live: sin ítem de tests en cards, sin reparación ni reintento de veredicto inválido.
 - C8: la suite completa periódica sobre `main` no existe.
 - C10: el paso sugerido para bloqueos del judge no se comprobó contra un caso real.
-- C13: limpieza de contenedores, fuera de este repo.
+- C13: limpieza de contenedores; `env up` vive en phantom-workspace.
 - `card.prepare` y la skill `phantom` ya enseñan la clasificación y `--risk` (2026-12-03); faltan las instrucciones de arranque de phantom-workspace.
-- Sección «Sin cerrar» en `phantom board` (tareas blocked, ready o recovering de más de un día, por proyecto) para medir los deberes del orquestador sin script. Línea base 2026-12-03: 77 tareas de más de un día (52 blocked, 23 ready, 2 recovering), 0 de 1959 clasificadas por riesgo.
 
-## Orden propuesto
+## Historia
 
-1. Campo `classification` y registro por modo y riesgo. Es la base de todo lo demás.
-2. Riesgo bajo por el carril live. Es lo que quita la ceremonia a las tareas sencillas.
-3. `next` en los bloqueos.
-4. Rúbrica de tests en el judge y reparación tras un veredicto negativo.
-5. Tests afectados y conjunto del padre una sola vez.
-6. Cierre de exploración.
-7. Feedback en vivo de los hijos.
-8. Limpieza de contenedores (requiere investigar phantom-workspace).
+El diseño se acordó el 2026-12-03, cuando todo cambio pagaba la misma ceremonia: `live` solo por ruta, judge sin
+rúbrica de tests y sin reparación, la suite del padre tres veces por card y sin feedback por herramienta. El orden de
+implementación fue: clasificación y registro, riesgo bajo por `live`, `next` en bloqueos, rúbrica de tests y
+reparación, tests afectados, cierre de exploración y feedback en vivo. La limpieza de procesos llegó después, con el
+ADR 0010 §2. Los archivos tocados
+estaban casi todos en `judgeRequired`, así que esos cambios fueron de riesgo alto por la propia regla.
 
 ## Decisiones abiertas
 
-- Si el riesgo bajo fuera de `live.paths` necesita opt-in por proyecto o aplica a todos.
+Resuelta: el riesgo bajo fuera de `live.paths` exige opt-in por proyecto (`live.lowRisk: true`).
+
+
 - Si el judge en riesgo medio es obligatorio o lo decide el agente con razones.
 - Cómo se derivan los tests afectados en proyectos que no usan `node --test`.
 

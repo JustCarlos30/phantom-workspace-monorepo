@@ -1,14 +1,14 @@
 import type { ReactNode, Ref } from 'react';
 import { Button as AriaButton, type ButtonProps as AriaButtonProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import { Spinner } from '../Spinner/Spinner';
-import styles from './Button.module.css';
+import { button, type ButtonVariants } from './Button.css';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tinted' | 'ghost' | 'glass' | 'danger';
-export type ButtonShape = 'rounded' | 'pill';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonVariant = NonNullable<ButtonVariants['variant']>;
+export type ButtonShape = NonNullable<ButtonVariants['shape']>;
+export type ButtonSize = NonNullable<ButtonVariants['size']>;
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style' | 'children'> {
   /**
@@ -23,6 +23,8 @@ export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style'
   icon?: IconName;
   /** Icono después del texto. */
   iconEnd?: IconName;
+  /** Cuadrado y sin texto. Úsalo a través de `IconButton`, que exige `aria-label`. */
+  iconOnly?: boolean;
   className?: string;
   children?: ReactNode;
   ref?: Ref<HTMLButtonElement>;
@@ -31,12 +33,13 @@ export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style'
 /**
  * Botón de acción. La acción principal va en tinta, no en color.
  *
- * @status alpha
+ * @status beta
  */
 export function Button({
   variant = 'secondary',
   size = 'md',
   shape = 'rounded',
+  iconOnly = false,
   icon,
   iconEnd,
   className,
@@ -44,7 +47,12 @@ export function Button({
   ...rest
 }: ButtonProps) {
   return (
-    <AriaButton {...rest} className={cx(styles.root, className)} data-variant={variant} data-size={size} data-shape={shape}>
+    <AriaButton
+      {...rest}
+      className={cx(button({ variant, size, shape, iconOnly }), className)}
+      data-variant={variant}
+      data-size={size}
+    >
       {({ isPending }) => (
         <>
           {isPending ? <Spinner /> : icon && <Icon name={icon} />}

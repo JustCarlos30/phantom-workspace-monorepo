@@ -188,7 +188,8 @@ silenciosa entre reglas homónimas.
 ### Límites y validación
 
 - Entradas de convencions: máximo **128000 bytes** de JSON. El MCP portable
-  limita además cada línea del protocolo a 256000 bytes.
+  limita además cada mensaje a 256000 bytes: cada línea en stdio y cada cuerpo
+  de petición en el servidor HTTP compartido.
 - IDs: hasta 80 caracteres, `[a-z][a-z0-9.-]*`; versión: tres enteros sin ceros
   iniciales (`1.2.0`), hasta 60 caracteres, sin rangos ni prerelease.
 - Texto/motivo/valor de fuente/descripción: 1–4000 caracteres, no solo espacios,
@@ -215,8 +216,9 @@ silenciosa entre reglas homónimas.
 El siguiente script ESM es un cliente stdio mínimo. Recibe la raíz Git absoluta,
 la ruta absoluta de `bin/phantom.mjs` y el directorio absoluto de estado. Se puede
 guardar fuera del repositorio y lanzar con Node >=24. Usa el MCP portable sin
-vínculo para demostrar registro global sin workspace; en los clientes instalados
-se usan los mismos nombres y argumentos de `tools/call`.
+vínculo para demostrar registro global sin workspace; en los clientes instalados,
+ya sea con `phantom mcp` por stdio o con el servidor HTTP compartido
+(`phantom mcp --http`), se usan los mismos nombres y argumentos de `tools/call`.
 
 ```js
 import { spawn } from 'node:child_process';
@@ -373,5 +375,6 @@ Las pruebas de `test/conventions.test.mjs` cubren persistencia/reapertura,
 proyectos/worktrees, fijación/inmutabilidad, revisiones concurrentes e historial,
 estados, adaptación, filtros, conflictos, validación y ausencia de ejecución.
 `test/toolkit-mcp.test.mjs` ejercita también `tools/list` y `tools/call` por stdio
-real con la CLI, incluidas escrituras y sus anotaciones. Los resultados de checks
+real con la CLI, incluidas escrituras y sus anotaciones; el transporte HTTP comparte
+el mismo despachador, pero sus pruebas no cubren `conventions_*`. Los resultados de checks
 los acredita el controlador, no este documento.

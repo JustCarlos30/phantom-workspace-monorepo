@@ -1,12 +1,12 @@
 import type { ReactNode, Ref } from 'react';
 import { ToggleButton as AriaToggleButton, type ToggleButtonProps as AriaToggleButtonProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import styles from './ToggleButton.module.css';
+import { toggleButton, type ToggleButtonVariants } from './ToggleButton.css';
 
-export type ToggleButtonVariant = 'secondary' | 'ghost';
-export type ToggleButtonSize = 'sm' | 'md' | 'lg';
+export type ToggleButtonVariant = NonNullable<ToggleButtonVariants['variant']>;
+export type ToggleButtonSize = NonNullable<ToggleButtonVariants['size']>;
 
 export interface ToggleButtonProps extends Omit<AriaToggleButtonProps, 'className' | 'style' | 'children'> {
   /** `secondary`: con relleno, suelto en un formulario o panel. `ghost`: sin relleno, en barras de herramientas. */
@@ -29,7 +29,7 @@ export function ToggleButton({ variant = 'secondary', size = 'md', icon, classNa
   return (
     <AriaToggleButton
       {...rest}
-      className={cx(styles.root, className)}
+      className={cx(toggleButton({ variant, size, iconOnly: children == null }), className)}
       data-variant={variant}
       data-size={size}
       data-icon-only={children == null ? '' : undefined}

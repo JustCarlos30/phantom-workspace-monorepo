@@ -1,50 +1,6 @@
 # Phantom — escenarios de comportamiento
 
-Propuestas de diseño del 2026-11-04. El 2026-11-08 se eligió OpenCode como motor sobre Paradev como workstation y se implementó un primer runtime de etapa 1. Los escenarios describen el comportamiento objetivo completo; la cobertura actual se detalla abajo. Véase [la memoria de decisiones](PHANTOM_MEMORY.md).
-
-## Cobertura añadida en 0.5 — recuperación explícita y contexto
-
-Un guardián registrado antes del efecto detiene su grupo al perder al controlador.
-`recover` observa y conserva el trabajo, reconcilia leases y registra efectos sin
-confirmación. `verify` puede cerrar un artefacto recuperado con checks actuales,
-sin reiniciar el modelo. Se probaron interrupciones durante checks, tras editar,
-con hijos activos y después de publicar una card. La reanudación automática de
-sesiones y de integraciones incompletas sigue pendiente. Véase [RECOVERY.md](RECOVERY.md).
-
-Las skills pueden vincular cuerpos con archivos mediante `bodySource`; la
-entrega inicial comprueba hashes y coalesce cuerpos idénticos manteniendo
-ámbitos. Las lecturas y recargas explícitas siguen completas. La pareja Sol
-registró 4→0 relecturas y 22/22 checks en ambos casos.
-
-## Cobertura añadida en 0.4 — 2026-11-10
-
-El escenario 5 ya tiene ejecución con planes explícitos: contratos de hijos,
-worktrees aislados, dependencias, presupuesto agregado, entregas identificadas,
-integración y verificación del workspace publicado. Fallo/cancelación drena los
-hijos; cambios de base, política o entrega impiden completar con evidencia vieja.
-La publicación parcial queda bloqueada con registro de los efectos observados.
-
-Pasaron 94 pruebas del núcleo y 29 integraciones, incluyendo seis de coordinación
-con OpenCode real. Un piloto con Astra completó dos hijos API/cliente y sus checks
-individuales y conjuntos, preservando trabajo previo; recibo y auditoría en
-`.phantom/coordination-XDtuN5/`. Uso y límites: [COORDINATION.md](COORDINATION.md).
-
-Siguen pendientes el router conversacional automático, la recuperación tras
-cierre inesperado del escenario 4 y el supervisor de ejecución continua.
-
-## Cobertura del prototipo 0.1 — 2026-11-08
-
-Pruebas con OpenCode 1.19.0 real y proveedor local determinista, más un piloto multifichero supervisado con `openai/gpt-6-astra`. El piloto real pasó 19 pruebas del contrato y 4 comprobaciones independientes. La interfaz gráfica de Paradev no se verificó; el carril y el contrato se eligieron explícitamente.
-
-| Escenario | Evidencia actual y pendiente |
-|---|---|
-| 1. Cambio localizado | Fixture de suma y feature real de catálogo/API/cliente en cuatro módulos modificados. Alcance y archivos protegidos preservados; cierre vinculado al snapshot. El ejemplo literal de quitar un log queda pendiente. |
-| 2. Conversación | `ask` devuelve texto sin crear tarea ni habilitar herramientas. El comando expresa la intención; el router automático de lenguaje natural sigue pendiente. |
-| 3. Fallo y reparación | Fallo posterior bloquea; regresión previa evita iniciar el modelo; reparación acotada guarda ambas evidencias y vuelve a verificar. |
-| 4. Interrupción | Cancelación controlada tras una edición conserva el parche y no declara éxito. Persistencia, rechazo de resultados tardíos y exclusión de intentos simultáneos probados. Recuperación tras cierre inesperado pendiente de etapa 2. |
-| 5. Delegación | Contratos/cards y dependencias persistentes. Ejecución de hijos, integración y presupuesto agregado pendientes de etapa 3. |
-
-La auditoría adicional reprodujo un falso positivo ante cero tests: un `exit 0` podía acreditar solamente la carga de un archivo. Corregido para comandos directos `node --test` mediante eventos y conteos por archivo; una comprobación sin pruebas suficientes bloquea antes de ejecutar el modelo. Evidencia del piloto y las sondas en `.phantom/evaluations/catalog-IxaBbg/findings.json`.
+Propuestas de diseño del 2026-11-04; el 2026-11-08 se eligió OpenCode como motor. Los escenarios describen el comportamiento objetivo completo. La cobertura actual está en el [README](README.md) y en [RISK_LANES.md](RISK_LANES.md); las decisiones, en [ADR 0013](../../docs/adr/0013-phantom-base-de-implementacion.md) y [ADR 0014](../../docs/adr/0014-gobernanza-y-comunicacion-del-agente.md).
 
 ## 1. Camino feliz: quitar un log localizado
 

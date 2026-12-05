@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { useEffect, useRef } from 'react';
-import styles from './CanvasBackground.module.css';
+import * as styles from './CanvasBackground.css';
 import type { Camera } from './engine/camera';
 import type { CameraController } from './engine/useCamera';
 import type { CanvasBackgroundVariant } from './types';
