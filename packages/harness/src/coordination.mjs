@@ -302,7 +302,7 @@ export async function executeCoordinated(store, taskId, options) {
       let result;
       try {
         result = await timed('judge', () => judge({ root: integrationRoot, spec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
-          model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
+          model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
       } catch (error) {
         if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
         if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { contract, lintContract, budgetCeiling } from './contract.mjs';
 import { processIdentity, processStatus } from './process-identity.mjs';
 import { projectIdentity, workspaceRoot } from './workspace.mjs';
-import { enginePolicy } from './policy.mjs';
+import { enginePolicy, engineDenial, declaredModels, judgePolicySync } from './policy.mjs';
 import { classifyBlock } from './board.mjs';
 import { nextStep } from './next-step.mjs';
 import { parseLimitWait } from './waiting.mjs';
@@ -100,6 +100,11 @@ export class Store {
         if (error.code !== 'ENOENT') throw error;
         projectWorkspace = this.task(relation.parentTaskId).contract.workspace;
       }
+    }
+    const models = declaredModels(spec);
+    if (models.length) {
+      const denial = engineDenial(judgePolicySync(projectWorkspace), models, 'create');
+      if (denial) throw new Error(denial);
     }
     const { id: projectId, commonDir } = projectIdentity(projectWorkspace);
     const task = { id: id('task'), kind: spec.lane === 'coordinated' ? 'card' : 'task', status: 'ready', contract: spec, contractRevision: 1, createdAt: now(), updatedAt: now(), latestRun: null, ...relation, project: { id: projectId, commonDir } };

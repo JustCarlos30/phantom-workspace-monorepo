@@ -13,7 +13,8 @@ const cli = fileURLToPath(new URL('../bin/phantom.mjs', import.meta.url));
 const options = { expectedRevision: 1, reason: 'Migrar modelo autorizado' };
 const source = { model: 'claude-code/sonnet', variant: 'high' };
 const target = { model: 'openai/gpt-6.1-sol', variant: 'medium' };
-const policyText = JSON.stringify({ judgeRequired: [], engines: ['openai'] });
+// engines también se aplica al crear y al iniciar: la política autoriza el proveedor de origen y el de destino.
+const policyText = JSON.stringify({ judgeRequired: [], engines: ['openai', 'claude-code'] });
 const enable = root => writeFile(path.join(root, 'phantom.policy.json'), policyText);
 const args = (home, id, file, revision = '1') => [cli, 'revise', id, '--from', file, '--revision', revision, '--reason', options.reason, '--data', path.join(home, 'state')];
 
@@ -185,7 +186,7 @@ test('modelo rechaza estados activos, recuperación, terminales, cards e hijos',
   await assert.rejects(store.revise(active.id, { ...active.contract, ...target }, options), /activo|recuperación/);
 });
 
-test('runtime usa modelo revisado sin aplicar engines a selección normal', async t => {
+test('runtime usa modelo revisado y autorizado por engines', async t => {
   const { store, spec, root, home } = await fixture(t);
   await enable(root);
   const task = store.create({ ...spec, ...source });
@@ -223,7 +224,7 @@ const server = createServer(async (req, res) => {
 });
 server.listen(0, '127.0.0.1', () => console.log('http://127.0.0.1:' + server.address().port));
 `, { mode: 0o700 });
-  await writeFile(path.join(root, 'phantom.policy.json'), '{"judgeRequired":[],"engines":["claude-code"]}');
+  await writeFile(path.join(root, 'phantom.policy.json'), '{"judgeRequired":[],"engines":["openai"]}');
   const result = await execute(store, task.id, { model: source.model, variant: source.variant, binary,
     artifacts: path.join(home, 'artifacts'), knowledge: null, skills: null, startupMode: 'serial' });
   assert.equal(result.status, 'completed', result.reason);

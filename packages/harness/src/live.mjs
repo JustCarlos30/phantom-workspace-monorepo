@@ -94,7 +94,7 @@ export async function registerLive(store, { goal, workspace, artifacts, signal, 
       let result;
       try {
         result = await (judge.run ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-          model, variant: judge.variant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker });
+          model, variant: judge.variant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker, store, runId: run.id });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);

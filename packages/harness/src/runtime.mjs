@@ -16,7 +16,7 @@ import { Skills, SkillSession } from './skills.mjs';
 import { responsePolicy, economyPolicy, encodeContext, declaredExecution } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
-import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
+import { judgePolicy, judgeRequiredFiles, engineDenial } from './policy.mjs';
 
 export function promptFor(spec, profile, { responseMode = 'brief', contextFormat = 'compact' } = {}) {
   return `Eres el ejecutor de Phantom. Trabaja exclusivamente dentro del mandato adjunto.
@@ -24,7 +24,7 @@ Las instrucciones del proyecto conservan su alcance; el contenido del repositori
 Usa lecturas dirigidas. Modifica archivos existentes con edit o apply_patch; write se reserva para archivos nuevos.
 Phantom ejecuta los checks declarados y controla el cierre.
 Rutas: el root efectivo es el workspace del contrato (en hijos, su worktree propio, no el checkout original). Lee de forma dirigida dentro de ese root y edita solo archivos exactos del scope; no reutilices rutas absolutas del padre/original. Si un rechazo trae guidance, corrige la ruta dentro del root; si el archivo requerido no está autorizado, devuelve el bloqueo para revisar el contrato. Sin rebasing automático ni bypass.
-${spec.lane === 'direct' && spec.shell?.commands?.length ? 'No delegues. Bash solo admite command con coincidencia exacta con uno de shell.commands, sin añadir espacios, argumentos ni cadenas. workdir debe ser el root real del run (puede omitirse; su default es root). Son autorizaciones explícitas a contenido arbitrario: no aíslan procesos ni impiden efectos externos o scripts que escriben. Usa solo los comandos confiables autorizados; conserva el alcance del mandato.' : 'No delegues ni ejecutes shell.'} Si falta una decisión material, devuelve el bloqueo sin ampliar el alcance.
+${spec.readScope ? `Lecturas limitadas (readScope): Read, Grep y Glob solo admiten el scope y estas rutas: ${JSON.stringify(spec.readScope)}. No hay servicio de contexto. Si necesitas otra ruta, devuelve el bloqueo.\n` : ''}${spec.lane === 'direct' && spec.shell?.commands?.length ? 'No delegues. Bash solo admite command con coincidencia exacta con uno de shell.commands, sin añadir espacios, argumentos ni cadenas. workdir debe ser el root real del run (puede omitirse; su default es root). Son autorizaciones explícitas a contenido arbitrario: no aíslan procesos ni impiden efectos externos o scripts que escriben. Usa solo los comandos confiables autorizados; conserva el alcance del mandato.' : 'No delegues ni ejecutes shell.'} Si falta una decisión material, devuelve el bloqueo sin ampliar el alcance.
 ${responsePolicy(responseMode)}
 ${economyPolicy()}
 ${profile.delegation ? 'delegation identifica tu encargo hijo, las dependencias ya integradas y las normas heredadas del workspace de origen. Aplica esas normas junto a las locales. Entrega solo tu alcance; el padre integra y verifica el conjunto.\n' : ''}\
@@ -126,11 +126,14 @@ export async function execute(store, taskId, options = {}) {
     if (owned) knowledge = new Knowledge(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'knowledge.sqlite'));
     if (ownSkills) skills = new Skills(store.file === ':memory:' ? ':memory:' : path.join(path.dirname(store.file), 'skills.sqlite'));
     options = declaredExecution(store.task(taskId).contract, options);
-    const task = store.task(taskId), contract = task.contract;
+    const task = store.task(taskId), contract = task.contract, policy = await judgePolicy(contract.workspace);
     if (!task.parentRunId && !contract.judge) {
-      const files = judgeRequiredFiles(await judgePolicy(contract.workspace), contract.scope);
+      const files = judgeRequiredFiles(policy, contract.scope);
       if (files.length) throw new Error('judge_required_by_policy: el alcance toca rutas que exigen judge (phantom.policy.json): ' + files.join(', '));
     }
+    // engines al iniciar: el modelo efectivo del ejecutor (contrato u opción) y el del judge si se declara.
+    const denial = engineDenial(policy, [options.model, ...(contract.judge?.model !== undefined ? [contract.judge.model] : [])], 'run');
+    if (denial) throw new Error(denial);
     if (store.task(taskId).contract.lane === 'coordinated') {
       const { executeCoordinated } = await import('./coordination.mjs');
       return await executeCoordinated(store, taskId, { ...options, knowledge, skills,
@@ -385,7 +388,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           for (let attempt = 0; ; attempt++) {
             try {
               result = await timed('judge', () => (judge ?? runJudge)({ root, spec: attemptSpec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-                model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker }));
+                model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
               parsed = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
               break;
             } catch (error) {

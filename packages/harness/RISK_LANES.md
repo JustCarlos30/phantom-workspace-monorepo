@@ -1,7 +1,8 @@
 # Ceremonia proporcional al riesgo
 
 Estado: acordado con el usuario el 2026-12-03; implementado en parte, ver "Estado de implementación".
-Las referencias `archivo:línea` corresponden al commit `e8323da`.
+El «Estado técnico de partida» describe el código del commit `e8323da`; sus referencias `archivo:línea` se
+actualizaron el 2026-12-05 para localizar cada pieza en el código vigente (lo que ya cambió se indica entre corchetes).
 
 ## Problema
 
@@ -104,34 +105,38 @@ toque. Los tests se escriben sobre lo que quedó, no sobre cada intento.
 - C12. El orquestador ve en vivo qué hace un hijo y se entera si se atoró o entró en bucle, sin preguntar.
 - C13. Lo que un agente levanta (contenedores, servidores) se limpia al terminar.
 
-## Estado técnico actual
+## Estado técnico de partida
 
-- **Carriles.** El contrato admite `inspect`, `direct`, `coordinated` y `live` (`src/contract.mjs:38`). Rechaza
-  cualquier campo desconocido (`src/contract.mjs:35-36`), así que no hay dónde guardar riesgo, razones ni documentación.
+- **Carriles.** El contrato admite `inspect`, `direct`, `coordinated` y `live` (`src/contract.mjs:55`). Rechaza
+  cualquier campo desconocido (`src/contract.mjs:52-53`), así que no hay dónde guardar riesgo, razones ni documentación.
+  [Hoy existe `classification`: `src/contract.mjs:33-48`.]
 - **Clasificación.** `phantom lane` decide solo por ruta: `live` si todos los archivos caen en `live.paths`, si no
-  `direct` (`src/policy.mjs:54-58`). `phantom route` ya tiene un planificador que devuelve `lane`, `rationale`,
+  `direct` (`src/policy.mjs:90-95`). `phantom route` ya tiene un planificador que devuelve `lane`, `rationale`,
   `complexity` y `judge` (`src/routing.mjs:26-58`), sin riesgo ni modo.
 - **Carril live.** Registra un cambio ya hecho contra `HEAD`, corre `live.checks` y cierra sin llamar al modelo
-  (`src/live.mjs:33-82`). Solo admite archivos dentro de `live.paths`.
-- **Checks obligatorios.** Un `direct` sin checks se rechaza (`src/contract.mjs:63`). La skill `card.prepare` no exige
+  (`src/live.mjs:33-115`). Solo admite archivos dentro de `live.paths`. [Hoy también riesgo bajo con `live.lowRisk`
+  y cierre de exploración con judge: `src/live.mjs:40-52`.]
+- **Checks obligatorios.** Un `direct` sin checks se rechaza (`src/contract.mjs:86`). La skill `card.prepare` no exige
   tests: pide decidirlos "de forma proporcional al riesgo", sin rúbrica (`toolkit/phantom-card.md`).
-- **TDD.** Existe como `minNewPassedTests`, que cuenta tests nuevos que pasan (`src/checks.mjs:98-120`). Mide cantidad,
+- **TDD.** Existe como `minNewPassedTests`, que cuenta tests nuevos que pasan (`src/checks.mjs:259-270`). Mide cantidad,
   no calidad, y no hay fase de refactor.
 - **Judge.** Corre si el contrato lo declara o si el alcance toca `judgeRequired`. Recibe objetivo, requisitos, parche y
-  un resumen de checks sin su salida. Su prompt no habla de calidad de tests (`src/judge.mjs:46-47`). Un veredicto
-  negativo bloquea el run sin ronda de reparación (`src/runtime.mjs:377`); las reparaciones solo reaccionan a checks
-  fallidos (`src/runtime.mjs:399-401`).
-- **Selección de tests.** No existe: cada check corre su `argv` tal cual (`src/checks.mjs:125`). Una card corre el
-  conjunto completo del padre tres veces (`src/coordination.mjs:188`, `:261`, `:305`), además de los checks de cada hijo.
+  un resumen de checks sin su salida (`src/judge.mjs:50`). Su prompt no habla de calidad de tests [hoy sí: ítem `tests`,
+  `src/judge.mjs:9-16`]. Un veredicto negativo bloquea el run sin ronda de reparación [hoy hay reparación tras rechazo:
+  `src/runtime.mjs:422-425`]; las reparaciones reaccionan a checks fallidos (`src/runtime.mjs:454`).
+- **Selección de tests.** No existe: cada check corre su `argv` tal cual (`src/checks.mjs:272`). Una card corre el
+  conjunto completo del padre tres veces (`src/coordination.mjs:204`, `:284`, `:336`), además de los checks de cada
+  hijo. [Hoy `affected: true` y reutilización de la verificación del conjunto: `src/coordination.mjs:331-336`.]
 - **Registro.** Cada run genera un registro en el ledger. Un run `live` aparece con cero llamadas y sin dato de tokens;
   ni el ledger ni el tablero lo distinguen como categoría.
 - **Bloqueos.** `classifyBlock` asigna una causa (`src/board.mjs:25-42`), pero el mensaje casi nunca nombra el comando
-  siguiente. La excepción es recuperación, que devuelve `next` (`src/recovery.mjs:94`).
+  siguiente. La excepción es recuperación, que devuelve `next` (`src/recovery.mjs:96-99`).
 - **Documentación.** Hay índice y búsqueda con citas y hash de vigencia (`phantom search`, `phantom source`). El
   planificador no tiene un paso de documentación.
 - **Feedback de hijos.** Existe un flujo push (`events/stream`, evento `phantom.task.activity`), pero su lista cerrada
   excluye los eventos por herramienta y por petición al modelo (`src/task-events.mjs:49-57`). No hay `events --follow`
-  en la CLI, ni timeout por inactividad, ni detección de llamadas repetidas (`src/opencode.mjs:14-16`).
+  en la CLI, ni timeout por inactividad, ni detección de llamadas repetidas. [Hoy sí: `run.progress`,
+  `run.loop_suspected` y `run.idle` en `src/gate.mjs:40` y `:121`; `events --follow` en `bin/phantom.mjs:57`.]
 - **Procesos.** El rastreador mata por grupo de procesos lo que lanzan motores y checks. No cubre contenedores (corren
   bajo `dockerd`) ni procesos que se separan del grupo (`RECOVERY.md`). En este repo no hay ciclo de vida de servicios
   compose; `env up` y `x-phantom` viven en phantom-workspace.
