@@ -1,6 +1,6 @@
 # Phantom — escenarios de comportamiento
 
-Propuestas de diseño del 2026-11-04; el 2026-11-08 se eligió OpenCode como motor. Los escenarios describen el comportamiento objetivo completo. La cobertura actual está en el [README](README.md) y en [RISK_LANES.md](RISK_LANES.md); las decisiones, en [la memoria de decisiones](PHANTOM_MEMORY.md).
+Propuestas de diseño del 2026-11-04; el 2026-11-08 se eligió OpenCode como motor. Los escenarios describen el comportamiento objetivo completo. La cobertura actual está en el [README](README.md) y en [RISK_LANES.md](RISK_LANES.md); las decisiones, en [ADR 0013](../../docs/adr/0013-phantom-base-de-implementacion.md) y [ADR 0014](../../docs/adr/0014-gobernanza-y-comunicacion-del-agente.md).
 
 ## 1. Camino feliz: quitar un log localizado
 

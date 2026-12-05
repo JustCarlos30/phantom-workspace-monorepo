@@ -542,7 +542,7 @@ npm run phantom -- memory-retire mem_ID --revision 2 --workspace /ruta/al/repo
 
 `memory-edit` recibe el contenido editable, con la misma `key`. Omitir `space`, `scope` o `expiresAt` conserva esos valores anteriores; quitar la caducidad requiere `expiresAt: null` explícito. `memory-retire` retira la memoria de la recuperación y conserva su historial; no es borrado físico. Normas contradictorias con la misma clave y ámbitos solapados bloquean el contexto en lugar de sobrescribirse silenciosamente.
 
-La escritura de recuerdos es explícita por CLI/API local o por las herramientas `memory_add/edit/retire` cuando estén disponibles y autorizadas en el MCP portable; `memory_query` permite consultar antes de corregir. Los ejecutores controlados reciben memoria de **solo lectura** y devuelven propuestas al padre. Los resultados de un run no se convierten automáticamente en normas. `PHANTOM_MEMORY.md` conserva la bitácora del diseño; no se convierte por su nombre en un conjunto de reglas del runtime.
+La escritura de recuerdos es explícita por CLI/API local o por las herramientas `memory_add/edit/retire` cuando estén disponibles y autorizadas en el MCP portable; `memory_query` permite consultar antes de corregir. Los ejecutores controlados reciben memoria de **solo lectura** y devuelven propuestas al padre. Los resultados de un run no se convierten automáticamente en normas. Las decisiones de diseño viven en `docs/adr/`; un documento no se convierte por su nombre en reglas del runtime.
 
 ### Buscar fuentes y comprobar citas
 
@@ -764,9 +764,9 @@ El consumo conserva los contadores originales por mensaje, deduplicados. El cost
 
 La recuperación explícita de la **etapa 2** ya permite reconciliar interrupciones y verificar un artefacto sin nueva inferencia. Un lease no resuelto impide duplicar trabajo en ese workspace dentro del mismo almacén. La reanudación automática de sesiones, integración de entregas incompletas y conciliación de efectos externos siguen pendientes; no se repiten efectos inciertos por timeout.
 
-La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. `phantom route` ya propone carril y, si conviene, un plan coordinado a partir de una petición explícita (solo modelos `claude-code/*`). Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, la selección de carril desde conversación libre, la sincronización visual con Paradev y un supervisor independiente de la terminal. Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
+La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. `phantom route` ya propone carril y, si conviene, un plan coordinado a partir de una petición explícita (solo modelos `claude-code/*`). Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, la selección de carril desde conversación libre, la sincronización visual con Paradev, un supervisor independiente de la terminal y un Cartographer semántico autónomo (hoy solo hay inventario e índice lexical). Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
 
-Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md) y [escenarios](PHANTOM_SCENARIOS.md).
+Diseño y acuerdos: [ADR 0013](../../docs/adr/0013-phantom-base-de-implementacion.md), [ADR 0014](../../docs/adr/0014-gobernanza-y-comunicacion-del-agente.md) y [escenarios](PHANTOM_SCENARIOS.md).
 
 ### Commits y merges controlados
 
