@@ -63,7 +63,7 @@ test('las duraciones persisten al reabrir el store y migran un estado v1', async
   const readOnly = new Store(file, { readOnly: true });
   assert.deepEqual(readOnly.checkDurations('p', 'k'), []); readOnly.close();
   let store = new Store(file);
-  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 1, 'tabla aditiva: el esquema no cambia de versión');
   for (const ms of [100, 200, 300, 400, 500]) store.recordCheckDuration('p', 'k', { durationMs: ms, passed: true, outcome: 'passed' });
   store.close();
   store = new Store(file);

@@ -20,7 +20,7 @@ export class Store {
     if (!readOnly) mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(file, { readOnly });
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
-    if (![0, 1, 2].includes(version)) { this.db.close(); throw new Error(`Versión de estado no soportada: ${version}`); }
+    if (![0, 1].includes(version)) { this.db.close(); throw new Error(`Versión de estado no soportada: ${version}`); }
     if (readOnly) return;
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, document TEXT NOT NULL);
@@ -29,7 +29,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT REFERENCES runs(id), task_id TEXT REFERENCES tasks(id), at TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS check_durations(seq INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, check_key TEXT NOT NULL, at TEXT NOT NULL, duration_ms INTEGER NOT NULL, passed INTEGER NOT NULL, outcome TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS check_durations_key ON check_durations(project, check_key, seq);
-      PRAGMA user_version=2;`);
+      PRAGMA user_version=1;`);
+    // check_durations es aditiva: el esquema sigue en 1 para que otras copias del harness que compartan este estado lo abran.
   }
   // Duraciones medidas por proyecto y check (ADR 0010): ventana acotada de las últimas corridas por clave.
   recordCheckDuration(project, key, { durationMs, passed, outcome }, window = 20) {
