@@ -12,7 +12,7 @@ El MCP `phantom` (servidor compartido) da memoria, índice de código y tareas. 
 
 ## Mientras trabajas
 
-- Verifica lo que tocaste: `npm run verify` para ui y desktop; en el harness, `node --test test/<área>.test.mjs`. La suite completa del harness (unos 12 min) va una vez, al final.
+- Verifica lo que tocaste: `npm run verify` para ui y desktop; en el harness, `node --test test/<área>.test.mjs`. La suite completa del harness (unos 2,5 min, medido el 2026-12-05) va una vez, al final.
 - El checkout es compartido y otras sesiones trabajan en él. Para cambios de más de un archivo, usa tu propio worktree. Commitea solo tus rutas (`git commit -- <rutas>`). Nunca `git stash` sin etiqueta y nunca `push`.
 - `AGENTS.md`, `CLAUDE.md` y `phantom.policy.json` los cambia el operador. Si propones un cambio, explícalo; no lo hagas.
 
