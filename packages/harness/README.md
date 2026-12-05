@@ -9,7 +9,7 @@ Toolkit local instalable en **Claude Code, Codex y OpenCode**, con ejecución co
 ```sh
 npm ci
 npm run package
-npm install -g ./.phantom/packages/phantom-harness-0.5.0.tgz
+npm install -g ./.phantom/packages/phantom-harness-0.6.0.tgz
 phantom install --target all --user
 ```
 
@@ -934,7 +934,7 @@ La recuperación explícita de la **etapa 2** ya permite reconciliar interrupcio
 
 La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, selección automática de carril, descomposición automática de encargos, sincronización visual con Paradev y supervisor independiente de la terminal. Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
 
-Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md), [escenarios](PHANTOM_SCENARIOS.md) y [visor Archify](.archify/phantom.html).
+Diseño y acuerdos: [memoria](PHANTOM_MEMORY.md) y [escenarios](PHANTOM_SCENARIOS.md).
 
 ### Commits y merges controlados
 

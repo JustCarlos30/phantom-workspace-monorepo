@@ -51,6 +51,6 @@ Las credenciales de cuenta y recursos del motor son compartidos; DB, configuraci
 
 ## Corrección ODD y alcance
 
-Sí existe «Como ODD» en [carriles.md:3](../research_notes/Harness%20adaptativo%20y%20contexto%20eficiente/carriles.md#L3): etiqueta informal del usuario para graduar esfuerzo, no metodología formal. Su tabla de carriles es propuesta; [README](../README.md#conversación-tareas-y-cards) documenta `ask`/`inspect`/`do`/`card` implementados. Un router adaptativo automático no está acreditado.
+«Como ODD» (nota de investigación ya retirada) era una etiqueta informal del usuario para graduar esfuerzo, no metodología formal. Su tabla de carriles es propuesta; [README](../README.md#conversación-tareas-y-cards) documenta `ask`/`inspect`/`do`/`card` implementados. Un router adaptativo automático no está acreditado.
 
 La comparación frente a OpenCode virgen responde a la norma declarada de memoria project `mem_695a5f64-2d79-4c0d-99b4-0e9ea360ca42`; la corrección ODD corresponde al hallazgo workspace `mem_23d15a06-83a5-4671-ab1c-ce54a7e0977d`. Este cierre documental no acredita integración a main.

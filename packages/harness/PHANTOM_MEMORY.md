@@ -1,6 +1,6 @@
 # Phantom — memoria de decisiones
 
-Actualizado: 2026-11-10 (recibos locales). Alcance: memoria local del proyecto, consultable al retomar el trabajo.
+Actualizado: 2026-11-10 (recibos locales); podado el 2026-12-05 (se quitaron consultas previas ya superadas). Alcance: memoria local del proyecto, consultable al retomar el trabajo.
 Estado: prototipo 0.5 con recuperación explícita, guardianes de procesos y referencias verificadas de contexto, además de toolkit portable, memoria, índice y coordinación. Phantom 0.5.0 instalado para el usuario local en OpenCode, Codex y Claude Code, con almacén compartido. Ejecución controlada sobre OpenCode 1.19.0. Reanudación automática de sesiones/integraciones incompletas, supervisor continuo, Cartographer autónomo y sincronización visual pendientes.
 
 ## Objetivo y contexto
@@ -60,14 +60,6 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - Evidencia: `.phantom/context-delivery-sMGCAy/{protocol,summary,findings}.json`, con prompts, mensajes, mapas y checks por hijo. Los recibos originales se conservaron. Tras el piloto se reforzó el rechazo de fallos de guardián en preflight y el reintento de verify; la representación de contexto permaneció igual. Se contrastaron prompts contra `promptFor` y se revalidaron los artefactos sin otra inferencia.
 - Guías vigentes: [RECOVERY.md](RECOVERY.md), [SKILLS.md](SKILLS.md) y README. Paquete 0.5.0 preparado para distribución local. La adopción durante varias tareas de un proyecto real sigue pendiente de elegir repo y mandato concreto.
 
-### Rapidez y Caveman — consulta previa a su implementación
-
-- El usuario cuestionó la prioridad inmediata de la delegación, planteó incorporar Caveman y expresó que quiere llegar más rápido a una respuesta/resultado útil. La recomendación de ingeniería es priorizar un carril directo ágil y comunicación breve antes de ampliar coordinación; esto no revoca las etapas acordadas.
-- Cucuy ya contiene `skills/caveman/SKILL.md` y `hooks/caveman.mjs`: respuesta primero, concisión y decisiones claras. `skills/caveman-pass` comprime prosa de instrucciones. En esa consulta se propuso su adaptación; la implementación posterior se registra abajo.
-- Propuesta: incorporar la brevedad como política del ejecutor, manteniendo exactos código, contratos, criterios y evidencia. Preguntar cuando exista una decisión material pendiente; permitir detalle cuando se solicite. Evitar una llamada adicional al modelo solo para abreviar la respuesta.
-- Latencia observada en la arquitectura: Phantom inicia y termina un servidor OpenCode por intento (`src/opencode.mjs`). Evaluar reutilización controlada del proceso con sesiones aisladas, contexto bajo demanda y verificación proporcional. Medir tiempo hasta primera respuesta útil y hasta entrega aceptada, junto a correcciones y coste atribuible; brevedad no acredita menor latencia total.
-- Comparación honesta: hay mejoras concretas y pruebas de coherencia/autoridad frente a defectos auditados de Cucuy, pero falta un A/B directo con versiones, tarea, modelo y aceptación comparables. Cucuy dispone de flujos e integraciones adicionales; no afirmar superioridad global de Phantom en rapidez, consumo o tasa de entrega a partir de las pruebas contra OpenCode básico.
-
 ### Comunicación breve y arranque solapado — verificación del 2026-11-10
 
 - El usuario confirmó Caveman como política para evitar respuestas saturadas y pidió acelerar con prudencia, tras su experiencia de fragilidad y consumo excesivo con Cucuy. Se priorizó un cambio acotado y medible.
@@ -78,7 +70,6 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - Diagnóstico local ABBA: cuatro aceptaciones a la primera, dos requests por run; medias serial/overlap de 14 459,91/9 827,01 ms, con 3 047,31 ms de solapamiento de una espera artificial de 3 s. El primer arranque serial tardó 8,80 s frente a ~5,5 s en los siguientes: no atribuir toda la diferencia de 4,63 s al solapamiento. Los 240 tokens fijos del proveedor son datos sintéticos. Recibo: `.phantom/speed-qiTjwV/summary.json`.
 - Pareja real con Astra `medium`: serial+pretty 19 248,31 ms y 9 237 tokens; overlap+compact 17 436,68 ms y 8 824 tokens. Ambos: tres turnos, dos herramientas, cero reparaciones, primera comprobación positiva, dos líneas y el mismo snapshot final. Prompt 2 774→2 384 bytes. Solapamiento de solo 40,68 ms; el arranque cambió 8,30→5,28 s y la fase del agente 10,61→11,89 s. Una pareja con caché/caliente sin controlar y dos cambios combinados no demuestra ahorro causal/general. Recibos: `.phantom/speed-stR5ej/{summary,findings}.json` y artefactos de ambos intentos.
 - Verificación completa posterior: `npm test`, **72/72**; `npm run test:integration` en serie, **23/23**, sin fallos ni omisiones. Incluye memoria, skills, presupuesto/alcance, empaquetado, los tres clientes con perfiles aislados y cancelación de bootstrap antes de sesión/modelo. Entorno: Node 26.11.1, OpenCode 1.19.0, Claude Code 2.1.319 y Codex CLI 0.162.1.
-- Consulta del usuario sobre instalación: `node bin/phantom.mjs install-status --target all --user` devolvió `installed: false` para los tres clientes; `phantom` no apareció en PATH. El toolkit/instalador 0.3 existe y se probó en perfiles aislados; esto no acredita instalación en los perfiles habituales. La política breve está dentro de las ejecuciones de Phantom. Guía vigente: [INSTALL.md](INSTALL.md).
 
 ### Fase 3 implementada — 2026-11-10
 
@@ -94,13 +85,6 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - Verificación final: **94/94 pruebas del núcleo y 29/29 de integración**, sin fallos ni omisiones. La cobertura nueva incluye 22 pruebas del coordinador/contratos y 6 con OpenCode real: paralelismo, dependencias, normas y skills heredadas/recuperadas, corrección de política, límite agregado, cancelación de motores y fallo conjunto. También se comprobaron base alterada, entrega obsoleta, cambios ajenos, publicación parcial, cero tests, plazo agregado y rechazo de cierres incompletos. Las integraciones previas de memoria, skills, empaquetado y los tres clientes siguen pasando.
 - Piloto real de dos hijos API/cliente con `openai/gpt-6-astra`, variante `medium`: padre `completed` en **19,70 s**, **6 turnos / 4 herramientas**, **19 672 tokens reportados** con caché. Ambos hijos pasaron 2/2 tests propios sin reparación; el conjunto pasó 2/2 en staging y 2/2 en el workspace principal. Solo cambiaron `api.mjs` y `client.mjs`; HEAD, índice y trabajo previo se preservaron. Es una tarea mínima, no prueba de ahorro ni de calidad general frente a un ejecutor único.
 - Evidencia: `.phantom/coordination-XDtuN5/summary.json`, tarea `task_d5bc933d-47be-4e7f-9d85-bcf3d2d8ed88`, intento `run_ce3fb7dd-bd12-4df5-94c1-70345f16d91d`. El piloto precede a las dos guardas finales de base asignada/publicación; una auditoría posterior confirmó sus dos bases, snapshots, modelo/variante, motores detenidos y checks actuales sin nueva inferencia. Recibo: `audit.json` en esa carpeta. Demo determinista: `.phantom/coordination-HbVMAA/summary.json` (480 tokens sintéticos, no consumo real).
-
-### Estado consultado antes de implementar la fase 3
-
-- El workflow probado en esa consulta era de un ejecutor: contrato/contexto → OpenCode → verificación → reparación acotada o desenlace durable. `Store.begin` todavía rechazaba `coordinated`. Los ejecutores siguen sin herramienta `task`; la delegación actual pertenece al controlador de Phantom.
-- Las comparaciones entre modelos, ablaciones y pilotos de memoria previos fueron ejecuciones independientes. La primera prueba end-to-end de padre/hijos/integración se registra en la sección de fase 3 anterior.
-- El diseño de etapa 3 conserva al padre como responsable: card principal, contratos de hijos, dependencias, base identificada, contexto selectivo, workspaces aislados, presupuesto agregado, paquetes de entrega, integración y verificación del conjunto. El éxito individual de un hijo no completa la card principal.
-- Se recomendó un primer piloto API/cliente con interfaz fijada, dos sesiones hijas y casos de fallo, resultado obsoleto y cancelación. Esa cobertura ya existe; sigue pendiente medirla contra un ejecutor competente en tareas reales más amplias.
 
 ### OpenCode limpio / Phantom directo / coordinación — 2026-11-10
 
@@ -136,7 +120,7 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 
 ### Memoria e indexación — implementación inicial, recibos del 2026-11-09
 
-- El usuario pidió continuar con memoria persistente e indexación y reportó mala experiencia con los MCP de Cucuy. Se revisaron [la auditoría previa](reports/Cucuy%20frente%20al%20research%20MCP.md) y los puntos actuales de identidad, SQLite, fusión híbrida y catálogo/flags en `~/Projects/cucuy`. Los defectos documentados orientaron invariantes y pruebas; no constituyen una explicación causal completa del uso histórico.
+- El usuario pidió continuar con memoria persistente e indexación y reportó mala experiencia con los MCP de Cucuy. Se revisaron una auditoría previa (ya retirada) y los puntos actuales de identidad, SQLite, fusión híbrida y catálogo/flags en `~/Projects/cucuy`. Los defectos documentados orientaron invariantes y pruebas; no constituyen una explicación causal completa del uso histórico.
 - Implementación local en `src/knowledge.mjs`, `src/knowledge-schema.mjs` y `src/source-index.mjs`: SQLite canónico para recuerdos/revisiones, FTS5 para derivados textuales, una transacción por mutación, revisiones esperadas y validación por hashes. Las fuentes de observaciones irrelevantes no se releen para construir el contexto.
 - Tipos: `rule`, `decision`, `fact`, `hypothesis`. El origen es una declaración del operador local, no una aprobación autenticada independiente. Los hechos requieren fuentes; una huella vigente prueba bytes de la fuente, no verdad semántica de la afirmación. Los cambios propios no se promueven automáticamente a normas.
 - Espacios: `workspace` por defecto, identificado por raíz canónica; `project` explícito para reglas/decisiones compartidas entre worktrees mediante el directorio Git común. Código, citas y observaciones permanecen aislados por workspace. Clones distintos no se unen por basename o URL. La migración v1→v2 conserva recuerdos anteriores en su espacio local.
@@ -218,15 +202,6 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - Evidencia: `.phantom/ablations/catalog-vTXdQv/{ablation,results,analysis,findings}.json`. Cada celda conserva prompt, contrato, estado inicial, mensajes, verificaciones y parche. Scripts: `scripts/ablate-catalog.mjs` y `scripts/analyze-ablation.mjs`; protocolo/base/oráculo común en `evaluations/ablation/`.
 - Implementación validada con dos pruebas de integración de la base (ejecuta sin crear tareas de Phantom; observa pero no impone alcance) y el smoke de OpenCode con Phantom. Se exportó `promptFor` para igualar el prompt, sin cambiar su contenido. Conclusión provisional: contratos breves y verificables, contexto suficiente y control durable; evitar añadir ceremonia por una supuesta mejora automática de inteligencia.
 
-### Fuentes de integración consultadas
-
-Consulta documental del 2026-11-08; no constituye una prueba de integración local:
-
-- [Paradev](https://github.com/ParadevAI/Paradev) documenta soporte de OpenCode, terminales, worktrees por tarea, revisión de cambios y superficies CLI/SDK/MCP. Antes se llamaba Superset y su CLI conserva el nombre `superset`. El README describe Linux x64 AppImage como experimental.
-- [Configuración de agentes en Paradev](https://docs.paradev.com/agent-integration) documenta comandos de lanzamiento, argumentos de reanudación y hooks de estado.
-- [Servidor de OpenCode](https://opencode.ai/docs/server/) documenta sesiones, eventos y cancelación; [plugins](https://opencode.ai/docs/plugins/) describe sus extensiones. Hay que contrastar estas interfaces con la versión que se utilizará y probar los controles previos a efectos.
-- En esta sesión se localizó `opencode` en `/home/carlosj/.local/bin/opencode`; `superset` y `paradev` no aparecieron en el PATH consultado. Esto no determina si existe una instalación gráfica de Paradev.
-
 ### Etapas y primer hito
 
 | Etapa | Entregable y aceptación |
@@ -274,19 +249,6 @@ Los estudios consultados orientan hipótesis de diseño; no demuestran ahorro ni
 - Proveedores/modelos, modalidad de acceso y presupuestos concretos.
 - Repositorio piloto, criterios de aceptación y políticas específicas.
 - Ampliar la evaluación a tareas reales, cerrar recuperación tras interrupciones y medir cuándo la coordinación aporta valor frente a un ejecutor único; después abordar el supervisor de fase 4.
-- Diagrama conceptual creado con **Archify**: [abrir Phantom](.archify/architecture-phantom-20261104-232056/phantom.html). Incluye vistas de trabajo directo, gobernanza, coordinación y contexto.
-- Fuente editable: [.archify/architecture-phantom-20261104-232056/candidate.json](.archify/architecture-phantom-20261104-232056/candidate.json).
-- Herramienta obtenida de [tt-a1i/archify](https://github.com/tt-a1i/archify), versión 3.2.0, commit `a4065941f12be7967436261d9934784e381d423c`. Validación y comprobaciones automatizadas de navegador superadas; sin revisión visual manual. Recibo vigente: `.archify/architecture-phantom-20261104-232056/review-2/phantom.finalize-summary.json`.
-- Visor ampliado: [.archify/phantom.html](.archify/phantom.html), servido actualmente en `http://localhost:4180/phantom.html`. Permite elegir arquitectura, recorrido interno del harness o cinco escenarios, con resumen y detalle opcional. El servidor es un preview local, no el runtime de Phantom.
-- Escenarios propuestos y criterios: [PHANTOM_SCENARIOS.md](PHANTOM_SCENARIOS.md). Fuentes y recibos Archify en `.archify/escenarios-phantom-20261104-233246/`.
+- Escenarios propuestos y criterios: [PHANTOM_SCENARIOS.md](PHANTOM_SCENARIOS.md).
 - Los escenarios cubren camino feliz, intención ambigua, rotura, cierre de sesión y delegación. Persistencia no implica ejecución en segundo plano; el supervisor sigue pendiente. No repetir efectos inciertos ni aceptar resultados tardíos sin comprobar vigencia.
 - La delegación requiere contratos, control del presupuesto agregado y verificación integrada. El cierre del padre resuelve los hijos activos; un intento agotado puede dejar la tarea bloqueada.
-- Los cinco diagramas pasaron validación y navegador automatizados. La navegación del visor se comprobó a 1440 y 390 px, incluido historial y enlaces directos; evidencia en `.impeccable/review/checks.json`. Revisión visual de la extensión: camino feliz, sesión y delegación en escritorio y camino feliz en móvil; no constituye validación de un harness implementado.
-- Recorrido interno propuesto: [secuencia de memoria, Cartographer y delegación](.archify/sequence-phantom-harness-20261105-110625/harness.html), ruta del visor `#harness`. Su fuente es `candidate.json` en la misma carpeta. La secuencia marca llamadas condicionales y separa el registro del run de la promoción de hechos o normas al perfil.
-- La nueva vista pasó los cuatro gates de Archify y la comprobación del enlace directo, teclado, historial, detalle y contención a 1440/390 px. Evidencia: `.impeccable/review/harness-20261105/`. Revisión visual de la secuencia completa en escritorio y del contenedor en escritorio/móvil; sin afirmar legibilidad detallada del diagrama en móvil ni implementación del runtime.
-
-## Respaldo opcional
-
-- [Harness mínimo con criterio](reports/Harness%20mínimo%20con%20criterio.md)
-- [Harness adaptativo y contexto eficiente](reports/Harness%20adaptativo%20y%20contexto%20eficiente.md)
-- [Phantom gobernanza y decisiones claras](reports/Phantom%20gobernanza%20y%20decisiones%20claras.md)

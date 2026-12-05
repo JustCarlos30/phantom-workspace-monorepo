@@ -19,7 +19,7 @@ Desde la carpeta fuente:
 ```sh
 npm ci
 npm run package
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./.phantom/packages/phantom-harness-0.5.0.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./.phantom/packages/phantom-harness-0.6.0.tgz
 "$HOME/.local/bin/phantom" --version
 ```
 
@@ -214,7 +214,7 @@ clientes en vivo. El controlador informa el resultado de sus checks.
 ```sh
 # Desde fuentes, usando siempre un prefijo de usuario explícito:
 npm run package
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./.phantom/packages/phantom-harness-0.5.0.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./.phantom/packages/phantom-harness-0.6.0.tgz
 "$HOME/.local/bin/phantom" install-status --target all --user --data "$HOME/.local/state/phantom"
 
 # Solo cuando se necesita crear/cambiar registros de los clientes:
