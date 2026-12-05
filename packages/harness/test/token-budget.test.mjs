@@ -20,7 +20,7 @@ for (const maxTokens of [0, -1, 1.5, '10', 100000001, null, Infinity, Number.MAX
 
 test('la normalización sin maxTokens conserva sus bytes', () => {
   assert.equal(JSON.stringify(contract(spec)), JSON.stringify({
-    ...spec, checks: [{ name: 'test', kind: 'acceptance', argv: spec.checks[0].argv, cwd: '.', protect: [], timeoutMs: 30000, minPassedTests: 1 }],
+    ...spec, checks: [{ name: 'test', kind: 'acceptance', argv: spec.checks[0].argv, affected: true, affectedScope: spec.scope, cwd: '.', protect: [], timeoutMs: 30000, minPassedTests: 1 }],
     dependencies: [], budget: { timeoutMs: 180000, maxTurns: 8, maxTools: 40, maxRepairs: 0 },
   }));
 });

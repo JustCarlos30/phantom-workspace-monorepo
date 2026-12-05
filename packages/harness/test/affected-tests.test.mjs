@@ -71,7 +71,7 @@ test('reducido no exige minPassedTests pero sí un test en verde y ninguno falli
   assert.equal(failed.error, 'test_failures');
 });
 
-test('sin affected el check corre todo y sin evidencia de reducción; el contrato lo restringe a node --test', async t => {
+test('sin affected el check corre todo; el contrato lo activa por defecto en node --test y npm, y affected: false lo desactiva', async t => {
   const root = await project(t);
   const result = await check(root, spec(['test/*.test.mjs'], { affected: undefined, minPassedTests: 3 }));
   assert.equal(result.tests.counts.passed, 3);
@@ -79,8 +79,12 @@ test('sin affected el check corre todo y sin evidencia de reducción; el contrat
   const { spec: base } = await fixture(t);
   const make = checks => contract({ ...base, scope: ['src/a.mjs'], checks });
   assert.deepEqual(make([{ name: 'x', argv: ['node', '--test', 't.mjs'], affected: true }]).checks[0].affectedScope, ['src/a.mjs']);
-  assert.throws(() => make([{ name: 'x', argv: ['npm', 'test'], affected: true }]), /node --test directamente/);
-  assert.equal(make([{ name: 'x', argv: ['node', '--test', 't.mjs'] }]).checks[0].affected, undefined);
+  assert.equal(make([{ name: 'x', argv: ['npm', 'test'], affected: true }]).checks[0].affected, true);
+  assert.throws(() => make([{ name: 'x', argv: ['npm', 'run', 'lint', '--', '--fix'], affected: true }]), /npm run SCRIPT/);
+  assert.equal(make([{ name: 'x', argv: ['node', '--test', 't.mjs'] }]).checks[0].affected, true, 'por defecto');
+  assert.deepEqual(make([{ name: 'x', argv: ['npm', 'test'] }]).checks[0].affectedScope, ['src/a.mjs']);
+  assert.equal(make([{ name: 'x', argv: ['node', '--test', 't.mjs'], affected: false }]).checks[0].affected, undefined, 'opt-out');
+  assert.equal(make([{ name: 'x', argv: ['node', 'check.mjs'] }]).checks[0].affected, undefined, 'no es un runner de tests');
 });
 
 const growthSpec = (extra = {}) => spec(['test/*.test.mjs'], { kind: 'acceptance', minNewPassedTests: 1, ...extra });
@@ -125,4 +129,26 @@ test('la clave de caché distingue la ejecución reducida de la completa', async
   const full = spec(['t.mjs'], { affected: undefined, affectedScope: undefined });
   assert.notEqual(checkCacheKey(snapshot, full, root), checkCacheKey(snapshot, spec(['t.mjs']), root));
   assert.notEqual(checkCacheKey(snapshot, spec(['t.mjs']), root), checkCacheKey(snapshot, spec(['t.mjs'], { affectedScope: ['src/b.mjs'] }), root));
+});
+
+test('npm test con un node --test simple se reduce al scope; con hooks o shell corre tal cual', async t => {
+  const { nodeTestScript } = await import('../src/test-report.mjs');
+  const root = await project(t), npm = (extra = {}) => ({ name: 'npm', cwd: '.', timeoutMs: 30000, argv: ['npm', 'test'], affected: true, affectedScope: ['src/a.mjs'], ...extra });
+  await put(root, { 'package.json': JSON.stringify({ scripts: { test: "node --test 'test/*.test.mjs'", unit: 'node --test test/direct.test.mjs' } }) });
+  assert.deepEqual(nodeTestScript(root, ['npm', 'test']), ['node', '--test', 'test/*.test.mjs']);
+  assert.deepEqual(nodeTestScript(root, ['npm', 'run', 'unit']), ['node', '--test', 'test/direct.test.mjs']);
+  const reduced = await check(root, npm());
+  assert.equal(reduced.passed, true, reduced.stderr);
+  assert.deepEqual(reduced.affected, { reduced: true, files: ['test/direct.test.mjs', 'test/transitive.test.mjs'], total: 3, script: 'npm test' });
+  assert.equal(reduced.tests.counts.passed, 2, 'con evidencia de node --test');
+  for (const scripts of [{ test: 'node --test test/*.test.mjs', pretest: 'echo hola' }, { test: 'node --test test/*.test.mjs && echo fin' },
+    { test: 'vitest run' }, { test: 'node --test "test/a b.mjs"' }]) {
+    await put(root, { 'package.json': JSON.stringify({ scripts }) });
+    assert.equal(nodeTestScript(root, ['npm', 'test']), null, JSON.stringify(scripts));
+  }
+  await put(root, { 'package.json': JSON.stringify({ scripts: { test: 'node --test test/*.test.mjs && echo fin' } }) });
+  const full = await check(root, npm());
+  assert.equal(full.passed, true, full.stderr); assert.equal(full.affected, undefined); assert.equal(full.tests, null);
+  assert.equal(nodeTestScript(root, ['npm', 'test', '--', '-x']), null);
+  assert.equal(nodeTestScript(path.join(root, 'nada'), ['npm', 'test']), null);
 });

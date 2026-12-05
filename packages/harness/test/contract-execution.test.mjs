@@ -53,7 +53,7 @@ for (const [field, value, message] of [
 test('sin declaraciones conserva exactamente la normalización previa', () => {
   assert.deepEqual(contract(input()), {
     goal: 'Objetivo', lane: 'direct', workspace: '/tmp/phantom', scope: ['src/example.mjs'],
-    checks: [{ ...check, kind: 'acceptance', cwd: '.', protect: [], timeoutMs: 30000, minPassedTests: 1 }],
+    checks: [{ ...check, kind: 'acceptance', ...(check.argv.includes('--test') ? { affected: true, affectedScope: ['src/example.mjs'] } : {}), cwd: '.', protect: [], timeoutMs: 30000, minPassedTests: 1 }],
     dependencies: [], budget: { timeoutMs: 180000, maxTurns: 8, maxTools: 40, maxRepairs: 0 },
   });
   for (const lane of ['inspect', 'coordinated']) {

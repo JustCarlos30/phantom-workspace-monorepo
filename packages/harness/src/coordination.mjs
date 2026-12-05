@@ -95,9 +95,11 @@ export async function executeCoordinated(store, taskId, options) {
     const walk = k => { for (const dep of byKey.get(k).dependencies) if (!selected.has(dep)) { selected.add(dep); walk(dep); } };
     walk(key); return ordered.filter(c => selected.has(c.key)).map(c => deliveries.get(c.key));
   };
+  // La card corre sus checks completos (base, integración y publicación); los hijos, reducidos a su scope.
+  // Así la suite entera corre una vez por card y la base y el final se miden con el mismo conjunto de tests.
   const performChecks = async (workspace, checks, final = false, runBase) => {
     const results = [];
-    for (const item of checks) {
+    for (const item of checks.map(({ affected: _a, affectedScope: _s, ...full }) => full)) {
       stopSignal.throwIfAborted();
       const run = spec => check(workspace, spec, stopSignal, tracker);
       const result = final ? await verifyCheck(item, { run, runBase, root: workspace, timing }) : await measuredCheck(item, run, timing);

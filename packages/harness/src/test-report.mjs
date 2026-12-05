@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,6 +8,25 @@ export function isNodeTest(argv) {
   if (!Array.isArray(argv) || !/^(node|nodejs)(\.exe)?$/i.test(path.basename(argv[0] ?? ''))) return false;
   const end = argv.indexOf('--');
   return argv.slice(1, end === -1 ? undefined : end).includes('--test');
+}
+
+// `npm test` o `npm run X` sin argumentos extra: candidato a resolverse a su `node --test` (ver nodeTestScript).
+export function isNpmScript(argv) {
+  if (!Array.isArray(argv) || !/^npm(\.cmd)?$/i.test(path.basename(argv[0] ?? ''))) return false;
+  return argv.length === 2 && argv[1] === 'test' || argv.length === 3 && ['run', 'run-script'].includes(argv[1]) && /^[\w:.-]+$/.test(argv[2]);
+}
+
+// Si el script de npm es un `node --test …` simple (sin hooks pre/post, sin shell: &&, |, ;, $, redirecciones,
+// comillas parciales), devuelve su argv para poder reducirlo a los tests afectados; si no, null y corre tal cual.
+export function nodeTestScript(cwd, argv) {
+  if (!isNpmScript(argv)) return null;
+  let manifest; try { manifest = JSON.parse(readFileSync(path.join(cwd, 'package.json'), 'utf8')); } catch { return null; }
+  const name = argv[1] === 'test' ? 'test' : argv[2], scripts = manifest?.scripts ?? {}, script = scripts[name];
+  if (typeof script !== 'string' || scripts[`pre${name}`] !== undefined || scripts[`post${name}`] !== undefined) return null;
+  if (/[&|;$`<>()\\\n]/.test(script)) return null;
+  const tokens = script.trim().split(/\s+/).map(token => /^(['"])[^'"]*\1$/.test(token) ? token.slice(1, -1) : token);
+  if (tokens.some(token => /['"]/.test(token))) return null;
+  return isNodeTest(tokens) ? tokens : null;
 }
 
 export function checkedArgv(argv) {

@@ -4,7 +4,7 @@ import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { boundedPath, projectIdentity } from './workspace.mjs';
-import { checkedArgv, isNodeTest, testEvidence } from './test-report.mjs';
+import { checkedArgv, isNodeTest, nodeTestScript, testEvidence } from './test-report.mjs';
 import { stopProcess } from './managed-process.mjs';
 import { reduceNodeTestArgv } from './affected-tests.mjs';
 
@@ -273,8 +273,10 @@ export function evaluateCheckGrowth(result, spec, baseline) {
 export async function check(root, spec, signal, tracker) {
   const { absolute: cwd } = await boundedPath(root, spec.cwd);
   const startedAt = Date.now();
-  const plan = spec.affected ? await reduceNodeTestArgv(realpathSync(root), cwd, spec.argv, spec.affectedScope ?? []) : null;
-  const affected = plan && { reduced: plan.reduced, files: plan.files, total: plan.total };
+  // npm test / npm run X se resuelve a su node --test solo para poder reducirlo; si no se puede, corre tal cual.
+  const script = spec.affected ? nodeTestScript(cwd, spec.argv) : null, source = script ?? spec.argv;
+  const plan = spec.affected && isNodeTest(source) ? await reduceNodeTestArgv(realpathSync(root), cwd, source, spec.affectedScope ?? []) : null;
+  const affected = plan && { reduced: plan.reduced, files: plan.files, total: plan.total, ...(script ? { script: spec.argv.join(' ') } : {}) };
   const argv = checkedArgv(plan?.argv ?? spec.argv);
   const env = { ...process.env, CI: '1' };
   // Un verificador es un runner independiente, aunque Phantom se pruebe dentro de node:test.
@@ -301,7 +303,7 @@ export async function check(root, spec, signal, tracker) {
       if (guarded?.error) error ??= `process_guard: ${guarded.error}`;
       if (guarded?.receipt?.targetExit) { exitCode = guarded.code === 0 ? guarded.receipt.targetExit.code : guarded.code; exitSignal = guarded.receipt.targetExit.signal ?? guarded.signal; }
       else if (guarded) { exitCode = null; error ??= 'process_guard: comando sin desenlace confirmado'; }
-      const tests = isNodeTest(spec.argv) ? testEvidence(stdout, affected?.reduced ? 1 : spec.minPassedTests ?? 1) : null;
+      const tests = isNodeTest(source) ? testEvidence(stdout, affected?.reduced ? 1 : spec.minPassedTests ?? 1) : null;
       if (!error && tests && !tests.passed) error = tests.error;
       const passed = exitCode === 0 && !error && !exitSignal;
       resolve({ name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed, outcome: checkOutcome({ passed, error }), exitCode, signal: exitSignal, error, tests, ...(affected ? { affected } : {}), stdout: stdout.slice(0, limit), stderr: stderr.slice(0, limit), durationMs: Date.now() - startedAt });

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { stat } from 'node:fs/promises';
-import { isNodeTest } from './test-report.mjs';
+import { isNodeTest, isNpmScript } from './test-report.mjs';
 import { skillRequirements } from './skill-format.mjs';
 import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
 import { boundedPath } from './workspace.mjs';
@@ -73,9 +73,11 @@ export function contract(input) {
     if (check.minPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minPassedTests requiere ejecutar node --test directamente');
     if (check.minNewPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minNewPassedTests requiere ejecutar node --test directamente');
     if (check.affected !== undefined && typeof check.affected !== 'boolean') throw new Error('check.affected debe ser booleano');
-    if (check.affected && !isNodeTest(check.argv)) throw new Error('affected requiere ejecutar node --test directamente');
+    if (check.affected && !isNodeTest(check.argv) && !isNpmScript(check.argv)) throw new Error('affected requiere node --test, npm test o npm run SCRIPT');
+    // Por defecto los tests se reducen a los que tocan el scope; affected: false fuerza la suite completa.
+    const affected = check.affected ?? (isNodeTest(check.argv) || isNpmScript(check.argv));
     return { name: check.name, kind, argv: check.argv,
-      ...(check.affected ? { affected: true, affectedScope: scope } : {}), cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
+      ...(affected ? { affected: true, affectedScope: scope } : {}), cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
       ...(isNodeTest(check.argv) ? { minPassedTests: positive(check.minPassedTests ?? 1, 'check.minPassedTests', 1000000) } : {}),
       ...(check.minNewPassedTests !== undefined ? { minNewPassedTests: positive(check.minNewPassedTests, 'check.minNewPassedTests', Number.MAX_SAFE_INTEGER) } : {}),
     };
