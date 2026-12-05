@@ -77,7 +77,7 @@ export const viewport = style({
   userSelect: 'none',
 });
 
-globalStyle(`${viewport}:focus-visible`, {
+globalStyle(`${viewport}[data-focus-visible]`, {
   outline: `${vars.focusRingWidth} solid ${vars.focusRing}`,
   outlineOffset: `calc(${vars.focusRingWidth} * -1)`,
 });

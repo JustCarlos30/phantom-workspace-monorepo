@@ -1,6 +1,9 @@
-import { style } from '@vanilla-extract/css';
+import { createVar, fallbackVar, style } from '@vanilla-extract/css';
 import { glassFlat } from '../../internal/materials.css';
 import { vars } from '../../tokens/index.ts';
+
+/** Lo que tapa un instrumento por la izquierda (la barra de sesiones): el indicador se pone a su lado. */
+export const occludeLeft = createVar();
 
 export const root = style({
   position: 'absolute',
@@ -21,7 +24,7 @@ export const slot = style([
 ]);
 
 export const left = style({
-  left: vars.space8,
+  left: `calc(${vars.space8} + ${fallbackVar(occludeLeft, '0')})`,
   transform: 'translateY(-50%)',
 });
 

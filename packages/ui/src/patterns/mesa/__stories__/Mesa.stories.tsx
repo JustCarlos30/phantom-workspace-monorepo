@@ -25,7 +25,7 @@ import { Minimap, useCanvasMinimap, type MinimapMeta } from '../Minimap';
 import type { Material, Tone } from './Mesa.decorators';
 import * as styles from './Mesa.stories.css';
 import { MAP_KIND, needsYou, SIDEBAR_AGENT_ICON, type MapItem, type SidebarSession } from '../model';
-import { SessionRail } from '../SessionRail';
+import { SessionRail, sessionRailOcclusion } from '../SessionRail';
 import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomStep, type PhantomTurn } from '../Phantom';
 import { demoHistory, demoReply, type DemoStep } from './phantomDemo';
 import { bindCanvasView, TopBar } from '../TopBar';
@@ -551,6 +551,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           nodes={content === 'tareas' ? undefined : nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
+          occludeLeft={rail ? sessionRailOcclusion(railCollapsed) : 0}
           defaultCamera={content === 'tareas' ? 'fit' : focus}
           tool={tool}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}

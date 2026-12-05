@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { ComponentProps, FocusEvent, ReactNode, Ref } from 'react';
+import { mergeProps, useFocusRing } from 'react-aria';
 import { Button } from '../../components/Button/Button';
 import { Chip } from '../../components/Chip/Chip';
 import { IconButton } from '../../components/IconButton/IconButton';
@@ -20,6 +21,8 @@ import { Titi } from '../../components/Titi/Titi';
 import { cx } from '../../internal/cx';
 import { usePrefersReducedMotion } from '../../internal/usePrefersReducedMotion';
 import { AttentionIndicators, type AttentionTarget } from './AttentionIndicators';
+import { occludeLeft as occludeLeftVar } from './AttentionIndicators.css';
+import { assignInlineVars } from '@vanilla-extract/dynamic';
 import * as styles from './Canvas.css';
 import { CanvasBackground } from './CanvasBackground';
 import { bandFor, clampZ, fitRect, intersects, visibleWorld, ZOOM_STEP, type Camera, type Rect } from './engine/camera';
@@ -123,6 +126,11 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   chrome?: 'header' | 'none';
   /** Aire que «Ajustar» deja alrededor del contenido, en px de pantalla: lo que tapan las barras que flotan. */
   fitPadding?: number;
+  /**
+   * Píxeles que tapa un instrumento por la izquierda (p. ej. una barra lateral flotante sobre el lienzo). El
+   * lienzo sigue debajo de toda la ventana, pero encuadrar, «Ajustar» y los indicadores del borde lo evitan.
+   */
+  occludeLeft?: number;
   /** Avisa cuando cambia el zoom (1 = 100 %), redondeado al porcentaje entero: para la barra que lo enseñe fuera. */
   onZoomChange?: (zoom: number) => void;
   /**
@@ -251,6 +259,7 @@ export function Canvas({
   emptyActions,
   chrome = 'header',
   fitPadding,
+  occludeLeft = 0,
   onZoomChange,
   tool = 'select',
   className,
@@ -338,12 +347,12 @@ export function Canvas({
     (width: number, height: number): Camera => {
       let camera: Camera = { x: 0, y: 0, z: 1 };
       for (const detail of DETAILS) {
-        camera = fitRect(fullRect(withFree(layoutFor(detail))), width, height, fitPadding);
+        camera = fitRect(fullRect(withFree(layoutFor(detail))), width - occludeLeft, height, fitPadding);
         if (bandFor(camera.z) === detail) break;
       }
-      return camera;
+      return { ...camera, x: camera.x + occludeLeft };
     },
-    [layoutFor, withFree, fitPadding],
+    [layoutFor, withFree, fitPadding, occludeLeft],
   );
 
   /* Área montada: lo visible más una pantalla por lado, ampliado al borde de celdas que crecen al alejar.
@@ -432,6 +441,11 @@ export function Canvas({
   const needsYou = (counts.get('blocked') ?? 0) + (counts.get('review') ?? 0);
 
   const fit = useCallback(() => controller.fitWith(fitCamera), [controller, fitCamera]);
+  /*
+   * Anillo del plano con la modalidad de React Aria, no con :focus-visible: Chromium lo enciende con
+   * cualquier tecla tras un clic, también con Super (Windows) o Ctrl solas. React Aria ignora los modificadores.
+   */
+  const { focusProps: planeFocusProps, isFocusVisible: planeFocusVisible } = useFocusRing();
 
   /**
    * Encuadra unos nodos. Si caben a `minZ` o más, quedan centrados; si no, la vista arranca en la esquina
@@ -445,13 +459,13 @@ export function Canvas({
         const x = Math.min(...nodes.map((n) => n.x));
         const y = Math.min(...nodes.map((n) => n.y));
         const rect = { x, y, width: Math.max(...nodes.map((n) => n.x + n.width)) - x, height: Math.max(...nodes.map((n) => n.y + n.height)) - y };
-        const fitted = fitRect(rect, width, height, fitPadding);
-        if (fitted.z >= minZ) return fitted;
+        const fitted = fitRect(rect, width - occludeLeft, height, fitPadding);
+        if (fitted.z >= minZ) return { ...fitted, x: fitted.x + occludeLeft };
         const z = clampZ(minZ);
         const pad = fitPadding ?? FIT_WIDTH_PAD;
-        return { x: pad - rect.x * z, y: pad - rect.y * z, z };
+        return { x: occludeLeft + pad - rect.x * z, y: pad - rect.y * z, z };
       },
-    [withFree, layoutFor, fitCamera, fitPadding],
+    [withFree, layoutFor, fitCamera, fitPadding, occludeLeft],
   );
 
   const flyToTask = useCallback(
@@ -511,10 +525,11 @@ export function Canvas({
   const fitWidthCamera = useCallback(
     (width: number): Camera => {
       const content = withFree(layoutFor('near'));
-      const z = clampZ(Math.min(1, (width - 2 * FIT_WIDTH_PAD) / Math.max(1, content.width)));
-      return { x: (width - content.width * z) / 2, y: (fitPadding ?? FIT_WIDTH_PAD) * 0.4, z };
+      const free = width - occludeLeft;
+      const z = clampZ(Math.min(1, (free - 2 * FIT_WIDTH_PAD) / Math.max(1, content.width)));
+      return { x: occludeLeft + (free - content.width * z) / 2, y: (fitPadding ?? FIT_WIDTH_PAD) * 0.4, z };
     },
-    [withFree, layoutFor, fitPadding],
+    [withFree, layoutFor, fitPadding, occludeLeft],
   );
 
 
@@ -612,6 +627,7 @@ export function Canvas({
       aria-label={`Canvas de ${workspace.name}`}
       data-motion={paused ? 'paused' : undefined}
       className={cx(styles.root, className)}
+      style={occludeLeft ? { ...rest.style, ...assignInlineVars({ [occludeLeftVar]: `${occludeLeft}px` }) } : rest.style}
     >
       <div className={styles.header} hidden={chrome === 'none'}>
         <span className={styles.name}>{workspace.name}</span>
@@ -651,7 +667,8 @@ export function Canvas({
         role="group"
         aria-label="Plano de trabajo"
         aria-describedby={hintId}
-        onFocus={onFocus}
+        data-focus-visible={planeFocusVisible || undefined}
+        {...mergeProps(planeFocusProps, { onFocus })}
         onScroll={(event) => event.currentTarget.scrollTo(0, 0)}
       >
         <span id={hintId} className={styles.hint}>

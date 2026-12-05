@@ -53,6 +53,7 @@ export const space = group('space', 'root', {
   'measure-branch': { value: '9rem', description: 'Ancho máximo de la rama junto al nombre del proyecto (barra superior).' },
   'width-sidebar': { value: '17.5rem', description: 'Barra lateral: ancho abierto y ancho de riel contraído.' },
   'width-rail': { value: '3.5rem' },
+  'width-nav': { value: '20rem', description: 'Barra de sesiones de la mesa: el centro de navegación, más ancha que una barra lateral de hoja (como el panel de capas de Figma).' },
   'inset-sidebar': { value: '0.75rem', description: 'Relleno de la barra lateral: de su canto a las filas. La selección no toca la orilla (como Finder).' },
   'size-titi-sm': { value: '1.25rem', description: 'Titi, la presencia del agente: en fila, en barra, en panel y en la primera pantalla.' },
   'size-titi-md': { value: '2rem' },

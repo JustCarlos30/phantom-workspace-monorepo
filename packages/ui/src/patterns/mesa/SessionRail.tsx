@@ -61,6 +61,18 @@ export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onS
   ref?: Ref<HTMLElement>;
 }
 
+/**
+ * Píxeles que ocupa la barra flotando a la izquierda: su ancho (abierta o contraída) y su margen a cada lado.
+ * Es lo que se pasa a `Canvas occludeLeft`. Lee los tokens ya resueltos; están en rem.
+ */
+export function sessionRailOcclusion(collapsed = false): number {
+  if (typeof document === 'undefined') return 0;
+  const root = getComputedStyle(document.documentElement);
+  const rem = parseFloat(root.fontSize) || 16;
+  const px = (token: string) => (parseFloat(root.getPropertyValue(token)) || 0) * rem;
+  return px(collapsed ? '--ph-width-rail' : '--ph-width-nav') + 2 * px('--ph-inset-float');
+}
+
 const SESSION_BLOCKS = ['attention', 'working', 'rest'] as const;
 
 const BLOCK: Record<RailBlock, { label: string; icon: IconName }> = {

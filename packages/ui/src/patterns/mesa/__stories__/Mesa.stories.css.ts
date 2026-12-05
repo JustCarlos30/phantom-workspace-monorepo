@@ -3,8 +3,10 @@ import { vars } from '../../../tokens/index.ts';
 
 /** La ventana: el lienzo es la mesa y los instrumentos flotan encima, a un margen de la orilla. */
 /** Donde acaba la barra lateral (abierta o contraída), con su margen a la orilla. */
-const railEdge = `calc(${vars.widthSidebar} + ${vars.insetFloat} * 2)`;
+const railEdge = `calc(${vars.widthNav} + ${vars.insetFloat} * 2)`;
 const railEdgeCollapsed = `calc(${vars.widthRail} + ${vars.insetFloat} * 2)`;
+/** Lo que ocupa la barra del lienzo a la derecha: el ancho del minimapa (tres cuartos de menú) y su margen. */
+const toolsEdge = `calc(${vars.widthMenu} * 0.75 + ${vars.insetFloat} * 2)`;
 
 export const mesa = style({
   position: 'relative',
@@ -18,9 +20,6 @@ export const table = style({
   minHeight: 0,
   transition: `filter ${vars.durationFloat} ${vars.easeOut}`,
   selectors: {
-    // Con barra lateral, el lienzo empieza donde acaba ella: «Ajustar» encuadra lo que se ve, no lo que tapa.
-    [`${mesa}[data-rail="open"] &`]: { left: railEdge },
-    [`${mesa}[data-rail="collapsed"] &`]: { left: railEdgeCollapsed },
     // Con el remolino entero, el lienzo cede: se apaga un punto y la luz pasa por encima. Con el canto no hace falta.
     [`${mesa}[data-listening="vortex"] &`]: {
       filter: 'brightness(0.7)',
@@ -56,8 +55,13 @@ export const tools = style({
 export const command = style({
   position: 'absolute',
   bottom: vars.insetFloat,
-  // Centrado en la ventana, no en el lienzo: corrido con la barra lateral, el dock pisaba la barra del lienzo.
   left: '50%',
+  selectors: {
+    // Con barra lateral, centrado en el hueco libre entre ella y la barra del lienzo (la de la derecha, que
+    // mide lo que el minimapa): centrado en la ventana quedaba bajo la barra, y en el lienzo pisaba la otra.
+    [`${mesa}[data-rail="open"] &`]: { left: `calc(${railEdge} + (100% - ${railEdge} - ${toolsEdge}) / 2)` },
+    [`${mesa}[data-rail="collapsed"] &`]: { left: `calc(${railEdgeCollapsed} + (100% - ${railEdgeCollapsed} - ${toolsEdge}) / 2)` },
+  },
   zIndex: vars.zFloat,
   display: 'flex',
   alignItems: 'flex-end',
@@ -67,8 +71,9 @@ export const command = style({
 
 
 /**
- * La barra lateral: quién trabaja, qué te espera y qué hay en el mapa. Flota a la izquierda y mide lo que
- * lleva (hasta el alto de la ventana): sin un hueco muerto entre las secciones y el uso.
+ * La barra lateral: el centro de navegación (quién trabaja, qué te espera y qué hay en el mapa). Flota a la
+ * izquierda a toda la altura, con su canto, como los paneles de Figma. El lienzo sigue debajo de toda la
+ * ventana (en el margen se ve el lienzo, no el fondo) y la mesa le dice cuánto tapa (`occludeLeft`).
  */
 export const rail = style({
   position: 'absolute',
@@ -77,7 +82,6 @@ export const rail = style({
   left: vars.insetFloat,
   zIndex: vars.zFloat,
   display: 'flex',
-  alignItems: 'flex-start',
   pointerEvents: 'none',
 });
 

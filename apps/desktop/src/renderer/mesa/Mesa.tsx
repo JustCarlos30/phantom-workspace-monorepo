@@ -23,6 +23,7 @@ import {
   Phantom,
   PHANTOM_TARGET,
   SessionRail,
+  sessionRailOcclusion,
   SIDEBAR_AGENT_ICON,
   SPACE_COMMANDS,
   TopBar,
@@ -515,6 +516,7 @@ export function Mesa() {
           nodes={nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
+          occludeLeft={sessionRailOcclusion(railCollapsed)}
           defaultCamera={FOCUS}
           tool={tool}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
