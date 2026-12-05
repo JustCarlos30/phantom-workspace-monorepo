@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
@@ -10,7 +11,7 @@ export default defineConfig({
   main: {},
   preload: {},
   renderer: {
-    plugins: [react()],
+    plugins: [react(), vanillaExtractPlugin()],
     resolve: { alias: { '@ds': resolve(ui, 'src') } },
     // El renderer importa packages/ui y las fuentes de node_modules de la raíz: el dev server debe servirlos.
     server: { fs: { allow: [repo] } },

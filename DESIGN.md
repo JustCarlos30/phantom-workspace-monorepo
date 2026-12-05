@@ -1,6 +1,6 @@
 # Diseño de Phantom Workspace
 
-Registro de lo decidido. Los valores viven en `packages/ui/src/foundations/tokens.css`; aquí solo el porqué.
+Registro de lo decidido. Los valores viven en `packages/ui/src/tokens/`; aquí solo el porqué.
 
 ## Dirección
 
@@ -57,7 +57,7 @@ Nunca: un color de estado como fondo de panel; dos vidrios teñidos a la vez; un
 
 ## Propuesta del 2026-12-02 (pendiente de ajuste visual)
 
-Valores en `packages/ui/src/foundations/tokens.css`; piezas de muestra provisionales en `FoundationKit.tsx`.
+Valores en `packages/ui/src/tokens/`; piezas de muestra provisionales en `FoundationKit.tsx`.
 
 ### Espaciado
 
@@ -91,7 +91,7 @@ Hugeicons (trazo redondeado de 1,5), decidido el 2026-12-02. Solar gustó como s
 
 ## Componentes (desde 2026-12-02)
 
-Los fundamentos quedan como punto de partida: lo que cambie después parte de `packages/ui/src/foundations/tokens.css`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
+Los fundamentos quedan como punto de partida: lo que cambie después parte de `packages/ui/src/tokens/`. Las normas están en `docs/STANDARDS.md` y la decisión de fuente única en el ADR 0005.
 
 La librería vive en `packages/ui/src/components/` (35 piezas): Titi, Icon, Spinner, Button, IconButton, Chip, Status, Switch; Field, TextField, SearchField, TextArea; Checkbox, SegmentedControl, ToggleButton, Slider, RadioGroup; Popover, Menu, Select, Tooltip, Dialog, Toast; Surface, Row, Separator, Kbd, Badge, Tabs, ProgressBar, Skeleton, EmptyState, Notice, Disclosure y ProjectMark.
 
@@ -124,7 +124,7 @@ Los controles se sentían planos frente a las referencias (iOS, macOS, One UI). 
 ### Materiales y ámbitos (ADR 0006)
 
 - **Satín profundo** (`data-satin="deep"`; ya no es el tono por defecto: desde 2026-12-03 los instrumentos van en neutro y el índigo es de Phantom): el índigo de Titi cae a un negro azulado, con el brillo y el canto del Badge. El lienzo lo sigue con `data-canvas="deep"`.
-- **Ámbitos en `tokens.css`**, como `data-density`: `data-sheet` (estados translúcidos con relieve dentro de lo que flota y se queda), `data-dots="plain"` (puntos sin halo) y `data-canvas="deep"`. Ningún patrón sobrescribe el interior de un componente.
+- **Ejes en `src/tokens/axes.ts`**, como `data-density`: `data-sheet` (estados translúcidos con relieve dentro de lo que flota y se queda), `data-dots="plain"` (puntos sin halo) y `data-canvas="deep"`. Ningún patrón sobrescribe el interior de un componente.
 - **Instrumentos:** `Patterns/Mesa/Phantom` (con `Composer` y `VoiceAura`), `Patterns/Mesa/Dock`, `Patterns/Mesa/TopBar` y `Patterns/Mesa/SessionRail` (documentada, pero la mesa ya no la monta: su contenido vive en la conversación de Phantom). El dock es una píldora con relleno de menú (concéntrica con sus controles); la barra de sesiones y la barra superior son cajas de grupo con `--ph-inset-sidebar` (la superior se alinea con la cabecera de la de sesiones, 2026-12-03). A la orilla de la ventana, `--ph-inset-float`.
 
 ### Barra de sesiones como Finder (2026-12-02)
@@ -170,7 +170,7 @@ Carlos eligió el dock como núcleo de la interacción, como la barra inferior d
    - **Espacios por regla.** En la isla y el campo solo hay rellenos por nivel (`--ph-inset-sidebar` en la superficie de la isla y del dock, el mismo aire que la barra superior; `--ph-inset-row` en filas) y separaciones por relación (`--ph-gap-stack`, `inline`, `related`); nada lleva margen ni `--ph-space-*` suelto. Radio de ventana con relleno de menú. El desplazamiento de la conversación no enseña barra (`scrollbar-width: none`, como las pestañas): el contenido se desvanece arriba y abajo para decir que hay más.
    - **La voz (2026-12-03).** Se le habla a Phantom, no se dicta en un campo: no hay botón de micrófono. Se pulsa a Titi (`voice.toggle`, tecla V) y Titi se adelanta y late con la voz; la conversación se abre con su propio botón (el cheurón). Mientras escucha, el campo dice «Te escucho…», escribe lo que oye y lo deja para corregir o enviar con Enter. En toda la mesa, `VoiceAura` (`packages/ui/src/patterns/mesa/VoiceAura.tsx`) un vórtice: anillos de luz que nacen en el borde de la mesa y caen girando hacia Titi (su posición llega en `--voice-x` / `--voice-y`), y al callar todo se recoge en él; con los colores de sistema que ya existen (`--ph-sys-purple`, `-blue`, `-cyan`, `-pink`; sin color nuevo), sobre el lienzo y bajo los instrumentos; el lienzo se apaga un punto. Sigue el volumen real del micrófono con `--voice-level` (0–1), que `useVoice` escribe en la raíz de la mesa (lo heredan el aura y Titi) sin volver a pintar React; el atajo se enseña en el propio campo («V hablar») y enviar lleva una flecha (`arrow-up`) distinta del cheurón de la conversación; sin micrófono gira sola y con movimiento reducido queda quieta. Es decorativa: que escucha lo dicen Titi y el campo.
    - **Hover y acción rápida (2026-12-03).** La etiqueta flotante es lo más alto de la mesa: lleva `--ph-shadow-float` y, sobre Phantom, su material (`Tooltip tone="titi"`: el índigo de Titi un paso más claro), nunca gris. La de Titi sale a su izquierda, fuera de la isla, y la del cheurón sobre la isla entera (`triggerRef`), para no tapar el aviso ni su acción. Recogido, la línea dice lo que desatasca (la palabra del estado y qué pide; de quién es, al pasar el cursor y al abrir) y su acción va en relleno (`secondary`): la única acción en tinta de la mesa sigue siendo «Nueva sesión».
-   - **Elevación sin ambigüedad (2026-12-03).** No había tokens que añadir, sino un orden que cumplir: en oscuro cada plano es más claro que el de debajo. Lienzo (`--ph-canvas`) < nodos (`--ph-surface` + `--ph-shadow-raised`; antes usaban `--ph-bg-elevated` y eran lo más claro de la pantalla) < lo que flota (satín, que en oscuro parte de `--ph-bg-elevated` como ya hacía en claro; antes se mezclaba con el lienzo y quedaba por debajo de los nodos). `--ph-shadow-float` gana en oscuro un contorno, porque la sombra sola no se ve sobre casi negro. El contrato está en el comentario «Elevación» de `packages/ui/src/foundations/tokens.css`.
+   - **Elevación sin ambigüedad (2026-12-03).** No había tokens que añadir, sino un orden que cumplir: en oscuro cada plano es más claro que el de debajo. Lienzo (`--ph-canvas`) < nodos (`--ph-surface` + `--ph-shadow-raised`; antes usaban `--ph-bg-elevated` y eran lo más claro de la pantalla) < lo que flota (satín, que en oscuro parte de `--ph-bg-elevated` como ya hacía en claro; antes se mezclaba con el lienzo y quedaba por debajo de los nodos). `--ph-shadow-float` gana en oscuro un contorno, porque la sombra sola no se ve sobre casi negro. El contrato está en el comentario «Elevación» de `packages/ui/src/tokens/`.
 4. **Herramientas y presencia (hecho, 2026-12-03).** Terminal (T), navegador (B), nota (N) y sesión de agente (A) en el dock; la bandeja y la presencia pasaron a Phantom (punto 3).
 
 ## Sesiones en el lienzo (2026-12-03)
@@ -243,7 +243,7 @@ Carlos las delegó; cualquiera se revierte con su palabra. Los datos están en `
 
 1. Tipografía: sans y mono (por defecto Onest y Commit Mono).
 2. Elegir la variante de pulsación: relleno, atenuar o escala.
-3. Retirar la tubería legado (`packages/ui/tokens/*.json`, Style Dictionary, `tokens:build`) y declarar `react-aria` en `package.json`.
+3. ~~Retirar la tubería legado~~ (hecho, ADR 0011) y declarar `react-aria` en `package.json`.
 4. Componente `Link`; nivel de apilado para flotantes dentro de un diálogo; línea de datos del nodo del Canvas, que se corta.
 5. Después, moléculas y vistas.
 6. Phantom: referencias con `@` en el campo; decidir si `SessionRail` y `HoverCard` se retiran (la mesa ya no los monta) o si su filtro y el menú por fila pasan a la conversación; probar la voz con micrófono real.

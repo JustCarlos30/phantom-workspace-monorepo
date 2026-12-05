@@ -1,4 +1,5 @@
 import type { StorybookConfig } from '@storybook/react-vite';
+import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 
 const config: StorybookConfig = {
   framework: '@storybook/react-vite',
@@ -11,6 +12,8 @@ const config: StorybookConfig = {
   viteFinal: (vite) => {
     const hmr = vite.server?.hmr;
     if (hmr && typeof hmr === 'object') delete hmr.port;
+    // Tokens, temas y estilos en TypeScript (ADR 0011): se compilan a CSS en build.
+    vite.plugins = [...(vite.plugins ?? []), vanillaExtractPlugin()];
     return vite;
   },
 };

@@ -1,7 +1,7 @@
 # ADR 0002: Tokens en DTCG con Style Dictionary
 
 - **Fecha:** 2026-12-02
-- **Estado:** Aceptada
+- **Estado:** Sustituida por el ADR 0011 (tokens en TypeScript con vanilla-extract).
 
 ## Contexto
 

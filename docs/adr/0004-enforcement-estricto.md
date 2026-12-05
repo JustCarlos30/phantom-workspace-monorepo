@@ -11,7 +11,7 @@ Las reglas del sistema (sin valores literales, tokens semánticos, tipos de API,
 
 Las reglas se aplican de forma estricta desde el inicio:
 
-- `npm run verify` ejecuta `tokens:build`, stylelint (prohíbe hex, `px` y literales) y typecheck.
+- `npm run verify` ejecuta `tokens:check` (ADR 0011), stylelint (prohíbe hex, `px` y literales) y typecheck.
 - El build de Storybook se ejecuta en Docker.
 - La regla a11y de Storybook es `'error'` global; `'todo'` solo con issue enlazada.
 - La regresión visual con Playwright queda como siguiente paso.

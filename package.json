@@ -14,7 +14,6 @@
     "app": "npm run dev -w phantom-desktop",
     "storybook": "npm run storybook -w phantom-ui",
     "build-storybook": "npm run build-storybook -w phantom-ui",
-    "tokens:build": "npm run tokens:build -w phantom-ui",
     "typecheck": "npm run typecheck -w phantom-ui -w phantom-desktop",
     "verify": "npm run verify -w phantom-ui && npm run typecheck -w phantom-desktop",
     "test:harness": "npm test -w phantom-harness",

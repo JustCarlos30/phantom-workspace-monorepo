@@ -8,7 +8,8 @@ Cada dato tiene un solo sitio. Si dos documentos se contradicen, manda el de est
 
 | Qué | Dónde |
 | --- | --- |
-| Valores (color, tipo, espacio, radio, sombra, movimiento) | `packages/ui/src/foundations/tokens.css` |
+| Valores (color, tipo, espacio, radio, sombra, movimiento) | `packages/ui/src/tokens/` (TypeScript, ADR 0011) |
+| Temas y su runtime | `packages/ui/src/theme/` |
 | Porqué de cada decisión visual | `DESIGN.md` |
 | Normas de construcción | este documento |
 | Decisiones transversales y su historia | `docs/adr/` |
@@ -29,10 +30,11 @@ Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este do
 
 ## 2. Tokens
 
-- La fuente única vigente DEBE ser `packages/ui/src/foundations/tokens.css` (ADR 0005). *Porqué:* evita duplicar valores. *Verificación:* ningún otro archivo define `--ph-*` de fundamento.
-- Los tokens de `packages/ui/tokens/*.tokens.json` son legado: NO DEBEN usarse en archivos nuevos. *Porqué:* traen la paleta descartada con otros nombres. *Verificación:* revisión; solo Canvas, `global.css` y `TokenTable` los usan hasta su migración.
+- La fuente única DEBE ser el registro de `packages/ui/src/tokens/` (ADR 0011). Solo `theme/tokens.css.ts` emite `--ph-*` de fundamento. *Porqué:* un valor, un sitio, con tipos. *Verificación:* `npm run tokens:check`.
+- Todo token DEBERÍA llevar descripción, y su estado DEBE ser explícito si no es `stable`. Un token `deprecated` NO DEBE usarse en archivos nuevos. *Porqué:* la librería se lee desde su registro. *Verificación:* `tokens:check` avisa de los deprecated en uso.
+- Los estilos nuevos DEBERÍAN escribirse en `.css.ts` (vanilla-extract) con `vars` y `recipe()`; los CSS Modules existentes migran por piezas. *Porqué:* tokens y variantes tipados. *Verificación:* typecheck.
 - Los componentes DEBEN consumir solo tokens con prefijo `--ph-`, y DEBERÍAN preferir el de rol (`--ph-action`, `--ph-focus-ring`, `--ph-inset-control`) al de escala (`--ph-space-16`). *Porqué:* el rol sobrevive a un cambio de valor. *Verificación:* stylelint y revisión.
-- Si a un componente le falta un token, DEBE añadirse a `tokens.css`, no escribirse el valor en el componente. *Porqué:* el valor suelto no sigue al tema. *Verificación:* stylelint.
+- Si a un componente le falta un token, DEBE añadirse al registro (`src/tokens/`), no escribirse el valor en el componente. *Porqué:* el valor suelto no sigue al tema. *Verificación:* stylelint.
 - Los temas DEBEN cambiar valores, nunca nombres. *Porqué:* un nombre estable es contrato de API. *Verificación:* revisión.
 - Un token retirado DEBE mantenerse hasta migrar todos sus usos. *Porqué:* da tiempo a migrar. *Verificación:* búsqueda del nombre.
 
@@ -40,7 +42,7 @@ Un cambio de fundamento DEBE actualizar su sitio y, si cambia una regla, este do
 
 - Cada componente DEBE usar CSS Modules más variables `--ph-*`. *Porqué:* aísla estilos y centraliza valores. *Verificación:* stylelint y typecheck.
 - NO DEBEN usarse hex, `px` ni otros valores literales en CSS de componentes. *Porqué:* los literales esquivan los tokens. *Verificación:* stylelint (`npm run verify`).
-- Un valor que cambia en un subárbol (densidad, hoja, puntos, lienzo) DEBE declararse como ámbito `[data-*]` en `tokens.css`. NO DEBE sobrescribirse el interior de un componente desde otro (`.padre .hijo [data-x]`, `--btn-*` ajenos). *Porqué:* el componente sigue siendo la única fuente de su forma. Ver ADR 0006. *Verificación:* revisión.
+- Un valor que cambia en un subárbol (densidad, hoja, puntos, lienzo) DEBE declararse como eje `[data-*]` en `src/tokens/axes.ts`. NO DEBE sobrescribirse el interior de un componente desde otro (`.padre .hijo [data-x]`, `--btn-*` ajenos). *Porqué:* el componente sigue siendo la única fuente de su forma. Ver ADR 0006. *Verificación:* revisión.
 - Los estados DEBEN estilarse con atributos `data-*` de React Aria (`[data-hovered]`, `[data-pressed]`, `[data-focus-visible]`, `[data-disabled]`…), no con clases manuales. *Porqué:* garantiza coherencia con el comportamiento real. *Verificación:* revisión; stylelint sobre selectores.
 
 ## 4. API de componentes
@@ -92,7 +94,7 @@ Las piezas de página (`Section`, `ThemePair`, `Uso`, `TablaTokens`, `Cases`) se
 
 ## 9. Enforcement
 
-- `npm run verify` DEBE ejecutar `tokens:build`, stylelint y typecheck, y DEBE pasar antes de integrar. *Verificación:* local, dentro del contenedor de Storybook.
+- `npm run verify` DEBE ejecutar `tokens:check`, stylelint y typecheck, y DEBE pasar antes de integrar. *Verificación:* local, dentro del contenedor de Storybook.
 - La iteración de diseño va por el carril live de Phantom (`phantom.policy.json`): se edita contra el Storybook dev y se registra después, sin build de Docker por ronda.
 - El build de Storybook DEBE pasar en Docker. *Verificación:* `docker compose` con el Dockerfile del repositorio.
 - La regresión visual con Playwright queda como **siguiente paso**; aún no se aplica.

@@ -6,8 +6,6 @@
     "stylelint-declaration-strict-value"
   ],
   "ignoreFiles": [
-    "src/tokens/tokens.css",
-    "src/foundations/tokens.css",
     "src/foundations/fonts.css",
     "src/foundations/specimen.css",
     "src/foundations/*.specimen.css"

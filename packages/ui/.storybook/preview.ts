@@ -4,7 +4,7 @@ import type { Preview } from '@storybook/react-vite';
 import theme from './theme';
 import '../src/styles/global.css';
 import '../src/foundations/fonts.css';
-import '../src/foundations/tokens.css';
+import '../src/theme/tokens.css';
 
 // Oscuro por defecto también en páginas sin stories: lo que flota se pinta en un portal
 // sobre <body> y toma el tema del documento, no el de la columna que lo abre.

@@ -1,8 +1,18 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
 
-// Fondo del lienzo oscuro (--ph-canvas, oklch(0.12 0.004 265)) para que no haya destello blanco al abrir.
-const CANVAS_DARK = '#0b0c0e';
+// Fondo del lienzo por esquema (--ph-canvas): la ventana nace con él para que no haya destello.
+const CANVAS = { dark: '#0b0c0e', light: '#eef0f2' } as const;
+type Scheme = keyof typeof CANVAS;
+
+const schemeNow = (): Scheme => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+
+// El renderer avisa cuando cambia el tema (useTheme): Electron sigue la preferencia para que
+// scrollbars, menús y diálogos nativos coincidan, y la ventana toma el fondo del lienzo.
+ipcMain.on('theme:changed', (event, { preference, scheme }: { preference: 'system' | 'light' | 'dark'; scheme: Scheme }) => {
+  nativeTheme.themeSource = preference;
+  BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(CANVAS[scheme]);
+});
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -11,7 +21,7 @@ function createWindow(): void {
     minWidth: 800,
     minHeight: 560,
     show: false,
-    backgroundColor: CANVAS_DARK,
+    backgroundColor: CANVAS[schemeNow()],
     title: 'Phantom Workspace',
     autoHideMenuBar: true,
     webPreferences: {

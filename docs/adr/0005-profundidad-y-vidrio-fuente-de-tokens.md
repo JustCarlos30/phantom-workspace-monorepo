@@ -1,7 +1,7 @@
 # ADR 0005: Profundidad y vidrio, y fuente vigente de tokens
 
 - **Fecha:** 2026-12-02
-- **Estado:** Aceptada
+- **Estado:** Aceptada. La fuente de tokens la sustituye el ADR 0011 (tokens en TypeScript).
 - **Sustituye a:** ADR 0003
 
 ## Contexto

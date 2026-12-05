@@ -23,7 +23,7 @@ La regla: `apps/` es lo que se ejecuta, `packages/` es lo que se importa, `docs/
 npm install              # instala todo; las dependencias quedan en node_modules de la raíz
 npm run app              # app de escritorio en modo dev (HMR del renderer, reinicio del main)
 npm run storybook        # Storybook en http://127.0.0.1:6006
-npm run verify           # tokens + stylelint + typecheck de ui y desktop
+npm run verify           # tokens:check + stylelint + typecheck de ui y desktop
 npm run test:harness     # pruebas del harness
 npm run phantom -- help  # la CLI del harness de este repo
 ```
@@ -34,10 +34,10 @@ Electron 45 con electron-vite. El renderer importa el sistema de diseño con el 
 
 ## packages/ui
 
-Storybook 11 + React 19 + Vite 8. Tokens DTCG en `packages/ui/tokens/` → `packages/ui/src/tokens/` (generado, no se commitea). Reglas en `docs/STANDARDS.md`.
+Storybook 11 + React 19 + Vite 8 + vanilla-extract. Tokens tipados en `packages/ui/src/tokens/` (ADR 0011) y temas en `packages/ui/src/theme/` (`useTheme()`: sistema/claro/oscuro, ambiente, densidad, fuentes y temas propios). Reglas en `docs/STANDARDS.md`.
 
 ```sh
-npm run tokens:build -w phantom-ui     # genera src/tokens/tokens.css y theme.native.ts
+npm run tokens:check -w phantom-ui     # tokens rotos, sin uso o deprecated
 npm run build-storybook -w phantom-ui  # estático en packages/ui/storybook-static/
 npm run lint:css -w phantom-ui         # stylelint: exige var(--ph-*)
 ```

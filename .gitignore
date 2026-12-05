@@ -1,7 +1,6 @@
 node_modules/
 dist/
 storybook-static/
-packages/ui/src/tokens/
 *.log
 .DS_Store
 .env
