@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import type { MenuEntry } from '../../components/Menu/Menu';
 import { CommentPins, ObjectNode, type ObjectNodeProps, type ThreadHandlers } from './ObjectNode';
 import { IMAGE_ORIGIN_WORD, OBJECT_NODE_SIZE, type ImageObject } from './objects';
 import type { CanvasDetail } from './types';
-import styles from './ImageNode.module.css';
+import * as styles from './ImageNode.css';
 
 export type ImageAction = 'open' | 'copy' | 'download' | 'send-to-owner' | 'go-owner' | 'detach' | 'close' | 'delete';
 
@@ -62,7 +62,7 @@ function menuFor(image: ImageObject): MenuEntry[] {
  *
  * @status alpha
  */
-export function ImageNode({ image, detail = 'near', onWhyChange, onAction, onPinPick, threadHandlers, activeThread, ...rest }: ImageNodeProps) {
+export const ImageNode = memo(function ImageNode({ image, detail = 'near', onWhyChange, onAction, onPinPick, threadHandlers, activeThread, ...rest }: ImageNodeProps) {
   const [why, setWhy] = useState(image.why ?? '');
   useEffect(() => setWhy(image.why ?? ''), [image.why]);
   const near = detail === 'near';
@@ -103,4 +103,4 @@ export function ImageNode({ image, detail = 'near', onWhyChange, onAction, onPin
       </figure>
     </ObjectNode>
   );
-}
+});

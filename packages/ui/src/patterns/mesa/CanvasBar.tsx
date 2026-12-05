@@ -9,9 +9,9 @@ import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../internal/cx';
 import { commandOf, SPACE_COMMANDS, TOOL_COMMANDS, type CanvasTool, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
-import instrument from './Instrument.module.css';
+import { instrument } from './Instrument.css';
 import { CANVAS_VIEW_KEYS } from './TopBar';
-import styles from './CanvasBar.module.css';
+import * as styles from './CanvasBar.css';
 
 export interface CanvasBarProps extends HTMLAttributes<HTMLElement> {
   /** Herramienta del puntero en uso. La pone quien monta la mesa con los comandos `tool.*`. */
@@ -112,8 +112,8 @@ export function CanvasBar({
 
   return (
     <section {...rest} ref={ref} aria-label="Lienzo" className={cx(styles.root, className)}>
-      {minimap != null && minimapOpen && <div className={cx(instrument.instrument, styles.map)} data-sheet="">{minimap}</div>}
-      <div className={cx(instrument.instrument, styles.bar)} data-density="compact" data-sheet="">
+      {minimap != null && minimapOpen && <div className={cx(instrument, styles.map)} data-sheet="">{minimap}</div>}
+      <div className={cx(instrument, styles.bar)} data-density="compact" data-sheet="">
         {tools.length > 0 && (
           <ToggleButtonGroup
             aria-label="Herramientas"
@@ -151,7 +151,7 @@ export function CanvasBar({
             <IconButton icon={help.icon!} size="sm" aria-label={help.label} />
           </Tooltip>
           <PopoverPanel placement="top end" className={styles.help}>
-            <Dialog aria-label="Atajos de la mesa" className={styles['help-body']}>
+            <Dialog aria-label="Atajos de la mesa" className={styles.helpBody}>
               {helpColumns.map((column, index) => (
                 <div key={index} className={styles.column}>
                   {column.map((group) => (

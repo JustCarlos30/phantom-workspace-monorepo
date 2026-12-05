@@ -14,7 +14,7 @@ import { Badge, type BadgeTone } from '../Badge/Badge';
 import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import styles from './Tabs.module.css';
+import * as styles from './Tabs.css';
 
 export type TabsVariant = 'underline' | 'pill';
 
@@ -51,7 +51,7 @@ export interface TabListProps<T extends object> extends Omit<AriaTabListProps<T>
 /** Lista de pestañas. Necesita `aria-label`. */
 export function TabList<T extends object>({ className, ...rest }: TabListProps<T>) {
   const variant = use(VariantContext);
-  return <AriaTabList {...rest} className={cx(styles.list, className)} data-variant={variant} />;
+  return <AriaTabList {...rest} className={cx(styles.list({ variant }), className)} data-variant={variant} />;
 }
 
 export interface TabProps extends Omit<AriaTabProps, 'className' | 'style' | 'children'> {
@@ -70,8 +70,8 @@ export interface TabProps extends Omit<AriaTabProps, 'className' | 'style' | 'ch
 export function Tab({ icon, count, countTone = 'neutral', className, children, ...rest }: TabProps) {
   const variant = use(VariantContext);
   return (
-    <AriaTab {...rest} className={cx(styles.tab, className)} data-variant={variant}>
-      <SelectionIndicator className={styles.indicator} data-variant={variant} />
+    <AriaTab {...rest} className={cx(styles.tab({ variant }), className)} data-variant={variant}>
+      <SelectionIndicator className={styles.indicator({ variant })} data-variant={variant} />
       {icon && <Icon name={icon} className={styles.piece} />}
       <span className={styles.piece}>{children}</span>
       {count != null && <Badge count={count} tone={countTone} className={styles.piece} />}

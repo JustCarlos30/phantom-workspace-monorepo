@@ -20,6 +20,8 @@ export const MAX_Z = 4;
 export const BAND_MID = 0.6;
 export const BAND_NEAR = 1.2;
 export const BAND_HYSTERESIS = 0.05;
+/** Paso de acercar y alejar: el mismo para botones, teclas y quien controle el lienzo desde fuera. */
+export const ZOOM_STEP = 1.2;
 
 export const clampZ = (z: number) => Math.min(MAX_Z, Math.max(MIN_Z, z));
 

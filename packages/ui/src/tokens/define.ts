@@ -10,7 +10,7 @@
 /** Ciclo de vida de un token o componente. `deprecated` se mantiene hasta migrar todos sus usos. */
 export type Status = 'stable' | 'beta' | 'alpha' | 'deprecated';
 
-export type Category = 'color' | 'material' | 'typography' | 'space' | 'shape' | 'motion' | 'layer';
+export type Category = 'color' | 'material' | 'typography' | 'space' | 'shape' | 'motion' | 'layer' | 'canvas';
 
 /**
  * Dónde se declara un token. Cuanto más local, más ejes resuelve dentro de un subárbol:

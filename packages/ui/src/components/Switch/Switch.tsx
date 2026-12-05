@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import { Switch as AriaSwitch, type SwitchProps as AriaSwitchProps } from 'react-aria-components';
 import { cx } from '../../internal/cx';
-import styles from './Switch.module.css';
+import * as styles from './Switch.css';
 
 export interface SwitchProps extends Omit<AriaSwitchProps, 'className' | 'style' | 'children'> {
   className?: string;

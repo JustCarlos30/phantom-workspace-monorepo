@@ -5,8 +5,8 @@ import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../internal/cx';
 import { commandOf, commandsFor, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
-import instrument from './Instrument.module.css';
-import styles from './Dock.module.css';
+import { instrument, pill } from './Instrument.css';
+import * as styles from './Dock.css';
 
 export interface DockProps extends HTMLAttributes<HTMLElement> {
   /**
@@ -33,7 +33,7 @@ export function Dock({ onCommand, className, ref, ...rest }: DockProps) {
   const tools = commandsFor('dock').filter((command) => command.id !== PRIMARY && (onCommand != null || commands == null || commands.can(command.id)));
   const primary = commandOf(PRIMARY);
   return (
-    <section {...rest} ref={ref} aria-label="Crear" className={cx(instrument.instrument, instrument.pill, styles.root, className)} data-sheet="">
+    <section {...rest} ref={ref} aria-label="Crear" className={cx(instrument, pill, styles.root, className)} data-sheet="">
       {tools.map((tool) => (
         <Tooltip key={tool.id} content={tool.label} shortcut={tool.shortcut}>
           <IconButton icon={tool.icon!} shape="pill" aria-label={tool.label} onPress={() => run?.(tool.id)} />

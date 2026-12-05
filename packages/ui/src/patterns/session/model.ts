@@ -846,4 +846,5 @@ export const toolIcon = (name: string): IconName => verbsOf(name)[2];
 export const contextShare = (session: Session): number | undefined =>
   session.context?.window ? Math.min(100, Math.round((session.context.tokens / session.context.window) * 100)) : undefined;
 
+/** Tokens en corto: `12k`. La única copia del lienzo y la sesión (`task/model.ts` aún tiene la suya). */
 export const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));

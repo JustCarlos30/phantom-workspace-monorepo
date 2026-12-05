@@ -9,16 +9,17 @@ import {
 } from 'react-aria-components';
 import { Button } from '../Button/Button';
 import { cx } from '../../internal/cx';
-import styles from './Dialog.module.css';
+import * as styles from './Dialog.css';
 
-export type DialogSize = 'sm' | 'md';
-export type DialogTone = 'default' | 'danger';
+export type DialogSize = NonNullable<styles.DialogVariants['size']>;
+export type DialogTone = 'neutral' | 'danger';
 
 export interface DialogHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   /** Título: dice qué va a pasar, con el verbo de la acción. */
   title: ReactNode;
   /** Una frase que explica la consecuencia. */
   description?: ReactNode;
+  ref?: Ref<HTMLElement>;
 }
 
 /** Cabecera: título y, debajo, la consecuencia en una frase. */
@@ -33,12 +34,12 @@ export function DialogHeader({ title, description, className, children, ...rest 
 }
 
 /** Cuerpo: el contenido propio del diálogo (campos, lista, detalle). */
-export function DialogBody({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export function DialogBody({ className, ...rest }: HTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement> }) {
   return <div {...rest} className={cx(styles.body, className)} />;
 }
 
 /** Pie: acciones a la derecha, la principal al final. */
-export function DialogFooter({ className, ...rest }: HTMLAttributes<HTMLElement>) {
+export function DialogFooter({ className, ...rest }: HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> }) {
   return <footer {...rest} className={cx(styles.footer, className)} />;
 }
 
@@ -84,7 +85,7 @@ export function Dialog({
 }: DialogProps) {
   const overlay = (open?: Pick<ModalOverlayProps, 'isOpen' | 'defaultOpen' | 'onOpenChange'>) => (
     <ModalOverlay {...rest} {...open} isDismissable={isDismissable} className={styles.overlay}>
-      <Modal className={cx(styles.window, className)} data-size={size}>
+      <Modal className={cx(styles.windowFrame({ size }), className)} data-size={size}>
         <AriaDialog role={role} aria-label={ariaLabel} className={styles.content}>
           {({ close }) => {
             const body = typeof children === 'function' ? children(close) : children;
@@ -135,7 +136,7 @@ export interface ConfirmDialogProps extends Omit<DialogProps, 'actions' | 'child
  * @status alpha
  */
 export function ConfirmDialog({
-  tone = 'default',
+  tone = 'neutral',
   size = 'sm',
   confirmLabel,
   cancelLabel = 'Cancelar',
@@ -167,19 +168,5 @@ export function ConfirmDialog({
     >
       {children}
     </Dialog>
-  );
-}
-
-export interface DialogSurfaceProps extends HTMLAttributes<HTMLDivElement> {
-  size?: DialogSize;
-  ref?: Ref<HTMLDivElement>;
-}
-
-/** La ventana sola, fija en la página y sin comportamiento: para especímenes y maquetas. */
-export function DialogSurface({ size = 'md', className, children, ...rest }: DialogSurfaceProps) {
-  return (
-    <div {...rest} className={cx(styles.window, styles.fixed, className)} data-size={size}>
-      <div className={styles.content}>{children}</div>
-    </div>
   );
 }

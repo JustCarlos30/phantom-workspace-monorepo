@@ -7,7 +7,7 @@ import type { IconName } from '../components/Icon/icons';
 import { IconButton } from '../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../components/Menu/Menu';
 import { Notice } from '../components/Notice/Notice';
-import { PopoverSurface } from '../components/Popover/Popover';
+import { PopoverSurface } from '../components/Popover/Popover.specimen';
 import { Row, RowItem, RowList } from '../components/Row/Row';
 import { SegmentedControl, type SegmentedOption } from '../components/SegmentedControl/SegmentedControl';
 import { Surface } from '../components/Surface/Surface';

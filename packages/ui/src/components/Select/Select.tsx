@@ -1,7 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import {
   Button as AriaButton,
-  type Key,
   ListBox,
   ListBoxItem,
   type ListBoxProps,
@@ -11,11 +10,12 @@ import {
   SelectValue,
 } from 'react-aria-components';
 import { cx } from '../../internal/cx';
-import { Field, type FieldErrorMessage, fieldStyles } from '../Field/Field';
+import { Field, type FieldErrorMessage } from '../Field/Field';
+import { fieldFrame, fieldRoot } from '../Field/Field.css';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import { PopoverPanel } from '../Popover/Popover';
-import styles from './Select.module.css';
+import * as styles from './Select.css';
 
 export type SelectSize = 'sm' | 'md';
 
@@ -28,21 +28,10 @@ export interface SelectOption {
   isDisabled?: boolean;
 }
 
-export interface SelectListProps extends Omit<ListBoxProps<SelectOption>, 'className' | 'style' | 'children' | 'items'> {
-  options: SelectOption[];
-  /** Solo para la lista suelta (espécimen fijo): marca la opción elegida. */
-  selectedKey?: Key;
-  className?: string;
-  ref?: Ref<HTMLDivElement>;
-}
-
-/**
- * La lista de opciones sola. `Select` la usa dentro de su popover; suelta sirve para un espécimen fijo.
- */
-export function SelectList({ options, selectedKey, className, ...rest }: SelectListProps) {
-  const fixed = selectedKey != null ? { selectionMode: 'single' as const, selectedKeys: [selectedKey] } : null;
+/** La lista de opciones. `Select` la pinta dentro de su popover; el espécimen fijo la reutiliza. */
+export function SelectOptions({ options, className, ...rest }: SelectOptionsProps) {
   return (
-    <ListBox {...rest} {...fixed} items={options} className={cx(styles.list, className)}>
+    <ListBox {...rest} items={options} className={cx(styles.list, className)}>
       {(option) => (
         <ListBoxItem id={option.id} textValue={option.label} isDisabled={option.isDisabled} className={styles.option}>
           {({ isSelected }) => (
@@ -57,6 +46,12 @@ export function SelectList({ options, selectedKey, className, ...rest }: SelectL
       )}
     </ListBox>
   );
+}
+
+export interface SelectOptionsProps extends Omit<ListBoxProps<SelectOption>, 'className' | 'style' | 'children' | 'items'> {
+  options: SelectOption[];
+  className?: string;
+  ref?: Ref<HTMLDivElement>;
 }
 
 export interface SelectProps extends Omit<AriaSelectProps<SelectOption>, 'className' | 'style' | 'children'> {
@@ -91,9 +86,9 @@ export function Select({
   ...rest
 }: SelectProps) {
   return (
-    <AriaSelect {...rest} placeholder={placeholder} className={cx(fieldStyles.root, styles.root, className)}>
+    <AriaSelect {...rest} placeholder={placeholder} className={cx(fieldRoot, styles.root, className)}>
       <Field label={label} description={description} errorMessage={errorMessage}>
-        <AriaButton className={cx(fieldStyles.frame, styles.trigger)} data-size={size}>
+        <AriaButton className={cx(fieldFrame({ size }), styles.trigger)} data-size={size}>
           <SelectValue<SelectOption> className={styles.value}>
             {({ selectedItems, isPlaceholder }) => {
               const selected = selectedItems[0];
@@ -110,7 +105,7 @@ export function Select({
         </AriaButton>
       </Field>
       <PopoverPanel placement={placement} className={styles.popover}>
-        <SelectList options={options} />
+        <SelectOptions options={options} />
       </PopoverPanel>
     </AriaSelect>
   );

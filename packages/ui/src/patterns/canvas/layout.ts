@@ -5,7 +5,8 @@ export const NODE_WIDTH = 280;
 const COLUMN_GAP = 96;
 const ROW_GAP = 24;
 const MARGIN = 48;
-const COLUMN_HEADER = 56;
+/** Alto del título de columna sobre las tareas. */
+export const COLUMN_HEADER = 56;
 const REGION_PAD = 24;
 const REGION_HEADER = 48;
 const REGION_GAP = 48;

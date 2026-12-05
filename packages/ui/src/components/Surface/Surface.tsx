@@ -1,10 +1,10 @@
 import type { ElementType, HTMLAttributes, ReactNode, Ref } from 'react';
 import { cx } from '../../internal/cx';
-import styles from './Surface.module.css';
+import * as styles from './Surface.css';
 
-export type SurfacePlane = 'well' | 'flat' | 'raised' | 'float';
-export type SurfaceRadius = 'control' | 'group' | 'panel' | 'window';
-export type SurfaceInset = 'none' | 'group' | 'panel' | 'window';
+export type SurfacePlane = NonNullable<styles.SurfaceVariants['plane']>;
+export type SurfaceRadius = NonNullable<styles.SurfaceVariants['radius']>;
+export type SurfaceInset = NonNullable<styles.SurfaceVariants['inset']>;
 
 export interface SurfaceProps extends HTMLAttributes<HTMLElement> {
   /**
@@ -29,7 +29,7 @@ export interface SurfaceProps extends HTMLAttributes<HTMLElement> {
  */
 export function Surface({ plane = 'flat', radius = 'panel', inset = 'panel', as: Tag = 'div', className, children, ...rest }: SurfaceProps) {
   return (
-    <Tag {...rest} className={cx(styles.root, className)} data-plane={plane} data-radius={radius} data-inset={inset}>
+    <Tag {...rest} className={cx(styles.surface({ plane, radius, inset }), className)} data-plane={plane} data-radius={radius} data-inset={inset}>
       {children}
     </Tag>
   );
@@ -49,8 +49,9 @@ export interface SurfaceHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 't
   ref?: Ref<HTMLElement>;
 }
 
-function SurfaceHeader({ title, meta, actions, headingLevel = 3, className, children, ...rest }: SurfaceHeaderProps) {
-  const Heading = `h${headingLevel}` as ElementType;
+/** Cabecera de una superficie. También como `Surface.Header`. */
+export function SurfaceHeader({ title, meta, actions, headingLevel = 3, className, children, ...rest }: SurfaceHeaderProps) {
+  const Heading = `h${headingLevel}` as const;
   return (
     <header {...rest} className={cx(styles.header, className)}>
       <div className={styles.heading}>
@@ -68,7 +69,8 @@ export interface SurfaceBodyProps extends HTMLAttributes<HTMLDivElement> {
   ref?: Ref<HTMLDivElement>;
 }
 
-function SurfaceBody({ className, children, ...rest }: SurfaceBodyProps) {
+/** Cuerpo de una superficie. También como `Surface.Body`. */
+export function SurfaceBody({ className, children, ...rest }: SurfaceBodyProps) {
   return <div {...rest} className={cx(styles.body, className)}>{children}</div>;
 }
 

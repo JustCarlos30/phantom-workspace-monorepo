@@ -7,8 +7,8 @@ const STATUSES = ['working', 'attention', 'error', 'done', 'paused'] as const;
 
 const acciones = (
   <>
-    <IconButton icon="copy" size="sm" aria-label="Duplicar sesión" />
-    <IconButton icon="more" size="sm" aria-label="Más acciones" />
+    <IconButton icon="copy" size="xs" aria-label="Duplicar sesión" />
+    <IconButton icon="more" size="xs" aria-label="Más acciones" />
   </>
 );
 
@@ -16,9 +16,9 @@ const meta = {
   title: 'Components/Row',
   component: Row,
   tags: ['!autodocs'],
-  args: { children: 'Arreglar el arranque en frío', icon: 'terminal', size: 'default', isDisabled: false },
+  args: { children: 'Arreglar el arranque en frío', icon: 'terminal', size: 'md', isDisabled: false },
   argTypes: {
-    size: { control: 'inline-radio', options: ['default', 'comfortable'] },
+    size: { control: 'inline-radio', options: ['md', 'lg'] },
     icon: { control: 'select', options: [undefined, ...ICON_NAMES] },
     status: { control: 'select', options: [undefined, ...STATUSES] },
     meta: { control: 'text' },
@@ -35,7 +35,7 @@ export const Playground: Story = { args: { meta: '12 min', actions: acciones } }
 export const Selected: Story = { args: { defaultSelected: true, meta: '12 min' } };
 export const WithStatus: Story = { args: { icon: undefined, status: 'working', live: true, meta: 'main' } };
 export const WithActions: Story = { args: { meta: '⌘1', actions: acciones } };
-export const Comfortable: Story = { args: { size: 'comfortable', meta: 'hace 3 h' } };
+export const Large: Story = { args: { size: 'lg', meta: 'hace 3 h' } };
 export const Truncated: Story = { args: { children: 'Migrar el almacenamiento de sesiones a SQLite y limpiar los worktrees huérfanos', meta: 'ayer' } };
 export const Disabled: Story = { args: { isDisabled: true, meta: 'archivada' } };
 
@@ -68,7 +68,7 @@ export const MultipleSelection: Story = {
 export const Matrix: Story = {
   render: () => (
     <div style={{ display: 'grid', gap: 2 }}>
-      {(['default', 'comfortable'] as const).flatMap((size) => [
+      {(['md', 'lg'] as const).flatMap((size) => [
         <Row key={`${size}-1`} size={size} icon="terminal" meta="12 min">Reposo</Row>,
         <Row key={`${size}-2`} size={size} icon="terminal" meta="12 min" defaultSelected>Seleccionada</Row>,
         <Row key={`${size}-3`} size={size} status="working" meta="main" actions={acciones}>Con estado y acciones</Row>,

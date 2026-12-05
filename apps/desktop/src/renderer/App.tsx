@@ -1,13 +1,15 @@
-import { Canvas } from '@ds/patterns/canvas/Canvas';
-// Provisional: datos de ejemplo del Storybook hasta conectar el harness (tareas reales) por el preload.
-import { defaultWorkspace } from '@ds/patterns/canvas/fixtures';
+import { Canvas, type CanvasWorkspace } from '@ds/patterns/canvas';
 import { ThemeBar } from './shell/ThemeBar';
 import * as css from './App.css';
+
+/* Lienzo vacío: los datos reales (tareas del harness) llegarán por el preload. Las fixtures son de Storybook
+   y no se cargan aquí (generaban diez workspaces al arrancar). */
+const workspace: CanvasWorkspace = { name: 'Phantom', branch: '', tasks: [] };
 
 export function App() {
   return (
     <div className={css.root}>
-      <Canvas workspace={defaultWorkspace} background="dots" />
+      <Canvas workspace={workspace} background="dots" />
       <ThemeBar />
     </div>
   );

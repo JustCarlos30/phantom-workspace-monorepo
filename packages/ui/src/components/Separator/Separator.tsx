@@ -1,10 +1,10 @@
 import type { Ref } from 'react';
 import { Separator as AriaSeparator, type SeparatorProps as AriaSeparatorProps } from 'react-aria-components';
 import { cx } from '../../internal/cx';
-import styles from './Separator.module.css';
+import { separator, type SeparatorVariants } from './Separator.css';
 
-export type SeparatorOrientation = 'horizontal' | 'vertical';
-export type SeparatorTone = 'default' | 'strong';
+export type SeparatorOrientation = NonNullable<SeparatorVariants['orientation']>;
+export type SeparatorTone = NonNullable<SeparatorVariants['tone']>;
 
 export interface SeparatorProps extends Omit<AriaSeparatorProps, 'className' | 'orientation'> {
   /** `horizontal` entre bloques apilados; `vertical` entre grupos de una barra. */
@@ -25,7 +25,7 @@ export function Separator({ orientation = 'horizontal', tone = 'default', classN
     <AriaSeparator
       {...rest}
       orientation={orientation}
-      className={cx(styles.root, className)}
+      className={cx(separator({ orientation, tone }), className)}
       data-orientation={orientation}
       data-tone={tone}
     />

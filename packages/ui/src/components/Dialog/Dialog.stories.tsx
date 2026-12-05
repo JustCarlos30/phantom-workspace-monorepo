@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { Button } from '../Button/Button';
 import { Backdrop } from '../docs/Specimen';
-import { ConfirmDialog, Dialog, DialogSurface } from './Dialog';
+import { ConfirmDialog, Dialog } from './Dialog';
+import { DialogSurface } from './Dialog.specimen';
 import { NewSessionFields } from './Dialog.docs';
 
 const meta = {

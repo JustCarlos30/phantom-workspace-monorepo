@@ -6,12 +6,16 @@ import {
   type MeterProps as AriaMeterProps,
   type ProgressBarProps as AriaProgressBarProps,
 } from 'react-aria-components';
+import { assignInlineVars } from '@vanilla-extract/dynamic';
 import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
-import styles from './ProgressBar.module.css';
+import * as styles from './ProgressBar.css';
 
-export type ProgressSize = 'sm' | 'md';
+export type ProgressSize = NonNullable<styles.ProgressVariants['size']>;
 export type MeterTone = 'neutral' | 'attention' | 'danger';
+
+/** Fracción 0–1 para el tramo, acotada por si llega un porcentaje fuera de rango. */
+const fraction = (percentage: number | undefined) => assignInlineVars({ [styles.progress]: String(Math.min(Math.max((percentage ?? 0) / 100, 0), 1)) });
 
 export interface ProgressBarProps extends Omit<AriaProgressBarProps, 'className' | 'style' | 'children'> {
   /** Etiqueta visible. Sin ella, pasa `aria-label`. */
@@ -31,20 +35,20 @@ export interface ProgressBarProps extends Omit<AriaProgressBarProps, 'className'
  */
 export function ProgressBar({ label, showValue = false, size = 'md', className, ...rest }: ProgressBarProps) {
   return (
-    <AriaProgressBar {...rest} className={cx(styles.root, className)} data-size={size}>
+    <AriaProgressBar {...rest} className={cx(styles.root({ size }), className)} data-size={size}>
       {({ percentage, valueText, isIndeterminate }) => (
         <>
           {(label != null || showValue) && (
             <span className={styles.head}>
               {label != null && <Label className={styles.label}>{label}</Label>}
-              {showValue && !isIndeterminate && <span className={styles.value}>{valueText}</span>}
+              {showValue && !isIndeterminate && <span className={styles.value()}>{valueText}</span>}
             </span>
           )}
           <span className={styles.track}>
             <span
-              className={styles.fill}
+              className={styles.fill({ indeterminate: isIndeterminate })}
               data-indeterminate={isIndeterminate ? '' : undefined}
-              style={isIndeterminate ? undefined : { width: `${percentage ?? 0}%` }}
+              style={isIndeterminate ? undefined : fraction(percentage)}
             />
           </span>
         </>
@@ -74,7 +78,7 @@ export interface MeterProps extends Omit<AriaMeterProps, 'className' | 'style' |
  */
 export function Meter({ label, showValue = true, size = 'md', attentionAt = 75, dangerAt = 90, className, ...rest }: MeterProps) {
   return (
-    <AriaMeter {...rest} className={cx(styles.root, className)} data-size={size}>
+    <AriaMeter {...rest} className={cx(styles.root({ size }), className)} data-size={size}>
       {({ percentage, valueText }) => {
         const tone: MeterTone = percentage >= dangerAt ? 'danger' : percentage >= attentionAt ? 'attention' : 'neutral';
         return (
@@ -83,7 +87,7 @@ export function Meter({ label, showValue = true, size = 'md', attentionAt = 75, 
               <span className={styles.head}>
                 {label != null && <Label className={styles.label}>{label}</Label>}
                 {showValue && (
-                  <span className={styles.value} data-tone={tone}>
+                  <span className={styles.value({ tone })} data-tone={tone}>
                     {tone !== 'neutral' && <Icon name="warning" size="sm" />}
                     {valueText}
                   </span>
@@ -91,7 +95,7 @@ export function Meter({ label, showValue = true, size = 'md', attentionAt = 75, 
               </span>
             )}
             <span className={styles.track}>
-              <span className={styles.fill} data-tone={tone} style={{ width: `${percentage}%` }} />
+              <span className={styles.fill({ tone })} data-tone={tone} style={fraction(percentage)} />
             </span>
           </>
         );

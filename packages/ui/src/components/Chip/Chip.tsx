@@ -3,10 +3,11 @@ import { Button as AriaButton } from 'react-aria-components';
 import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import { StatusDot, type StatusKey } from '../Status/Status';
-import styles from './Chip.module.css';
+import { StatusDot } from '../Status/Status';
+import type { StatusKey } from '../Status/status';
+import * as styles from './Chip.css';
 
-export type ChipVariant = 'fill' | 'outline' | 'tinted' | 'glass';
+export type ChipVariant = NonNullable<styles.ChipVariants['variant']>;
 
 export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
   /** `fill`: por defecto. `outline`: dato secundario. `tinted`: filtro activo. `glass`: sobre lo que flota. */
@@ -16,9 +17,9 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
   /** Punto de estado antes del texto. El color va en el punto, nunca en el fondo. */
   status?: StatusKey;
   /** Si se pasa, el chip lleva un botón para quitarlo. */
-  onRemove?: () => void;
+  onDismiss?: () => void;
   /** Nombre accesible del botón de quitar. */
-  removeLabel?: string;
+  dismissLabel?: string;
   children?: ReactNode;
   ref?: Ref<HTMLSpanElement>;
 }
@@ -28,14 +29,20 @@ export interface ChipProps extends HTMLAttributes<HTMLSpanElement> {
  *
  * @status alpha
  */
-export function Chip({ variant = 'fill', icon, status, onRemove, removeLabel = 'Quitar', className, children, ...rest }: ChipProps) {
+export function Chip({ variant = 'fill', icon, status, onDismiss, dismissLabel = 'Quitar', className, children, ...rest }: ChipProps) {
+  const dismissible = onDismiss != null;
   return (
-    <span {...rest} className={cx(styles.root, className)} data-variant={variant} data-removable={onRemove ? '' : undefined}>
+    <span
+      {...rest}
+      className={cx(styles.chip({ variant, dismissible }), className)}
+      data-variant={variant}
+      data-dismissible={dismissible ? '' : undefined}
+    >
       {status && <StatusDot status={status} />}
       {icon && <Icon name={icon} size="sm" />}
       <span className={styles.label}>{children}</span>
-      {onRemove && (
-        <AriaButton className={styles.remove} aria-label={removeLabel} onPress={onRemove}>
+      {onDismiss && (
+        <AriaButton className={styles.dismiss} aria-label={dismissLabel} onPress={onDismiss}>
           <Icon name="x" size="sm" />
         </AriaButton>
       )}

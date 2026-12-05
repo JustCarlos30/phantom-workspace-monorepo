@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 import {
   Header as AriaHeader,
   ListBox as AriaListBox,
@@ -13,10 +13,12 @@ import {
 import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import { StatusDot, type StatusKey } from '../Status/Status';
-import styles from './Row.module.css';
+import { StatusDot } from '../Status/Status';
+import { isLiveStatus, type StatusKey } from '../Status/status';
+import { textValueOf } from '../Field/labelling';
+import * as styles from './Row.css';
 
-export type RowSize = 'default' | 'comfortable';
+export type RowSize = NonNullable<styles.RowVariants['size']>;
 
 interface RowParts {
   /** Icono antes del texto. */
@@ -30,7 +32,7 @@ interface RowParts {
   live?: boolean;
   /** Dato a la derecha: conteo, hora, atajo. Cede su sitio a las acciones en hover y foco. */
   meta?: ReactNode;
-  /** Acciones al final (`IconButton`), visibles en hover y foco. */
+  /** Acciones al final (`IconButton size="xs"`), visibles en hover y foco. */
   actions?: ReactNode;
 }
 
@@ -39,8 +41,8 @@ function Parts({ icon, status, live, meta, children }: RowParts & { children?: R
     <>
       {status && !icon && <StatusDot status={status} live={live} className={styles.dot} />}
       {icon && status && (
-        <span className={styles.mark} data-status={status} data-live={live && status === 'working' ? '' : undefined}>
-          <Icon name={icon} className={styles.icon} />
+        <span className={styles.mark} data-status={status} data-live={isLiveStatus(status, live) ? '' : undefined}>
+          <Icon name={icon} className={cx(styles.icon, styles.markIcon)} />
         </span>
       )}
       {icon && !status && <Icon name={icon} className={styles.icon} />}
@@ -51,7 +53,7 @@ function Parts({ icon, status, live, meta, children }: RowParts & { children?: R
 }
 
 export interface RowProps extends RowParts, Omit<AriaToggleButtonProps, 'className' | 'style' | 'children'> {
-  /** `default`: `--ph-size-row`. `comfortable`: más alta, para listas principales. */
+  /** `md`: `--ph-size-row`. `lg`: `--ph-size-row-comfortable`, más alta, para listas principales. */
   size?: RowSize;
   className?: string;
   style?: CSSProperties;
@@ -65,25 +67,26 @@ export interface RowProps extends RowParts, Omit<AriaToggleButtonProps, 'classNa
  *
  * @status alpha
  */
-export function Row({ icon, status, live, meta, actions, size = 'default', className, style, children, ref, ...rest }: RowProps) {
-  const [hovered, setHovered] = useState(false);
+export function Row({ icon, status, live, meta, actions, size = 'md', className, style, children, ref, ...rest }: RowProps) {
   return (
     <div
       ref={ref}
-      className={cx(styles.row, className)}
+      className={cx(styles.row({ size }), className)}
       style={style}
       data-size={size}
-      data-hovered={hovered && !rest.isDisabled ? '' : undefined}
       data-has-actions={actions != null ? '' : undefined}
-      onPointerEnter={(e) => e.pointerType !== 'touch' && setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
     >
       <AriaToggleButton {...rest} className={styles.hit}>
         <Parts icon={icon} status={status} live={live} meta={meta}>{children}</Parts>
       </AriaToggleButton>
-      {actions != null && <span className={styles.actions}>{actions}</span>}
+      {actions != null && <Actions>{actions}</Actions>}
     </div>
   );
+}
+
+/** Contenedor de acciones. Declara una hoja: el hover de sus botones es translúcido sobre el de la fila. */
+function Actions({ children }: { children: ReactNode }) {
+  return <span className={styles.actions} data-sheet="">{children}</span>;
 }
 
 export interface RowListProps<T extends object> extends Omit<AriaListBoxProps<T>, 'className' | 'style' | 'orientation' | 'layout'> {
@@ -100,12 +103,12 @@ export interface RowListProps<T extends object> extends Omit<AriaListBoxProps<T>
  *
  * @status alpha
  */
-export function RowList<T extends object>({ size = 'default', inset = 'none', selectionMode = 'single', className, ...rest }: RowListProps<T>) {
+export function RowList<T extends object>({ size = 'md', inset = 'none', selectionMode = 'single', className, ...rest }: RowListProps<T>) {
   return (
     <AriaListBox
       {...rest}
       selectionMode={selectionMode}
-      className={cx(styles.list, className)}
+      className={cx(styles.list({ size, inset }), className)}
       data-size={size}
       data-inset={inset}
     />
@@ -123,12 +126,12 @@ export function RowItem({ icon, status, live, meta, actions, className, children
   return (
     <AriaListBoxItem
       {...rest}
-      textValue={textValue ?? (typeof children === 'string' ? children : undefined)}
-      className={cx(styles.row, styles.item, className)}
+      textValue={textValueOf(textValue, children)}
+      className={cx(styles.item, className)}
       data-has-actions={actions != null ? '' : undefined}
     >
       <Parts icon={icon} status={status} live={live} meta={meta}>{children}</Parts>
-      {actions != null && <span className={styles.actions}>{actions}</span>}
+      {actions != null && <Actions>{actions}</Actions>}
     </AriaListBoxItem>
   );
 }

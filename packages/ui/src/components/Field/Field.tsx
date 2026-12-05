@@ -13,19 +13,20 @@ import {
 import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import styles from './Field.module.css';
+import {
+  fieldDescription,
+  fieldError,
+  fieldFrame,
+  fieldIcon,
+  fieldLabel,
+  type FieldFrameVariants,
+} from './Field.css';
 
-export type FieldSize = 'sm' | 'md' | 'lg';
-export type FieldShape = 'rounded' | 'pill';
-export type FieldVariant = 'well' | 'glass' | 'fill';
+export type FieldSize = NonNullable<FieldFrameVariants['size']>;
+export type FieldShape = NonNullable<FieldFrameVariants['shape']>;
+export type FieldVariant = NonNullable<FieldFrameVariants['variant']>;
 /** Mensaje de error: texto fijo o función que recibe el resultado de la validación. */
 export type FieldErrorMessage = ReactNode | ((validation: ValidationResult) => ReactNode);
-
-/**
- * Clases compartidas por todos los campos. `root` va en la raíz de React Aria (`TextField`, `Select`…),
- * `input` en el `Input` o `TextArea`, `icon` en el icono inicial.
- */
-export const fieldStyles = styles;
 
 export interface FieldLabelProps extends Omit<LabelProps, 'className' | 'style'> {
   className?: string;
@@ -34,7 +35,7 @@ export interface FieldLabelProps extends Omit<LabelProps, 'className' | 'style'>
 
 /** Etiqueta del campo. React Aria la enlaza con el control por contexto. */
 export function FieldLabel({ className, ...rest }: FieldLabelProps) {
-  return <Label {...rest} className={cx(styles.label, className)} />;
+  return <Label {...rest} className={cx(fieldLabel, className)} />;
 }
 
 export interface FieldDescriptionProps extends Omit<TextProps, 'className' | 'style' | 'slot'> {
@@ -43,7 +44,7 @@ export interface FieldDescriptionProps extends Omit<TextProps, 'className' | 'st
 
 /** Texto de ayuda bajo el control. Se anuncia como descripción del campo. */
 export function FieldDescription({ className, ...rest }: FieldDescriptionProps) {
-  return <Text {...rest} slot="description" className={cx(styles.description, className)} />;
+  return <Text {...rest} slot="description" className={cx(fieldDescription, className)} />;
 }
 
 export interface FieldErrorProps extends Omit<AriaFieldErrorProps, 'className' | 'style' | 'children'> {
@@ -55,7 +56,7 @@ export interface FieldErrorProps extends Omit<AriaFieldErrorProps, 'className' |
 /** Mensaje de error: icono y palabra en rojo. Solo se pinta cuando el campo es inválido. */
 export function FieldError({ className, children, ...rest }: FieldErrorProps) {
   return (
-    <AriaFieldError {...rest} className={cx(styles.error, className)}>
+    <AriaFieldError {...rest} className={cx(fieldError, className)}>
       {(validation) => (
         <>
           <Icon name="warning" size="sm" />
@@ -85,7 +86,7 @@ export interface FieldFrameProps extends Omit<GroupProps, 'className' | 'style' 
 
 /**
  * Marco del control: el plano hundido con borde fino que comparten todos los campos.
- * Dentro van el icono, el `Input` (con `fieldStyles.input`) y lo que acompañe al final.
+ * Dentro van el icono, el `Input` (con la clase `fieldInput`) y lo que acompañe al final.
  */
 export function FieldFrame({
   size = 'md',
@@ -113,7 +114,7 @@ export function FieldFrame({
   return (
     <Group
       {...rest}
-      className={cx(styles.frame, className)}
+      className={cx(fieldFrame({ size, shape, variant, mono, multiline }), className)}
       data-size={size}
       data-shape={shape}
       data-variant={variant}
@@ -139,7 +140,7 @@ export interface FieldProps {
 
 /**
  * Envoltorio de campo: etiqueta, control, ayuda y error, en ese orden.
- * Va dentro de una raíz de React Aria (`TextField`, `SearchField`, `Select`…) con la clase `fieldStyles.root`.
+ * Va dentro de una raíz de React Aria (`TextField`, `SearchField`, `Select`…) con la clase `fieldRoot`.
  *
  * @status alpha
  */
@@ -156,5 +157,5 @@ export function Field({ label, description, errorMessage, children }: FieldProps
 
 /** Icono inicial de un campo, ya con su tinta. */
 export function FieldIcon({ name }: { name: IconName }) {
-  return <Icon name={name} className={styles.icon} />;
+  return <Icon name={name} className={fieldIcon} />;
 }

@@ -8,7 +8,7 @@ import { PopoverPanel } from '../../components/Popover/Popover';
 import { cx } from '../../internal/cx';
 import { commandOf, commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
-import styles from './Composer.module.css';
+import * as styles from './Composer.css';
 
 export interface ComposerTarget {
   /** A quién va lo que escribes: «Phantom» o la sesión elegida. */
@@ -97,7 +97,7 @@ export function Composer({
     <div className={cx(styles.root, className)} data-listening={listening ? '' : undefined}>
       <span className={styles.target} title={`Para ${target.label}`}>
         {target.icon && <Icon name={target.icon} size="sm" />}
-        <span className={styles['target-label']}>{target.label}</span>
+        <span className={styles.targetLabel}>{target.label}</span>
         {onClearTarget && (
           <IconButton icon="x" size="sm" shape="pill" aria-label={`Quitar ${target.label}: pedir a Phantom`} onPress={onClearTarget} />
         )}
@@ -119,12 +119,12 @@ export function Composer({
         menuTrigger="input"
       >
         <Input ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : `Pide o busca…  / comandos${talk ? `  ${talk} hablar` : ''}`} onKeyDown={onKeyDown} />
-        <PopoverPanel placement="top start" className={styles.popover}>
+        <PopoverPanel placement="top start">
           <ListBox<Command> className={styles.list}>
             {(command) => (
               <ListBoxItem id={command.id} textValue={command.label} className={styles.item}>
                 {command.icon && <Icon name={command.icon} size="sm" />}
-                <span className={styles['item-label']}>{command.label}</span>
+                <span className={styles.itemLabel}>{command.label}</span>
                 {command.shortcut && <Kbd size="sm" variant="plain">{command.shortcut}</Kbd>}
               </ListBoxItem>
             )}

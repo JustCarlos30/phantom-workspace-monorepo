@@ -57,7 +57,7 @@ import {
   type SettingsSectionId,
   type SettingsValues,
 } from './model';
-import styles from './Settings.module.css';
+import * as styles from './Settings.css';
 
 /* ---------- API ---------- */
 
@@ -138,10 +138,10 @@ function Group({ title, description, action, children, footnote }: GroupProps) {
   const id = useId();
   return (
     <section className={styles.group} aria-labelledby={id}>
-      <header className={styles['group-header']}>
-        <div className={styles['group-text']}>
-          <h3 id={id} className={styles['group-title']}>{title}</h3>
-          {description != null && <p className={styles['group-description']}>{description}</p>}
+      <header className={styles.groupHeader}>
+        <div className={styles.groupText}>
+          <h3 id={id} className={styles.groupTitle}>{title}</h3>
+          {description != null && <p className={styles.groupDescription}>{description}</p>}
         </div>
         {action}
       </header>
@@ -171,12 +171,12 @@ function Setting({ label, description, icon, lead, children, stacked, isDisabled
   const ids = { labelId, labelText: typeof label === 'string' ? label : undefined, descriptionId: description != null ? descriptionId : undefined };
   return (
     <div className={styles.setting} data-stacked={stacked ? '' : undefined} data-disabled={isDisabled ? '' : undefined}>
-      {lead ?? (icon && <Icon name={icon} className={styles['setting-icon']} />)}
-      <div className={styles['setting-text']}>
-        <span id={labelId} className={styles['setting-label']}>{label}</span>
-        {description != null && <span id={descriptionId} className={styles['setting-description']}>{description}</span>}
+      {lead ?? (icon && <Icon name={icon} className={styles.settingIcon} />)}
+      <div className={styles.settingText}>
+        <span id={labelId} className={styles.settingLabel}>{label}</span>
+        {description != null && <span id={descriptionId} className={styles.settingDescription}>{description}</span>}
       </div>
-      {children != null && <div className={styles['setting-control']}>{typeof children === 'function' ? children(ids) : children}</div>}
+      {children != null && <div className={styles.settingControl}>{typeof children === 'function' ? children(ids) : children}</div>}
     </div>
   );
 }
@@ -306,7 +306,7 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
         <Setting label="Tiempo límite de una tarea" description="Pasado este tiempo, el harness corta la ronda y la deja bloqueada.">
           {({ labelId, labelText }) => (
             <Select
-              className={styles['select-short']}
+              className={styles.selectShort}
               aria-labelledby={labelId} aria-label={labelText}
               size="sm"
               placement="bottom end"
@@ -363,7 +363,7 @@ function GitSection({ draft, set, facts, onAction, go }: SectionProps) {
       <Group title="Ramas y worktrees">
         <Setting label="Rama base" description="Contra la que se revisa y a la que se integra.">
           {({ labelId, labelText }) => (
-            <TextField className={styles['field-short']} aria-labelledby={labelId} aria-label={labelText} size="sm" mono value={git.base} onChange={(base) => update({ base })} />
+            <TextField className={styles.fieldShort} aria-labelledby={labelId} aria-label={labelText} size="sm" mono value={git.base} onChange={(base) => update({ base })} />
           )}
         </Setting>
         <Setting label="Carpeta de worktrees" description="Cada sesión trabaja en el suyo.">
@@ -397,12 +397,12 @@ const THEMES = [
 function ThemeThumb({ theme }: { theme: 'dark' | 'light' }) {
   return (
     <span className={styles.thumb} data-theme={theme} aria-hidden="true">
-      <span className={styles['thumb-bar']} />
-      <span className={styles['thumb-node']}>
-        <span className={styles['thumb-line']} />
-        <span className={styles['thumb-line']} data-short="" />
+      <span className={styles.thumbBar} />
+      <span className={styles.thumbNode}>
+        <span className={styles.thumbLine} />
+        <span className={styles.thumbLine} data-short="" />
       </span>
-      <span className={styles['thumb-dock']} />
+      <span className={styles.thumbDock} />
     </span>
   );
 }
@@ -421,7 +421,7 @@ function AppearanceSection({ draft, set }: SectionProps) {
           onChange={(theme) => update({ theme: theme as SettingsValues['appearance']['theme'] })}
         >
           {THEMES.map((theme) => (
-            <AriaRadio key={theme.id} value={theme.id} className={styles['theme-option']}>
+            <AriaRadio key={theme.id} value={theme.id} className={styles.themeOption}>
               <span className={styles.thumbs}>
                 {theme.id === 'system' ? (
                   <>
@@ -432,7 +432,7 @@ function AppearanceSection({ draft, set }: SectionProps) {
                   <ThemeThumb theme={theme.id} />
                 )}
               </span>
-              <span className={styles['theme-label']}>{theme.label}</span>
+              <span className={styles.themeLabel}>{theme.label}</span>
             </AriaRadio>
           ))}
         </AriaRadioGroup>
@@ -559,7 +559,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
         <Setting label="Subir lo que no avanza" description="Lo que la sesión debía resolver sola y sigue igual pasa a «Te esperan» como «Sin avances».">
           {({ labelId, labelText }) => (
             <Select
-              className={styles['select-short']}
+              className={styles.selectShort}
               aria-labelledby={labelId} aria-label={labelText}
               size="sm"
               placement="bottom end"
@@ -580,7 +580,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
             <>
               {dnd.on && (
                 <Select
-                  className={styles['select-short']}
+                  className={styles.selectShort}
                   aria-label="Durante"
                   size="sm"
                   placement="bottom end"
@@ -622,7 +622,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
           {({ labelId, labelText }) => (
             <>
               <Select
-                className={styles['select-short']}
+                className={styles.selectShort}
                 aria-labelledby={labelId} aria-label={labelText}
                 size="sm"
                 placement="bottom end"
@@ -640,7 +640,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
           {({ labelId, labelText }) => (
             <>
               <Select
-                className={styles['select-short']}
+                className={styles.selectShort}
                 aria-labelledby={labelId} aria-label={labelText}
                 size="sm"
                 placement="bottom end"
@@ -776,7 +776,7 @@ function ShortcutsSection({ draft, set }: SectionProps) {
           >
             {({ labelId, labelText }) => (
               <Select
-                className={styles['select-short']}
+                className={styles.selectShort}
                 aria-labelledby={labelId} aria-label={labelText}
                 size="sm"
                 placement="bottom end"
@@ -890,7 +890,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
             <div className={styles.stack}>
               <div className={styles.chips} role="list" aria-labelledby={labelId} aria-label={labelText}>
                 {voice.vocabulary.map((item) => (
-                  <Chip key={item} role="listitem" removeLabel={`Quitar ${item}`} onRemove={() => update({ vocabulary: voice.vocabulary.filter((v) => v !== item) })}>
+                  <Chip key={item} role="listitem" dismissLabel={`Quitar ${item}`} onDismiss={() => update({ vocabulary: voice.vocabulary.filter((v) => v !== item) })}>
                     {item}
                   </Chip>
                 ))}
@@ -902,7 +902,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
                   addWord();
                 }}
               >
-                <TextField className={styles['field-short']} size="sm" aria-label="Palabra nueva" placeholder="Palabra nueva" value={word} onChange={setWord} />
+                <TextField className={styles.fieldShort} size="sm" aria-label="Palabra nueva" placeholder="Palabra nueva" value={word} onChange={setWord} />
                 <Button size="sm" variant="secondary" type="submit" isDisabled={!word.trim()}>
                   Añadir
                 </Button>
@@ -934,9 +934,9 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
               setMeant('');
             }}
           >
-            <TextField className={styles['field-short']} size="sm" aria-label="Lo que oye" placeholder="Lo que oye" value={heard} onChange={setHeard} />
+            <TextField className={styles.fieldShort} size="sm" aria-label="Lo que oye" placeholder="Lo que oye" value={heard} onChange={setHeard} />
             <span className={styles.arrow} aria-hidden="true">→</span>
-            <TextField className={styles['field-short']} size="sm" aria-label="Lo que querías decir" placeholder="Lo que querías decir" value={meant} onChange={setMeant} />
+            <TextField className={styles.fieldShort} size="sm" aria-label="Lo que querías decir" placeholder="Lo que querías decir" value={meant} onChange={setMeant} />
             <Button size="sm" variant="secondary" type="submit" isDisabled={!heard.trim() || !meant.trim()}>
               Añadir
             </Button>
@@ -967,7 +967,7 @@ function DeviceRow({ device, onChange, onForget }: { device: PairedDevice; onCha
       meta={device.online ? 'En línea' : `Visto ${device.seen}`}
       headingLevel={4}
     >
-      <div className={styles['device-body']}>
+      <div className={styles.deviceBody}>
         <div className={styles.capabilities} role="group" aria-label={`Qué puede hacer ${device.name}`}>
           {PHONE_CAPABILITIES.map((capability) => (
             <Checkbox
@@ -1009,9 +1009,9 @@ function PhoneSection({ draft, set, facts, onAction }: SectionProps) {
           <div className={styles.qr} role="img" aria-label="Código QR para emparejar">
             <Icon name="qr" size="lg" />
           </div>
-          <div className={styles['pair-text']}>
-            <span className={styles['setting-description']}>Escanéalo con la app, o abre la dirección y escribe el código.</span>
-            <code className={styles['pair-code']}>{facts.phoneCode.code}</code>
+          <div className={styles.pairText}>
+            <span className={styles.settingDescription}>Escanéalo con la app, o abre la dirección y escribe el código.</span>
+            <code className={styles.pairCode}>{facts.phoneCode.code}</code>
             <span className={styles.path}>
               <code className={styles.code}>{facts.phoneCode.url}</code>
               <IconButton icon="copy" size="sm" aria-label="Copiar la dirección" onPress={() => onAction?.({ type: 'copy', text: facts.phoneCode.url })} />
@@ -1147,7 +1147,7 @@ function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
         <Setting label="Contexto de Docker" description="Donde se levantan los servicios del proyecto.">
           {({ labelId, labelText }) => (
             <TextField
-              className={styles['field-short']}
+              className={styles.fieldShort}
               aria-labelledby={labelId} aria-label={labelText}
               size="sm"
               mono
@@ -1174,7 +1174,7 @@ function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
           <code className={styles.code}>{facts.version.app}</code>
         </Setting>
         <Disclosure className={styles.device} title="Archivo de ajustes" meta="JSON" headingLevel={4}>
-          <div className={styles['device-body']}>
+          <div className={styles.deviceBody}>
             <TextArea aria-label="Ajustes en JSON" mono isReadOnly rows={10} value={raw} />
             <Button size="sm" variant="ghost" icon="external" onPress={() => onAction?.({ type: 'raw.open' })}>
               Abrir el archivo
@@ -1309,7 +1309,7 @@ export function Settings({
 
       <section className={styles.main} aria-labelledby={titleId}>
         <div className={styles.header}>
-          <div className={styles['header-text']}>
+          <div className={styles.headerText}>
             <Heading slot="title" level={2} id={titleId} className={styles.title}>
               {current.label}
             </Heading>
@@ -1323,7 +1323,7 @@ export function Settings({
         </div>
 
         <div className={styles.footer} data-dirty={dirty.length > 0 ? '' : undefined}>
-          <p className={styles['draft-state']} role="status">
+          <p className={styles.draftState} role="status">
             {dirty.length === 0 ? 'Todo guardado.' : `Cambios sin guardar en ${list(dirty.map((id) => sectionOf(id).label))}.`}
           </p>
           <Button variant="ghost" size="sm" isDisabled={dirty.length === 0} onPress={() => setDraft(saved)}>

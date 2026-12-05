@@ -6,7 +6,7 @@ import { Chip } from '../components/Chip/Chip';
 import { IconButton } from '../components/IconButton/IconButton';
 import { Kbd } from '../components/Kbd/Kbd';
 import { Menu, type MenuEntry } from '../components/Menu/Menu';
-import { PopoverSurface } from '../components/Popover/Popover';
+import { PopoverSurface } from '../components/Popover/Popover.specimen';
 import { Row, RowItem, RowList } from '../components/Row/Row';
 import { Select, type SelectOption } from '../components/Select/Select';
 import { Separator } from '../components/Separator/Separator';

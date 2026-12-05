@@ -5,7 +5,8 @@ import { Backdrop, Section, Specimen, TablaTokens, ThemePair, Uso } from '../doc
 import { Select } from '../Select/Select';
 import { BRANCHES, MODELS } from '../Select/Select.docs';
 import { TextField } from '../TextField/TextField';
-import { ConfirmDialog, Dialog, DialogSurface } from './Dialog';
+import { ConfirmDialog, Dialog } from './Dialog';
+import { DialogSurface } from './Dialog.specimen';
 
 const veil: CSSProperties = {
   display: 'flex',

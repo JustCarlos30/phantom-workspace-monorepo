@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 /** Reconocimiento de voz del navegador, donde exista. */
 interface Recognition {
@@ -18,11 +18,45 @@ const RELEASE = 0.12;
 /** La voz normal queda en torno a 0,1–0,25 de RMS: se amplifica para llenar 0–1. */
 const GAIN = 4;
 
+/**
+ * Lo que se va oyendo, fuera del estado de React: cada palabra dictada solo re-renderiza a quien lo lee con
+ * `useTranscript` (el nodo o el compositor que escucha), no a la mesa que monta `useVoice`.
+ */
+export interface TranscriptSource {
+  get(): string;
+  subscribe(listener: () => void): () => void;
+}
+
 export interface Voice {
   listening: boolean;
-  /** Lo que se va oyendo. */
-  transcript: string;
+  /** Lo que se va oyendo. Léelo con `useTranscript` donde se pinte. */
+  transcript: TranscriptSource;
   toggle: () => void;
+}
+
+function createTranscript(initial: string) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    set(next: string) {
+      if (next === value) return;
+      value = next;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+const SILENT: TranscriptSource = { get: () => '', subscribe: () => () => {} };
+
+/** El texto dictado como valor de React. Sin fuente (no escucha), cadena vacía. */
+export function useTranscript(source: TranscriptSource | undefined): string {
+  const from = source ?? SILENT;
+  return useSyncExternalStore(from.subscribe, from.get, from.get);
 }
 
 /**
@@ -33,10 +67,21 @@ export interface Voice {
  */
 export function useVoice(scope: RefObject<HTMLElement | null>, preview?: string): Voice {
   const [listening, setListening] = useState(preview != null);
-  const [transcript, setTranscript] = useState(preview ?? '');
+  const [transcript] = useState(() => createTranscript(preview ?? ''));
+  const setTranscript = transcript.set;
   const stopRef = useRef<() => void>(() => setListening(false));
 
-  const setLevel = useCallback((level: number) => scope.current?.style.setProperty('--voice-level', level.toFixed(3)), [scope]);
+  /* Solo escribe cuando el valor cambia: un nivel quieto no invalida estilos en cada fotograma. */
+  const written = useRef('');
+  const setLevel = useCallback(
+    (level: number) => {
+      const value = level.toFixed(3);
+      if (value === written.current) return;
+      written.current = value;
+      scope.current?.style.setProperty('--voice-level', value);
+    },
+    [scope],
+  );
 
   const start = useCallback(async () => {
     let frame = 0;
@@ -71,7 +116,9 @@ export function useVoice(scope: RefObject<HTMLElement | null>, preview?: string)
       audio.createMediaStreamSource(stream).connect(analyser);
       const samples = new Uint8Array(analyser.fftSize);
       let level = 0;
+      /* El bucle vive lo que el dictado: `stop` lo cancela y no se reprograma sin micrófono abierto. */
       const tick = () => {
+        if (stopped) return;
         analyser.getByteTimeDomainData(samples);
         let sum = 0;
         for (const sample of samples) sum += ((sample - 128) / 128) ** 2;
@@ -104,7 +151,7 @@ export function useVoice(scope: RefObject<HTMLElement | null>, preview?: string)
     } catch {
       /* Ya en marcha o no disponible. */
     }
-  }, [setLevel]);
+  }, [setLevel, setTranscript]);
 
   useEffect(() => () => stopRef.current(), []);
 
@@ -123,7 +170,7 @@ export function useVoice(scope: RefObject<HTMLElement | null>, preview?: string)
       setLevel(0);
     }
     mounted.current = true;
-  }, [preview, setLevel]);
+  }, [preview, setLevel, setTranscript]);
 
   const toggle = useCallback(() => (listening ? stopRef.current() : void start()), [listening, start]);
   return { listening, transcript, toggle };

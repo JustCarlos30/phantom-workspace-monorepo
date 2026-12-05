@@ -11,7 +11,7 @@ const meta = {
     variant: { control: 'inline-radio', options: ['fill', 'outline', 'tinted', 'glass'] },
     icon: { control: 'select', options: [undefined, ...ICON_NAMES] },
     status: { control: 'select', options: [undefined, 'working', 'attention', 'error', 'paused'] },
-    onRemove: { control: false },
+    onDismiss: { control: false },
   },
 } satisfies Meta<typeof Chip>;
 
@@ -22,7 +22,7 @@ export const Default: Story = {};
 export const Playground: Story = { args: { icon: 'branch' } };
 export const WithIcon: Story = { args: { icon: 'bot', children: 'Fable 5.2' } };
 export const WithStatus: Story = { args: { status: 'working', children: '3 sesiones' } };
-export const Removable: Story = { args: { icon: 'folder', children: 'phantom-workspace', onRemove: () => {} } };
+export const Removable: Story = { args: { icon: 'folder', children: 'phantom-workspace', onDismiss: () => {} } };
 
 export const Matrix: Story = {
   render: () => (
@@ -35,7 +35,7 @@ export const Matrix: Story = {
       <Chip status="attention">Espera respuesta</Chip>
       <Chip status="error">Falló</Chip>
       <Chip status="paused">En pausa</Chip>
-      <Chip icon="folder" onRemove={() => {}}>phantom-workspace</Chip>
+      <Chip icon="folder" onDismiss={() => {}}>phantom-workspace</Chip>
     </div>
   ),
 };

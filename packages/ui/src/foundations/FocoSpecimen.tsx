@@ -5,7 +5,7 @@ import { Backdrop } from '../components/docs/Specimen';
 import type { IconName } from '../components/Icon/icons';
 import { IconButton } from '../components/IconButton/IconButton';
 import { Menu } from '../components/Menu/Menu';
-import { PopoverSurface } from '../components/Popover/Popover';
+import { PopoverSurface } from '../components/Popover/Popover.specimen';
 import { Row, RowItem, RowList } from '../components/Row/Row';
 import { SearchField } from '../components/SearchField/SearchField';
 import { SegmentedControl } from '../components/SegmentedControl/SegmentedControl';

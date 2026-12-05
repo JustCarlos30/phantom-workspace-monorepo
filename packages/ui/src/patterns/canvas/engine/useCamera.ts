@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 import type { CanvasDetail } from '../types';
 import { bandFor, centerOn, clampZ, flyPath, MAX_Z, MIN_Z, parseDuration, type Camera, type Rect } from './camera';
 
@@ -18,6 +18,8 @@ export interface CameraController {
   subscribe(listener: () => void): () => void;
   /** Avisa en cada frame escrito, con la duración del frame. */
   onFrame(listener: FrameListener): () => void;
+  /** Avisa cuando la cámara se asienta: al acabar un gesto o una animación (inercia, zoom suave, vuelo). */
+  onSettle(listener: () => void): () => void;
   set(camera: Camera): void;
   panBy(dx: number, dy: number): void;
   /** Zoom suavizado (amortiguador crítico) anclado a (sx, sy) en pantalla. */
@@ -66,6 +68,10 @@ export function createCameraController(initial: Camera): CameraController {
   const motion = { scale: 1, fly: 480, zoom: 90, inertia: 325 };
   const subscribers = new Set<() => void>();
   const frameListeners = new Set<FrameListener>();
+  const settleListeners = new Set<() => void>();
+  const settle = () => {
+    for (const listener of settleListeners) listener();
+  };
 
   const readMotion = () => {
     if (!viewport) return;
@@ -90,6 +96,7 @@ export function createCameraController(initial: Camera): CameraController {
     const dt = last === 0 ? 16 : Math.min(64, now - last);
     last = now;
     let active = false;
+    const animating = fly !== null || zoom !== null || inertia !== null;
 
     if (fly) {
       const t = Math.min(1, (now - fly.start) / fly.duration);
@@ -131,6 +138,7 @@ export function createCameraController(initial: Camera): CameraController {
     else {
       last = 0;
       if (!gesture && plane) plane.style.willChange = '';
+      if (animating && !gesture) settle();
     }
   };
 
@@ -157,6 +165,10 @@ export function createCameraController(initial: Camera): CameraController {
     onFrame(listener) {
       frameListeners.add(listener);
       return () => frameListeners.delete(listener);
+    },
+    onSettle(listener) {
+      settleListeners.add(listener);
+      return () => settleListeners.delete(listener);
     },
     set(camera) {
       stop();
@@ -227,8 +239,10 @@ export function createCameraController(initial: Camera): CameraController {
       controller.set(make(width, height));
     },
     setGesture(active) {
+      const ended = gesture && !active;
       gesture = active;
       if (plane) plane.style.willChange = active ? 'transform' : '';
+      if (ended) settle();
     },
     setReducedMotion(value) {
       reduced = value;
@@ -274,19 +288,4 @@ export function useCamera(initial: () => Camera, reducedMotion: boolean): Camera
   useEffect(() => controller.setReducedMotion(reducedMotion), [controller, reducedMotion]);
   useEffect(() => () => controller.dispose(), [controller]);
   return controller;
-}
-
-const reducedQuery = '(prefers-reduced-motion: reduce)';
-
-/** `true` si el sistema pide reducir el movimiento. */
-export function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const media = window.matchMedia(reducedQuery);
-      media.addEventListener('change', onChange);
-      return () => media.removeEventListener('change', onChange);
-    },
-    () => window.matchMedia(reducedQuery).matches,
-    () => false,
-  );
 }

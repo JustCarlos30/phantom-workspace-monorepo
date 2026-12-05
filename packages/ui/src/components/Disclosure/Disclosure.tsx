@@ -11,7 +11,7 @@ import {
 import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import styles from './Disclosure.module.css';
+import * as styles from './Disclosure.css';
 
 export type DisclosureInset = 'title' | 'none';
 
@@ -77,7 +77,7 @@ export interface DisclosureGroupProps extends Omit<AriaDisclosureGroupProps, 'cl
  */
 export function DisclosureGroup({ variant = 'contained', className, children, ...rest }: DisclosureGroupProps) {
   return (
-    <AriaDisclosureGroup {...rest} className={cx(styles.group, className)} data-variant={variant}>
+    <AriaDisclosureGroup {...rest} className={cx(styles.group({ variant }), className)} data-variant={variant}>
       {children}
     </AriaDisclosureGroup>
   );

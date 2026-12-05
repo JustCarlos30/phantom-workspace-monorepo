@@ -2,7 +2,7 @@ import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button } from '../components/Button/Button';
 import { Icon } from '../components/Icon/Icon';
 import { Menu } from '../components/Menu/Menu';
-import { PopoverSurface } from '../components/Popover/Popover';
+import { PopoverSurface } from '../components/Popover/Popover.specimen';
 import { Row, RowItem, RowList, RowSection } from '../components/Row/Row';
 import { SegmentedControl } from '../components/SegmentedControl/SegmentedControl';
 import { Select, type SelectOption } from '../components/Select/Select';
@@ -464,7 +464,7 @@ export function EspaciadoAlturas() {
                 <Row icon="folder" meta="3">phantom-workspace</Row>
               </Altura>
               <Altura titulo="Fila amplia" token="size-row-comfortable" px={40} ancho>
-                <Row size="comfortable" icon="folder" meta="1">sistema-de-diseno</Row>
+                <Row size="lg" icon="folder" meta="1">sistema-de-diseno</Row>
               </Altura>
             </ul>
           </div>

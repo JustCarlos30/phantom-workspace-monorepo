@@ -1,14 +1,13 @@
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, memo, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { StatusDot } from '../../components/Status/Status';
 import { cx } from '../../internal/cx';
-import './canvas.tokens.css';
 import { ASK_MENU, AskField } from './ObjectNode';
 import { GROUP_TONE_LABEL, GROUP_TONES, groupSummary, type CanvasGroup, type GroupTone } from './group';
-import styles from './GroupNode.module.css';
+import * as styles from './GroupNode.css';
 import type { CanvasDetail } from './types';
 
 export interface GroupNodeProps extends Omit<ComponentProps<'div'>, 'children' | 'title' | 'onToggle'> {
@@ -59,7 +58,7 @@ function TitleField({ title, onDone }: { title: string; onDone: (value?: string)
  *
  * Estado: alpha.
  */
-export function GroupNode({ group, detail = 'near', selected, onToggle, onRename, onTone, onUngroup, onAsk, actions, className, ...rest }: GroupNodeProps) {
+export const GroupNode = memo(function GroupNode({ group, detail = 'near', selected, onToggle, onRename, onTone, onUngroup, onAsk, actions, className, ...rest }: GroupNodeProps) {
   const titleId = useId();
   const [renaming, setRenaming] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -198,7 +197,7 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
         data-detail={detail}
         data-selected={selected || undefined}
         data-needs={summary.needsYou || undefined}
-        data-motion={motion}
+        data-reveal={motion}
         className={cx(styles.group, styles.chip, className)}
       >
         {head}
@@ -215,7 +214,7 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
       data-tone={group.tone}
       data-detail={detail}
       data-selected={selected || undefined}
-      data-motion={motion}
+      data-reveal={motion}
       className={cx(styles.group, styles.frame, className)}
     >
       {head}
@@ -227,4 +226,4 @@ export function GroupNode({ group, detail = 'near', selected, onToggle, onRename
       ) : null}
     </div>
   );
-}
+});

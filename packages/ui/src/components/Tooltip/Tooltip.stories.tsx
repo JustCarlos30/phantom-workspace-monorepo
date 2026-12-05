@@ -2,7 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Button } from '../Button/Button';
 import { Backdrop } from '../docs/Specimen';
 import { IconButton } from '../IconButton/IconButton';
-import { Tooltip, TooltipBubble } from './Tooltip';
+import { Tooltip } from './Tooltip';
+import { TooltipBubble } from './Tooltip.specimen';
 
 const PLACEMENTS = ['top', 'top start', 'top end', 'bottom', 'bottom start', 'bottom end', 'left', 'right'] as const;
 

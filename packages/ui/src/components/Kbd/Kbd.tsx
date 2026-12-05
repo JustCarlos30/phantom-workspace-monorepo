@@ -1,9 +1,10 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
+import { graphicLabel } from '../../internal/a11y';
 import { cx } from '../../internal/cx';
-import styles from './Kbd.module.css';
+import * as styles from './Kbd.css';
 
-export type KbdSize = 'sm' | 'md';
-export type KbdVariant = 'key' | 'plain';
+export type KbdSize = NonNullable<styles.KbdVariants['size']>;
+export type KbdVariant = NonNullable<styles.KbdVariants['variant']>;
 
 export interface KbdProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
   /** Teclas de un atajo, en orden: `['⌘', 'K']`. Cada una se pinta como una tecla. */
@@ -25,13 +26,15 @@ export interface KbdProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> 
  * @status alpha
  */
 export function Kbd({ keys, children, size = 'md', variant = 'key', label, className, ...rest }: KbdProps) {
-  const a11y = label ? { 'aria-label': label, role: 'img' } : {};
+  // Con `label` es una imagen con nombre; sin él, el texto de las teclas se lee tal cual (no se oculta).
+  const a11y = label ? graphicLabel(label) : null;
+  const key = styles.key({ size, variant });
   if (keys) {
     return (
-      <kbd {...rest} {...a11y} className={cx(styles.group, className)} data-size={size} data-variant={variant}>
-        {keys.map((key, i) => <kbd key={`${key}-${i}`} className={styles.key}>{key}</kbd>)}
+      <kbd {...rest} {...a11y} className={cx(styles.group({ size }), className)} data-size={size} data-variant={variant}>
+        {keys.map((k, i) => <kbd key={`${k}-${i}`} className={key}>{k}</kbd>)}
       </kbd>
     );
   }
-  return <kbd {...rest} {...a11y} className={cx(styles.key, className)} data-size={size} data-variant={variant}>{children}</kbd>;
+  return <kbd {...rest} {...a11y} className={cx(key, className)} data-size={size} data-variant={variant}>{children}</kbd>;
 }

@@ -15,8 +15,8 @@ import { CANVAS_ZOOM_STEP, type CanvasHandle } from '../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../canvas/engine/camera';
 import { commandOf, SPACE_COMMANDS } from './commands';
 import { spaceSummary, type MesaSpace, type SidebarProject } from './model';
-import instrument from './Instrument.module.css';
-import styles from './TopBar.module.css';
+import { instrument } from './Instrument.css';
+import * as styles from './TopBar.css';
 
 /** Lo que se puede hacer con la vista del lienzo. Las teclas son las del lienzo con foco: la barra no las registra. */
 export type TopBarViewAction = 'zoom-in' | 'zoom-out' | 'fit' | 'actual-size';
@@ -98,7 +98,7 @@ export function TopBar({
   };
 
   return (
-    <header data-density="compact" {...rest} ref={ref} className={cx(instrument.instrument, styles.root, className)} data-sheet="">
+    <header data-density="compact" {...rest} ref={ref} className={cx(instrument, styles.root, className)} data-sheet="">
       {project && (
         <Menu
           aria-label="Proyectos"
@@ -211,7 +211,7 @@ function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace }: Spa
           <Icon name="chevron-down" size="sm" className={styles.chev} />
         </AriaButton>
         <PopoverPanel placement="bottom start" className={styles.spaces}>
-          <Dialog aria-label="Espacios" className={styles['spaces-body']}>
+          <Dialog aria-label="Espacios" className={styles.spacesBody}>
             {({ close }) => (
               <>
                 <Autocomplete filter={contains}>
@@ -220,7 +220,7 @@ function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace }: Spa
                     aria-label="Espacios"
                     selectionMode="single"
                     selectedKeys={[active.id]}
-                    className={styles['space-list']}
+                    className={styles.spaceList}
                     onAction={(key) => {
                       if (String(key) !== active.id) onSpaceChange?.(String(key));
                       close();
@@ -258,7 +258,7 @@ function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace }: Spa
                       variant="ghost"
                       size="sm"
                       icon="plus"
-                      className={styles['new-space']}
+                      className={styles.newSpace}
                       onPress={() => {
                         close();
                         onNewSpace();

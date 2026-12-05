@@ -49,7 +49,8 @@ import {
   type SkillConflict,
   type SkillEntry,
 } from './model';
-import styles from './Context.module.css';
+import * as styles from './Context.css';
+import { plural } from '../mesa/format';
 
 export type ContextTab = 'memory' | 'skills' | 'documents';
 
@@ -216,8 +217,6 @@ export function ContextSheet({
   );
 }
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
 /* ---------- Memoria ---------- */
 
 interface MemoryPanelProps {
@@ -254,7 +253,7 @@ function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, on
               <ToggleButton size="sm" variant="ghost" isSelected={kinds.has(kind)} onChange={(on) => toggle(kind, on)}>
                 {MEMORY_KIND_LABEL[kind]}
                 <span className={styles.count}>{counts[kind]}</span>
-                {PROPOSED_KINDS.has(kind) && <span className={styles.new}>nuevo</span>}
+                {PROPOSED_KINDS.has(kind) && <span className={styles.newTag}>nuevo</span>}
               </ToggleButton>
             </Tooltip>
           ))}

@@ -16,15 +16,17 @@ import {
   sessionWord,
   SIDEBAR_AGENT_ICON,
   SIDEBAR_AGENT_LABEL,
+  MAP_KIND,
+  type MapItem,
+  type Provider,
   type SidebarProject,
   type SidebarSession,
 } from './model';
-import { MAP_KIND, type MapItem, type Provider } from './fixtures';
 import { commandsFor, type CommandContext, type CommandId } from './commands';
 import { useCommands } from './CommandProvider';
 import { HoverCard, HoverCardHead, useHoverCard } from './HoverCard';
-import instrument from './Instrument.module.css';
-import styles from './SessionRail.module.css';
+import { instrument } from './Instrument.css';
+import * as styles from './SessionRail.css';
 
 /** Secciones plegables de la barra. */
 export type RailBlock = 'attention' | 'working' | 'rest' | 'map';
@@ -95,7 +97,7 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
   return (
     <RowList
       aria-label={label}
-      size="comfortable"
+      size="lg"
       selectionMode="single"
       selectedKeys={selectedId ? [selectedId] : []}
       onSelectionChange={(keys) => {
@@ -154,35 +156,35 @@ function SessionDetail({ session, project }: { session: SidebarSession; project?
     <>
       <HoverCardHead title={session.title} subtitle={where} />
       <dl className={styles.facts}>
-        <dt className={styles['fact-label']}>Estado</dt>
-        <dd className={styles['fact-value']}>
+        <dt className={styles.factLabel}>Estado</dt>
+        <dd className={styles.factValue}>
           <Status status={session.status} live={session.status === 'working'}>
             {sessionWord(session)}
           </Status>
         </dd>
-        <dt className={styles['fact-label']}>Agente</dt>
-        <dd className={cx(styles['fact-value'], styles['fact-agent'])}>
-          <Icon name={SIDEBAR_AGENT_ICON[session.agent]} size="sm" className={styles['fact-icon']} />
+        <dt className={styles.factLabel}>Agente</dt>
+        <dd className={cx(styles.factValue, styles.factAgent)}>
+          <Icon name={SIDEBAR_AGENT_ICON[session.agent]} size="sm" className={styles.factIcon} />
           {SIDEBAR_AGENT_LABEL[session.agent]}
         </dd>
         {session.duration ? (
           <>
-            <dt className={styles['fact-label']}>{lasted(session)}</dt>
-            <dd className={styles['fact-value']}>{session.duration}</dd>
+            <dt className={styles.factLabel}>{lasted(session)}</dt>
+            <dd className={styles.factValue}>{session.duration}</dd>
           </>
         ) : null}
         {session.updated ? (
           <>
-            <dt className={styles['fact-label']}>Cambió</dt>
-            <dd className={styles['fact-value']}>{since(session.updated)}</dd>
+            <dt className={styles.factLabel}>Cambió</dt>
+            <dd className={styles.factValue}>{since(session.updated)}</dd>
           </>
         ) : null}
         {session.plan ? (
           <>
-            <dt className={styles['fact-label']}>Plan</dt>
-            <dd className={cx(styles['fact-value'], styles['fact-plan'])}>
-              <ProgressBar aria-label="Plan" size="sm" value={session.plan.done} maxValue={session.plan.total} className={styles['plan-bar']} />
-              <span className={styles['plan-count']}>{`${session.plan.done} de ${session.plan.total}`}</span>
+            <dt className={styles.factLabel}>Plan</dt>
+            <dd className={cx(styles.factValue, styles.factPlan)}>
+              <ProgressBar aria-label="Plan" size="sm" value={session.plan.done} maxValue={session.plan.total} className={styles.planBar} />
+              <span className={styles.planCount}>{`${session.plan.done} de ${session.plan.total}`}</span>
             </dd>
           </>
         ) : null}
@@ -314,7 +316,7 @@ export function SessionRail({
         data-density="compact"
         {...rest}
         ref={ref}
-        className={cx(instrument.instrument, styles.root, styles.collapsed, className)}
+        className={cx(instrument, styles.root, styles.collapsed, className)}
         aria-label="Resumen del espacio"
         data-sheet=""
         data-dots="plain"
@@ -322,20 +324,20 @@ export function SessionRail({
         <Tooltip content="Expandir barra" placement="right">
           <IconButton icon="sidebar" size="sm" aria-label="Expandir barra" aria-expanded={false} onPress={() => openOn()} />
         </Tooltip>
-        <span className={styles['rail-blocks']}>
+        <span className={styles.railBlocks}>
           {(['attention', 'working', 'rest', 'map'] as const).map((key) => (
-            <span key={key} className={styles['rail-item']}>
+            <span key={key} className={styles.railItem}>
               <Tooltip content={`${BLOCK[key].label} · ${count(key)}`} placement="right">
                 <IconButton icon={BLOCK[key].icon} size="sm" aria-label={`${BLOCK[key].label}: ${count(key)}. Abrir barra`} onPress={() => openOn(key)} />
               </Tooltip>
               {key === 'attention' && attentionCount > 0 ? (
-                <Badge tone="attention" variant="dot" className={styles['rail-badge']} aria-hidden="true" />
+                <Badge tone="attention" variant="dot" className={styles.railBadge} aria-hidden="true" />
               ) : null}
             </span>
           ))}
         </span>
         {providers.length > 0 ? (
-          <span className={styles['rail-foot']}>
+          <span className={styles.railFoot}>
             <Tooltip content="Uso de proveedores" placement="right">
               <IconButton icon="gauge" size="sm" aria-label="Uso de proveedores. Abrir barra" onPress={() => openOn()} />
             </Tooltip>
@@ -359,7 +361,7 @@ export function SessionRail({
       data-density="compact"
       {...rest}
       ref={ref}
-      className={cx(instrument.instrument, styles.root, className)}
+      className={cx(instrument, styles.root, className)}
       aria-label="Resumen del espacio"
       data-sheet=""
       data-dots="plain"

@@ -29,7 +29,7 @@ Un aviso cuenta algo que ya pasó sin pedir nada a cambio: una rama publicada, u
 
 ## Accesibilidad
 
-- **Rol:** `status` (se anuncia sin interrumpir); `danger` usa `alert`. La región es un punto de referencia con nombre («Avisos»).
+- **Rol:** el aviso no lleva rol propio. `ToastRegion` es una región viva (`aria-live="polite"`) que existe vacía desde el montaje, así cada aviso que entra se anuncia sin interrumpir. Es además un punto de referencia con nombre («Avisos»).
 - **Tiempo:** se cierra solo a los 5 s; el contador se detiene mientras el cursor o el foco están dentro. Lo que exige respuesta usa `duration: 0` o un diálogo.
 - **Teclado:** la acción y el botón de cerrar son alcanzables con `Tab`. La región no captura atajos.
 - **Movimiento reducido:** sin desplazamiento; solo opacidad.

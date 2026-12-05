@@ -5,7 +5,8 @@ import { Backdrop, Section, Specimen, TablaTokens, ThemePair, Uso } from '../doc
 import { IconButton } from '../IconButton/IconButton';
 import { Status } from '../Status/Status';
 import { Switch } from '../Switch/Switch';
-import { Popover, PopoverSurface } from './Popover';
+import { Popover } from './Popover';
+import { PopoverSurface } from './Popover.specimen';
 
 const column: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--ph-float-offset)' };
 const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--ph-gap-inline)' };

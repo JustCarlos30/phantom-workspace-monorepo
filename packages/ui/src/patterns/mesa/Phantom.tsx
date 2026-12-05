@@ -11,8 +11,8 @@ import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../internal/cx';
 import { commandOf, type CommandId } from './commands';
-import instrument from './Instrument.module.css';
-import styles from './Phantom.module.css';
+import { instrument } from './Instrument.css';
+import * as styles from './Phantom.css';
 
 /** Cómo va un paso de Phantom en la mesa. */
 export type PhantomStepStatus = 'running' | 'done' | 'error' | 'approval' | 'rejected';
@@ -154,9 +154,9 @@ function Step({ step, onApprove, onReject, onReveal }: { step: PhantomStep } & S
   const body = (
     <>
       <Icon name={command?.icon ?? step.icon ?? 'activity'} size="sm" />
-      <span className={styles['step-text']}>
-        {command && <span className={styles['step-verb']}>{command.label}</span>}
-        <span className={styles['step-label']}>{step.label}</span>
+      <span className={styles.stepText}>
+        {command && <span className={styles.stepVerb}>{command.label}</span>}
+        <span className={styles.stepLabel}>{step.label}</span>
       </span>
       <StepMark status={step.status} />
     </>
@@ -164,7 +164,7 @@ function Step({ step, onApprove, onReject, onReveal }: { step: PhantomStep } & S
   if (step.status === 'approval') {
     return (
       <li className={styles.step} data-status="approval">
-        <span className={styles['step-row']}>{body}</span>
+        <span className={styles.stepRow}>{body}</span>
         <span className={styles.actions}>
           <Button size="sm" shape="pill" variant="ghost" onPress={() => onReject?.(step.id)}>
             Ahora no
@@ -179,11 +179,11 @@ function Step({ step, onApprove, onReject, onReveal }: { step: PhantomStep } & S
   return (
     <li className={styles.step} data-status={step.status}>
       {step.revealable && onReveal && step.status === 'done' ? (
-        <button type="button" className={cx(styles['step-row'], styles['step-button'])} onClick={() => onReveal(step.id)} title="Ver en el lienzo">
+        <button type="button" className={cx(styles.stepRow, styles.stepButton)} onClick={() => onReveal(step.id)} title="Ver en el lienzo">
           {body}
         </button>
       ) : (
-        <span className={styles['step-row']}>{body}</span>
+        <span className={styles.stepRow}>{body}</span>
       )}
     </li>
   );
@@ -211,12 +211,12 @@ function Turns({ turns, ...handlers }: { turns: readonly PhantomTurn[] } & StepH
 function Alert({ alert, onAlert, onSnooze }: { alert: PhantomAlert } & Pick<PhantomProps, 'onAlert' | 'onSnooze'>) {
   return (
     <article className={styles.alert} data-status={alert.status} aria-label={`${alert.word}: ${alert.title}`}>
-      <header className={styles['alert-head']}>
+      <header className={styles.alertHead}>
         {alert.icon && <Icon name={alert.icon} size="sm" />}
-        <span className={styles['alert-title']}>{alert.title}</span>
-        <span className={styles['alert-meta']}>{[alert.agent, alert.at].filter(Boolean).join(' · ')}</span>
+        <span className={styles.alertTitle}>{alert.title}</span>
+        <span className={styles.alertMeta}>{[alert.agent, alert.at].filter(Boolean).join(' · ')}</span>
       </header>
-      <div className={styles['alert-foot']}>
+      <div className={styles.alertFoot}>
         <p className={styles.ask}>
           <span className={styles.word}>
             {alert.status === 'error' && <Icon name="error" size="sm" />}
@@ -266,15 +266,15 @@ function Line({
     return (
       <div className={styles.line} data-kind="reply">
         {busy && <Spinner size="sm" />}
-        <button type="button" className={styles['line-text']} onClick={onOpen} title="Abrir la conversación">
+        <button type="button" className={styles.lineText} onClick={onOpen} title="Abrir la conversación">
           {waiting || busy || !reply?.text ? (
             current ? (
               <>
-                <span className={styles['line-strong']}>{command?.label ?? 'Yendo a'}</span>
-                <span className={styles['line-mono']}>{current.label}</span>
+                <span className={styles.lineStrong}>{command?.label ?? 'Yendo a'}</span>
+                <span className={styles.lineMono}>{current.label}</span>
               </>
             ) : (
-              <span className={styles['line-quiet']}>Pensando…</span>
+              <span className={styles.lineQuiet}>Pensando…</span>
             )
           ) : (
             <span>{reply.text}</span>
@@ -300,9 +300,9 @@ function Line({
     <div className={styles.line} data-kind="alert" data-status={alert.status}>
       {alert.icon && <Icon name={alert.icon} size="sm" />}
       {/* Recogido no cabe todo: manda lo que desatasca (qué pide); de quién es, al pasar el cursor y al abrir. */}
-      <button type="button" className={styles['line-text']} onClick={onOpen} title={`${alert.title} · abrir la conversación`}>
+      <button type="button" className={styles.lineText} onClick={onOpen} title={`${alert.title} · abrir la conversación`}>
         <span className={styles.word}>{alert.word}</span>
-        <span className={styles['line-strong']}>{alert.ask ?? alert.title}</span>
+        <span className={styles.lineStrong}>{alert.ask ?? alert.title}</span>
       </button>
       {more > 0 && (
         <Button size="sm" shape="pill" variant="ghost" onPress={onOpen} aria-label={more === 1 ? 'Ver el otro aviso' : `Ver los otros ${more} avisos`}>
@@ -369,13 +369,15 @@ export function Phantom({
       ref={ref}
       aria-label="Phantom"
       className={cx(styles.root, className)}
+      // Intencional: Phantom es la isla de Titi y su satín índigo va en oscuro también en tema claro (como el
+      // Tooltip). Fija el tema de su subárbol para que tinta, bordes y Titi lean los valores oscuros.
       data-theme="dark"
       data-material="satin"
       data-satin="titi"
       data-view={open ? 'open' : hasLine ? 'line' : 'rest'}
       data-listening={listening ? '' : undefined}
     >
-      <div ref={surface} className={cx(instrument.instrument, styles.surface)} data-sheet="">
+      <div ref={surface} className={cx(instrument, styles.surface)} data-sheet="">
         <div className={styles.grow}>
           <div className={styles.body} key={open ? 'open' : 'line'}>
             {open ? (

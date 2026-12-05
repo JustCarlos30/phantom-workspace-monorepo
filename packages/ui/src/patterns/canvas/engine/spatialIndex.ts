@@ -15,8 +15,31 @@ export interface SpatialIndex<T extends SpatialItem> {
   cellKey(rect: Rect): string;
 }
 
+/** Celda base del índice, en unidades del plano. */
+export const CELL_SIZE = 512;
+
+/**
+ * Celda de culling para la escala `z`: crece en potencias de 2 al alejar, para que en pantalla mida
+ * siempre entre ~500 y ~1000 px. Así el pan en far no cruza una celda (ni hace commit) en cada fotograma.
+ */
+export function cullCell(z: number, base = CELL_SIZE): number {
+  return base * 2 ** Math.max(0, Math.ceil(Math.log2(1 / z) - 1e-9));
+}
+
+/** `rect` ampliado hacia fuera hasta el borde de las celdas de `cell` que toca. */
+export function snapToCells(rect: Rect, cell: number): Rect {
+  const x = Math.floor(rect.x / cell) * cell;
+  const y = Math.floor(rect.y / cell) * cell;
+  return {
+    x,
+    y,
+    width: (Math.floor((rect.x + rect.width) / cell) + 1) * cell - x,
+    height: (Math.floor((rect.y + rect.height) / cell) + 1) * cell - y,
+  };
+}
+
 /** Índice espacial por rejilla hash. */
-export function createSpatialIndex<T extends SpatialItem>(items: readonly T[], cellSize = 512): SpatialIndex<T> {
+export function createSpatialIndex<T extends SpatialItem>(items: readonly T[], cellSize = CELL_SIZE): SpatialIndex<T> {
   const cells = new Map<string, number[]>();
   const range = (rect: Rect) => ({
     c0: Math.floor(rect.x / cellSize),

@@ -1,0 +1,28 @@
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { TokenCatalog } from './TokenCatalog';
+
+<Meta title="Foundations/Tokens" />
+
+# Tokens
+
+**Fuente:** `packages/ui/src/tokens/` (ADR 0011). Esta página lee el registro: lo que ves aquí es exactamente lo que se emite como CSS.
+
+## Regla
+
+Un valor vive en un solo sitio, con nombre, descripción y estado. Los componentes usan `vars.*` en `.css.ts` (o `var(--ph-*)` en CSS Modules) y nunca un literal. Los temas y los ejes cambian valores, nunca nombres.
+
+- **Estado:** `stable` se puede usar; `beta` y `alpha` pueden cambiar; `deprecated` se mantiene hasta migrar sus usos.
+- **Ámbito:** *fijo* (una vez en `:root`), *cambia con el tema* (se redeclara en cada `[data-theme]`), *deriva del ambiente* o *de la familia*.
+- **Chequeo:** `npm run tokens:check` falla si algo usa un token que no existe e informa de los deprecated en uso y de los que nadie usa.
+
+## Catálogo
+
+<Unstyled>
+  <TokenCatalog />
+</Unstyled>
+
+## Añadir o cambiar un token
+
+1. Edita el módulo de su categoría en `src/tokens/` (`color.ts`, `space.ts`…) con valor, descripción y, si no es estable, `status`.
+2. Úsalo: `vars.nombreEnCamelCase` en `.css.ts`.
+3. Para retirarlo, márcalo `deprecated`, migra los usos que señala `tokens:check` y bórralo después.

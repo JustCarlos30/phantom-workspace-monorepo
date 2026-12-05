@@ -1,9 +1,10 @@
 import type { ReactNode, Ref } from 'react';
 import { Input, TextField as AriaTextField, type TextFieldProps as AriaTextFieldProps } from 'react-aria-components';
 import { cx } from '../../internal/cx';
-import { Field, FieldFrame, FieldIcon, fieldStyles, type FieldErrorMessage, type FieldSize } from '../Field/Field';
+import { Field, FieldFrame, FieldIcon, type FieldErrorMessage, type FieldSize } from '../Field/Field';
+import { fieldInput, fieldRoot } from '../Field/Field.css';
 import type { IconName } from '../Icon/icons';
-import styles from './TextField.module.css';
+import { control } from './TextField.css';
 
 export type TextFieldSize = FieldSize;
 
@@ -44,11 +45,11 @@ export function TextField({
   ...rest
 }: TextFieldProps) {
   return (
-    <AriaTextField {...rest} className={cx(fieldStyles.root, className)}>
+    <AriaTextField {...rest} className={cx(fieldRoot, className)}>
       <Field label={label} description={description} errorMessage={errorMessage}>
         <FieldFrame size={size} mono={mono} isDisabled={rest.isDisabled}>
           {icon && <FieldIcon name={icon} />}
-          <Input ref={inputRef} className={cx(fieldStyles.input, styles.control)} placeholder={placeholder} />
+          <Input ref={inputRef} className={cx(fieldInput, control)} placeholder={placeholder} />
         </FieldFrame>
       </Field>
     </AriaTextField>

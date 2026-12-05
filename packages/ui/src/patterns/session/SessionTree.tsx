@@ -49,7 +49,7 @@ import {
   type TreeChild,
   type TreePhase,
 } from './tree';
-import styles from './SessionTree.module.css';
+import * as styles from './SessionTree.css';
 
 /* ---------- Verbos de cada rama ---------- */
 

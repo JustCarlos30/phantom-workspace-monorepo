@@ -20,9 +20,10 @@ import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import { Kbd } from '../Kbd/Kbd';
 import { PopoverPanel } from '../Popover/Popover';
-import styles from './Menu.module.css';
+import { textValueOf } from '../Field/labelling';
+import * as styles from './Menu.css';
 
-export type MenuItemTone = 'default' | 'danger';
+export type MenuItemTone = 'neutral' | 'danger';
 
 export interface MenuItemProps extends Omit<AriaMenuItemProps, 'className' | 'style' | 'children'> {
   /** Icono antes del texto. */
@@ -43,12 +44,12 @@ function Shortcut({ children }: { children: string }) {
 }
 
 /** Ítem de menú: icono, texto y atajo. En menús con selección, el elegido lleva un check delante. */
-export function MenuItem({ icon, shortcut, tone = 'default', className, children, textValue, ...rest }: MenuItemProps) {
+export function MenuItem({ icon, shortcut, tone = 'neutral', className, children, textValue, ...rest }: MenuItemProps) {
   return (
     <AriaMenuItem
       {...rest}
-      textValue={textValue ?? (typeof children === 'string' ? children : undefined)}
-      className={cx(styles.item, className)}
+      textValue={textValueOf(textValue, children)}
+      className={cx(styles.item({ tone }), className)}
       data-tone={tone}
     >
       {({ isSelected, selectionMode }) => (
@@ -98,7 +99,10 @@ export interface MenuItemData {
 
 export interface MenuSectionData {
   id: string;
+  /** Título visible: nombra la sección para el lector de pantalla (React Aria la enlaza con su cabecera). */
   title?: string;
+  /** Nombre accesible si la sección no lleva título. Sin ninguno de los dos, es un grupo sin nombre. */
+  'aria-label'?: string;
   items: MenuItemData[];
 }
 
@@ -139,7 +143,7 @@ function renderEntries(entries: MenuEntry[]) {
     if (!('items' in entry)) return [renderItem(entry)];
     const previous = entries[index - 1];
     const section = (
-      <MenuSection key={entry.id} id={entry.id} title={entry.title} aria-label={entry.title ? undefined : entry.id}>
+      <MenuSection key={entry.id} id={entry.id} title={entry.title} aria-label={entry.title ? undefined : entry['aria-label']}>
         {entry.items.map(renderItem)}
       </MenuSection>
     );
