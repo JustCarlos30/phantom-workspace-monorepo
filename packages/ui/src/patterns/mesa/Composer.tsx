@@ -5,7 +5,7 @@ import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Kbd } from '../../components/Kbd/Kbd';
 import { PopoverPanel } from '../../components/Popover/Popover';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { commandOf, commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import styles from './Composer.module.css';

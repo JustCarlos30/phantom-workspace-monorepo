@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Kbd.module.css';
 
 export type KbdSize = 'sm' | 'md';

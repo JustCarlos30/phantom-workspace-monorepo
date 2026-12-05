@@ -1,5 +1,5 @@
 import type { ElementType, HTMLAttributes, ReactNode, Ref } from 'react';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Surface.module.css';
 
 export type SurfacePlane = 'well' | 'flat' | 'raised' | 'float';

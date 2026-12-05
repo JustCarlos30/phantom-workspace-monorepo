@@ -1,4 +1,4 @@
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Spinner.module.css';
 
 export interface SpinnerProps {

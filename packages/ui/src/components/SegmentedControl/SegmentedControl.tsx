@@ -4,7 +4,7 @@ import {
   ToggleButtonGroup as AriaToggleButtonGroup,
   type ToggleButtonGroupProps as AriaToggleButtonGroupProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import styles from './SegmentedControl.module.css';

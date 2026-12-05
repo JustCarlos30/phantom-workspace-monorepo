@@ -1,5 +1,5 @@
 import { useId, type CSSProperties, type HTMLAttributes, type Ref } from 'react';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import styles from './VoiceAura.module.css';
 
 export interface VoiceAuraProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {

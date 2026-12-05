@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { Separator as AriaSeparator, type SeparatorProps as AriaSeparatorProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Separator.module.css';
 
 export type SeparatorOrientation = 'horizontal' | 'vertical';

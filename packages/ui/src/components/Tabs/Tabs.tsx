@@ -11,7 +11,7 @@ import {
   type TabsProps as AriaTabsProps,
 } from 'react-aria-components';
 import { Badge, type BadgeTone } from '../Badge/Badge';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import styles from './Tabs.module.css';

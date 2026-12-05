@@ -10,7 +10,7 @@ import {
   type SelectProps as AriaSelectProps,
   SelectValue,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Field, type FieldErrorMessage, fieldStyles } from '../Field/Field';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';

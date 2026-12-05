@@ -6,7 +6,7 @@ import { PopoverPanel } from '../../components/Popover/Popover';
 import { Separator } from '../../components/Separator/Separator';
 import { ToggleButton } from '../../components/ToggleButton/ToggleButton';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { commandOf, SPACE_COMMANDS, TOOL_COMMANDS, type CanvasTool, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import instrument from './Instrument.module.css';

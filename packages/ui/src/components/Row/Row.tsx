@@ -10,7 +10,7 @@ import {
   type ListBoxSectionProps as AriaListBoxSectionProps,
   type ToggleButtonProps as AriaToggleButtonProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import { StatusDot, type StatusKey } from '../Status/Status';

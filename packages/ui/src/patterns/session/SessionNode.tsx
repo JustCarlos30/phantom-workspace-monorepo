@@ -6,7 +6,7 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { SegmentedControl } from '../../components/SegmentedControl/SegmentedControl';
 import { Titi } from '../../components/Titi/Titi';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import '../canvas/canvas.tokens.css';
 import { VoiceAura } from '../mesa/VoiceAura';
 import { NodeHead } from '../canvas/NodeHead';

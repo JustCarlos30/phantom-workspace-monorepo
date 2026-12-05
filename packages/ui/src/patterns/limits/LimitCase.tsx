@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { Status, type StatusKey } from '../../components/Status/Status';
 import styles from './LimitCase.module.css';
 

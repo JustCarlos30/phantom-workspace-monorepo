@@ -14,6 +14,7 @@ import {
   dots,
   groups,
   mono,
+  motionPause,
   press,
   reducedMotion,
   sans,
@@ -81,6 +82,7 @@ emitScope('font');
 emitScope('root');
 emitAxis(density);
 emitAxis(press);
+emitAxis(motionPause);
 
 for (const theme of customThemes) {
   globalStyle(themeSelector(theme.id), { vars: toVars(theme.overrides) });

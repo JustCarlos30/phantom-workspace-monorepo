@@ -46,6 +46,24 @@ for (const file of files) {
   }
 }
 
+// Uso tipado desde .css.ts: `vars.radiusControl` → radius-control.
+const byCamel = new Map(registry.map((t) => [t.name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()), t.name as string]));
+for (const file of files.filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))) {
+  if (file.includes(`${path.sep}tokens${path.sep}`)) continue;
+  const text = fs.readFileSync(file, 'utf8');
+  for (const m of text.matchAll(/\bvars\.([a-zA-Z0-9]+)/g)) {
+    const name = byCamel.get(m[1]!);
+    if (name) (used.get(name) ?? used.set(name, new Set()).get(name)!).add(path.relative(root, file));
+  }
+  // Literales en estilos tipados: lo mismo que stylelint prohíbe en los CSS Modules (STANDARDS §3).
+  if (file.endsWith('.css.ts')) {
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    for (const m of code.matchAll(/#[0-9a-fA-F]{3,8}\b|\b\d*\.?\d+px\b|\b(?:rgb|hsl|oklch)a?\(/g)) {
+      errors.push(`${path.relative(root, file)}: valor literal «${m[0]}»; usa un token (vars.*)`);
+    }
+  }
+}
+
 const refsIn = (value: string) => [...value.matchAll(/var\(--ph-([a-z0-9-]+)/g)].map((m) => m[1]!);
 for (const t of registry) {
   for (const value of [t.value, t.light, t.dark]) {

@@ -9,7 +9,7 @@ import { RowItem, RowList } from '../../components/Row/Row';
 import { SearchField } from '../../components/SearchField/SearchField';
 import { Status } from '../../components/Status/Status';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import type { IconName } from '../../components/Icon/icons';
 import {
   groupByState,

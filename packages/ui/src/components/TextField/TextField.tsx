@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { Input, TextField as AriaTextField, type TextFieldProps as AriaTextFieldProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Field, FieldFrame, FieldIcon, fieldStyles, type FieldErrorMessage, type FieldSize } from '../Field/Field';
 import type { IconName } from '../Icon/icons';
 import styles from './TextField.module.css';

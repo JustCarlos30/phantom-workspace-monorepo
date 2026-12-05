@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { ToggleButton as AriaToggleButton, type ToggleButtonProps as AriaToggleButtonProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
 import styles from './ToggleButton.module.css';

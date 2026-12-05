@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { IconButton } from '../IconButton/IconButton';
-import { ICON_NAMES } from '../Icon/icons';
+import { ICON_NAMES } from '../Icon/iconNames';
 import { Row, RowItem, RowList, RowSection } from './Row';
 
 const STATUSES = ['working', 'attention', 'error', 'done', 'paused'] as const;

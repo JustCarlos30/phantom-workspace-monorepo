@@ -5,7 +5,7 @@ import {
   Popover as AriaPopover,
   type PopoverProps as AriaPopoverProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Popover.module.css';
 
 /** Distancia a la que nace lo flotante de su origen. Mismo valor que `--ph-float-offset`. */

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Icon } from './Icon';
-import { ICON_NAMES } from './icons';
+import { ICON_NAMES } from './iconNames';
 
 const meta = {
   title: 'Components/Icon',

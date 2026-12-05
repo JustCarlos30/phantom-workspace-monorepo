@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type Ref, type RefObject } from 'react';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import type { CanvasHandle } from '../canvas/Canvas';
 import type { Rect } from '../canvas/engine/camera';
 import type { SidebarAmbient } from './model';

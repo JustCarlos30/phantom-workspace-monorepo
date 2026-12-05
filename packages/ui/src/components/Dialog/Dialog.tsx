@@ -8,7 +8,7 @@ import {
   type ModalOverlayProps,
 } from 'react-aria-components';
 import { Button } from '../Button/Button';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Dialog.module.css';
 
 export type DialogSize = 'sm' | 'md';

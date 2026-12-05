@@ -4,7 +4,7 @@ import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { StatusDot } from '../../components/Status/Status';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import './canvas.tokens.css';
 import { ASK_MENU, AskField } from './ObjectNode';
 import { GROUP_TONE_LABEL, GROUP_TONES, groupSummary, type CanvasGroup, type GroupTone } from './group';

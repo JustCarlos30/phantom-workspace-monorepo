@@ -6,7 +6,7 @@ import {
   type MeterProps as AriaMeterProps,
   type ProgressBarProps as AriaProgressBarProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import styles from './ProgressBar.module.css';
 

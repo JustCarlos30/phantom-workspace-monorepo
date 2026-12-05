@@ -130,11 +130,17 @@ export const press = axis({
   },
 });
 
+export const motionPause = axis({
+  attribute: 'motion',
+  description: 'Pausa todas las animaciones infinitas de un subárbol sin tocar su interior (STANDARDS §3).',
+  options: { paused: { 'motion-state': 'paused' } },
+});
+
 /** Ejes de usuario: los que guarda y aplica `useTheme()`. */
 export const userAxes = { ambient, sans, mono, density } as const;
 
 /** Ejes de composición: los pone un patrón en un ancestro. */
-export const compositionAxes = { sheet, dots, canvas, press } as const;
+export const compositionAxes = { sheet, dots, canvas, press, motionPause } as const;
 
 /** Con movimiento reducido, todo lo que dura o escala se vuelve instantáneo. */
 export const reducedMotion: Overrides = {

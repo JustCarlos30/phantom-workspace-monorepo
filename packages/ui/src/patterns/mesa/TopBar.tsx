@@ -10,7 +10,7 @@ import { SearchField } from '../../components/SearchField/SearchField';
 import { Separator } from '../../components/Separator/Separator';
 import { StatusDot } from '../../components/Status/Status';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { CANVAS_ZOOM_STEP, type CanvasHandle } from '../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../canvas/engine/camera';
 import { commandOf, SPACE_COMMANDS } from './commands';

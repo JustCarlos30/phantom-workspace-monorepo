@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from 'react';
 import { Input, SearchField as AriaSearchField, type SearchFieldProps as AriaSearchFieldProps } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import {
   Field,
   FieldFrame,

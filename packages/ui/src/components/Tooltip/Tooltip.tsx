@@ -5,7 +5,7 @@ import {
   TooltipTrigger,
   type TooltipTriggerComponentProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Kbd } from '../Kbd/Kbd';
 import { FLOAT_OFFSET } from '../Popover/Popover';
 import styles from './Tooltip.module.css';

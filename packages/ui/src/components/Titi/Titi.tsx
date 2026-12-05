@@ -1,5 +1,5 @@
 import type { HTMLAttributes, Ref } from 'react';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { STATUS_LABEL, StatusDot, type StatusKey } from '../Status/Status';
 import styles from './Titi.module.css';
 

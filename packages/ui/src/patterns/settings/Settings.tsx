@@ -16,7 +16,7 @@ import { Badge } from '../../components/Badge/Badge';
 import { Button } from '../../components/Button/Button';
 import { Checkbox } from '../../components/Checkbox/Checkbox';
 import { Chip } from '../../components/Chip/Chip';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { ConfirmDialog } from '../../components/Dialog/Dialog';
 import { Disclosure } from '../../components/Disclosure/Disclosure';
 import { Icon } from '../../components/Icon/Icon';

@@ -1,5 +1,5 @@
 import type { CSSProperties, HTMLAttributes, Ref } from 'react';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './Skeleton.module.css';
 
 export type SkeletonShape = 'line' | 'block' | 'circle';

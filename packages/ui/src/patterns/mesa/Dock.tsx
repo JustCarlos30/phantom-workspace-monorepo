@@ -2,7 +2,7 @@ import type { HTMLAttributes, Ref } from 'react';
 import { Button } from '../../components/Button/Button';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { commandOf, commandsFor, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import instrument from './Instrument.module.css';

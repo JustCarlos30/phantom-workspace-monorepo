@@ -35,14 +35,15 @@ export const groups = [
 ] as const;
 
 type TokensOf<G> = G extends { tokens: infer T } ? keyof T & string : never;
-type AxisTokens<A> = A extends { options: Record<string, infer O> } ? keyof O & string : never;
 
 /** Nombre de cualquier token, sin prefijo: `'ink-2'`, `'radius-control'`… */
 export type TokenName =
   | TokensOf<(typeof themedGroups)[number]>
   | TokensOf<(typeof groups)[number]>
-  | AxisTokens<typeof sans>
-  | AxisTokens<typeof mono>;
+  /** Familias: las definen los ejes `sans` y `mono`. */
+  | 'font-sans'
+  | 'font-display'
+  | 'font-mono';
 
 type Camel<S extends string> = S extends `${infer H}-${infer T}` ? `${H}${Capitalize<Camel<T>>}` : S;
 

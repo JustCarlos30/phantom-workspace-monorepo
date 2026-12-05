@@ -7,7 +7,7 @@ import {
   type RadioGroupProps as AriaRadioGroupProps,
   type RadioProps as AriaRadioProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import styles from './RadioGroup.module.css';
 
 export type RadioGroupOrientation = 'vertical' | 'horizontal';

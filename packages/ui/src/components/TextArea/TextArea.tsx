@@ -4,7 +4,7 @@ import {
   TextField as AriaTextField,
   type TextFieldProps as AriaTextFieldProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Field, FieldFrame, fieldStyles, type FieldErrorMessage, type FieldSize } from '../Field/Field';
 import styles from './TextArea.module.css';
 

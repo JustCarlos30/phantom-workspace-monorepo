@@ -9,7 +9,7 @@ import { Spinner } from '../../components/Spinner/Spinner';
 import type { StatusKey } from '../../components/Status/Status';
 import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { commandOf, type CommandId } from './commands';
 import instrument from './Instrument.module.css';
 import styles from './Phantom.module.css';

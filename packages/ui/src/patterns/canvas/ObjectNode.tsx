@@ -6,7 +6,7 @@ import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { StatusDot } from '../../components/Status/Status';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import './canvas.tokens.css';
 import { NodeHead, type NodeHeadState } from './NodeHead';
 import { ASKABLE_WORD, liveThreads, threadStage, threadSummary, type AskableKind, type CommentThread, type OwnerView } from './objects';
