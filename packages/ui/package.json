@@ -15,7 +15,8 @@
     "./theme/tokens.css": "./src/theme/tokens.css.ts",
     "./tokens": "./src/tokens/index.ts",
     "./fonts.css": "./src/foundations/fonts.css",
-    "./global.css": "./src/styles/global.css"
+    "./global.css": "./src/styles/global.css",
+    "./demo": "./src/demo/index.ts"
   },
   "scripts": {
     "storybook": "storybook dev -p 6006 -h 0.0.0.0 --no-open",

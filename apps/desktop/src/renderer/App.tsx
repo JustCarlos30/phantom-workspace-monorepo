@@ -1,16 +1,6 @@
-import { Canvas, type CanvasWorkspace } from '@ds/patterns/canvas';
-import { ThemeBar } from './shell/ThemeBar';
-import * as css from './App.css';
+import { Mesa } from './mesa/Mesa';
 
-/* Lienzo vacío: los datos reales (tareas del harness) llegarán por el preload. Las fixtures son de Storybook
-   y no se cargan aquí (generaban diez workspaces al arrancar). */
-const workspace: CanvasWorkspace = { name: 'Phantom', branch: '', tasks: [] };
-
+/** La ventana es la mesa. El tema se elige en Ajustes › Apariencia (G, A o «/ajustes» en Phantom). */
 export function App() {
-  return (
-    <div className={css.root}>
-      <Canvas workspace={workspace} background="dots" />
-      <ThemeBar />
-    </div>
-  );
+  return <Mesa />;
 }

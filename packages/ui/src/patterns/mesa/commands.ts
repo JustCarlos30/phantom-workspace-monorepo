@@ -69,6 +69,8 @@ export const COMMANDS = {
   'palette.open': { label: 'Pide o busca', icon: 'search', shortcut: 'Ctrl K', surfaces: [] },
   /* La única entrada a los ajustes (Patterns/Settings): el atajo, «/ajustes» en Phantom y nada más. */
   'settings.open': { label: 'Ajustes', icon: 'settings', shortcut: 'G, A', surfaces: ['composer'] },
+  /* Lo que sabe cada proyecto (memoria, skills y documentos): Patterns/Context. */
+  'context.open': { label: 'Contexto', icon: 'database', shortcut: 'G, C', surfaces: ['composer'] },
   /* Crear en el lienzo: las herramientas del dock, en este orden; «Nueva sesión» es la acción principal. */
   'canvas.terminal': { label: 'Terminal', icon: 'terminal', shortcut: 'T', surfaces: ['dock', 'composer'] },
   'canvas.browser': { label: 'Navegador', icon: 'browser', shortcut: 'B', surfaces: ['dock', 'composer'] },
