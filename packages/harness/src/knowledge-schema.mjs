@@ -50,6 +50,7 @@ export function installKnowledge(db) {
     if (migrate || !memoryFtsExisted) db.exec("INSERT INTO memory_fts(memory_fts) VALUES('rebuild')");
     installIndex(db);
     if (!sourceFtsExisted) db.exec("INSERT INTO source_fts(source_fts) VALUES('rebuild')");
+    // El esquema sigue en 2 a propósito: las tablas por contenido son aditivas y un harness anterior debe poder abrir el archivo.
     if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('knowledge_integrity: referencias incompletas');
     db.exec(`PRAGMA application_id=${applicationId}; PRAGMA user_version=2; COMMIT`);
   } catch (error) { db.exec('ROLLBACK'); throw error; }

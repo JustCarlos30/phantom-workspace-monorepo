@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { UsageLedger, usageMetrics } from './usage-ledger.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills } from './skills.mjs';
 import { Conventions, conventionTools, conventionInput } from './conventions.mjs';
@@ -60,7 +62,27 @@ export class Toolkit {
   get skills() { return this._skills ??= new Skills(path.join(this.data, 'skills.sqlite')); }
   get conventions() { return this._conventions ??= new Conventions(path.join(this.data, 'conventions.sqlite')); }
   get store() { return this._store ??= new Store(path.join(this.data, 'phantom.sqlite')); }
-  close() { this._knowledge?.close(); this._skills?.close(); this._store?.close(); this._conventions?.close(); }
+  get usage() { if (this._usage === undefined) { try { this._usage = new UsageLedger(path.join(this.data, 'usage.sqlite')); } catch { this._usage = null; } } return this._usage; }
+  close() { this._knowledge?.close(); this._skills?.close(); this._store?.close(); this._conventions?.close(); this._usage?.close(); }
+  // Cada llamada queda en el ledger de uso (usage.sqlite) con su sesión: así se mide si se consulta memoria,
+  // se usa el índice y se consolida, en lugar de suponerlo.
+  async call(name, args, signal, { session = null } = {}) {
+    const started = performance.now();
+    const workspace = typeof args?.workspace === 'string' ? args.workspace : this.bound ?? null;
+    const operation = typeof args?.operation === 'string' ? args.operation : null;
+    try {
+      const result = await this.callTool(name, args, signal);
+      this.usage?.record({ session, client: this.client, workspace, tool: name, operation, ms: performance.now() - started, metrics: usageMetrics(name, args, result) });
+      return result;
+    } catch (error) {
+      this.usage?.record({ session, client: this.client, workspace, tool: name, operation, ok: false, ms: performance.now() - started, error: error.message });
+      throw error;
+    }
+  }
+  sessionStarted(session, clientInfo) {
+    this.usage?.record({ session, client: this.client, workspace: this.bound ?? null, tool: 'session.start',
+      metrics: { name: typeof clientInfo?.name === 'string' ? clientInfo.name.slice(0, 80) : null, version: typeof clientInfo?.version === 'string' ? clientInfo.version.slice(0, 40) : null } });
+  }
   async root(value) {
     const candidate = value ?? this.bound;
     if (typeof candidate !== 'string' || !path.isAbsolute(candidate)) throw new Error('workspace_required: indica la raíz Git absoluta del encargo');
@@ -72,7 +94,7 @@ export class Toolkit {
     const prefix = this.client === 'opencode' ? 'phantom_' : this.client === 'generic' ? null : 'mcp__phantom__';
     return Object.fromEntries(['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', ...memoryToolNames].map(name => [`phantom_${name}`, { server: 'phantom', tool: name, ...(prefix ? { clientName: `${prefix}${name}` } : {}) }]));
   }
-  async call(name, args, signal) {
+  async callTool(name, args, signal) {
     signal?.throwIfAborted();
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Argumentos inválidos: se requiere un objeto');
     if (conventionTools.some(t => t.name === name)) {
@@ -169,13 +191,16 @@ export class Toolkit {
 export async function toolkitServerInfo() { const info = await packageInfo(); return { name: info.name, version: info.version }; }
 
 // Una conexión MCP: su propio estado de negociación de Events y sus streams. stdio tiene una; HTTP, una por sesión.
-export function toolkitConnection(backend, { serverInfo, events: eventOptions = {} }) {
+export function toolkitConnection(backend, { serverInfo, events: eventOptions = {}, session = randomUUID() }) {
   // El acceso se revalida en cada entrega: una instalación vinculada solo sirve su propio proyecto.
   const events = new EventsMcp({ serverInfo, instructions: toolkitInstructions, maxStreams: eventOptions.maxStreams, heartbeatMs: eventOptions.heartbeatMs,
     feed: () => new TaskActivityFeed(backend.store, { pollIntervalMs: eventOptions.pollIntervalMs,
       authorize: (_filter, project) => !backend.bound || projectIdentity(backend.bound).id === project.id }) });
-  return { events, dispatch: (request, { send, signal }) => events.handle(request, { signal, send,
-    base: req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo, call: (name, args) => backend.call(name, args, signal) }) }) };
+  return { events, session, dispatch: (request, { send, signal }) => {
+    if (request?.method === 'initialize') backend.sessionStarted?.(session, request.params?.clientInfo);
+    return events.handle(request, { signal, send,
+      base: req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo, call: (name, args) => backend.call(name, args, signal, { session }) }) });
+  } };
 }
 
 export async function serveToolkit(options, { input = process.stdin, output = process.stdout } = {}) {

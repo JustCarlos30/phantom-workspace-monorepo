@@ -101,7 +101,7 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
       try { backend = backendFor(url.searchParams.get('client') ?? client, url.searchParams.get('workspace') ?? workspace); }
       catch (error) { return reply(res, 400, rpcError(message.id, -32602, error.message)); }
       created = randomUUID();
-      session = { connection: toolkitConnection(backend, { serverInfo, events }), pending: new Map(), seen: Date.now() };
+      session = { connection: toolkitConnection(backend, { serverInfo, events, session: created }), pending: new Map(), seen: Date.now() };
       sessions.set(created, session);
     } else if (!sessionId) return reply(res, 400, rpcError(message.id, -32600, 'Falta Mcp-Session-Id; inicia con initialize'));
     else if (!session) return reply(res, 404, rpcError(message.id, -32001, 'Sesión desconocida o caducada'));
