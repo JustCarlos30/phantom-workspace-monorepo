@@ -1,0 +1,460 @@
+{
+  "schemaVersion": 1,
+  "title": "Workspace espacial / Phantom — entrega 0.1 y aceptación personal",
+  "updatedAt": "2026-11-11",
+  "planningOnly": true,
+  "runtimeTaskIds": [],
+  "phase": "release",
+  "status": "0.1 implementada y empaquetada; validación personal pendiente",
+  "next": "Abrir un proyecto real con phantom-workspace/launch.sh, usar la versión y reportar dolor al crear, encontrar o retomar trabajo.",
+  "coverageSummary": {
+    "cards": 41,
+    "priorities": {"P0": 33, "P1": 8},
+    "statuses": {"verified": 18, "implemented": 4, "partial": 16, "pending-validation": 2, "deferred": 1},
+    "meaning": "Conteos de cobertura, validados contra cards; no son cierre de aceptación completa. Las 41 conservan remaining explícito."
+  },
+  "implementationEvidence": {
+    "appRoot": "../../../phantom-workspace",
+    "verification": "../../../phantom-workspace/VERIFICATION.md",
+    "desktopLedger": "../../../phantom-workspace/.impeccable/review/desktop-checks.final.json",
+    "suite": "Coordinador: 87 passed, 0 failed, 0 skipped (59 backend/native/ASR + 28 renderer), después de ambos fixes: foco useLayoutEffect y preferencia de shell; incluye nueva regresión de PTY real para precedencia.",
+    "packagedE2E": "34 passed, 0 failed tras ambos fixes y rebuild 2026-11-11T08:12:00.320Z; fixture phantom-packaged-e2e-yKqZ9s, 2026-11-11T08:13:17.891Z–08:13:46.704Z.",
+    "harnessSynchronization": "ACK de cierre nativo puede cerrar CDP antes de retornar evaluate: se comprueban cierre real/persistencia/daemon. Trace Viewer hidrata después de load: se espera UI real. Intentos fallidos preservados históricamente, no bugs abiertos app; último E2E 34/0.",
+    "visualScope": "Coordinador confirma hash de assets UI y geometría sin cambios desde build revisado. Capturas vigentes pasan checks automatizados; SHIP sigue limitado a FR01/02/03, sin aceptación humana inventada.",
+    "paths": "Rutas source/test por card relativas a appRoot; refs compartidas relativas a este JSON.",
+    "acceptance": "status describe cobertura de entrega, no cierre automático de todos los acceptanceCriteria. implementation.remaining registra lo no acreditado. Dependencies conserva el DAG original como criterio/historia, no scheduler runtime: depender de dogfood no significa carecer hoy de código P1.",
+    "history": "Objetivos, aceptación, dependencias, notas, riesgos, hitos, slices y research conservan discovery del 2026-11-10. Frases futuras/no implementado allí son snapshot histórico; prevalecen status e implementation actuales. TC-001 era ready y las otras 40 planned; research.validationStatus describe solo aquel snapshot."
+  },
+  "vocabulary": {
+    "phases": ["discovery", "spike", "core", "workbench", "release", "tools"],
+    "cardStatuses": ["implemented", "verified", "partial", "deferred", "pending-validation"],
+    "statusSemantics": "verified = capacidad concreta acreditada por pruebas citadas, no aceptación humana total; implemented = código/decisión entregada con aceptación adicional pendiente; partial = cobertura parcial de entregables/aceptación originales; deferred = alcance pendiente de uso; pending-validation = gate humano no ejecutado. No estado completed ni cierre masivo.",
+    "priorities": {"P0": "core implementado; gates personales/carga pendientes", "P1": "herramientas también implementadas; cobertura detallada por card"},
+    "kinds": ["discovery", "spike", "design", "implementation", "validation"],
+    "sizes": {"S": "estimación pequeña", "M": "estimación mediana", "L": "estimación grande; descomponer al encargar"},
+    "estimateDisclaimer": "Tamaños relativos, no calendario prometido; no son contratos ejecutivos Phantom."
+  },
+  "research": {
+    "synthesisStatus": "written",
+    "report": "../../../reports/Terminal espacial sobre Phantom.md",
+    "validationStatus": "future user and technical validation not performed",
+    "sourcePacket": ["../../../research_notes/Terminal espacial sobre Phantom/deska.md", "../../../research_notes/Terminal espacial sobre Phantom/competencia.md", "../../../research_notes/Terminal espacial sobre Phantom/phantom-ux.md", "../../../research_notes/Terminal espacial sobre Phantom/workspace-extensible.md"],
+    "dateNote": "El expediente competencia conserva consultas 2026-11-11 UTC; el encargo y esta síntesis están fechados 2026-11-10."
+  },
+  "milestones": [
+    {"id": "M0", "phase": "spike", "title": "Gate UX/UI y pruebas desktop, PTY y browser/canvas", "exitCriteria": "Caso representativo y dirección elegida antes de UI productiva; host/canvas/browser probados antes de elegir stack."},
+    {"id": "M1", "phase": "core", "title": "Preview espacial y core recuperable", "exitCriteria": "Preview temprana de tres terminales y browser interno con retorno; después lifecycle/resync/reboot y calidad terminal completos."},
+    {"id": "M2", "phase": "workbench", "title": "Workspace diario de sesiones, contexto, pendientes, Git y servicios", "exitCriteria": "Phantom conserva autoridad; dossier, radar Git y servicios con origen se integran a browser, contexto y atención."},
+    {"id": "M3", "phase": "release", "title": "Entrega desktop de uso diario", "exitCriteria": "Core P0 empaquetado supera recuperación, fidelidad de paneles, carga y dogfood; preview no espera este gate."},
+    {"id": "M4", "phase": "tools", "title": "Herramientas y creación", "exitCriteria": "Incrementos P1 prueban autoría nativa, workflows, voz, Docker, Playwright, playgrounds y control Phantom por etapas explícitas."}
+  ],
+  "slices": [
+    {"id": "A", "title": "Primera preview", "cardIds": ["TC-001", "TC-002", "TC-003", "TC-004", "TC-005", "TC-006", "TC-007", "TC-008", "TC-009", "TC-011", "TC-029", "TC-030", "TC-031"], "exitCriteria": "Carpeta → tres terminales nombradas → URL localhost fijada en browser interno → otra carpeta y vuelta; lifecycle real rotulado. Puede probarse antes de terminar M1/M2/M3."},
+    {"id": "B", "title": "Core diario P0", "cardIds": ["TC-025", "TC-026", "TC-027"], "exitCriteria": "Gate sobre todo P0 integrado: recuperación, contexto Phantom, pendientes, dossier, Git, servicios y browser."},
+    {"id": "C", "title": "Incrementos de herramientas P1", "cardIds": ["TC-024", "TC-028", "TC-036", "TC-037", "TC-038", "TC-039", "TC-040", "TC-041"], "exitCriteria": "Cada card entrega una capacidad vertical; no se exige completar M4 para probar A o entregar B."}
+  ],
+  "painPoints": [
+    {"id": "PP-01", "title": "Demasiadas tabs y terminales mezcladas", "evidenceKind": "Carlos", "evidence": "Confirma demasiadas terminales todas mezcladas; quiere organizarlas por carpeta.", "outcome": "Reconocer proyecto, sesión y foco sin recorrer tabs ambiguas."},
+    {"id": "PP-02", "title": "Dificultad para retomar trabajo", "evidenceKind": "Carlos", "evidence": "Últimas respuestas del encargo: dificultad para retomar el trabajo.", "outcome": "Volver al punto de trabajo con layout, tarea y contexto."},
+    {"id": "PP-03", "title": "Agentes sin visibilidad útil", "evidenceKind": "Carlos", "evidence": "Dolor confirmado en encargo; no hay observación ni frecuencia medida.", "outcome": "Saber dónde intervenir y qué señal lo justifica."},
+    {"id": "PP-04", "title": "Tareas desconectadas", "evidenceKind": "Carlos", "evidence": "Carlos confirma tareas/cards desconectadas de terminales/contexto.", "outcome": "Vínculos explícitos sin confundir estado editorial y ejecución."},
+    {"id": "PP-05", "title": "MD y skills dispersos por carpetas", "evidenceKind": "Carlos", "evidence": "Un desmadre en mis carpetas .MDs por todo lados Skills.", "outcome": "Referencias curadas, encontrables y con procedencia por proyecto."},
+    {"id": "PP-06", "title": "Cierre y apagado destruyen continuidad percibida", "evidenceKind": "Carlos", "evidence": "Terminales cerradas y que si apago se cierra todo.", "outcome": "Entender continuidad viva versus restauración fría y recuperar contexto sin replay."},
+    {"id": "PP-07", "title": "Cards y contexto Phantom de un lado a otro", "evidenceKind": "Carlos", "evidence": "Cards y todo lo de phantom de un lado para otro.", "outcome": "Consultar task/run/evidence correctos desde el proyecto."},
+    {"id": "PP-08", "title": "Canvas puede robar input y legibilidad", "evidenceKind": "design hypothesis", "evidence": "Riesgo de interacción derivado de terminal en superficie espacial, no fallo observado de Carlos.", "sourceUrls": ["https://xtermjs.org/docs/api/terminal/classes/terminal/", "https://reactflow.dev/learn/customization/utility-classes"], "outcome": "Terminal fiel con navegación separada y alternativa accesible."},
+    {"id": "PP-09", "title": "Vista restaurada o conectada puede mentir sobre identidad y proceso", "evidenceKind": "primary source", "evidence": "Incidencias individuales; señales cualitativas no reproducidas, no prevalencia.", "sourceUrls": ["https://github.com/ParadevAI/Paradev/issues/9319", "https://github.com/wavetermdev/waveterm/issues/3439", "https://github.com/haystackeditor/haystack-editor/issues/16"], "outcome": "Identidad, origen y pérdida visibles; restauración localizable y verificable."}
+  ],
+  "needs": [
+    {"id": "NR-01", "title": "Cards, decisiones y skills nativas Phantom", "evidenceKind": "confirmed_request", "evidence": "Skills y/o decisiones o Cards como lo tiene phanthom directamente el harness que tenemos", "proposedIncrement": "B consulta; C autoría nativa", "cardIds": ["TC-016", "TC-034", "TC-036"]},
+    {"id": "NR-02", "title": "Dossier de sesión y misión", "evidenceKind": "confirmed_request", "evidence": "que me ayude a ordenar una misma sesion de un agente todo", "proposedIncrement": "B", "cardIds": ["TC-035"]},
+    {"id": "NR-03", "title": "Visibilidad de ramas por integrar", "evidenceKind": "confirmed_request", "evidence": "saber cuando ahi ramas por mergear", "proposedIncrement": "B radar de consulta", "cardIds": ["TC-033"]},
+    {"id": "NR-04", "title": "Navegador interno como panel del canvas", "evidenceKind": "confirmed_request", "evidence": "todo viva dentro (tener un navegador dentro del Canvas)", "proposedIncrement": "A preview; B robustez", "cardIds": ["TC-030", "TC-031"]},
+    {"id": "NR-05", "title": "Mapa de sitios/servicios de la carpeta", "evidenceKind": "confirmed_request", "evidence": "ver la lista de sitios que tengo expuestos en esa carpeta", "proposedIncrement": "A URL fijada; B mapa atribuido", "cardIds": ["TC-032"]},
+    {"id": "NR-06", "title": "Voz para crear y encontrar", "evidenceKind": "confirmed_request", "evidence": "que se pueda tomar la voz para poder crear cosas", "proposedIncrement": "C", "cardIds": ["TC-039"]},
+    {"id": "NR-07", "title": "Workflows y pendientes descubribles", "evidenceKind": "confirmed_request", "evidence": "saber que workflows ahi listas de pendientes y/o las cards pendientes", "proposedIncrement": "B refs/lista; C plantillas", "cardIds": ["TC-016", "TC-034", "TC-037"]},
+    {"id": "NR-08", "title": "Docker dentro del workspace", "evidenceKind": "confirmed_request", "evidence": "estos plugins que vivan dentro Docker", "proposedIncrement": "B atribución Compose; C inspect/logs y controles explícitos", "cardIds": ["TC-032", "TC-038"]},
+    {"id": "NR-09", "title": "Playwright visible y resultados consultables", "evidenceKind": "confirmed_request", "evidence": "poder ver el playwright", "proposedIncrement": "C vivo y trace diferenciados", "cardIds": ["TC-040"]},
+    {"id": "NR-10", "title": "Playgrounds por workspace", "evidenceKind": "confirmed_request", "evidence": "poder tener como un Workspace al final de todo playgrounds", "proposedIncrement": "C", "cardIds": ["TC-041"]},
+    {"id": "NR-11", "title": "Herramientas/paneles extensibles dentro del workspace", "evidenceKind": "confirmed_request", "evidence": "todo viva dentro […] estos plugins", "proposedIncrement": "A/B contrato first-party propuesto; ecosistema externo futuro", "cardIds": ["TC-002", "TC-009", "TC-029", "TC-031"]}
+  ],
+  "cards": [
+    {
+      "id": "TC-001", "title": "Preparar caso representativo y baseline para prototipo/spikes", "kind": "discovery", "priority": "P0", "milestone": "M0", "status": "partial",
+      "implementation": {"evidence": ["test/desktop-smoke.mjs"], "delivered": "Escena sintética real de tres PTY, URL, Git y contexto nativo en Linux.", "remaining": "Episodio humano, baseline y carga habitual de Carlos no observados."},
+      "problemIds": ["PP-01", "PP-02", "PP-03", "PP-04", "PP-05", "PP-06", "PP-07"],
+      "objective": "Traducir la visión ya confirmada a una escena concreta para TC-029/004/030; preguntar solo detalles de caso/baseline no resueltos.",
+      "deliverables": ["Guion con tres terminales, localhost fijado, sesión/pendiente y contexto Phantom representativos", "Baseline Linux y datos faltantes del caso real para prototipo y spike"],
+      "acceptanceCriteria": ["Se usan browser, Git, voz, Docker, workflows y playgrounds como intención confirmada, sin reencuestar su deseo", "Se especifican hardware/distro/compositor/resolución y una escena con tres shells, URL, rama y fuentes de contexto; cualquier dato no disponible queda rotulado", "El guion conduce a prototipo TC-029 y pruebas técnicas, con cerrar UI/host/reboot diferenciados; solo se pide a Carlos el caso real o baseline faltante"],
+      "dependencies": [], "size": "S", "notes": ["Primer NEXT; no requiere ejecutar agentes, apps nuevas ni Phantom.", "La investigación escrita ya existe; esta card es validación futura, no repetir investigación como si estuviera pendiente."]
+    },
+    {
+      "id": "TC-002", "title": "Definir identidades, relaciones y autoridades", "kind": "design", "priority": "P0", "milestone": "M0", "status": "implemented",
+      "implementation": {"evidence": ["CONTRACT.md", "host/store.mjs"], "delivered": "Identidades workspace/panel/PTY y refs nativas, tipos y autoridad definidos.", "remaining": "No acredita toda matriz de rutas ni importación automática de providerSession."},
+      "problemIds": ["PP-01", "PP-04", "PP-06", "PP-07", "PP-09"],
+      "requirementIds": ["NR-01", "NR-02", "NR-11"],
+      "objective": "Definir workspace, paneles y sesiones por misión con una autoridad por artefacto.",
+      "deliverables": ["Modelo y autoridad: Phantom cards/decisiones/memoria/skills; UI refs/borradores/checklists/dossier", "Contrato first-party de panel con mount/focus/resize/visibility/dispose/persist/restore, comandos/capacidades y fuente de atención"],
+      "acceptanceCriteria": ["Ejemplos distinguen dos api, symlink, rename, ruta ausente/reutilizada, worktrees y almacenes --data", "PTY, providerSession, task/run y browser context tienen identidades distintas; dossier admite varias PTY/runs y desconocidos sin inventar transcript", "PlanningTask solo draft/checklist tipado o referencia; promoción a Phantom usa ID devuelto y elimina copia mutable; módulos versionados no conceden host/PTY a web no confiable"],
+      "dependencies": ["TC-001"], "size": "M"
+    },
+    {
+      "id": "TC-003", "title": "Acordar contrato de interacción y continuidad", "kind": "design", "priority": "P0", "milestone": "M0", "status": "implemented",
+      "implementation": {"evidence": ["CONTRACT.md", "src/hooks/inputOwnership.js", "src/hooks/closeProtocol.js"], "delivered": "Foco, inspector, rename y cierre implementados; FR02/03 pasan en E2E vigente.", "remaining": "Aceptación personal de atajos/remapeo y matriz clipboard/IME pendientes."},
+      "problemIds": ["PP-02", "PP-06", "PP-08", "PP-09"],
+      "objective": "Precisar comportamiento verificable antes de dirección visual.",
+      "deliverables": ["Matriz de foco terminal/browser/canvas/inspector/modal y recuperación", "Recorridos overview, trabajo 1:1, cierre y retorno por proyecto/sesión"],
+      "acceptanceCriteria": ["Space/Escape/Ctrl+C, Tab, selección, rueda, right-click y clipboard tienen dueño explícito según panel; escribir nunca panea; browser tiene navegación/zoom propios", "Se distingue ocultar panel, terminar runtime, cerrar UI, quit/crash host y reboot; restaurar URL no promete formularios ni página viva", "Se especifican lista accesible, salida de foco remapeable y retorno por misión; composición/dirección se eligen en TC-029"],
+      "dependencies": ["TC-001"], "size": "M"
+    },
+    {
+      "id": "TC-004", "title": "Spike desktop de PTY, ownership y persistencia", "kind": "spike", "priority": "P0", "milestone": "M0", "status": "partial",
+      "implementation": {"evidence": ["test/host-pty.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Electron/PTY/host independiente y reattach empaquetado probados.", "remaining": "No comparación runtime Tauri con mismo workload ni reboot físico."},
+      "problemIds": ["PP-06", "PP-08", "PP-09"],
+      "objective": "Probar los eliminatorios de host desktop antes de escoger stack.",
+      "deliverables": ["Comparación acotada Electron/Tauri con mismo workload de tres PTY", "Trazas de host vivo/perdido, resync, packaging y compatibilidad Phantom externa"],
+      "acceptanceCriteria": ["Se registran versiones y baseline; shell, output continuo y TUI prueban input/resize y reattach sin doble spawn", "Cerrar UI conserva sesiones solo con dueño independiente demostrado; matar host y reboot no aparecen como continuidad viva", "Se prueba snapshot/seq en alternate screen, gap explícito y no replay de input; fallos y complejidad de paquete se documentan"],
+      "dependencies": ["TC-002", "TC-003"], "size": "L", "risks": ["Fase futura autorizada; no hay spike ejecutado hoy.", "Node integrado, módulos PTY y sidecar/WebKitGTK pueden cambiar la elección."]
+    },
+    {
+      "id": "TC-005", "title": "Spike de canvas con terminal real y accesibilidad", "kind": "spike", "priority": "P0", "milestone": "M0", "status": "partial",
+      "implementation": {"evidence": ["src/components/Canvas.jsx", "test/desktop-smoke.mjs"], "delivered": "DOM propio con PTY, zoom, foco, resize y paleta probado.", "remaining": "Comparación React Flow, lector Linux y matriz IME completa no realizadas."},
+      "problemIds": ["PP-01", "PP-08", "PP-09"],
+      "objective": "Comparar DOM pan/zoom y librería de nodos sin equiparar canvas a pipeline.",
+      "deliverables": ["Matriz DOM propio frente a candidata como React Flow", "Resultados de selección, teclado, cámara y terminal enfocada"],
+      "acceptanceCriteria": ["Mismo caso de tres terminales verifica asa de drag, texto seleccionable y foco sin remount de sesión", "Zoom conserva cols/rows; resize lógico converge; overview y 1:1 son utilizables con teclado", "Se documentan culling, IME/caret, navegación lineal y costes; ninguna candidata se elige solo por parecido a Figma"],
+      "dependencies": ["TC-003", "TC-004"], "size": "M"
+    },
+    {
+      "id": "TC-006", "title": "Elegir stack desktop y librería canvas con evidencia", "kind": "discovery", "priority": "P0", "milestone": "M0", "status": "implemented",
+      "implementation": {"evidence": ["package.json", "CONTRACT.md", "test/desktop-smoke.mjs"], "delivered": "Elección delegada Electron/React/DOM propio/node-pty/xterm/host Node; browser foco/overview y raíz phantom-workspace. Spike Electron suficiente para construir.", "remaining": "No elección comparativa humana ni benchmark Tauri; p95/presupuestos sin medir."},
+      "problemIds": ["PP-06", "PP-08", "PP-09"],
+      "objective": "Cerrar decisiones técnicas con Carlos sin confundir recomendación y aprobación.",
+      "requirementIds": ["NR-04", "NR-11"],
+      "deliverables": ["Decisión host/PTY/emulador/canvas/browser/storage y alternativa descartada", "Ubicación de implementación y presupuestos PTY/webviews/ensayo"],
+      "acceptanceCriteria": ["La decisión cita TC-004/005/030, distingue browser interno de clipping/zoom real en canvas y registra elección de Carlos", "Se fija baseline/workload/presupuesto por sesión y global, incluidos webviews; p95 input 100 ms, retorno caliente 2 s y Ctrl+C 1 s son metas revisables", "Se elige raíz futura y estrategia de browser enfocado/overview sin confundir limitaciones pendientes con integración probada"],
+      "dependencies": ["TC-004", "TC-005", "TC-030"], "size": "S"
+    },
+    {
+      "id": "TC-007", "title": "Registro canónico y onboarding por carpeta", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["host/store.mjs", "test/host-store.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Registro por carpeta y apertura real en paquete; identidad/ruta separadas del nombre.", "remaining": "Validar carpetas y permisos reales de Carlos."},
+      "problemIds": ["PP-01", "PP-02", "PP-09"],
+      "objective": "Abrir proyecto ordinario sin exigir Git ni crear procesos accidentalmente.",
+      "deliverables": ["Registro UUID/alias/ruta canónica y estados de resolución", "Flujo primera carpeta y relocalización explícita"],
+      "acceptanceCriteria": ["Carpeta no Git abre workspace; misma raíz/symlink ofrece identidad existente y basename repetido se desambigua", "Missing/denied/reused path conserva contexto y no cae a HOME ni hereda proyecto silenciosamente", "Renombrar carpeta requiere resolver vínculo; dos ventanas no compiten por layout/input; metadatos Git son opcionales"],
+      "dependencies": ["TC-002", "TC-006", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-008", "title": "Host local y tres shells PTY de primera clase", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["host/terminals.mjs", "test/host-pty.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Tres PTY distintas, input/output y Ctrl+C independiente; host propio. Preferencia settings.shell aplicada al omitir shell; explícito por sesión prevalece. Nueva regresión PTY real comprueba precedencia, shell/cwd inicial y shell persistido; descriptor guarda metadata real shell/cwd inicial.", "remaining": "Shells/entorno personal no observados; cwd actual no inferido del título ni del cwd inicial persistido."},
+      "problemIds": ["PP-01", "PP-06", "PP-08"],
+      "objective": "Crear sesiones reales sin obligar agente/tarea y sin ligar vida de PTY a renderer.",
+      "deliverables": ["Host con spawn/input/output/resize/exit y sesión estable", "Crear y nombrar tres terminales con shell/cwd configurables"],
+      "acceptanceCriteria": ["Tres shells tienen UUID/generación distintos, cwd inicial correcto e input/Ctrl+C independiente", "Renombrar vista no cambia sesión ni cwd; raíz de proyecto sigue visible si shell cambia cwd", "Cwd actual se etiqueta por señal observada o desconocido; errores de spawn/exit muestran causa; frontera IPC valida cliente y sesión"],
+      "dependencies": ["TC-006", "TC-007"], "size": "L"
+    },
+    {
+      "id": "TC-009", "title": "Canvas y registro de paneles first-party con overview/foco", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["src/components/Canvas.jsx", "src/hooks/panelPlacement.js", "test/desktop-smoke.mjs"], "delivered": "Tipos first-party, asa/resize, overview/foco y auto-placement sin solapamiento probados.", "remaining": "No ecosistema externo ni garantía de 100 nodos; agrupación personal por validar."},
+      "problemIds": ["PP-01", "PP-02", "PP-08"],
+      "requirementIds": ["NR-04", "NR-11"],
+      "objective": "Organizar paneles por proyecto/misión preservando foco y lifecycle de cada herramienta.",
+      "deliverables": ["Mover/resize por asa, grupos, fit-all y retorno de cámara", "Registro de módulos first-party versionado con restore/foco/resize/capacidades; overview y enfoque legible"],
+      "acceptanceCriteria": ["Agrupar tres terminales por misión no cambia IDs ni hace doble spawn; registry admite terminal/browser/docs/Git/Docker con comandos declarados sin marketplace", "Escribir/seleccionar output no mueven cámara; foco entre paneles sigue TC-003 y contrato elegido TC-029", "Zoom no manda resize PTY; enfoque 1:1 y resize conservan sesión; restore de panel no inicia su runtime automáticamente"],
+      "dependencies": ["TC-005", "TC-008", "TC-029"], "size": "L"
+    },
+    {
+      "id": "TC-010", "title": "Lista, paleta y navegación solo teclado", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "partial",
+      "implementation": {"evidence": ["src/components/CommandPalette.jsx", "test/desktop-smoke.mjs"], "delivered": "Lista/paleta y lookup/foco/retorno por teclado funcionando.", "remaining": "Lector Linux y recorrido completo solo teclado con Carlos no validados."},
+      "problemIds": ["PP-01", "PP-02", "PP-08", "PP-09"],
+      "objective": "Hacer localizables items fuera de cámara y no depender del ratón.",
+      "deliverables": ["Lista equivalente y paleta por nombre/proyecto/tipo", "Foco predecible y comandos mover/resize/centrar/volver"],
+      "acceptanceCriteria": ["Un item fuera de vista se encuentra y enfoca desde lista/paleta sin modificar geometría arbitrariamente", "Crear/encontrar/enfocar/agrupar/mover/resize se completa solo teclado; Tab terminal conserva función y hay salida remapeable", "Prueba con lector Linux registra limitaciones; estados no dependen solo de color ni anuncian cada byte de output"],
+      "dependencies": ["TC-009"], "size": "M"
+    },
+    {
+      "id": "TC-011", "title": "Persistir layout y punto de retorno por proyecto", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["host/store.mjs", "src/hooks/saveQueue.js", "test/host-store.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Estado versionado/atómico y nota/geometría al cerrar; reattach conserva identidad.", "remaining": "Ensayar backup/restore y jornadas con proyectos personales."},
+      "problemIds": ["PP-02", "PP-06", "PP-09"],
+      "objective": "Recuperar estado durable sin confundirlo con proceso vivo.",
+      "deliverables": ["Almacén propio versionado y guardado atómico", "Persistencia cámara/posiciones/tamaños/grupos/selección/enlaces"],
+      "acceptanceCriteria": ["A→B→A restaura punto de trabajo y referencias a mismas sesiones si host sigue vivo", "Fallo durante save permite cargar última revisión confirmada; migración se ensaya en copia con backup recuperable", "Datos del producto quedan fuera de repo abierto y DB Phantom; estado histórico y vivo son distinguibles"],
+      "dependencies": ["TC-007", "TC-009"], "size": "L"
+    },
+    {
+      "id": "TC-012", "title": "Lifecycle explícito de UI, host y terminal", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["host/server.mjs", "host/terminals.mjs", "test/desktop-smoke.mjs"], "delivered": "Cerrar UI conserva PID; quit exited; crash lost; sin shell automático.", "remaining": "Logout/reboot físico y hábitos de cierre personales pendientes."},
+      "problemIds": ["PP-06", "PP-09"],
+      "objective": "Evitar procesos invisibles y falsas promesas de continuidad.",
+      "deliverables": ["Acciones ocultar/reabrir/terminar y cerrar UI/quit host", "Estados y diagnósticos de dueño y generación"],
+      "acceptanceCriteria": ["Cerrar UI y reabrir reconecta a mismas PTY con host vivo, incluido entorno Linux sin tray", "Ocultar permanece localizable; terminar registra exit y alcance; quit host avisa efecto y no deja PTY inaccesibles en camino normal", "Crash/ausencia del dueño nunca se presenta como conexión viva ni inicia shell automáticamente"],
+      "dependencies": ["TC-008", "TC-011"], "size": "L"
+    },
+    {
+      "id": "TC-013", "title": "Resync, backpressure y salida offscreen acotada", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["host/terminals.mjs", "src/hooks/terminalStream.js", "test/host-pty.test.mjs"], "delivered": "Snapshot/seq, buffers, resync y backpressure probados sin replay de input.", "remaining": "Carga larga mixta de TC-026 no medida."},
+      "problemIds": ["PP-06", "PP-08", "PP-09"],
+      "objective": "Reconectar con integridad sin crecer indefinidamente ni reenviar teclas.",
+      "deliverables": ["Protocolo epoch/generación/seq/snapshot y ACK/watermarks", "Cuotas de buffers/historial por sesión y global; gap/truncado visibles"],
+      "acceptanceCriteria": ["Renderer cae durante TUI/output y vuelve con pantalla/cursor consistentes dentro de ventana garantizada, sin doble spawn/input", "Fuera de ventana se informa pérdida/gap; input no confirmado no se replayea; no se acepta teclado hasta handshake válido", "Productor rápido offscreen sigue drenado/acotado y otro shell responde; culling del render no mata proceso ni bloquea lectura"],
+      "dependencies": ["TC-012"], "size": "L"
+    },
+    {
+      "id": "TC-014", "title": "Restauración fría tras reboot y resume explícito", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "partial",
+      "implementation": {"evidence": ["host/terminals.mjs", "src/components/TerminalPanel.jsx", "test/desktop-smoke.mjs"], "delivered": "Cold restore sintético exited/lost con historial y relaunch explícito, sin autospawn.", "remaining": "No reboot del PC; resume de conversación de proveedor no validado ni importado automáticamente."},
+      "problemIds": ["PP-02", "PP-06", "PP-09"],
+      "objective": "Recuperar contexto después de apagado sin afirmar que sobreviven procesos.",
+      "deliverables": ["Vista de recuperación de sesiones históricas/perdidas", "Abrir shell nuevo y descriptor de resume nativo compatible"],
+      "acceptanceCriteria": ["Después de reboot se restauran layout/historial confirmado/referencias, ninguna PTY antigua aparece viva y no se ejecutan comandos", "Abrir shell nuevo requiere acción explícita y genera identidad/generación nueva; no replay del último comando", "Resume de proveedor se ofrece solo con capacidad/ID/config verificados; si no soportado se explica; no se llama resume a recover Phantom"],
+      "dependencies": ["TC-011", "TC-012"], "size": "M"
+    },
+    {
+      "id": "TC-015", "title": "Verificar fidelidad terminal, IME, TUI y resize", "kind": "validation", "priority": "P0", "milestone": "M1", "status": "partial",
+      "implementation": {"evidence": ["test/host-pty.test.mjs", "src/components/TerminalPanel.jsx", "test/desktop-smoke.mjs"], "delivered": "PTY real, Ctrl+C/Space, resize y ANSI; captura válida de 50 líneas/cursor inferior.", "remaining": "Matriz IME/clipboard/vim/less/TUI mouse y CLI habitual de Carlos incompleta."},
+      "problemIds": ["PP-08", "PP-09"],
+      "objective": "Bloquear expansión si el terminal sacrifica comportamiento básico.",
+      "deliverables": ["Matriz reproducible sobre shell/TUIs de Carlos", "Registro de defectos y evidencia de corrección antes de gate"],
+      "acceptanceCriteria": ["Se comprueban Space/Escape/Ctrl+C, selección multilinea, copy/paste/right-click, Unicode/acentos/emoji e IME", "vim/less, TUI con mouse y agente CLI conservan alternate screen, cursor y scroll tras zoom/enfoque/reconnect", "Host y emulador convergen al cols/rows final; ocultar no manda 0×0; ningún input llega a otra sesión"],
+      "dependencies": ["TC-009", "TC-013"], "size": "M"
+    },
+    {
+      "id": "TC-016", "title": "Pendientes tipados, borradores/checklists y referencias canónicas", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["host/store.mjs", "src/components/ToolPanels.jsx", "test/desktop-smoke.mjs"], "delivered": "Tipos draft/checklist/phantom, tarea persistida y card nativa con referencia fuente.", "remaining": "Validar relaciones/promoción personales; checkbox no acepta Phantom."},
+      "problemIds": ["PP-02", "PP-04", "PP-07"],
+      "requirementIds": ["NR-01", "NR-07"],
+      "objective": "Una superficie descubrible de pendientes, con fuente/tipo/estado y sin cards canónicas duplicadas.",
+      "deliverables": ["Lista de draft/checklist locales y refs Phantom con tipos explícitos", "Relaciones sesión/contexto y transición de borrador a referencia canónica"],
+      "acceptanceCriteria": ["PlanningTask se limita a draft/checklist o reference-backed item; una card Phantom muestra estado fuente y no tiene copia editorial del mismo estado", "Vínculos many-to-many sobreviven retorno y no terminan procesos; shells sin tarea siguen disponibles", "Al recibir un ID de creación nativa se conserva referencia y se elimina copia mutable; completar checklist/exit/drag/leer no acepta Phantom"],
+      "dependencies": ["TC-011"], "size": "M"
+    },
+    {
+      "id": "TC-017", "title": "Shelf de MD y skills por referencia e índice acotado", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["integrations/context.mjs", "test/integrations.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Scan/read/pin MD real y refs skills nativas sin mover originales.", "remaining": "Carlos no ha curado/encontrado su MD/skill en sesión observada."},
+      "problemIds": ["PP-02", "PP-05", "PP-07"],
+      "objective": "Reducir dispersión sin copiar archivos ni imponer otro editor de skills.",
+      "deliverables": ["Pins por workspace/tarea con ruta/origen/vigencia", "Búsqueda/importación limitada y abrir fuente externa o lectura acotada"],
+      "acceptanceCriteria": ["Carlos fija un MD y una skill existente y los encuentra desde el proyecto/tarea sin mover ni duplicar el original", "Búsqueda declara raíces/límites y resultados con procedencia; enlace roto/cambiado es visible, no sustituido silenciosamente", "Importar workspace muestra referencias y no lanza comandos; ninguna nota pasa a regla Phantom sin operación explícita separada"],
+      "requirementIds": ["NR-01", "NR-07"],
+      "dependencies": ["TC-007", "TC-011", "TC-016"], "size": "M", "notes": ["Skills Phantom conservan ámbito/versión/hash y autoridad fuente; autoría nativa se secuencia en TC-036."]
+    },
+    {
+      "id": "TC-018", "title": "Inbox de atención con origen y retorno", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "partial",
+      "implementation": {"evidence": ["host/server.mjs", "src/components/ToolPanels.jsx"], "delivered": "Avisos con fuente y marcar leído; no infiere blocked por silencio.", "remaining": "No acreditados todos los filtros/snooze/return point ni intervención humana útil."},
+      "problemIds": ["PP-02", "PP-03", "PP-04", "PP-09"],
+      "objective": "Llevar a la intervención correcta sin vigilar todos los paneles.",
+      "deliverables": ["Inbox filtrable con fuente/motivo/hora/proyecto/entidad", "Read/snooze y salto con return point"],
+      "acceptanceCriteria": ["Distingue no leído, exit, conexión perdida, petición explícita y desconocido; cada señal declara origen", "Inactividad no etiqueta blocked/needs-input; señal manual se distingue de hook/proveedor/Phantom", "Ir lleva al panel/tarea correctos y permite volver; leer alerta no resuelve tarea ni cambia estado canónico"],
+      "dependencies": ["TC-010", "TC-013", "TC-016"], "size": "M", "notes": ["Es superficie del producto, no el War Room de planificación de esta carpeta."]
+    },
+    {
+      "id": "TC-019", "title": "Revisar frontera Phantom y preparar fixtures aislados", "kind": "discovery", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["integrations/phantom.mjs", "test/integrations.test.mjs", "test/desktop-smoke.mjs"], "delivered": "CLI 0.5 con datos aislados, validación y artefactos nativos probados.", "remaining": "No transcript/providerSession por inferencia ni modelo real."},
+      "problemIds": ["PP-03", "PP-07", "PP-09"],
+      "objective": "Verificar compatibilidad y efectos de consulta antes de usar adaptador.",
+      "requirementIds": ["NR-01", "NR-02", "NR-07"],
+      "deliverables": ["Inventario versionado CLI/MCP de tareas/memoria/skills y límites --data", "Fixtures aislados de tareas/runs/eventos, decisiones/revisiones, skills/versiones y provider-session conocida/desconocida"],
+      "acceptanceCriteria": ["Se verifica versión/Node y frontera consulta, sin inventar watch/cursor ni edición pública de contratos; memory edit exige revisión y skill publish nueva versión", "Consultas pueden inicializar/reconciliar derivados: ensayos usan almacén aislado, no SQLite vivo", "Casos cubren raíces ausentes, namespaces, latest/histórico, conflictos de revisión, refs de workflow y ausencia de transcript estructurado"],
+      "dependencies": ["TC-002", "TC-006"], "size": "M"
+    },
+    {
+      "id": "TC-020", "title": "Adaptador de consulta Phantom con frescura visible", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "partial",
+      "implementation": {"evidence": ["integrations/phantom.mjs", "src/components/ToolPanels.jsx", "test/integrations.test.mjs"], "delivered": "Catálogo/detail por scope, observedAt, refs exactas y unavailable visibles.", "remaining": "Matriz original cache/dedup/eventos/stale no acreditada completa; providerSession no automática."},
+      "problemIds": ["PP-03", "PP-07", "PP-09"],
+      "objective": "Reflejar dominio canónico sin escribir transiciones desde UI.",
+      "requirementIds": ["NR-01", "NR-02", "NR-07"],
+      "deliverables": ["Adaptador de consulta versionado de task/run/eventos/memoria/skills, refresco acotado y dedup", "Identidades namespace/ID/revisión o versión/hash y snapshots con frescura"],
+      "acceptanceCriteria": ["Fixtures no mezclan almacenes; seq deduplica y no se consulta por frame/terminal; memoria/skills se cachean como snapshots no editables", "Cada estado tiene fuente/hora; fallo conserva dato marcado stale; providerSessionId solo si fuente lo aporta", "Carpeta no Git conserva herramientas y explica limitación Phantom; raíz ausente no implica tarea borrada por omisión MCP"],
+      "dependencies": ["TC-019"], "size": "M"
+    },
+    {
+      "id": "TC-021", "title": "Inspector Phantom de contrato, resultado y evidencia", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "partial",
+      "implementation": {"evidence": ["src/components/ToolPanels.jsx", "integrations/phantom.mjs", "test/desktop-smoke.mjs"], "delivered": "Detalle nativo/contrato/checks UI; card real sin modelo.", "remaining": "No recorrido completo latest/histórico/evidencia de run real ni aceptación humana."},
+      "problemIds": ["PP-04", "PP-07", "PP-09"],
+      "objective": "Entender qué acredita Phantom y consultar el intento correcto desde la tarea.",
+      "deliverables": ["Inspector contrato/checks/bloqueos/eventos y evidencia", "Enlaces explícitos draft/checklist/referencia ↔ PhantomTask/Run sin estado competidor"],
+      "acceptanceCriteria": ["Se distinguen task status y run status; contrato sin plan y evidencia inaccesible tienen estado explícito", "Seguir latestRun y fijar run histórico no intercambian artefactos; enlaces apuntan al intento/namespace correcto", "Una etiqueta aceptada conserva checks/snapshot y límite de lo acreditado; drag/drop, exit y estado editorial nunca escriben aceptación"],
+      "dependencies": ["TC-016", "TC-020"], "size": "M"
+    },
+    {
+      "id": "TC-022", "title": "Ajustes, almacenamiento, exportación y frontera local", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["host/store.mjs", "test/desktop-security.test.mjs", "test/host-store.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Ajustes/export/import/límites; web remota sin bridge/Node; estado XDG fuera del repo.", "remaining": "No auditoría universal; política sensible y restore personal pendientes."},
+      "problemIds": ["PP-05", "PP-06", "PP-09"],
+      "objective": "Hacer operable la persistencia personal y controlar el uso de recursos/datos.",
+      "deliverables": ["Ajustes shell/background/browser contexts/retención/ruta de datos", "Export/import versionado y frontera host/web con permisos de panel"],
+      "acceptanceCriteria": ["Cuotas PTY/webview e historial son visibles; export excluye secretos, cookies y transcripts por defecto; reset browser context es explícito", "Import no ejecuta comandos ni promueve reglas; migración/backup en copia y archivo corrupto no destruyen registro; refs Phantom preservan autoridad", "Contenido remoto carece de Node/PTY/IPC privilegiado; host valida emisor/acción/capacidad; títulos/links no se evalúan y cleanup no deja webviews/procesos inaccesibles"],
+      "dependencies": ["TC-011", "TC-013", "TC-017", "TC-031"], "size": "L"
+    },
+    {
+      "id": "TC-023", "title": "Empaquetar y operar la app desktop en Linux", "kind": "implementation", "priority": "P0", "milestone": "M3", "status": "verified",
+      "implementation": {"evidence": ["scripts/package.mjs", "launch.sh", "README.md", "test/desktop-smoke.mjs"], "delivered": "Paquete Linux x64 0.1 con Node/Phantom/Chromium, launcher y desktop entry; arranque real probado.", "remaining": "Actualización/reinstalación personal y otras distros no acreditadas."},
+      "problemIds": ["PP-02", "PP-06", "PP-09"],
+      "objective": "Entregar una app instalable y diagnosticable, no solo dev server.",
+      "deliverables": ["Paquete desktop reproducible para entorno Linux validado", "Procedimiento de instalación, arranque, diagnóstico y salida del host"],
+      "acceptanceCriteria": ["Paquete abre carpeta, shell y browser interno sin dev tools ni cuenta obligatoria; librerías webview/PTY/sidecar se resuelven en Linux acordado", "Host ausente/incompatible y error de preview explican recuperación; browser no obtiene privilegios de host", "Cerrar UI/reabrir, quit host y reinstalar siguen política de datos/contextos; no se reinstala Phantom para usar herramientas generales"],
+      "dependencies": ["TC-006", "TC-012", "TC-022"], "size": "L"
+    },
+    {
+      "id": "TC-024", "title": "Acciones Phantom mediante controlador y recuperación real", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "partial",
+      "implementation": {"evidence": ["integrations/phantom.mjs", "src/components/ToolPanels.jsx", "test/integrations.test.mjs"], "delivered": "Controlador owned run/stop/cancel/recover/verify y output acotado implementados/ensayados aisladamente.", "remaining": "No ejecución real modelos/cloud ni caso humano de recovery; dogfood pendiente."},
+      "problemIds": ["PP-03", "PP-07", "PP-09"],
+      "objective": "Integrar ejecución administrada en un incremento posterior a consulta/autoría, preservando control y evidencia.",
+      "deliverables": ["Decisión de necesidad y acciones con propietario fuera del renderer", "Pruebas de cancelación, abort, crash y recuperación en entorno aislado"],
+      "acceptanceCriteria": ["Caso vertical acordado; run valida raíz Git/worktree, contrato y modelo por controlador identificado", "Stop activo señala/aborta controlador propio y espera evidencia; cancel pendiente conserva semántica distinta; timeout no fabrica completed", "Recovery-status/recover/verify/nuevo run explican efectos; verify ejecuta checks y nuevo intento, recover no reanuda modelo ni reejecuta automáticamente"],
+      "dependencies": ["TC-021", "TC-027", "TC-036"], "size": "L", "risks": ["CLI no equivale a API pública estable de control; no inferir dueño desde título/PID aislado.", "Lease no sandboxea otros shells; exponer raíz activa y conflictos reales."]
+    },
+    {
+      "id": "TC-025", "title": "Validar la experiencia implementada y el recorrido completo con Carlos", "kind": "validation", "priority": "P0", "milestone": "M3", "status": "pending-validation",
+      "implementation": {"evidence": ["test/desktop-smoke.mjs", "VERIFICATION.md"], "delivered": "E2E empaquetado 34/0; FR02/03 pasan.", "remaining": "Sin usabilidad/aceptación observada con Carlos ni contraste baseline."},
+      "problemIds": ["PP-01", "PP-02", "PP-03", "PP-04", "PP-05", "PP-06", "PP-07", "PP-08", "PP-09"],
+      "objective": "Comprobar valor frente al baseline sin asumir superioridad del canvas.",
+      "deliverables": ["Sesión de uso end-to-end y recuperación solo teclado", "Evaluación de la dirección elegida en TC-029 frente a la experiencia implementada y registro de defectos"],
+      "requirementIds": ["NR-01", "NR-02", "NR-03", "NR-04", "NR-05", "NR-07", "NR-11"],
+      "acceptanceCriteria": ["Carlos opera tres terminales y browser, enlaza contexto canónico, encuentra pendientes/workflow refs y agrupa por misión/dossier con fuente visible", "A→B→A, cierre/reopen y reboot preservan referencias sin replay; compara rama/base/checks y atribución de servicio, abre sitio y evidencia del run correcto", "Se contrasta baseline y diseño TC-029, incluido viewport congestionado/paneles/teclado; cambios de dirección son explícitos. Preview A ya puede haberse probado antes de este gate diario"],
+      "dependencies": ["TC-010", "TC-014", "TC-015", "TC-017", "TC-018", "TC-021", "TC-023", "TC-031", "TC-032", "TC-033", "TC-034", "TC-035"], "size": "M"
+    },
+    {
+      "id": "TC-026", "title": "Ensayar stress, fallos y límites sobre traza reproducible", "kind": "validation", "priority": "P0", "milestone": "M3", "status": "partial",
+      "implementation": {"evidence": ["test/host-pty.test.mjs", "test/host-store.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Backpressure, carga baja, cierre, cold restore y crash sintético probados.", "remaining": "No traza 10 min/12 PTY/100 nodos/dos previews, presupuesto CPU/RSS/p95 ni reboot físico."},
+      "problemIds": ["PP-06", "PP-08", "PP-09"],
+      "objective": "Verificar integridad y respuesta bajo carga acordada y fallos acotados.",
+      "deliverables": ["Traza tres PTY + browser; stress propuesto 12 PTY/100 items con dos previews, polling Git/contexto/servicios y dossier", "CPU/RSS/input/webviews, lifecycle y matriz de fallos"],
+      "acceptanceCriteria": ["Baseline/versiones y umbrales TC-006 acompañan al menos 10 min de output offscreen, TUI, navegación browser y cambio de proyecto", "Se miden input/retorno/interrupción/memoria frente a cuotas; cero input cruzado, doble spawn, privilegio web→host y asociación errónea son eliminatorios", "Renderer/browser/host crash, gap, save fallido, raíz/servicio ausente y reboot muestran fuente/staleness/desconocido; Git/cards/dossier no fabrican estado"],
+      "dependencies": ["TC-013", "TC-015", "TC-022", "TC-023", "TC-032", "TC-033", "TC-034", "TC-035"], "size": "M", "notes": ["12/100/dos previews y umbrales son propuestas revisables, no capacidad medida."]
+    },
+    {
+      "id": "TC-027", "title": "Dogfood personal y gate de entrega P0", "kind": "validation", "priority": "P0", "milestone": "M3", "status": "pending-validation",
+      "implementation": {"evidence": ["README.md", "VERIFICATION.md"], "delivered": "0.1 usable/empaquetada para iniciar uso personal.", "remaining": "Cinco jornadas no realizadas; utilidad y gate diario abiertos."},
+      "problemIds": ["PP-01", "PP-02", "PP-03", "PP-04", "PP-05", "PP-06", "PP-07", "PP-09"],
+      "objective": "Cerrar el MVP como herramienta diaria fiable y registrar lo que aún falla.",
+      "deliverables": ["Dogfood propuesto de cinco jornadas con dos proyectos: sesiones, browser, pendientes/contexto, Git/servicios y ausencia/reinicio", "Incidencias, backup/restore, límites y decisión de uso diario; aprendizajes de preview temprana incorporados"],
+      "acceptanceCriteria": ["Se acuerda duración con Carlos y registra cada retorno/pérdida/atención relevante, sin marcar resuelto lo no probado", "No quedan defectos abiertos de input a sesión equivocada, doble ejecución, pérdida silenciosa de contexto o falsa aceptación", "Instalación/actualización y restore de backup son reproducibles; Carlos decide utilidad frente a baseline; P1 no bloquea gate P0"],
+      "dependencies": ["TC-025", "TC-026"], "size": "M"
+    },
+    {
+      "id": "TC-028", "title": "Evaluar vista board de referencias y atención entre proyectos", "kind": "discovery", "priority": "P1", "milestone": "M4", "status": "deferred",
+      "implementation": {"evidence": ["src/components/ToolPanels.jsx", "src/components/CommandPalette.jsx"], "delivered": "Lista/paleta/atención disponibles; board rico no requerido para 0.1.", "remaining": "Necesidad de board/agregación por validar con uso real, no completado."},
+      "problemIds": ["PP-01", "PP-03", "PP-04"],
+      "objective": "Evaluar board/agregación sobre los mismos pendientes tipados, sin crear otro sistema de cards.",
+      "deliverables": ["Decisión basada en uso: mantener lista o planificar board", "Casos de columnas/filtros y agregación local entre carpetas si aportan valor"],
+      "acceptanceCriteria": ["Se contrasta board con lista/paleta/inbox del caso real antes de recomendar implementación", "Columnas Phantom derivan de fuente y no son editables por drag; solo draft/checklist local admite estado propio explícito", "Agregación conserva carpeta/namespace/frescura y salto exacto; se registra no construir si no aporta valor"],
+      "dependencies": ["TC-016", "TC-018", "TC-025"], "size": "S", "notes": ["Kanban no está confirmado por Carlos como requisito; Deska Inbox no prueba board configurable."]
+    },
+    {
+      "id": "TC-029", "title": "Prototipar el flujo espacial y definir dirección UX/UI", "kind": "design", "priority": "P0", "milestone": "M0", "status": "partial",
+      "implementation": {"evidence": ["src/styles.css", "src/tools.css", ".impeccable/review/direction-provenance.md"], "delivered": "Dirección delegada Atlas de estudio implementada; cinco imágenes actuales validadas por coordinador; reviewer SHIP solo score FR01/02/03.", "remaining": "Sin elección/aceptación visual humana; mismatch guía/CLI documentado no es defecto app; sin claim UI amplio."},
+      "problemIds": ["PP-01", "PP-02", "PP-03", "PP-04", "PP-05", "PP-08"],
+      "objective": "Elegir con Carlos una dirección espacial y visual sólida antes de implementar UI productiva.",
+      "requirementIds": ["NR-01", "NR-02", "NR-03", "NR-04", "NR-05", "NR-07", "NR-11"],
+      "deliverables": ["Flujo/wireframes o prototipo: tres terminales, browser interno, overview/foco, misión/dossier, pendientes/contexto canónico, radar Git/servicios y atención/retorno/reboot", "Dirección desktop y vocabulario de paneles; componentes/tokens propios después de elección; ampliación del concepto antes de UI de nuevas herramientas P1"],
+      "acceptanceCriteria": ["Se comparan al menos dos composiciones contra tareas de Carlos y se registra elección antes de UI productiva; si no elige el gate sigue abierto", "Normal/vacío/loading/error/missing-folder/reconnect/historial y error de navegación se representan; procesos/web/voz simulados se rotulan", "Terminal es superficie principal legible 1:1 y browser/sesión/herramientas son paneles first-class; teclado/gestos/foco y caso congestionado se prueban en viewport desktop", "Tokens/componentes se definen tras elegir, sin Archify; PTY real sigue en TC-004/005 y browser nativo en TC-030. TC-029 se amplía antes de implementar cada nuevo tipo P1, sin exigir diseñar todo M4 para preview A"],
+      "dependencies": ["TC-003"], "size": "M", "notes": ["Entregables futuros; no se han creado wireframes, prototipo, dirección visual ni tokens en este paquete.", "Gate de diseño previo a TC-007/009 y nuevos tipos de panel; no bloquea spikes técnicos ni TC-006."]
+    },
+    {
+      "id": "TC-030", "title": "Spike browser nativo dentro del canvas antes de elegir stack", "kind": "spike", "priority": "P0", "milestone": "M0", "status": "partial",
+      "implementation": {"evidence": ["desktop/main.mjs", "src/components/BrowserPanel.jsx", "test/desktop-smoke.mjs"], "delivered": "WebContentsView enfocado, overview por captura, foco/overlay/aislamiento reales verificados.", "remaining": "No matriz Tauri ni todos HiDPI/login/IME; no browser vivo transformado por CSS."},
+      "problemIds": ["PP-08", "PP-09"], "requirementIds": ["NR-04", "NR-09", "NR-11"],
+      "objective": "Probar browser interno y composición espacial real en candidatos desktop.",
+      "deliverables": ["Matriz Electron WebContentsView/Tauri webviews sobre Linux objetivo", "Trazas de bounds/clipping/HiDPI/z-order/foco/scroll y decisión de overview versus browser vivo enfocado"],
+      "acceptanceCriteria": ["Se diferencia ventana/panel interno de clipping/zoom real en canvas; se prueban pan, overlap, menús, foco/IME, zoom de página, resize y cambio de workspace", "Se prueban contextos/storage, cierre/crash, sitio caído y login; contenido remoto no recibe host/PTY. Se registran límites de Tauri child webviews/unstable y permisos", "Se distingue preview de Playwright live/trace y se documenta compatibilidad de conexión sin asumir CDP pleno; resultado alimenta TC-006 antes de stack"],
+      "dependencies": ["TC-003", "TC-004"], "size": "L", "notes": ["La documentación de bounds nativos no demuestra clipping DOM; no hay prueba realizada hoy."]
+    },
+    {
+      "id": "TC-031", "title": "Browser interno y primera preview vertical del workspace", "kind": "implementation", "priority": "P0", "milestone": "M1", "status": "verified",
+      "implementation": {"evidence": ["src/components/BrowserPanel.jsx", "desktop/main.mjs", "test/desktop-smoke.mjs"], "delivered": "URL/navegación interna, contextos por proyecto, overview etiquetado y tres PTY empaquetadas.", "remaining": "Validar A/B/A y sitios/login personales; no promesa de formulario vivo tras restore."},
+      "problemIds": ["PP-01", "PP-02", "PP-08"], "requirementIds": ["NR-04", "NR-05", "NR-11"],
+      "objective": "Probar pronto carpeta, tres terminales y un sitio interno sin esperar todo el core diario.",
+      "deliverables": ["Panel browser de URL fijada con navegación y contexto/storage propios", "Preview A ejecutable futura: tres terminales, localhost fijado y retorno entre carpetas"],
+      "acceptanceCriteria": ["Carpeta → tres terminales nombradas → URL localhost fijada en browser dentro de app/canvas según spike → A/B/A conserva IDs, destino y geometría", "Atrás/adelante/reload/URL, zoom de página, loading/error y contexto por workspace no se confunden con cámara; browser offscreen/close siguen política visible", "Preview se puede probar sin TC-025/026/027; límites de lifecycle aún no terminados se muestran; restore no reenvía formularios/comandos y web no accede a host/PTY"],
+      "dependencies": ["TC-006", "TC-009", "TC-011", "TC-030"], "size": "M", "notes": ["La recuperación robusta es gate de uso diario; no bloquea esta prueba parcial honesta."]
+    },
+    {
+      "id": "TC-032", "title": "Mapa por carpeta de URLs fijadas y servicios atribuidos", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["integrations/services.mjs", "test/integrations.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Pin/owner PTY reales y apertura browser probados; Compose atribuido por labels.", "remaining": "Compose personal/remoto no observado; health desconocida no se convierte en sana."},
+      "problemIds": ["PP-01", "PP-02", "PP-09"], "requirementIds": ["NR-05", "NR-08"],
+      "objective": "Encontrar sitios del proyecto con evidencia de pertenencia y abrirlos en browser.",
+      "deliverables": ["ServiceRef con workspace/owner o pin, endpoint, fuente, health y última observación", "Reconciliación de sesiones gestionadas y labels Compose verificadas, sin controles Docker"],
+      "acceptanceCriteria": ["Cada entrada es pin explícito, ownership de sesión/generación o Compose context/project/working-dir/config-files comprobado; puerto suelto y EXPOSE quedan candidatos no atribuidos", "Se distinguen bind/published URL/protocolo/health/origen; wildcard y Docker remoto no se convierten ciegamente en localhost; health desconocida es válida", "Refresh reconcilia snapshots/exit/restart sin apropiarse ni matar puertos; URL fijada persiste si cae sitio; abrir/copiar lleva al browser correcto"],
+      "dependencies": ["TC-008", "TC-011", "TC-031", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-033", "title": "Radar de ramas, worktrees y evidencia de integración", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["integrations/git.mjs", "test/integrations.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Git real y radar ramas/worktrees/base sin fetch/merge automático.", "remaining": "PR/checks solo si hay fuente; repos personales por validar; no integrado no significa listo para merge."},
+      "problemIds": ["PP-02", "PP-03", "PP-09"], "requirementIds": ["NR-03"],
+      "objective": "Ver trabajo por integrar sin afirmar listo para merge ni ejecutar merges.",
+      "deliverables": ["Panel read-side branch/worktree/HEAD/base/dirty/ahead-behind", "Vínculos a sesión y commit/check/PR cuando exista fuente"],
+      "acceptanceCriteria": ["Se muestran base elegida distinta de upstream si corresponde, OIDs comparados y hora; raíz no Git/base ausente/historia incompleta quedan explícitas", "Porcelain Git distingue índice/worktree/untracked/conflictos; refresh no fetch automático sin política acordada ni bloqueo opcional innecesario", "No alcanzable desde base no significa listo para merge ni cambio inédito tras squash/cherry-pick; checks/PR muestran fuente y frescura; no hay merge automático"],
+      "dependencies": ["TC-007", "TC-011", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-034", "title": "Hub canónico Phantom de cards, decisiones, skills y workflow refs", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "verified",
+      "implementation": {"evidence": ["integrations/phantom.mjs", "src/components/ToolPanels.jsx", "test/desktop-smoke.mjs"], "delivered": "Cards/decisiones/skills fuente en UI; CLI real y artefactos creados en perfil aislado.", "remaining": "Refs/workflows no equivalen a catálogo universal; validar descubrimiento en trabajo personal."},
+      "problemIds": ["PP-04", "PP-05", "PP-07"], "requirementIds": ["NR-01", "NR-07"],
+      "objective": "Descubrir contexto y pendientes desde una superficie con autoridad visible.",
+      "deliverables": ["Hub con refs tipadas a cards/runs, memorias/decisiones y skills/procedimientos", "Lista de pendientes y workflows guardados conocidos con buscar/fijar/abrir fuente"],
+      "acceptanceCriteria": ["Card conserva namespace/ID/estado fuente; memoria revisión y skill ámbito/versión/hash; snapshots no son copias canónicas editables", "Draft/checklist local se distingue de referencia; nuevo ID canónico reemplaza copia mutable; decisión local del War Room no se promueve automáticamente", "Available significa descubierto/cargable según fuente, no ejecutado; workflows solo refs explícitas/acciones conocidas y límites de catálogo son visibles; links a MD mantienen procedencia"],
+      "dependencies": ["TC-016", "TC-017", "TC-020", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-035", "title": "Dossier de misión y sesión de agente con linaje conocido", "kind": "implementation", "priority": "P0", "milestone": "M2", "status": "partial",
+      "implementation": {"evidence": ["src/components/ToolPanels.jsx", "host/store.mjs"], "delivered": "Misiones/notas/next action/refs y grupos UI existentes; proveedor/identidad desconocidos si no declarados.", "remaining": "No importación automática de conversación/providerSession, linaje completo ni resume nativo validado; uso humano pendiente."},
+      "problemIds": ["PP-01", "PP-02", "PP-03", "PP-07"], "requirementIds": ["NR-02"],
+      "objective": "Retomar una conversación/trabajo a través de PTYs, intentos y artefactos.",
+      "deliverables": ["Dossier workspace/mission con refs PTY/provider/task/run/worktree y relaciones padre/hijos observadas", "Bookmarks, notas, siguiente acción, contexto y outputs con procedencia"],
+      "acceptanceCriteria": ["Una misión enlaza varias PTY/runs sin fusionar IDs; providerSessionId ausente se muestra desconocido; renombrar/mover panel conserva vínculos", "Shell output se etiqueta historial terminal, no transcript estructurado; resumen/bookmark declara fuente/fecha y si es manual/derivado", "Se navega de sesión a pendiente/contexto/output y regreso, tras cambio de proyecto/reboot; resume solo si capacidad e identidad verificadas"],
+      "dependencies": ["TC-011", "TC-016", "TC-020", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-036", "title": "Crear y revisar artefactos nativos Phantom desde el workspace", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "verified",
+      "implementation": {"evidence": ["integrations/phantom.mjs", "src/components/ToolPanels.jsx", "test/integrations.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Card/decisión/skill nativas reales; revisión esperada, skill nueva versión y reemplazo explícito de card, sin SQL/Store editorial.", "remaining": "Formularios JSON avanzados; aceptación personal de edición/conflictos pendiente; no modelos ejecutados."},
+      "problemIds": ["PP-04", "PP-05", "PP-07"], "requirementIds": ["NR-01"],
+      "objective": "Editar sobre la autoridad nativa y resolver explícitamente el vacío de edición de cards.",
+      "deliverables": ["Flujo borrador→card nativa, memoria/decisión con revisión y publicación de versión skill", "Decisión/API versionada de revisión de contrato o reemplazo explícito relacionado; diseño TC-029 ampliado antes de UI"],
+      "acceptanceCriteria": ["Crear retorna ID Phantom y elimina copia mutable local; editar memoria exige expected revision y conflicto visible; skill se publica como versión nueva, sin sobrescribir cuerpo vigente", "Al no existir edit público de card se decide añadir API canónica validada/auditable o crear reemplazo con relación explícita; nunca Store.saveTask/SQL directo", "Se prueban validación, conflicto, fallo parcial y retry con reconciliación en entorno aislado; cancel/run siguen canales distintos; UI muestra fuente/versión resultantes"],
+      "dependencies": ["TC-034", "TC-027", "TC-029"], "size": "L", "notes": ["Descomponer por familia de artefacto al encargar; no inventa hoy archivos ni API existente."]
+    },
+    {
+      "id": "TC-037", "title": "Plantillas de workflow versionadas y preparación explícita", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "implemented",
+      "implementation": {"evidence": ["src/components/ToolPanels.jsx", "host/store.mjs"], "delivered": "Templates versionadas, previsualización y pasos task/playground explícitos; refs skills.", "remaining": "No cobertura de todos los workflows/instancias/refs hash originales; utilidad personal por validar."},
+      "problemIds": ["PP-04", "PP-05"], "requirementIds": ["NR-07"],
+      "objective": "Reutilizar procedimientos conocidos con entradas y destino claros.",
+      "deliverables": ["Template versionado con inputs, pasos, refs de skills y resultados esperados", "Abrir/preparar instancia ligada a workspace, sesión y owner; concepto TC-029 ampliado"],
+      "acceptanceCriteria": ["Catálogo separa ref disponible, plantilla e instancia; elegir no ejecuta ni infiere todos los workflows del disco", "Se ve versión/hash de referencias, inputs/cwd/runtime/destino y outputs previstos antes de preparar", "La ejecución exige acción explícita y owner definido; si invoca Phantom usa su contrato/controlador y no convierte flechas canvas en orquestador"],
+      "dependencies": ["TC-034", "TC-036", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-038", "title": "Panel Docker de inspect/logs y controles de instancia explícitos", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "partial",
+      "implementation": {"evidence": ["integrations/docker.mjs", "src/components/ToolPanels.jsx", "test/integrations.test.mjs", "test/desktop-smoke.mjs"], "delivered": "List/inspect/logs/acciones scoped implementadas y fixtures probados; disponibilidad/lista real readonly pasa.", "remaining": "No start/stop/restart contra contenedores del usuario ni prueba real completa de logs/restart/contexto remoto."},
+      "problemIds": ["PP-02", "PP-03", "PP-09"], "requirementIds": ["NR-08"],
+      "objective": "Ver contenedores del proyecto antes de incorporar su lifecycle al panel.",
+      "deliverables": ["Primer sub-slice inspect/logs por daemon/context/containerId/Compose project", "Segundo sub-slice start/stop/restart explícitos con efecto/owner visibles y diseño TC-029 actualizado"],
+      "acceptanceCriteria": ["Inspect/logs funcionan primero sobre pertenencia TC-032; Docker ausente/permiso/contexto remoto son estados visibles; no se adjunta autoridad global por nombre de imagen", "Logs están acotados y vinculados a instancia; reinicio reconcilia containerId y endpoint sin heredar health vieja", "Solo el sub-slice posterior añade controles sobre instancia seleccionada con alcance/mounts/red/lifetime claros; no kill de puertos ajenos ni sandbox universal prometido"],
+      "dependencies": ["TC-032", "TC-027", "TC-029"], "size": "L", "notes": ["Dos sub-slices secuenciales; descomponer al implementar, inspect/logs se puede probar antes de controles."]
+    },
+    {
+      "id": "TC-039", "title": "Push-to-talk e intenciones editables ligadas al workspace", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "partial",
+      "implementation": {"evidence": ["src/components/VoiceCapture.jsx", "integrations/voice.mjs", "test/voice-local.test.mjs", "scripts/setup-voice.mjs"], "delivered": "Captura/revisión/intención UI y ASR local preparados; WAV/WebM sintéticos reales, faster-whisper 1.2.1 base CPU/int8 y PyAV 16.1.0. E2E typed voice pasa.", "remaining": "Sin micrófono real ni calidad española de Carlos. ASR cambió review the project por remove the product: revisión editable necesaria, no precisión perfecta."},
+      "problemIds": ["PP-02", "PP-04"], "requirementIds": ["NR-06"],
+      "objective": "Usar voz para las mismas acciones de crear/buscar/abrir con destino inequívoco.",
+      "deliverables": ["Elección ASR local/cloud y captura push-to-talk con transcripción editable", "Intents pendiente/card/decisión/buscar workflow/abrir item conocido; concepto TC-029 ampliado"],
+      "acceptanceCriteria": ["Listening/transcribing/preview/error, sin micrófono/sin voz/red y cancelar son visibles; no hay grabación permanente implícita", "Workspace/destino se fija al iniciar y se muestra antes de crear/enviar aunque cambie foco; usuario corrige transcript e intención", "La acción usa draft o API canónica TC-036 y retorna ID; ASR no ejecuta shell ni replay. Se evalúa Linux real sin asumir SpeechRecognition offline; credenciales cloud quedan en host"],
+      "dependencies": ["TC-034", "TC-036", "TC-029"], "size": "M"
+    },
+    {
+      "id": "TC-040", "title": "Playwright visible y Trace Viewer como capacidades separadas", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "verified",
+      "implementation": {"evidence": ["integrations/automation.mjs", "src/components/ToolPanels.jsx", "test/automation.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Chromium bundled real visible en ventana propia, stop/trace real y visor interno probados.", "remaining": "No conexión universal CDP/browser embebido; escenarios personales complejos pendientes."},
+      "problemIds": ["PP-02", "PP-03", "PP-09"], "requirementIds": ["NR-09"],
+      "objective": "Ver ejecución y evidencia de navegador sin equiparar preview manual, automatización y trace.",
+      "deliverables": ["Run visible de browser gestionado Playwright con owner/estado/cancelación/output", "Abrir trace.zip/artefactos desde dossier; diseño TC-029 ampliado"],
+      "acceptanceCriteria": ["Preview manual, browser live Playwright y trace registrado aparecen etiquetados y asociados al workspace/run", "Se prueba launch/connect con versiones compatibles; CDP solo Chromium/fidelidad menor se declara. Si live empieza en ventana propia se muestra esa limitación, sin fingir embedding", "Cancel controla dueño del run sin matar preview ajena; trace muestra acciones/snapshots/red y origen. Adjuntar browser embebido solo se ofrece tras prueba de targets/contextos/APIs"],
+      "dependencies": ["TC-030", "TC-031", "TC-035", "TC-027", "TC-029"], "size": "L", "notes": ["Descomponer live y trace al implementar; un trace no es una sesión viva."]
+    },
+    {
+      "id": "TC-041", "title": "Playground por workspace con runtime y artefactos trazables", "kind": "implementation", "priority": "P1", "milestone": "M4", "status": "verified",
+      "implementation": {"evidence": ["integrations/automation.mjs", "test/automation.test.mjs", "test/desktop-smoke.mjs"], "delivered": "Runtime/cwd/owner/output/artefactos; Node bundled real retorna 42; restore no relanza.", "remaining": "Python/shell dependen del host; no sandbox universal ni playground Docker general acreditado."},
+      "problemIds": ["PP-02", "PP-05", "PP-09"], "requirementIds": ["NR-10"],
+      "objective": "Probar experimentos acotados con identidad y lifecycle propios.",
+      "deliverables": ["Un runtime/version explícito para primer scratch experiment de carpeta", "Descriptor de inputs/cwd/owner/lifetime/output/artifacts y preview opcional; diseño TC-029 ampliado"],
+      "acceptanceCriteria": ["Se elige un tipo inicial de experimento, diferenciando snippet terminal, app preview y contenedor; no se promete sandbox universal", "Restaurar descriptor no ejecuta; iniciar/detener/descartar muestran owner/lifetime y guardan outputs con procedencia al dossier", "Si usa Docker declara mounts/red/recursos y cleanup explícito; browser abre artefacto/sitio con contexto conocido sin heredar privilegios host"],
+      "dependencies": ["TC-022", "TC-031", "TC-035", "TC-027", "TC-029"], "size": "M"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+# Phantom preserva autoridad y facilita decisiones
+
+**Phantom debería actuar autónomamente dentro del mandato recibido y reservar la intervención humana para decisiones materiales no delegadas.** El usuario conserva autoridad sobre normas, excepciones y alcance; los patrones del código y la confianza del agente no conceden esa autoridad. La comunicación debe responder primero a la pregunta exacta y, cuando exista una elección, mostrar recomendación, razón decisiva, impacto e incertidumbre material. El detalle útil permite comprobar o refutar: no exige leer páginas para reconstruir el argumento. Más explicación puede aumentar la aceptación incluso de recomendaciones incorrectas; menos texto tampoco garantiza mejores decisiones. La política defendible es **brevedad por defecto, evidencia decisiva visible cuando haga falta y soporte adicional accesible**, sin aprobaciones ceremoniales.
+
+*Alcance.* Síntesis de las notas nuevas y ambos informes anteriores con sus notas; comprobación directa de fuentes centrales el 4 de noviembre de 2026. Este respaldo opcional distingue evidencia empírica, guías, mecanismos documentados y política propuesta. No se auditó Phantom ni se realizaron experimentos locales.
+
+## Explicar debe abaratar la comprobación, no solo persuadir
+
+**Evidencia empírica.** Bansal y colaboradores estudiaron sentimiento de reseñas y razonamiento LSAT, con precisión de IA comparable a la humana. Añadir explicaciones no mejoró significativamente el rendimiento frente a recomendación y confianza; aumentó la aceptación de recomendaciones correctas e incorrectas. Tampoco su estrategia adaptativa mejoró significativamente el rendimiento final. El hallazgo cuestiona medir éxito mediante acuerdo o satisfacción, pero no aísla un efecto causal de longitud ([Bansal et al., §§4–6](https://arxiv.org/html/2006.14779v3)).
+
+El texto completo de Vasconcelos y colaboradores aporta el contrapunto: cinco estudios con laberintos e IA simulada manipularon dificultad de tarea, explicación e incentivos y encontraron condiciones donde las explicaciones redujeron la sobredependencia. Su marco interpreta el resultado mediante el coste relativo de verificar frente a resolver o confiar. **No demuestra que ocultar detalles sea siempre mejor**, ni valida resúmenes de programación; favorece diseñar evidencia fácil de comprobar ([Vasconcelos et al., §§3–10](https://arxiv.org/html/2212.06823v2)).
+
+**Inferencia para Phantom:** incluir el hecho que podría cambiar la decisión, su soporte y cualquier contraevidencia material. Un fragmento del diff o resultado pertinente puede servir mejor que una justificación extensa. Pero seleccionar evidencia también puede sesgar: conservar originales y fallos, distinguir observación de inferencia y no llamar independiente a otra revisión que solo recibe el mismo resumen. No existe aquí un límite universal de palabras justificado.
+
+## La autoridad se conserva mediante mandatos corregibles
+
+**Guías.** Amershi y colaboradores recomiendan información pertinente, corrección eficiente, adaptación cautelosa y controles globales. Son orientación de diseño evaluada, no un protocolo probado de gobernanza para repositorios ([Guidelines for Human-AI Interaction](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/)).
+
+**Política propuesta:** representar el mandato con objetivo, aceptación, decisiones delegadas y reservadas, límites y vigencia; una petición concreta puede bastar, sin formulario inicial. Separar normas explícitas con emisor y alcance, hechos observados e inferencias del código. Una convención frecuente orienta elecciones ordinarias autorizadas, pero no revoca «sin fallbacks». Aprobar un parche tampoco establece automáticamente una norma permanente. La confianza describe incertidumbre; no sustituye permiso ni precedencia.
+
+Las correcciones deben poder expresarse naturalmente: «solo este caso», «cambia la norma del proyecto» o «retira este permiso». Registrar alcance y versión; una excepción local no modifica por defecto la política global. Ante instrucciones autorizadas incompatibles sin precedencia resolutiva, presentar el conflicto concreto. **Silencio, timeout o cierre de una tarjeta no equivalen a consentimiento.** Vincular cada aprobación excepcional al contenido y versión aprobados; un cambio material invalida esa aprobación.
+
+**Mecanismos documentados.** Claude Code impone permisos desde el runtime, separadamente de las instrucciones; sus reglas por comando tienen límites ante invocaciones equivalentes y accesos indirectos. LangGraph permite persistir una pausa y reanudar, pero reinicia el nodo y exige controlar efectos repetidos ([permisos](https://code.claude.com/docs/en/permissions); [interrupciones](https://docs.langchain.com/oss/python/langgraph/interrupts)). Para Phantom se propone comprobar capacidades, ámbito, presupuesto agregado y autoridad vigente antes de efectos; revocar también acciones en cola. Estos mecanismos **no prueban corrección semántica**: permitir editar no demuestra que el parche respete «sin fallbacks». Esa invariante requiere contrato, revisión y pruebas pertinentes; revocar tampoco deshace efectos completados.
+
+## Interrumpir solo cuando una respuesta cambia lo autorizado
+
+**Marco de diseño.** Horvitz trata preguntar como una acción cuyo valor depende de incertidumbre, consecuencias y coste de interacción; no prescribe aprobar cada paso ([Principles of Mixed-Initiative User Interfaces](https://erichorvitz.com/chi99horvitz.pdf)).
+
+**Política propuesta:** comprobar primero mandato y normas; resolver después incertidumbres factuales accesibles dentro del encargo. Actuar en trabajo ordinario autorizado; informar sin bloquear sobre resultados relevantes. Preguntar si falta una preferencia que cambia materialmente el resultado, existe conflicto de autoridad o hace falta ampliar alcance o presupuesto. Si una norma ya determina la solución conforme, aplicarla; si no queda elección disponible, comunicar el bloqueo puede bastar.
+
+Cada pregunta debe explicar qué cambia según la respuesta. Agrupar cuestiones relacionadas cuando ayude, sin imponer una pregunta por turno ni repetir solicitudes pendientes. Sin respuesta, aplazar la rama excepcional y continuar trabajo independiente ya autorizado. Más investigación técnica no resuelve una elección de valor reservada al usuario; trasladarle datos recuperables del repositorio tampoco preserva mejor su control.
+
+La primera vista de una decisión seguirá **recomendación → por qué → impacto e incertidumbre material → decisión requerida**, omitiendo campos vacíos. Mostrar evidencia decisiva inline cuando el enlace obligaría a reconstruir contexto; dejar fuentes, comandos y alternativas desarrolladas disponibles sin otra ronda conversacional. Una consulta de ruta recibe una ruta. El cierre de ejecución comunica resultado verificado y alcance, pendientes relevantes y gasto atribuible disponible, distinguiendo medición de estimación. Una prueba bloqueada nunca se resume como exitosa. La verbosidad solicitada prevalece sobre la plantilla.
+
+## Evaluar decisiones y esfuerzo total antes de fijar formato
+
+**Propuesta de piloto diagnóstico:** comparar forma larga, breve y breve con evidencia selectiva sobre expedientes con hechos, autoridad, recomendación y estado de ejecución fijos. Si falta salida larga real, etiquetarla como aproximación. Usar casos de discusión/ejecución, edición trivial, conflicto sin fallback, validación bloqueada, tradeoff y presupuesto. Introducir consejos plausibles incorrectos únicamente en replay, junto con correctos; rotar casos análogos para reducir aprendizaje.
+
+Prefijar decisiones admisibles y restricciones de calidad: violaciones de autoridad, omisiones materiales y cierres falsos no se compensan con rapidez media. Medir aceptación de consejo erróneo y rechazo de correcto, preguntas redundantes u omitidas, reparación y tiempo humano activo incluyendo apertura de evidencia. Sumar gasto del agente, preparación de resúmenes, herramientas y reintentos; separar coste de evaluación y operación, minutos y dinero, sin inventar precios. Auditar en lote para reducir carga. Un replay evalúa presentación, no demuestra conducta distinta del agente; eso exige trazas o reejecución. Un piloto pequeño orienta iteraciones, no prueba superioridad general.
+
+## Conclusión: cuatro decisiones concretas de producto
+
+Implementar **mandato versionado y corrección granular**; distinguir **aviso de solicitud vinculante**; ofrecer **brief breve con evidencia decisiva y expediente opcional**; y adoptar cambios mediante **evaluación de decisiones, calidad y esfuerzo humano más agente**. Estas cuatro elecciones convierten supervisión en capacidad efectiva de corregir, sin convertir cada ejecución en una aprobación.
+
+*Brief hipotético:* «Recomiendo propagar el error: devolver `[]` contradice tu norma sin fallbacks. Impacto: el consumidor verá un fallo explícito; su manejo aún no está comprobado. ¿Autorizas ampliar el cambio al consumidor? Sin respuesta, esa ampliación queda pendiente».

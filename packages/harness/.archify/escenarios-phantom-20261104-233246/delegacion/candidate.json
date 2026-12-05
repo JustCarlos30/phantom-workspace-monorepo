@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {"title": "Phantom · delegación e integración", "locale": "es", "output": ".archify/escenarios-phantom-20261104-233246/delegacion/delegacion.html", "quality_profile": "showcase"},
+  "lanes": [
+    {"id": "padre", "label": "Coordinador · dueño del resultado"},
+    {"id": "api", "label": "Subagente A · API"},
+    {"id": "cliente", "label": "Subagente B · cliente"},
+    {"id": "calidad", "label": "Comprobación integrada"},
+    {"id": "excepcion", "label": "Recuperación y bloqueo", "variant": "exception"}
+  ],
+  "mainPath": ["objetivo", "contratos", "trabajoA", "parcheA", "integrar", "verificar", "cerrar"],
+  "nodes": [
+    {"id": "objetivo", "lane": "padre", "col": 0, "type": "external", "label": "Feature coordinada", "sublabel": "API y cliente"},
+    {"id": "contratos", "lane": "padre", "col": 1, "type": "backend", "label": "Card y contratos", "sublabel": "base, interfaz y límites"},
+    {"id": "trabajoA", "lane": "api", "col": 2, "type": "backend", "label": "Implementar API", "sublabel": "workspace aislado"},
+    {"id": "parcheA", "lane": "api", "col": 3, "type": "database", "label": "Resultado A", "sublabel": "parche o fallo; evidencia"},
+    {"id": "trabajoB", "lane": "cliente", "col": 2, "type": "backend", "label": "Implementar cliente", "sublabel": "interfaz ya acordada"},
+    {"id": "parcheB", "lane": "cliente", "col": 3, "type": "database", "label": "Resultado B", "sublabel": "parche o fallo; evidencia"},
+    {"id": "integrar", "lane": "padre", "col": 4, "type": "security", "label": "Validar e integrar", "sublabel": "solo vigentes y compatibles"},
+    {"id": "verificar", "lane": "calidad", "col": 4, "type": "backend", "label": "Verificar conjunto", "sublabel": "contratos y regresiones"},
+    {"id": "cerrar", "lane": "padre", "col": 5, "type": "frontend", "label": "Cerrar la tarea", "sublabel": "resolver hijos activos"},
+    {"id": "fallo", "lane": "excepcion", "col": 3, "type": "security", "label": "Fallo o incompatibilidad", "sublabel": "cualquier hijo / integración"},
+    {"id": "pendiente", "lane": "excepcion", "col": 5, "type": "database", "label": "Dependencia bloqueada", "sublabel": "avance parcial explícito"}
+  ],
+  "edges": [
+    {"from": "objetivo", "to": "contratos"},
+    {"from": "contratos", "to": "trabajoA", "label": "unidad A"},
+    {"from": "contratos", "to": "trabajoB", "label": "si independiente", "role": "branch"},
+    {"from": "trabajoA", "to": "parcheA"},
+    {"from": "trabajoB", "to": "parcheB"},
+    {"from": "parcheA", "to": "integrar", "label": "comprobar A"},
+    {"from": "parcheB", "to": "integrar", "label": "comprobar B"},
+    {"from": "integrar", "to": "verificar", "label": "todos válidos"},
+    {"from": "verificar", "to": "cerrar", "label": "cumple", "role": "return"},
+    {"from": "integrar", "to": "fallo", "label": "fallo o no vigente", "role": "error"},
+    {"from": "verificar", "to": "fallo", "label": "regresión", "role": "error"},
+    {"from": "fallo", "to": "contratos", "label": "si queda margen", "role": "return"},
+    {"from": "fallo", "to": "pendiente", "label": "sin margen"}
+  ],
+  "cards": [
+    {"dot": "emerald", "title": "Paralelismo condicionado", "items": ["Solo se solapan unidades independientes; si falta el contrato de API, el trabajo dependiente espera.", "Cada resultado, incluido un fallo, identifica base e intento. El padre descarta o revalida resultados tardíos antes de integrar."]},
+    {"dot": "rose", "title": "La responsabilidad sigue en el padre", "items": ["Éxito de un hijo no equivale a éxito global: se verifica el conjunto y se resuelven los hijos activos.", "Se contabilizan padre, hijos y reintentos; si un requisito queda bloqueado, se informa avance parcial."]}
+  ]
+}

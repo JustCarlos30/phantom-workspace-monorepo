@@ -1,0 +1,190 @@
+# Actividad durable de tareas (MCP Events)
+
+Phantom publica la actividad de sus tareas como un evento de la extensión MCP
+**Events** ([visión general](https://modelcontextprotocol.io/extensions/events/overview),
+[SEP-3415](https://modelcontextprotocol.io/seps/3415-events-extension): Final el
+2026-11-19; la extensión sigue en Beta). El evento se llama `phantom.task.activity`.
+Un suscriptor de otro proceso ve los commits del journal SQLite sin que ningún
+LLM tenga que consultar `tasks`.
+
+Este documento es el contrato para consumidores (p. ej. Workspace). No promete
+compatibilidad con clientes MCP ajenos: la extensión es Beta y solo se acredita
+lo que prueban los tests de este repositorio.
+
+## Frontera Tasks / Events
+
+| | `tasks` (herramienta) | `phantom.task.activity` (evento) |
+|---|---|---|
+| Superficie | `tools/call` | `events/list`, `events/poll`, `events/stream` |
+| Modelo | Consulta puntual; `events` devuelve una ventana | Cursor, replay, filtros y suscripción |
+| Quién consulta | Un LLM o cliente que decide cuándo | Un suscriptor de proceso, sin intervención del LLM |
+| Autoridad | Lee el estado registrado | Lee el mismo journal; no crea ni modifica estado |
+
+`tasks(operation: "events")` no cambia. El catálogo de herramientas sigue siendo
+de 13 (ver [INSTALL.md](INSTALL.md)); los métodos Events no son herramientas.
+Un cliente MCP 2025 que solo hace `initialize`, `tools/list` y `tools/call` no
+necesita nada de esto.
+
+## Negociación
+
+Events requiere el protocolo MCP `2026-07-28`: `server/discover` y la capability
+`extensions["io.modelcontextprotocol/events"]`. El servidor no anuncia soporte
+del resto de MCP 2026. Un servidor sin esa capability no ofrece Events; el
+consumidor de ejemplo falla de forma explícita en ese caso. La compatibilidad
+con el handshake 2025 (`initialize`) se conserva para `tools/*`.
+
+## Wire
+
+### `events/list`
+
+Anuncia un evento:
+
+```json
+{ "name": "phantom.task.activity", "delivery": ["poll", "push"],
+  "inputSchema": { "required": ["workspace"], "properties": { "workspace": "ruta absoluta de un repo", "taskId": "string?", "includeChildren": "boolean (def. true)", "types": "string[]?" } },
+  "payloadSchema": { "required": ["taskId", "runId", "parentTaskId", "type", "payload"] } }
+```
+
+`arguments` del evento: `{ workspace, taskId?, includeChildren?, types? }`.
+Sin `taskId` cubre todo el proyecto del workspace; con `taskId`, esa tarea y, si
+`includeChildren` es `true`, sus descendientes (resueltos en cada lectura: los
+hijos creados después aparecen sin reconectar). `types` filtra por tipo del
+journal; solo existen los tipos expuestos (lista cerrada en `ACTIVITY_TYPES` de
+`src/task-events.mjs`; el resto del journal nunca sale).
+
+### Evento
+
+```json
+{ "eventId": "<origen>-<seq>", "name": "phantom.task.activity",
+  "timestamp": "2026-11-26T10:00:00.000Z", "cursor": "<opaco>",
+  "data": { "taskId": "task_…", "runId": "run_…|null", "parentTaskId": "task_…|null",
+            "type": "task.completed", "payload": { "reason": "…", "closure": { "execution": "ended", "acceptance": "accepted", "integration": "not_recorded" } } } }
+```
+
+- `eventId` es estable (origen del almacén + `seq` del journal): el mismo commit
+  produce siempre el mismo id, también tras reconectar. Úsalo para deduplicar.
+- `cursor` es opaco; no lo parsees. Va ligado al filtro y al almacén de origen.
+- `task.blocked` incluye `next`: el siguiente paso con comandos `phantom` concretos.
+- `payload` es una proyección acotada por lista blanca de claves del journal por
+  tipo: textos de hasta 300 caracteres, rutas absolutas sustituidas por `<path>`,
+  sin prompts, razonamiento ni contenido de archivos.
+
+### `events/poll`
+
+`params: { name, arguments, cursor, maxAgeMs?, maxEvents? }` (`maxEvents` 1–500,
+def. 100). Resultado:
+`{ resultType: "complete", events, cursor, truncated, hasMore, nextPollMs }`.
+
+- `cursor: null` empieza **ahora**: `events: []` y un cursor al final del journal.
+- Con un cursor válido hace replay desde ese punto. Persiste el `cursor` devuelto
+  aunque `events` esté vacío.
+- `hasMore: true` → vuelve a llamar enseguida (`nextPollMs: 0`).
+- `truncated: true` si `maxAgeMs` descartó eventos coincidentes.
+
+### `events/stream`
+
+Petición larga sobre stdio. Orden de mensajes:
+
+1. `notifications/events/active` `{ cursor, truncated, heartbeatMs, _meta }`.
+2. `notifications/events/event` `{ eventId, name, timestamp, data, cursor, _meta }` por evento.
+3. `notifications/events/heartbeat` `{ cursor, _meta }` si pasa `heartbeatMs` sin eventos.
+4. `notifications/events/terminated` `{ error: { code, message }, _meta }` si el
+   acceso se revoca o el filtro deja de ser válido; después el stream termina.
+
+`_meta` lleva `"io.modelcontextprotocol/subscriptionId": <id de la petición>`.
+Cancelación: `notifications/cancelled { requestId }`; el servidor responde a la
+petición con `result: {}`. Con `cursor: null` el stream empieza ahora. No hay
+webhook en esta primera versión.
+
+### Errores
+
+Código `-32602` (parámetros inválidos) con razón `invalid_params`,
+`invalid_cursor` (cursor de otro filtro u origen, manipulado o futuro),
+`not_found` (tarea inexistente o de otro proyecto) o `forbidden` (workspace no
+autorizado). `not_found` y "otro proyecto" son indistinguibles a propósito.
+
+## Feedback en vivo de un run
+
+El gate emite tres eventos resumidos (también por `events/poll` y `events/stream`).
+Nunca llevan argumentos ni salidas de herramientas, y solo avisan: no bloquean el run.
+
+| Tipo | Campos | Cuándo |
+|---|---|---|
+| `run.progress` | `tools` (herramientas usadas), `lastTool`, `turns` | Al autorizar una herramienta; como mucho uno cada 5 s por run |
+| `run.loop_suspected` | `tool`, `repetitions` | Una vez al llegar a 5 invocaciones seguidas de la misma herramienta con argumentos idénticos |
+| `run.idle` | `idleMs` | 120 s sin actividad del gate, y de nuevo cada 120 s mientras siga así; el temporizador se limpia al cerrar el gate |
+
+`phantom events ID --follow` imprime una línea compacta por evento nuevo de la
+tarea y sus hijos hasta que la tarea llega a `completed`, `blocked` o `cancelled`.
+Sin `--follow` devuelve el registro completo como siempre.
+
+## Ciclo y garantías
+
+- **Orden:** `seq` crece en orden de commit (los escritores usan
+  `BEGIN IMMEDIATE`) y solo se ve lo confirmado.
+- **Entrega:** al menos una vez. Tras un corte el consumidor reconecta con el
+  último cursor persistido y puede recibir un evento ya visto: deduplica por
+  `eventId`. El journal no descarta filas, así que un replay válido no tiene huecos.
+- **Observación entre procesos:** el stream consulta `MAX(seq)` del SQLite
+  compartido cada `pollIntervalMs` (def. 250 ms), una lectura barata y acotada.
+  Es una observación interna de la base de datos, no un push en memoria: la
+  latencia máxima de entrega está acotada por ese intervalo más el envío.
+- **Backpressure:** el stream espera cada envío antes de leer más; las lecturas
+  se acotan a `maxEvents` y 5000 filas.
+- **Cierres distintos.** `payload.closure` separa tres cosas que no deben
+  confundirse: `execution` (la ejecución terminó), `acceptance` (`accepted`,
+  `rejected` o `not_applicable`, según el cierre registrado) e `integration`,
+  que es **siempre `not_recorded`**: el harness no registra integración y nunca
+  la infiere. `git.committed` e `integration.publication_intended` son hechos
+  del journal, no una integración confirmada.
+- **Sin pensamientos privados:** ningún evento incluye razonamiento del modelo.
+
+## Autorización
+
+El proyecto se deriva de `workspace` (identidad Git común, de modo que un
+worktree y su repositorio principal son el mismo proyecto) y se **revalida antes
+de cada entrega no vacía y en cada heartbeat**. Una tarea de otro proyecto no se
+ve ni se confirma que exista. El cursor está ligado a (origen del almacén,
+proyecto, `taskId`, `includeChildren`, `types`) y firmado con un checksum de
+integridad (no secreto): reutilizarlo con otro filtro devuelve `invalid_cursor`.
+Un hook `authorize(filter, project)` opcional puede añadir política (lanzar o
+devolver `false` deniega). No hay fuga por payload: solo claves de lista blanca.
+
+## Mapeo externo chat/terminal
+
+Phantom no conoce `terminalId` ni `chatId`. Workspace mantiene ese mapeo fuera
+del harness: asocia cada `taskId` (y su `parentTaskId`) con su terminal/chat al
+crearlo o al verlo por primera vez y enruta los eventos por `taskId`. Una
+tarea sin mapeo debe tratarse como desconocida, no asignarse a un chat por
+adivinación.
+
+## Consumidor de ejemplo
+
+`examples/task-events-client.mjs` es un cliente stdio mínimo: negocia
+(`server/discover`, con respaldo a `initialize`), comprueba la capability y
+`events/list`, y consume con `events/stream` o `events/poll`. Persiste cursor y
+los últimos `eventId` vistos en un archivo atómico (modo 0600) ligado al filtro,
+y deduplica tras reconectar.
+
+```sh
+node examples/task-events-client.mjs --workspace /ruta/al/repo --state /tmp/cursor.json
+node examples/task-events-client.mjs --workspace /ruta/al/repo --state /tmp/cursor.json --mode poll --once --task-id task_ID
+```
+
+Por defecto lanza `node bin/phantom.mjs mcp --workspace RUTA`; `-- COMANDO ARGS…`
+sustituye el servidor. `--reset` descarta el estado. Es un ejemplo, no una
+librería soportada.
+
+## Medición
+
+`scripts/benchmark-task-events.mjs` y [reports/task-events-benchmark.md](reports/task-events-benchmark.md)
+describen cómo medir entrega y reconexión y cómo compararlas con OpenCode
+virgen. Los resultados son sintéticos y solo cubren lo observado.
+
+## Límites
+
+- Extensión Beta; sin webhook; solo stdio.
+- El estado entre procesos depende de un SQLite local compartido.
+- `integration` nunca se registra; la aceptación refleja el cierre del harness,
+  no una revisión humana.
+- Los textos del payload se truncan a 300 caracteres y las rutas se ocultan.

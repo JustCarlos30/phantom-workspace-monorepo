@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {"title": "Phantom · el cambio rompe algo", "locale": "es", "output": ".archify/escenarios-phantom-20261104-233246/rotura/rotura.html", "quality_profile": "showcase"},
+  "mainPath": ["cambio", "verificacion", "aceptado"],
+  "states": [
+    {"id": "cambio", "type": "start", "label": "Cambio preparado", "sublabel": "base y diff identificados"},
+    {"id": "verificacion", "type": "decision", "label": "Verificar", "sublabel": "requisitos y consumidores"},
+    {"id": "aceptado", "type": "success", "label": "Tarea aceptada", "sublabel": "evidencia del artefacto final"},
+    {"id": "diagnostico", "type": "active", "label": "Aislar la causa", "sublabel": "contrastar con la base"},
+    {"id": "reparacion", "type": "active", "label": "Reparar el cambio", "sublabel": "dentro del mandato"},
+    {"id": "aislado", "type": "neutral", "label": "Intento detenido", "sublabel": "parche fallido separado"},
+    {"id": "bloqueado", "type": "waiting", "label": "Tarea bloqueada", "sublabel": "causa y decisión pendientes"},
+    {"id": "cancelado", "type": "neutral", "label": "Tarea cancelada", "sublabel": "retiro explícito del encargo"}
+  ],
+  "transitions": [
+    {"from": "cambio", "to": "verificacion", "label": "comprobar"},
+    {"from": "verificacion", "to": "aceptado", "label": "cumple"},
+    {"from": "verificacion", "to": "diagnostico", "label": "falla", "variant": "security"},
+    {"from": "diagnostico", "to": "reparacion", "label": "corregible y con margen"},
+    {"from": "reparacion", "to": "verificacion", "label": "revalidar"},
+    {"from": "diagnostico", "to": "aislado", "label": "presupuesto agotado"},
+    {"from": "aislado", "to": "bloqueado", "label": "pedir decisión"},
+    {"from": "diagnostico", "to": "bloqueado", "label": "no verificable"},
+    {"from": "bloqueado", "to": "reparacion", "label": "nuevo intento autorizado"},
+    {"from": "bloqueado", "to": "cancelado", "label": "cancelar"}
+  ],
+  "cards": [
+    {"dot": "rose", "title": "Una rotura no se oculta", "items": ["Distinguir regresión del parche, fallo previo y entorno ausente antes de atribuir la causa.", "Una verificación bloqueada no se presenta como exitosa; cada reparación invalida evidencia afectada."]},
+    {"dot": "amber", "title": "Recuperación con límites", "items": ["Conservar el parche y su evidencia; cualquier restauración afecta solo cambios propios identificados.", "El intento puede terminar y la tarea seguir bloqueada. Este ejemplo cubre código local, no producción."]}
+  ]
+}

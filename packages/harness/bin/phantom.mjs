@@ -1,0 +1,549 @@
+#!/usr/bin/env node
+import { parseArgs } from 'node:util';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { homedir } from 'node:os';
+import { Store } from '../src/store.mjs';
+import { contract, lintContract } from '../src/contract.mjs';
+import { execute, converse } from '../src/runtime.mjs';
+import { Knowledge } from '../src/knowledge.mjs';
+import { Skills, SkillSession } from '../src/skills.mjs';
+import { readSkillPackage } from '../src/skill-format.mjs';
+import { projectIdentity } from '../src/workspace.mjs';
+import { defaultVariant, renderOutcome } from '../src/communication.mjs';
+import { packageInfo } from '../src/package-info.mjs';
+import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
+import { openCodeRecords, codexRecords, codexQuota, claudeRecords, claudeLimitHits } from '../src/ledger-sources.mjs';
+import { board, renderBoard } from '../src/board.mjs';
+
+const metadata = await packageInfo();
+const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode o Claude Code
+
+  install --target CLIENTE             Instalar MCP + bootstrap nativo
+       [--user | --project]             Usuario o proyecto actual (default)
+       [--workspace RUTA] [--dry-run]   Previsualizar o elegir raíz del proyecto
+  uninstall --target CLIENTE           Retirar solamente componentes propios
+  install-status --target CLIENTE      Comprobar registro y archivos instalados
+  mcp [--workspace RUTA]               Servidor stdio del toolkit portable
+  version                             Versión del paquete
+
+  create CONTRATO.json                 Registrar tarea o card según su carril
+       [--validate]                    Correr los checks base; no registra si un run no lo admitiría
+       [--supersedes ID]               Sustituir una tarea blocked/cancelled del mismo proyecto;
+                                       al completar la nueva, la anterior pasa a superseded
+  do "objetivo" --workspace RUTA        Crear un encargo acotado y ejecutarlo
+       --scope archivo --check '["node","test.mjs"]' --model proveedor/modelo
+  inspect "consulta" --workspace RUTA   Inspeccionar con herramientas de lectura
+  card "objetivo" --workspace RUTA      Registrar card (--scope requerido)
+       --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
+       [--judge] [--require TEXTO] [--judge-model ID]
+  run ID --model proveedor/modelo       Ejecutar y verificar una tarea
+  route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; solo claude-code/*
+       --model claude-code/M --max-tokens N   N = planificación + ejecución (el judge va aparte)
+       --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
+       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
+       [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
+  lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
+  live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
+  live "objetivo" --risk medium|high --reason T... --check JSON... --require T... --model P/M [--mode M] [--doc T...]   Registrar el diff hecho: checks y judge sin ejecutor
+  ask "consulta" --workspace RUTA       Conversar sin crear tarea (requiere --model)
+  list [--cards] [--workspace RUTA]     Ver tareas globales o del proyecto
+       [--scope project|worktree]       Proyecto por defecto al indicar workspace
+  migrate-projects [--dry-run]          Asignar proyecto a tareas antiguas
+  show ID                              Contrato, estado y último intento
+  events ID [--follow]                 Registro durable de eventos (--follow: línea por evento nuevo, con hijos, hasta estado terminal)
+  ledger [--source LISTA] [--by CAMPO]  Consumo local (default: all, day, últimos 30 días)
+       [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
+       [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
+  board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
+       [--codex-dir RUTA] [--claude-dir RUTA]                fases, objetivos y avisos de límite
+  waiting [--workspace RUTA] [--json]  Tareas bloqueadas por límite del proveedor y cuándo se libera
+                                       (solo lectura; no relanza nada)
+  expire --older-than Nd [--workspace RUTA] [--dry-run]
+                                       Pasar a expired (terminal) tareas ready/blocked sin cambios hace más de N días
+                                       (N >= 1); nunca con intento activo o lease, ni hijos de una card vigente
+  artifacts-prune [--dry-run] [--json] Quitar worktrees de intentos terminales (conserva .patch y evidencia)
+  cancel ID                            Cancelar una tarea/card pendiente o bloqueada
+  amend ID [--max-tokens N] [--max-turns N] [--max-tools N] --reason T [--contract-revision R]
+                                       Ampliar (solo crecer, atómico) límites de una tarea ready/blocked
+       [--revision N]                   (solo sube; revision = límite vigente esperado)
+  revise ID --from CONTRATO.json       Revisar scope/checks/dependencies/model/variant de una tarea direct inactiva
+         --revision N --reason T        Revisión vigente obligatoria y motivo auditado
+  recovery-status [ID]                 Inspeccionar controladores y procesos registrados
+  recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
+  verify ID [--judge] [--model P/M]    Verificar artefacto recuperado, sin llamar al modelo;
+                                       --judge invoca solo al judge si el contrato lo exige
+  index --workspace RUTA               Reconciliar índice textual local
+  index-status --workspace RUTA        Ver cobertura y última comprobación
+  search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
+  source CITA --workspace RUTA         Leer una cita si sigue vigente
+  memory-add NOTA.json --workspace RUTA Registrar una memoria explícita
+  memory-edit ID --from NOTA.json      Corregir con --workspace y --revision
+  memory-retire ID --revision N        Retirar de recuperación (con --workspace)
+  memory-list --workspace RUTA         Ver recuerdos y su vigencia
+  memory-history ID --workspace RUTA   Consultar revisiones completas
+  recall "consulta" --workspace RUTA   Recuperar memoria selectiva
+  skill-publish PAQUETE.json           Publicar versión inmutable y activarla
+       --global | --workspace RUTA      Ámbito general o del proyecto Git
+  skill-list [--all-versions]          Listar metadatos (--global o --workspace)
+  skill-resolve ACCION --workspace R   Resolver skills del proyecto + generales
+       [--query TEXTO] [--limit N]      Buscar también por metadatos
+  skill-show ID [--version V]          Leer paquete (--global o --workspace)
+  skill-activate ID --version V        Seleccionar una versión publicada
+  skill-retire ID --version V          Retirar una versión; bloquea su uso
+
+Opciones:
+  --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
+  --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
+  --model ID            Modelo si el contrato no declara model; usa las credenciales de OpenCode; claude-code/<modelo> usa Claude Code
+  --variant NOMBRE      Variante si el contrato no declara variant; low por defecto en do/run direct
+  --provider-config F   JSON con provider/providers para endpoints personalizados
+   --workspace RUTA     Repositorio para tareas, consultas y list
+   --scope VALOR        Archivo editable (do/card) o project|worktree (list)
+  --check JSON         Comando de aceptación como array argv (repetible)
+  --shell-command CMD  Autorizar comando Bash exacto en do (repetible; solo confiables)
+  --protect ARCHIVO    Archivo de comprobación protegido (repetible)
+  --from ARCHIVO       Contenido completo de la nueva revisión de memoria
+  --revision N         Revisión esperada para corregir/retirar, sin pisar cambios
+  --reason TEXTO       Motivo de corrección o retirada
+  --limit N            Máximo de resultados de búsqueda (1–20)
+  --within RUTA        Limitar búsqueda a archivo/directorio relativo
+  --rebuild            Reconstruir índices derivados conservando memorias
+  --action ACCION      Capacidad requerida en do/inspect/card (repetible)
+  --require-skill JSON Referencia exacta {scope,id,version,sha256} (repetible)
+  --plan ARCHIVO       coordination con children y maxConcurrency para card
+  --judge              Activar el judge de requisitos de la card
+  --require TEXTO      Requisito explícito que el judge debe acreditar (repetible; activa el judge)
+  --judge-model ID     Modelo del judge; por defecto el del run
+  --skill-bytes N      Presupuesto de cuerpos/recursos por intento (1024–48000)
+  --global             Operar sobre skills generales
+  --version V          Versión exacta de una skill
+  --all-versions       Incluir versiones históricas y retiradas en skill-list
+  --query TEXTO        Consulta de metadatos en skill-resolve
+  --detail             Pedir explicación ampliada y mostrar datos del intento
+  --context-format F   compact (predeterminado) o pretty, para diagnóstico
+  --startup MODO       overlap (predeterminado) o serial, para diagnóstico
+  --target CLIENTE     claude, codex, opencode o all (default all)
+  --user               Instalación para el usuario
+  --project            Instalación para un proyecto (default)
+  --dry-run            Previsualizar instalación o migrate-projects sin escribir
+  --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
+  --json               Salida estructurada
+  --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
+  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode (default day)
+  --since YYYY-MM-DD   ledger, board: fecha inicial inclusiva (default hace 30 días)
+  --alerts             ledger: listar alertas en lugar de agregados
+  --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db
+  --codex-dir RUTA     ledger: default ~/.codex/sessions
+  --claude-dir RUTA    ledger: default ~/.claude/projects
+
+La aceptación de un cambio requiere checks declarados. Ctrl+C cancela el intento.
+Las cards con plan explícito ejecutan hijos aislados y verifican el conjunto.
+`;
+
+let store, knowledge, skills;
+try {
+  const args = process.argv.slice(2);
+  if (args.some(a => a === '--version' || a === '-V') && args.every(a => ['--version', '-V', '--json'].includes(a))) args.splice(0, args.length, 'version', ...(args.includes('--json') ? ['--json'] : []));
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
+    scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
+    'shell-command': { type: 'string', multiple: true },
+    from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string', multiple: true }, risk: { type: 'string' }, mode: { type: 'string' }, doc: { type: 'string', multiple: true }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
+    action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
+    global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
+    target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
+    judge: { type: 'boolean' }, require: { type: 'string', multiple: true }, 'judge-model': { type: 'string' },
+    abandon: { type: 'boolean' }, follow: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
+    source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
+    'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
+    validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
+    execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
+  } });
+  const [command, argument] = positionals;
+  const reasons = values.reason;
+  if (reasons) values.reason = reasons.at(-1);
+  if ((values.risk !== undefined || values.mode !== undefined || values.doc !== undefined) && !['live', 'lane'].includes(command)) throw new Error('--risk, --mode y --doc se utilizan con live (y --risk con lane)');
+  if (values.risk !== undefined && !(values.risk === 'low' || command === 'live' && ['medium', 'high'].includes(values.risk))) throw new Error('--risk admite low (live y lane) o medium/high (solo live, con --check, --require y --model)');
+  if (values.risk === undefined && (values.mode !== undefined || values.doc !== undefined)) throw new Error('--mode y --doc requieren --risk');
+  if (!command || values.help) { console.log(help); }
+  else {
+    if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
+    if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
+    const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
+    if (hasJudge && command !== 'card' && !(command === 'live' && values.judge === undefined && values['judge-model'] === undefined) && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
+    if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
+    if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
+    const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
+    const output = value => console.log(JSON.stringify(value, null, 2));
+    const provider = values['provider-config'] ? JSON.parse(await readFile(values['provider-config'], 'utf8')) : undefined;
+    const communication = { responseMode: values.detail ? 'detail' : 'brief', contextFormat: values['context-format'] ?? 'compact', startupMode: values.startup ?? 'overlap' };
+    const abort = new AbortController();
+    const cancel = () => abort.abort(new Error('Cancelado por el usuario'));
+    process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
+    try {
+      if (command === 'version') {
+        if (argument) throw new Error('version no recibe argumentos');
+        if (values.json) output(metadata); else console.log(metadata.version);
+      } else if (['install', 'uninstall', 'install-status'].includes(command)) {
+        if (argument) throw new Error('Usa --target claude|codex|opencode|all');
+        if (values.user && values.project) throw new Error('Elige --user o --project, no ambos');
+        const installation = await import('../src/installation.mjs');
+        const method = { install: 'installToolkit', uninstall: 'uninstallToolkit', 'install-status': 'installationStatus' }[command];
+        const result = await installation[method]({ data, target: values.target ?? 'all', scope: values.user ? 'user' : 'project',
+          workspace: path.resolve(values.workspace ?? process.cwd()), dryRun: values['dry-run'] ?? false });
+        output(result);
+      } else if (command === 'mcp') {
+        if (argument) throw new Error('mcp no recibe argumentos posicionales');
+        const { serveToolkit } = await import('../src/toolkit-mcp.mjs');
+        await serveToolkit({ data, ...(values.workspace ? { workspace: path.resolve(values.workspace) } : {}), client: values.client ?? 'generic' });
+      } else if (['skill-publish', 'skill-list', 'skill-resolve', 'skill-show', 'skill-activate', 'skill-retire'].includes(command)) {
+        if (values.global && values.workspace) throw new Error('Elige --global o --workspace, no ambos');
+        if (!values.global && !values.workspace) throw new Error('Se requiere --global o --workspace');
+        skills = new Skills(path.join(data, 'skills.sqlite'));
+        const workspace = values.global ? null : path.resolve(values.workspace);
+        if (command === 'skill-publish') {
+          if (!argument) throw new Error('Falta el paquete JSON');
+          output(await skills.publish(workspace, await readSkillPackage(argument)));
+        } else if (command === 'skill-list') output(await skills.list(workspace, values['all-versions'] ?? false));
+        else if (command === 'skill-resolve') {
+          if (!workspace) throw new Error('skill-resolve requiere el contexto de --workspace');
+          const identity = await projectIdentity(workspace);
+          const session = new SkillSession(skills, identity.id, { tools: ['read', 'glob', 'grep', 'list', 'edit', 'write', 'apply_patch', 'phantom_context', 'phantom_source', 'phantom_skills_resolve', 'phantom_skills_load', 'phantom_skills_resource'] });
+          output(session.resolve({ ...(argument ? { action: argument } : {}), ...(values.query ? { query: values.query } : {}), limit: Number(values.limit ?? 8) }));
+        } else {
+          if (!argument) throw new Error('Falta el ID de la skill');
+          if (command === 'skill-show') output(await skills.select(workspace, argument, values.version));
+          else {
+            if (!values.version) throw new Error('Se requiere --version');
+            output(await skills[command === 'skill-activate' ? 'activate' : 'retire'](workspace, argument, values.version));
+          }
+        }
+      } else if (['index', 'index-status', 'search', 'source', 'memory-add', 'memory-edit', 'memory-retire', 'memory-list', 'memory-history', 'recall'].includes(command)) {
+        if (!values.workspace) throw new Error('Se requiere --workspace');
+        knowledge = new Knowledge(path.join(data, 'knowledge.sqlite'));
+        const root = path.resolve(values.workspace);
+        if (command === 'index') output(await knowledge.index(root, undefined, { force: values.rebuild ?? false, signal: abort.signal }));
+        else if (command === 'index-status') output(await knowledge.indexStatus(root));
+        else if (command === 'search') output(await knowledge.search(root, argument ?? '', { limit: Number(values.limit ?? 6), within: values.within ?? '.', signal: abort.signal }));
+        else if (command === 'source') output(await knowledge.source(root, argument));
+        else if (command === 'memory-list') output(await knowledge.list(root, { signal: abort.signal }));
+        else if (command === 'memory-history') output(await knowledge.history(root, argument));
+        else if (command === 'recall') output(await knowledge.recall(root, { query: argument ?? '', scopes: values.scope ?? [], signal: abort.signal }));
+        else if (command === 'memory-add') {
+          if (!argument) throw new Error('Falta la nota JSON');
+          output(await knowledge.add(root, JSON.parse(await readFile(argument, 'utf8'))));
+        } else {
+          const revision = Number(values.revision);
+          if (!Number.isSafeInteger(revision) || revision < 1) throw new Error('Se requiere --revision con la versión leída');
+          if (command === 'memory-retire') output(await knowledge.retire(root, argument, revision, values.reason));
+          else {
+            if (!values.from) throw new Error('Se requiere --from NOTA.json');
+            output(await knowledge.edit(root, argument, revision, JSON.parse(await readFile(values.from, 'utf8')), values.reason));
+          }
+        }
+      } else if (command === 'ledger') {
+        if (argument) throw new Error('ledger no recibe argumentos posicionales');
+        const names = ['phantom', 'opencode', 'codex', 'claude'];
+        const requested = (values.source ?? 'all').split(',').map(name => name.trim());
+        if (requested.some(name => ![...names, 'all'].includes(name))) throw new Error('--source debe ser phantom,opencode,codex,claude o all');
+        const selected = requested.includes('all') ? names : [...new Set(requested)];
+        const by = values.by ?? 'day';
+        const start = new Date();
+        start.setDate(start.getDate() - 30);
+        const since = values.since ?? `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        // Validate options even if all selected sources are absent.
+        aggregate([], { by, since });
+        const files = {
+          phantom: path.join(data, 'phantom.sqlite'),
+          opencode: path.resolve(values['opencode-db'] ?? path.join(homedir(), '.local/share/opencode/opencode.db')),
+          codex: path.resolve(values['codex-dir'] ?? path.join(homedir(), '.codex/sessions')),
+          claude: path.resolve(values['claude-dir'] ?? path.join(homedir(), '.claude/projects')),
+        };
+        const available = async name => {
+          try { await stat(files[name]); return true; }
+          catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            console.error(`Phantom: aviso: fuente ${name} ausente: ${files[name]}`);
+            return false;
+          }
+        };
+        const excludeSessionIds = new Set();
+        const excludeClaudeSessionIds = new Set();
+        if ((selected.includes('phantom') || selected.includes('opencode') || selected.includes('claude')) && await available('phantom')) {
+          store = new Store(files.phantom, { readOnly: true });
+          // Include historical runs and runs outside the date/workspace filter.
+          for (const row of store.db.prepare('SELECT document FROM runs').all()) {
+            const run = JSON.parse(row.document);
+            // run.sessionId solo identifica una sesión de Claude cuando el run la pidió explícitamente;
+            // el resto de identidades nativas llega acreditado en usage.nativeSessionIds.
+            const claude = run.requestedModel?.startsWith('claude-code/');
+            if (run.sessionId) {
+              if (!claude) excludeSessionIds.add(run.sessionId);
+              else if (selected.includes('phantom')) excludeClaudeSessionIds.add(run.sessionId);
+            }
+            if (selected.includes('phantom') && run.judge?.sessionId) {
+              const ids = run.judge.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
+              ids.add(run.judge.sessionId);
+            }
+            for (const usage of [run.usage, run.judge?.usage]) {
+              if (usage?.source !== 'claude_code_stream_usage' || !Array.isArray(usage.nativeSessionIds)) continue;
+              for (const id of usage.nativeSessionIds) if (typeof id === 'string' && id.trim()) excludeClaudeSessionIds.add(id);
+            }
+          }
+        }
+        const sources = [], records = [];
+        let quota = null;
+        for (const name of selected) {
+          if (name === 'phantom' ? !store : !await available(name)) continue;
+          let items;
+          if (name === 'phantom') items = phantomRecords(store, { exclusiveSessions: selected.length > 1 });
+          else if (name === 'opencode') items = await openCodeRecords(files.opencode, { since, excludeSessionIds });
+          else if (name === 'codex') {
+            items = await codexRecords(files.codex, { since });
+            quota = await codexQuota(files.codex);
+          } else items = await claudeRecords(files.claude, { since, excludeSessionIds: excludeClaudeSessionIds });
+          records.push(...items.map(normalizeRecord));
+          sources.push(name);
+        }
+        const workspace = values.workspace ? path.resolve(values.workspace) : null;
+        const filtered = records.filter(record => {
+          if (record.day < since) return false;
+          if (!workspace) return true;
+          if (record.project === null) return false;
+          const relative = path.relative(workspace, path.resolve(record.project));
+          return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+        });
+        const rows = values.alerts ? [] : aggregate(filtered, { by, since });
+        const notices = values.alerts ? alerts(filtered) : undefined;
+        if (values.json) output({ rows, ...(notices ? { alerts: notices } : {}), quota, sources });
+        else {
+          const short = value => value >= 1e6 ? `${Number((value / 1e6).toFixed(1))}M` : value >= 1e3 ? `${Number((value / 1e3).toFixed(1))}k` : String(value);
+          const table = notices
+            ? [['type', 'source', 'session', 'tokens', 'detail'], ...notices.map(item => [item.type, item.source, item.sessionId, short(item.tokens), item.detail])]
+            : [['key', 'records', 'calls', 'completed', 'failed', 'input', 'cacheRead', 'cacheWrite', 'output', 'reasoning', 'unknown', 'wasted', 'maxContext'],
+              ...rows.map(row => [row.key ?? '(desconocido)', row.records, row.calls, row.completed, row.failed,
+                ...['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'].map(key => short(row.tokens[key])),
+                row.unknownOutcomes, row.knownOutcomes ? short(row.wastedTokens) : 'n/d', short(row.maxContext)])];
+          const widths = table[0].map((_, index) => table.reduce((width, row) => Math.max(width, String(row[index]).length), 0));
+          for (const row of table) console.log(row.map((cell, index) => String(cell).padEnd(widths[index])).join('  ').trimEnd());
+          if (!notices && rows.some(row => row.unknownOutcomes > 0)) {
+            console.log('Aviso: cobertura parcial de desenlaces: "wasted" solo cuenta registros con desenlace conocido (n/d = ninguno conocido); "unknown" son registros sin desenlace, no éxitos ni fallos.');
+          }
+          if (quota) console.log(`Cuota semanal Codex/OpenAI: ${quota.usedPercent}% usado; ventana reportada: ${quota.windowMinutes} min; reinicio: ${quota.resetsAt ?? 'desconocido'}. La cuota la comparten Codex, OpenCode y Phantom cuando usan la misma cuenta OpenAI.`);
+        }
+      } else if (command === 'waiting') {
+        if (argument) throw new Error('waiting no recibe argumentos posicionales');
+        const dbFile = path.join(data, 'phantom.sqlite');
+        let tasks = [];
+        try { await stat(dbFile); store = new Store(dbFile, { readOnly: true }); tasks = store.list(); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; console.error(`Phantom: aviso: fuente phantom ausente: ${dbFile}`); }
+        if (store && values.workspace) { const inScope = await store.taskScope(path.resolve(values.workspace)); tasks = tasks.filter(inScope); }
+        const { waitingTasks } = await import('../src/waiting.mjs');
+        const rows = waitingTasks(tasks);
+        if (values.json) output(rows);
+        else if (!rows.length) console.log('Sin tareas en espera por límite.');
+        else {
+          const table = [['id', 'kind', 'resetsAt', 'due', 'goal'], ...rows.map(row => [row.id, row.kind, row.resetsAt ?? 'n/d', row.due === null ? 'n/d' : row.due ? 'sí' : 'no', row.goal])];
+          const widths = table[0].map((_, index) => table.reduce((width, row) => Math.max(width, String(row[index]).length), 0));
+          for (const row of table) console.log(row.map((cell, index) => String(cell).padEnd(widths[index])).join('  ').trimEnd());
+        }
+      } else if (command === 'board') {
+        if (argument) throw new Error('board no recibe argumentos posicionales');
+        const start = new Date();
+        start.setDate(start.getDate() - 30);
+        const since = values.since ?? `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error('--since debe ser YYYY-MM-DD');
+        const exists = async (name, file) => {
+          try { await stat(file); return true; }
+          catch (error) {
+            if (error.code !== 'ENOENT') throw error;
+            console.error(`Phantom: aviso: fuente ${name} ausente: ${file}`);
+            return false;
+          }
+        };
+        const dbFile = path.join(data, 'phantom.sqlite');
+        const codexDir = path.resolve(values['codex-dir'] ?? path.join(homedir(), '.codex/sessions'));
+        const claudeDir = path.resolve(values['claude-dir'] ?? path.join(homedir(), '.claude/projects'));
+        let tasks = null, runs = null;
+        if (await exists('phantom', dbFile)) {
+          store = new Store(dbFile, { readOnly: true });
+          tasks = store.list();
+          runs = store.db.prepare('SELECT document FROM runs ORDER BY rowid').all().map(row => JSON.parse(row.document));
+        }
+        const quota = await exists('codex', codexDir) ? await codexQuota(codexDir) : null;
+        const claudeHits = await exists('claude', claudeDir) ? await claudeLimitHits(claudeDir, { since }) : null;
+        const result = board({ tasks, runs, since, workspace: values.workspace, claudeHits, codexQuota: quota });
+        if (values.json) output(result); else console.log(renderBoard(result));
+      } else if (command === 'artifacts-prune') {
+        if (argument) throw new Error('artifacts-prune no recibe argumentos posicionales');
+        const { pruneArtifacts } = await import('../src/retention.mjs');
+        const dbFile = path.join(data, 'phantom.sqlite');
+        store = new Store(dbFile, { readOnly: true });
+        const found = (table, id) => { const row = store.db.prepare(`SELECT document FROM ${table} WHERE id=?`).get(id); return row ? JSON.parse(row.document) : null; };
+        const result = await pruneArtifacts({ artifacts: path.join(data, 'artifacts'), runOf: id => found('runs', id), taskOf: id => found('tasks', id), dryRun: values['dry-run'] === true });
+        if (values.json) output(result);
+        else console.log(`${result.dryRun ? 'quitaría' : 'quitados'} ${result.removed.length}; conservados ${result.kept.length}; errores ${result.errors.length}`);
+      } else if (command === 'lane') {
+        if (!values.workspace || positionals.length < 2) throw new Error('lane requiere ARCHIVO... y --workspace');
+        const { judgePolicy, laneFor } = await import('../src/policy.mjs');
+        const { workspaceRoot } = await import('../src/workspace.mjs');
+        const { relativeFile } = await import('../src/contract.mjs');
+        output(laneFor(await judgePolicy(await workspaceRoot(path.resolve(values.workspace))), positionals.slice(1).map(relativeFile), { risk: values.risk }));
+      } else if (command === 'ask') {
+        if (!argument || !values.workspace) throw new Error('ask requiere texto y --workspace');
+        const result = await converse({ workspace: values.workspace, text: argument, model: values.model, variant: values.variant, provider, signal: abort.signal, knowledgeFile: path.join(data, 'knowledge.sqlite'), ...communication });
+        if (values.json) output(result); else console.log(result.text);
+      } else {
+        store = new Store(path.join(data, 'phantom.sqlite'), { readOnly: command === 'migrate-projects' && values['dry-run'] === true });
+        if (values.supersedes !== undefined && command !== 'create') throw new Error('--supersedes solo se utiliza con create');
+        if (values['older-than'] !== undefined && command !== 'expire') throw new Error('--older-than solo se utiliza con expire');
+        if (values.validate !== undefined && command !== 'create') throw new Error('--validate solo se utiliza con create');
+        const admit = async (input, options) => {
+          const normalized = contract(input);
+          const { errors, warnings } = await lintContract(input, normalized);
+          for (const warning of warnings) console.error(`Phantom: aviso: ${warning}`);
+          if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
+          if (values.validate) {
+            const { validateContract } = await import('../src/preflight.mjs');
+            const result = await validateContract(normalized, { signal: abort.signal });
+            if (!result.ok) {
+              const lines = result.baseline.map(r => `- ${r.name}: ${r.passed ? 'aprobado' : 'falla'}${r.error ? ` (${r.error})` : ''}${r.tests === null ? '' : `, ${r.tests} tests`}`);
+              throw new Error(`Validación de contrato: ${result.error}\n${lines.join('\n')}`);
+            }
+          }
+          const task = store.create(normalized, options);
+          if (warnings.length) {
+            task.admissionWarnings = warnings;
+            store.saveTask(task);
+          }
+          return task;
+        };
+        if (['do', 'inspect', 'card'].includes(command)) {
+          if (!values.workspace || !argument) throw new Error('Se requiere objetivo y --workspace');
+          if (command !== 'card' && !values.model) throw new Error('Se requiere --model para ejecutar');
+          const task = await (command === 'inspect' ? input => store.create(input) : admit)({
+            goal: argument, workspace: path.resolve(values.workspace), lane: { do: 'direct', inspect: 'inspect', card: 'coordinated' }[command],
+            scope: values.scope ?? [], checks: (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] })),
+            ...(values.plan ? { coordination: JSON.parse(await readFile(values.plan, 'utf8')) } : {}),
+            ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}) } } : {}),
+            ...(values['shell-command'] ? { shell: { commands: values['shell-command'] } } : {}),
+            ...(values.action || values['require-skill'] || values['skill-bytes'] ? { skills: { actions: values.action ?? [], required: (values['require-skill'] ?? []).map(value => JSON.parse(value)), ...(values['skill-bytes'] ? { maxBytes: Number(values['skill-bytes']) } : {}) } } : {}),
+          });
+          if (command === 'card') output(task);
+          else {
+            const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+            const run = result.latestRun && !result.admission ? store.run(result.latestRun) : null;
+            if (values.json) output({ task: result, run });
+            else console.log(renderOutcome(result, run, { detail: values.detail }));
+            if (result.status !== 'completed') process.exitCode = 1;
+          }
+        } else if (command === 'route') {
+          if (!argument || !values.workspace) throw new Error('route requiere la petición y --workspace');
+          if (values.plan || values.protect || values.action || values['require-skill'] || values['skill-bytes']) throw new Error('route no admite --plan, --protect, --action, --require-skill ni --skill-bytes');
+          const int = values['max-tokens'] === undefined ? undefined : /^\d+$/.test(values['max-tokens']) ? Number(values['max-tokens']) : NaN;
+          const { route } = await import('../src/routing.mjs');
+          const result = await route(store, { request: argument, workspace: path.resolve(values.workspace), model: values.model, plannerModel: values['planner-model'],
+            scope: values.scope ?? [], checks: (values.check ?? []).map(value => JSON.parse(value)), maxTokens: int, execute: values.execute === true },
+          { run: { variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } });
+          output(result);
+          if (!result.ok) process.exitCode = 1;
+        } else if (command === 'create') {
+          if (!argument) throw new Error('Falta el archivo del contrato');
+          output(await admit(JSON.parse(await readFile(argument, 'utf8')), values.supersedes === undefined ? undefined : { supersedes: values.supersedes }));
+        } else if (command === 'expire') {
+          const days = /^[1-9]\d*d$/.test(values['older-than'] ?? '') ? Number(values['older-than'].slice(0, -1)) : NaN;
+          if (!Number.isSafeInteger(days)) throw new Error('expire requiere --older-than Nd con N entero >= 1');
+          const dryRun = values['dry-run'] === true;
+          const filter = values.workspace ? await store.taskScope(path.resolve(values.workspace)) : undefined;
+          output(store.expire({ olderThanDays: days, dryRun, filter }));
+        } else if (command === 'list') {
+          if (values.scope && (values.scope.length !== 1 || !['project', 'worktree'].includes(values.scope[0]))) throw new Error('list --scope debe ser project o worktree');
+          const inScope = values.workspace ? await store.taskScope(path.resolve(values.workspace), values.scope?.[0]) : () => true;
+          const tasks = store.list().filter(t => (!values.cards || t.kind === 'card') && inScope(t));
+          if (values.json) output(tasks);
+          else if (!tasks.length) console.log('Sin tareas registradas.');
+          else for (const task of tasks) console.log(`${task.id}  ${task.kind}  ${task.status}  ${task.contract.goal}`);
+        } else if (command === 'migrate-projects') {
+          if (argument) throw new Error('migrate-projects no recibe argumentos posicionales');
+          output(store.migrateProjects({ dryRun: values['dry-run'] ?? false }));
+        } else if (command === 'show') {
+          const task = store.task(argument); output({ ...task, run: task.latestRun ? store.run(task.latestRun) : null });
+        } else if (command === 'events' && values.follow) {
+          store.task(argument);
+          const seen = new Set();
+          for (;;) {
+            const tree = new Set([argument]);
+            for (let grew = true; grew;) { grew = false; for (const t of store.list()) if (t.parentTaskId && tree.has(t.parentTaskId) && !tree.has(t.id)) { tree.add(t.id); grew = true; } }
+            const fresh = [...tree].flatMap(id => store.events(id)).filter(e => !seen.has(e.seq)).sort((x, y) => x.seq - y.seq);
+            for (const e of fresh) {
+              seen.add(e.seq);
+              const detail = ['tool', 'lastTool', 'tools', 'turns', 'repetitions', 'idleMs', 'reason', 'name', 'passed'].filter(k => e.data?.[k] !== undefined).map(k => `${k}=${e.data[k]}`).join(' ');
+              console.log(`${e.at} ${e.task_id} ${e.type}${detail ? ` ${detail}` : ''}`.trim());
+            }
+            if (['completed', 'blocked', 'cancelled'].includes(store.task(argument).status)) break;
+            if (abort.signal.aborted) break;
+            await new Promise(r => setTimeout(r, 500));
+          }
+        } else if (command === 'events') output(store.events(argument));
+        else if (command === 'recovery-status') {
+          const { recoveryStatus } = await import('../src/recovery.mjs');
+          const tasks = argument ? [store.task(argument)] : store.list().filter(t => !t.parentRunId && ['running', 'verifying', 'recovering'].includes(t.status));
+          const statuses = []; for (const task of tasks) statuses.push(await recoveryStatus(store, task.id));
+          output(argument ? statuses[0] : statuses);
+        } else if (command === 'recover') {
+          if (!argument) throw new Error('recover requiere el ID de tarea');
+          const { recover } = await import('../src/recovery.mjs');
+          const result = await recover(store, argument, { signal: abort.signal, abandon: values.abandon });
+          if (values.json) output(result);
+          else console.log(`${result.status === 'recovered' ? 'Recuperado' : result.status}: ${result.task.id}. Estado: ${result.task.status}.${result.evidence ? `\nEvidencia: ${result.evidence}\n${result.next}` : ''}`);
+        } else if (command === 'verify') {
+          if (!argument) throw new Error('verify requiere el ID de tarea recuperada');
+          const { verifyRecovered } = await import('../src/recovery.mjs');
+          const task = await verifyRecovered(store, argument, { artifacts: path.join(data, 'artifacts'), signal: abort.signal,
+            ...(values.judge ? { judge: { model: values.model, variant: values.variant, provider } } : {}) });
+          const run = store.run(task.latestRun);
+          if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
+          if (task.status !== 'completed') process.exitCode = 1;
+        }
+        else if (command === 'live') {
+          if (!argument || !values.workspace) throw new Error('live requiere objetivo y --workspace');
+          const { registerLive } = await import('../src/live.mjs');
+          if (values.risk && !reasons?.length) throw new Error(`--risk ${values.risk} requiere al menos un --reason con la razón del riesgo`);
+          const judged = values.risk === 'medium' || values.risk === 'high';
+          if (judged && (!values.check?.length || !values.require?.length || !values.model)) throw new Error(`--risk ${values.risk} requiere al menos un --check, un --require y --model`);
+          if (!judged && (values.check || values.require || values.model)) throw new Error('--check, --require y --model en live requieren --risk medium o high');
+          const classification = values.risk ? { mode: values.mode ?? 'defined', risk: values.risk, reasons, ...(values.doc ? { docs: values.doc } : {}) } : undefined;
+          const judge = judged ? { model: values.model, variant: values.variant, provider, requirements: values.require,
+            checks: values.check.map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value) })) } : undefined;
+          const task = await registerLive(store, { goal: argument, workspace: path.resolve(values.workspace), artifacts: path.join(data, 'artifacts'), signal: abort.signal, classification, judge });
+          const run = store.run(task.latestRun);
+          if (values.json) output({ task, run }); else console.log(renderOutcome(task, run, { detail: values.detail }));
+          if (task.status !== 'completed') process.exitCode = 1;
+        }
+        else if (command === 'cancel') output(store.cancel(argument));
+        else if (command === 'revise') {
+          if (!argument || !values.from) throw new Error('revise requiere ID y --from con el contrato completo');
+          const expectedRevision = /^\d+$/.test(values.revision ?? '') ? Number(values.revision) : NaN;
+          const revised = await store.revise(argument, JSON.parse(await readFile(values.from, 'utf8')), { expectedRevision, reason: values.reason });
+          for (const warning of revised.admissionWarnings) console.error(`Phantom: aviso: ${warning}`);
+          output(revised);
+        }
+        else if (command === 'amend') {
+          if (!argument) throw new Error('amend requiere el ID de tarea');
+          const int = v => v === undefined ? undefined : (/^\d+$/.test(v) ? Number(v) : NaN);
+          output(store.amendBudget(argument, { maxTokens: int(values['max-tokens']), maxTurns: int(values['max-turns']), maxTools: int(values['max-tools']),
+            reason: values.reason, expected: int(values.revision), expectedRevision: int(values['contract-revision']) }));
+        }
+        else if (command === 'run') {
+          const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
+          if (values.json) output({ task, run });
+          else console.log(renderOutcome(task, run, { detail: values.detail }));
+          if (task.status !== 'completed') process.exitCode = 1;
+        } else throw new Error(`Comando desconocido: ${command}`);
+      }
+    } finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
+  }
+} catch (error) { console.error(`Phantom: ${error.message}`); process.exitCode = 1; }
+finally { skills?.close(); knowledge?.close(); store?.close(); }

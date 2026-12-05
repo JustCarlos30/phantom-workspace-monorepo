@@ -1,0 +1,31 @@
+{
+  "id": "convencions",
+  "version": "0.1.0",
+  "description": "Base de gobernanza acordada explícitamente por el usuario para convencions.",
+  "conventions": [
+    {
+      "id": "explicit-adoption",
+      "text": "Las observaciones y propuestas no se convierten en reglas sin adopción explícita.",
+      "scope": { "actions": [], "paths": ["."] },
+      "sources": [{ "kind": "conversation", "value": "Decisión explícita del usuario en el mandato de despliegue local de convencions, continuación de task_20b0736f-c7ac-48d4-aa05-3fe95948559c (commit 0fcba02): criterio (a), observaciones y propuestas requieren adopción explícita." }],
+      "checks": [],
+      "conflictsWith": []
+    },
+    {
+      "id": "project-adaptation",
+      "text": "La base se adapta por proyecto con motivos, fuentes, alcance y excepciones explícitos.",
+      "scope": { "actions": [], "paths": ["."] },
+      "sources": [{ "kind": "conversation", "value": "Decisión explícita del usuario en el mandato de despliegue local de convencions, continuación de task_20b0736f-c7ac-48d4-aa05-3fe95948559c (commit 0fcba02): criterio (b), adaptación por proyecto con motivos, fuentes, alcance y excepciones." }],
+      "checks": [],
+      "conflictsWith": []
+    },
+    {
+      "id": "explicit-readoption",
+      "text": "Las nuevas versiones requieren readopción explícita por proyecto, sin propagación silenciosa.",
+      "scope": { "actions": [], "paths": ["."] },
+      "sources": [{ "kind": "conversation", "value": "Decisión explícita del usuario en el mandato de despliegue local de convencions, continuación de task_20b0736f-c7ac-48d4-aa05-3fe95948559c (commit 0fcba02): criterio (c), nuevas versiones requieren readopción explícita sin propagación silenciosa." }],
+      "checks": [],
+      "conflictsWith": []
+    }
+  ]
+}

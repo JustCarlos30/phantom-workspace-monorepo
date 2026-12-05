@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "workflow",
+  "quality": "showcase",
+  "specification": {
+    "path": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/candidate.json",
+    "sha256": "f92102ed4e74d5400bc6c9f2b96304786a5a2be948c1240c2c2225dabdcef3a1",
+    "bytes": 3779
+  },
+  "artifact": {
+    "path": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/delegacion.html",
+    "sha256": "9c066d7e11ea53011719538151e48d93dab82181885f5bb4d0fb9ad20f263355",
+    "bytes": 851412
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/delegacion.finalize.json",
+    "summaryReceipt": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/delegacion.finalize-summary.json",
+    "browserCheckReceipt": "/home/carlosj/harness-engineer/.archify/escenarios-phantom-20261104-233246/delegacion/delegacion.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-05T05:25:28.374Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2651,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "commit-convention",
+  "version": "1.0.0",
+  "description": "Convención de ejemplo para mensajes de commit; adaptar al proyecto antes de publicarla.",
+  "actions": ["commit.prepare"],
+  "body": "Este proyecto representa cada mensaje con tres líneas: <kind>[<area>]: <resumen del cambio>, una línea vacía y Work-Item: <ticket>. Los campos provienen de la evidencia del encargo; no se inventan. El archivo termina con un salto de línea. Si falta algún campo obligatorio, comunica el bloqueo.",
+  "requiresTools": ["read"],
+  "resources": []
+}

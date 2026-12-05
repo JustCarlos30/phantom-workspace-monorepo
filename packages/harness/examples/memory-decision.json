@@ -1,0 +1,9 @@
+{
+  "key": "transport-errors",
+  "kind": "rule",
+  "space": "project",
+  "title": "Errores explícitos del transporte",
+  "scope": "src/adapters",
+  "body": "En adaptadores de producción, los errores de red, autenticación y parseo se propagan con contexto. No se convierten en éxito aparente mediante listas vacías o datos inventados.",
+  "evidence": []
+}

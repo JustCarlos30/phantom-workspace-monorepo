@@ -1,0 +1,14 @@
+{
+  "goal": "Preparar commit-message.txt con el cambio descrito en change.json y las convenciones del proyecto",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/repo",
+  "scope": ["commit-message.txt"],
+  "skills": { "actions": ["commit.prepare"], "maxBytes": 16000 },
+  "checks": [
+    {
+      "name": "Mensaje conforme a la convención del proyecto",
+      "argv": ["node", "check-commit.mjs"],
+      "protect": ["check-commit.mjs", "change.json"]
+    }
+  ]
+}

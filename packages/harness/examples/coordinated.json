@@ -1,0 +1,29 @@
+{
+  "goal": "Integrar API y cliente conservando el trabajo previo",
+  "lane": "coordinated",
+  "workspace": "/ruta/al/repositorio",
+  "scope": ["api.mjs", "client.mjs"],
+  "checks": [
+    { "name": "API y cliente integrados", "argv": ["node", "--test", "integration.test.mjs"], "protect": ["integration.test.mjs"], "minPassedTests": 2 }
+  ],
+  "budget": { "timeoutMs": 180000, "maxTurns": 12, "maxTools": 20, "maxRepairs": 0 },
+  "coordination": {
+    "maxConcurrency": 2,
+    "children": [
+      {
+        "key": "api",
+        "goal": "Corregir readValue() para devolver un objeto nuevo {value: 42}, conservando el nombre y export público",
+        "scope": ["api.mjs"],
+        "checks": [{ "name": "Contrato API", "argv": ["node", "--test", "api.test.mjs"], "protect": ["api.test.mjs"], "minPassedTests": 2 }],
+        "budget": { "timeoutMs": 90000, "maxTurns": 6, "maxTools": 10, "maxRepairs": 0 }
+      },
+      {
+        "key": "client",
+        "goal": "Corregir valueOf(payload) para devolver payload.value sin modificar el objeto, conservando el nombre y export público",
+        "scope": ["client.mjs"],
+        "checks": [{ "name": "Contrato cliente", "argv": ["node", "--test", "client.test.mjs"], "protect": ["client.test.mjs"], "minPassedTests": 2 }],
+        "budget": { "timeoutMs": 90000, "maxTurns": 6, "maxTools": 10, "maxRepairs": 0 }
+      }
+    ]
+  }
+}

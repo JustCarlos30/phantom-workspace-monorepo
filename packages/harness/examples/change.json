@@ -1,0 +1,16 @@
+{
+  "goal": "Corregir la suma sin alterar el comportamiento restante",
+  "lane": "direct",
+  "workspace": "/ruta/absoluta/al/workspace-de-paradev",
+  "scope": ["src/sum.mjs"],
+  "checks": [
+    {
+      "name": "Contrato de suma",
+      "kind": "acceptance",
+      "argv": ["node", "--test", "test/sum.test.mjs"],
+      "protect": ["test/sum.test.mjs"],
+      "timeoutMs": 30000
+    }
+  ],
+  "budget": { "timeoutMs": 180000, "maxTurns": 8, "maxTools": 40, "maxRepairs": 1 }
+}

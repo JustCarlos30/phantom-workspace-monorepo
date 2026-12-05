@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "assessment_id": "REEMPLAZAR",
+  "mode": "static",
+  "incident_contact": null,
+  "source": {
+    "repo_copy": null,
+    "commit": null,
+    "history_available": "unknown",
+    "read_only": true
+  },
+  "evidence": {
+    "input_dir": null,
+    "output_dir": null,
+    "window_utc": { "start": null, "end": null },
+    "sources": [],
+    "known_internal_automation": []
+  },
+  "deployment": {
+    "environment": "unknown",
+    "cloud": "unknown",
+    "artifact_digests": [],
+    "commit_to_deployment_evidence": []
+  },
+  "network": {
+    "allowed_origins": [],
+    "excluded_origins": [],
+    "allowed_external_services": [],
+    "follow_redirects_outside_scope": false,
+    "allow_external_oast": false
+  },
+  "execution": {
+    "allowed_commands": [],
+    "tool_versions": [],
+    "write_paths": [],
+    "allow_dependency_install": false,
+    "allow_build_scripts": false,
+    "allow_third_party_poc": false
+  },
+  "dynamic": {
+    "enabled": false,
+    "fixture_identities": [],
+    "allowed_actions": [],
+    "excluded_actions": ["real_payments", "real_customer_data_mutations"],
+    "max_requests": 100,
+    "max_rps": 1,
+    "max_concurrency": 1,
+    "max_duration_seconds": 600,
+    "stop_conditions": [
+      "unexpected_real_customer_data",
+      "unexpected_financial_effect",
+      "out_of_scope_target",
+      "service_degradation"
+    ]
+  },
+  "runtime_controls": {
+    "read_only_inputs_enforced": false,
+    "network_scope_enforced": false,
+    "isolated_execution_ready": false
+  }
+}

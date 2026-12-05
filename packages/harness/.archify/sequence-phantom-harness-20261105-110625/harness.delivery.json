@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "75030276-41d1-45a6-b016-2ccbce794d0e",
+  "status": "current",
+  "command": "deliver",
+  "type": "sequence",
+  "input": "/home/carlosj/harness-engineer/.archify/sequence-phantom-harness-20261105-110625/candidate.json",
+  "output": "/home/carlosj/harness-engineer/.archify/sequence-phantom-harness-20261105-110625/harness.html",
+  "specification": {
+    "sha256": "d1ac4d6c1b6cc3186b9b694e4f5c6efebd31e2fb4e49bbada749a76409631630",
+    "bytes": 6137
+  },
+  "artifact": {
+    "sha256": "98e9844936798ed65e295ec47fd3483c3b401e88d5938e4cb57b292d1ea46228",
+    "bytes": 850946
+  }
+}
