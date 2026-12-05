@@ -1,10 +1,9 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { stopProcess } from './managed-process.mjs';
+import { stopProcess, spawnOwned } from './managed-process.mjs';
 
 export function claudeModel(value) {
   if (typeof value !== 'string' || !value.startsWith('claude-code/')) return null;
@@ -64,7 +63,7 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
       preparing = tracker.prepare({ kind: 'engine', command, args, cwd: root, env: childEnv, input, signal: stopSignal });
       try { managed = await preparing; } finally { preparing = undefined; }
     }
-    const child = managed?.child ?? spawn(command, args, { cwd: root, env: childEnv, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = managed?.child ?? spawnOwned('engine', command, args, { cwd: root, env: childEnv, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
     pid = child.pid;
     let processError, killTimer, stdout = '';
     child.once('error', error => { processError = error; });

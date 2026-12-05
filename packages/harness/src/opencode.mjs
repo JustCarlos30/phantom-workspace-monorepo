@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
@@ -6,6 +5,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { stopProcess } from './checks.mjs';
+import { spawnOwned } from './managed-process.mjs';
 
 const guardFile = fileURLToPath(new URL('../integrations/opencode/guard.mjs', import.meta.url));
 
@@ -70,7 +70,7 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
   let managed;
   try { if (tracker) managed = await tracker.prepare({ kind: 'engine', command: binary, args, cwd: root, env: childEnv, signal }); }
   catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }
-  const child = managed?.child ?? spawn(binary, args, { cwd: root, env: childEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = managed?.child ?? spawnOwned('engine', binary, args, { cwd: root, env: childEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '', stderr = '', closed = false;
   const exited = managed ? managed.closed.then(result => { closed = true; return result; }) : new Promise(resolve => child.once('close', () => { closed = true; resolve(); }));
   child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-20000); });

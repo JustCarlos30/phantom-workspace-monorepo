@@ -2,24 +2,35 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { processStatus, groupMembers } from './process-identity.mjs';
+import { scopeSupport, scopeLimits, scopeFor, scopeCommand, scopeMembers, signalScope, resolveExecutable, ownerMarker } from './process-scope.mjs';
 
 const guardianFile = fileURLToPath(new URL('../integrations/process/guardian.mjs', import.meta.url));
 
 export function stopProcess(child, signal = 'SIGTERM') {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+  // SIGKILL al grupo no alcanza lo que escapó con setsid; el scope sí. Con TERM el guardián señala el scope por su cuenta.
+  if (child.phantomScope && (signal === 'SIGKILL' || !child.phantomManaged)) signalScope(child.phantomScope, signal);
   if (child.phantomManaged && child.connected && signal === 'SIGTERM') {
     child.send({ type: 'stop' }, error => { if (error && child.exitCode === null && child.signalCode === null) try { process.kill(-child.pid, signal); } catch (e) { if (e.code !== 'ESRCH') throw e; } });
   } else try { process.kill(-child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
 }
 
-export function processTracker(store, runId, directory) {
+// Directorio de datos de la instancia dueña; un store en memoria nunca coincide con otra instancia.
+export const instanceDirectory = store => store.file && store.file !== ':memory:' ? path.dirname(path.resolve(store.file)) : `memory-${process.pid}`;
+
+// cgroups: { probe, limits: { [kind]: { memoryMax, cpuWeight } } } permite inyectar el sondeo y los topes.
+export function processTracker(store, runId, directory, { cgroups = {} } = {}) {
   return { async prepare({ kind, command, args = [], cwd, env = process.env, input, signal }) {
     signal?.throwIfAborted();
+    const support = scopeSupport({ env, probe: cgroups.probe }), limits = support.available ? scopeLimits(kind, { env, limits: cgroups.limits?.[kind] }) : null;
     const journals = path.join(directory, 'processes'); await mkdir(journals, { recursive: true, mode: 0o700 });
-    const record = store.reserveProcess(runId, kind, journals);
-    const child = spawn(process.execPath, [guardianFile], { cwd, env, detached: true, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe', 'ipc'] });
-    child.phantomManaged = true;
+    const record = store.reserveProcess(runId, kind, journals), dataDir = instanceDirectory(store);
+    const scope = support.available ? scopeFor({ kind, processId: record.id, runId, dataDir, limits, support }) : null;
+    const owned = { ...env, PHANTOM_OWNER: ownerMarker(dataDir, runId, record.id), ...(scope ? { PHANTOM_SCOPE: scope.unit } : {}) };
+    const child = spawn(process.execPath, [guardianFile], { cwd, env: owned, detached: true, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe', 'ipc'] });
+    child.phantomManaged = true; child.phantomScope = scope?.unit;
     let receipt, trackingError, authorized = false;
     const failure = new AbortController();
     child.once('exit', async () => {
@@ -49,7 +60,7 @@ export function processTracker(store, runId, directory) {
         };
         const fail = error => end(error), exited = () => end(new Error('El guardián terminó antes de habilitar el comando'));
         child.on('message', ready); child.once('error', fail); child.once('close', exited);
-        child.send({ type: 'prepare', ...record, command, args, cwd }, error => { if (error) end(error); });
+        child.send({ type: 'prepare', ...record, command, args, cwd, scope, scopeReason: support.reason ?? null }, error => { if (error) end(error); });
       });
       signal?.throwIfAborted();
     } catch (error) { stopProcess(child); await closed; throw error; }
@@ -78,7 +89,8 @@ export async function inspectManaged(record) {
   if (status.status === 'alive') return { quiet: false, reason: 'El guardián todavía está activo', receipt };
   if (status.status === 'reused' || status.reason?.includes('Arranque anterior')) return { quiet: true, receipt, identityStatus: status.status };
   try {
-    const members = groupMembers(identity);
+    const members = groupMembers(identity), scoped = scopeMembers(receipt?.scope);
+    if (scoped.length) return { quiet: false, reason: `El scope ${receipt.scope.unit} conserva procesos`, members, scoped, receipt, identityStatus: status.status };
     return { quiet: members.length === 0, members, receipt, identityStatus: status.status };
   } catch (error) { return { quiet: false, reason: `No se pudo inspeccionar el grupo: ${error.message}`, receipt }; }
 }
@@ -91,4 +103,14 @@ export async function trackedCommand(tracker, { command, args, cwd, env, input, 
   const timeout = setTimeout(() => { exceeded = true; stopProcess(child); }, timeoutMs);
   try { managed.start(); const result = await managed.closed; if (result.code !== 0 || result.signal || result.error || exceeded || signal?.aborted) throw new Error(result.error || stderr || 'Comando interrumpido'); return stdout; }
   finally { clearTimeout(timeout); stopProcess(child); await managed.closed; }
+}
+
+// Lanzamiento sin guardián (sin store ni intento): mismo scope y tope cuando hay systemd, spawn normal si no.
+export function spawnOwned(kind, command, args, options = {}) {
+  const env = options.env ?? process.env, support = scopeSupport({ env });
+  if (!support.available || !resolveExecutable(command, { env, cwd: options.cwd })) return spawn(command, args, options);
+  const scope = scopeFor({ kind, processId: randomUUID(), limits: scopeLimits(kind, { env }), support }), launch = scopeCommand(scope, command, args);
+  const child = spawn(launch.command, launch.args, { ...options, env: { ...env, PHANTOM_SCOPE: scope.unit } });
+  child.phantomScope = scope.unit;
+  return child;
 }

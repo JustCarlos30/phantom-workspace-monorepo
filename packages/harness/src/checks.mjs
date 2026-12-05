@@ -1,11 +1,10 @@
-import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { boundedPath } from './workspace.mjs';
 import { checkedArgv, isNodeTest, testEvidence } from './test-report.mjs';
-import { stopProcess } from './managed-process.mjs';
+import { stopProcess, spawnOwned } from './managed-process.mjs';
 import { reduceNodeTestArgv } from './affected-tests.mjs';
 
 export { stopProcess };
@@ -233,7 +232,7 @@ export async function check(root, spec, signal, tracker) {
   }
   return new Promise(resolve => {
     if (signal?.aborted && !managed) return resolve({ name: spec.name, passed: false, outcome: 'cancelled', error: 'cancelled', durationMs: 0 });
-    const child = managed?.child ?? spawn(argv[0], argv.slice(1), { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
+    const child = managed?.child ?? spawnOwned('check', argv[0], argv.slice(1), { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
     let stdout = '', stderr = '', error = null, killTimer;
     const limit = 1024 * 1024;
     const cancel = reason => { error = reason; stopProcess(child); killTimer ??= setTimeout(() => stopProcess(child, 'SIGKILL'), 1000); };
