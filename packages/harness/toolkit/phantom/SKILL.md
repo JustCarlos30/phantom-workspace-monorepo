@@ -5,8 +5,12 @@ description: Use when the user wants Phantom tasks/cards, project decisions, on-
 
 # Phantom toolkit
 
-Use the MCP server named `phantom`. Client prefixes vary; its tools are
-`context`, `source`, `skills_resolve`, `skills_load`, `skills_resource`, `tasks`.
+Use the MCP server named `phantom`. Client prefixes vary. Read tools:
+`context`, `source`, `skills_resolve`, `skills_load`, `skills_resource`, `tasks`,
+`memory_query`. Explicit operator writes, only when authorized:
+`memory_add`/`memory_edit`/`memory_retire` (Knowledge, with expected revision) and
+`conventions_register`/`conventions_integrate`; read conventions with
+`conventions_query` (only `adopted` decisions are effective).
 
 ## Context when needed
 

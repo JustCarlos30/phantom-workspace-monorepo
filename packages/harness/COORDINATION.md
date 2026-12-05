@@ -99,10 +99,15 @@ Cada campo `model`/`variant` declarado en el contrato gana sobre los flags de CL
 6. **Integración.** Los archivos atribuibles se combinan en el worktree privado.
    Pasar checks individuales no completa la card: los checks del padre deben
    pasar sobre el conjunto.
+   Los checks de los hijos con `affected: true` corren solo los tests afectados
+   por su alcance. Los del padre ignoran `affected` y corren completos, así que
+   la base y el conjunto se miden con la misma suite.
 7. **Publicación y cierre.** Se exige que la base original siga intacta; se
    registra la intención antes de publicar cada archivo. Se comprueba de nuevo
-   el conjunto en el workspace principal y se vincula el cierre a su snapshot
-   final y a las entregas de todos los hijos.
+   el conjunto en el workspace principal, salvo que el contenido publicado y la
+   huella de dependencias coincidan con la integración: entonces se reutilizan
+   sus resultados y la suite no corre otra vez. El cierre se vincula a su
+   snapshot final y a las entregas de todos los hijos.
 
 Los worktrees reproducen archivos Git y nuevos no ignorados. Los archivos
 ignorados, como secretos de entorno, no se copian; `node_modules` es la excepción
@@ -237,8 +242,7 @@ instala nada ni da al agente un shell para hacerlo.
   `ready` o `blocked`; solo crece, deja historial con consumo observado y no borra
   runs ni evidencias. Los contadores son por intento: cada `run` empieza en 0 y
   no existe un tope acumulado entre intentos. Reintentar tras ampliar reutiliza las
-  entregas aceptadas (véase [Reintentos y fallos locales](#reintentos-y-fallos-locales));
-  el contexto compartido entre hijos sigue sin existir.
+  entregas aceptadas (véase [Reintentos y fallos locales](#reintentos-y-fallos-locales)).
 - Las reparaciones se declaran por hijo. El padre utiliza `maxRepairs: 0`; una
   integración fallida se conserva para revisar el contrato o preparar otro
   intento. Los turnos de reparación de hijos también consumen el presupuesto total.
@@ -345,7 +349,7 @@ reproducen aquí.
 
 El judge es opcional y se admite en cards coordinadas con plan y en tareas `direct`.
 
-La política del proyecto puede hacerlo obligatorio mediante `phantom.policy.json` en la raíz, con formato `{"judgeRequired":["src", "bin/phantom.mjs"]}`. Solo admite esa clave y rutas relativas únicas de archivos o directorios: `[]` no exige judge y `["."]` lo exige para todo el proyecto. Se comprueba al crear el contrato y de nuevo al ejecutar; los hijos de una card quedan cubiertos por el judge del padre. Sin archivo no hay rutas obligatorias; un archivo inválido bloquea. `phantom.policy.json` está protegido del scope en cualquier nivel: ningún ejecutor puede editarlo, lo cambia una persona.
+La política del proyecto puede hacerlo obligatorio mediante `phantom.policy.json` en la raíz, con formato `{"judgeRequired":["src", "bin/phantom.mjs"]}`. `judgeRequired` admite rutas relativas únicas de archivos o directorios: `[]` no exige judge y `["."]` lo exige para todo el proyecto. El archivo admite además `engines` y `live` (rutas y checks del carril live, y `lowRisk`; véase [RISK_LANES.md](RISK_LANES.md)); cualquier otra clave se rechaza. Se comprueba al crear el contrato y de nuevo al ejecutar; los hijos de una card quedan cubiertos por el judge del padre. Sin archivo no hay rutas obligatorias; un archivo inválido bloquea. `phantom.policy.json` está protegido del scope en cualquier nivel: ningún ejecutor puede editarlo, lo cambia una persona.
 En `direct` no se combina con `git`. Se activa
 con el campo `judge` del contrato completo o con cualquiera de las opciones
 `--judge`, `--require` o `--judge-model` de `card`. `--require` es repetible y
@@ -388,7 +392,10 @@ independiente.
 
 En tareas `direct` se juzgan el objetivo (`goal`) y cada requisito (`req:N`)
 sobre el workspace de la tarea, después de pasar los checks y antes de cerrar.
-Un veredicto distinto de `met` bloquea la tarea sin reparación.
+Si el parche toca tests se juzga también su calidad (ítem `tests`). Un veredicto
+distinto de `met` abre una ronda de reparación mientras queden `maxRepairs`; un
+veredicto inválido se reintenta una vez. En cards coordinadas no hay ítem `tests`,
+reparación ni reintento: el padre usa `maxRepairs: 0`.
 
 Cada ítem recibe `met`, `unmet` o `unverifiable`, con evidencia. Cualquier ítem
 distinto de `met` bloquea la card sin publicar (`judge_rejected`). También
@@ -398,8 +405,9 @@ bloquean un veredicto inválido (`judge_invalid_verdict`), un fallo del judge
 `judge-prompt.txt` y `judge-response.txt`, y en los eventos `judge.started` y
 `judge.verdict`.
 
-`verify` (recuperación) no llama al modelo: exige un veredicto previo vigente
-para el mismo snapshot; si falta, bloquea con `judge_required`. El judge
+`verify` (recuperación) no llama al ejecutor. Reutiliza un veredicto aprobado
+vigente para el mismo snapshot; si falta, bloquea con `judge_required`, salvo con
+`verify ID --judge [--model P/M]`, que invoca solo al judge (véase [RECOVERY.md](RECOVERY.md)). El judge
 complementa a los checks, no los sustituye. Su veredicto es un juicio del modelo,
 no una prueba.
 
@@ -438,8 +446,10 @@ publicar parte del cambio, la card queda bloqueada y registra los efectos
 observados; no hace un rollback que pueda sobrescribir cambios ajenos. Examina
 la evidencia y prepara un contrato actualizado antes de repetir efectos.
 
-Desde 0.5, los guardianes detienen sus grupos si se pierde el controlador y
-`recover` reconcilia la card y sus hijos. `verify` puede cerrar un conjunto ya
+Los guardianes detienen sus grupos si se pierde el controlador y `recover`
+reconcilia la card y sus hijos. Con systemd, cada motor y check corre además en un
+scope con topes de memoria y CPU; `run`, `verify` y `live` barren antes los procesos
+huérfanos de la instancia, y `phantom processes-sweep` lo hace a demanda. `verify` puede cerrar un conjunto ya
 publicado si todas las entregas completas siguen vigentes. La publicación de
 hijos incompletos y la reanudación del modelo no se automatizan; el supervisor
 continuo sigue pendiente. Véase [RECOVERY.md](RECOVERY.md).
@@ -457,19 +467,11 @@ La demo prepara un repositorio de ensayo y conserva un `summary.json` con ambos
 intentos, checks y consumo. Es un piloto del mecanismo, no un benchmark de ahorro
 frente a un ejecutor único ni prueba de recuperación tras un crash.
 
-### Evidencia del 2026-11-10
+### Evidencia
 
-- Suite completa: **94 pruebas del núcleo y 29 de integración** pasadas, sin
-  omisiones. La cobertura propia de coordinación incluye 22 pruebas de control
-  y 6 con OpenCode real/proveedor local.
-- Piloto con Astra `medium`: dos hijos en paralelo, 19,70 s hasta el desenlace,
-  6 turnos y 4 herramientas; 19 672 tokens reportados, incluida caché. Cada hijo
-  pasó sus dos tests, y el conjunto pasó sus dos tests tanto aislado como publicado.
-  HEAD, índice y trabajo previo se conservaron; cero reparaciones.
-- Recibos: `.phantom/coordination-XDtuN5/summary.json` y `audit.json`. El piloto
-  precede a las comprobaciones finales de base asignada/publicación; la auditoría
-  posterior confirmó esas relaciones y volvió a comprobar el resultado actual.
-  Las guardas nuevas pasaron además las suites completas.
+El 2026-11-10 un piloto con dos hijos API/cliente en paralelo pasó sus checks
+individuales y conjuntos, aislado y publicado, conservando HEAD, índice y trabajo
+previo. Sus recibos no se conservan en este repositorio.
 
 La comparación con un único ejecutor y la adopción en un proyecto real más
 amplio siguen pendientes; estos datos no establecen ahorro de tokens o latencia.

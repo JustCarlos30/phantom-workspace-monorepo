@@ -1,7 +1,10 @@
 # Phantom — memoria de decisiones
 
 Actualizado: 2026-11-10 (recibos locales); podado el 2026-12-05 (se quitaron consultas previas ya superadas). Alcance: memoria local del proyecto, consultable al retomar el trabajo.
-Estado: prototipo 0.5 con recuperación explícita, guardianes de procesos y referencias verificadas de contexto, además de toolkit portable, memoria, índice y coordinación. Phantom 0.5.0 instalado para el usuario local en OpenCode, Codex y Claude Code, con almacén compartido. Ejecución controlada sobre OpenCode 1.19.0. Reanudación automática de sesiones/integraciones incompletas, supervisor continuo, Cartographer autónomo y sincronización visual pendientes.
+
+> **Registro histórico.** Las secciones fechadas describen decisiones y mediciones en su momento; no se reescriben al cambiar el código. Para el comportamiento vigente, consulta README, SKILLS, CONVENTIONS, COORDINATION y RECOVERY. Los recibos `.phantom/…` citados se generaron en el checkout independiente `harness_engineer`, anterior al monorepo, y no están en este `.phantom/`.
+
+Estado (2026-12-05): Phantom 0.6.0 con recuperación explícita, guardianes de procesos y referencias verificadas de contexto, además de toolkit portable, memoria, índice, convenciones y coordinación. Ejecución controlada sobre OpenCode o Claude Code (modelos `claude-code/<modelo>`). El MCP del toolkit se sirve por stdio por sesión o como un único servidor HTTP compartido por instancia (Claude Code y OpenCode; Codex sigue en stdio). Reanudación automática de sesiones de modelo, supervisor continuo y Cartographer autónomo siguen pendientes.
 
 ## Objetivo y contexto
 
@@ -9,7 +12,7 @@ Phantom es el nombre del harness propuesto. Debe transformar una intención en t
 
 El usuario reportó que Nahual imponía demasiada planificación, confundía debate con ejecución y dejaba cards abiertas. También reportó problemas recurrentes de convenciones y contexto excesivo. Las causas y efectos económicos concretos siguen pendientes de verificar con trazas.
 
-El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode sobre Paradev como workstation, aceptó las cuatro etapas y autorizó empezar la implementación. El contrato de trabajo debe ser portable. La primera integración utiliza un servidor OpenCode gestionado por intento y un plugin que consulta el control de Phantom antes de ejecutar herramientas.
+El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode sobre Paradev como workstation (acuerdo de entonces; ahora existe además la app de escritorio Electron en `apps/desktop`), aceptó las cuatro etapas y autorizó empezar la implementación. El contrato de trabajo debe ser portable. La primera integración utiliza un servidor OpenCode gestionado por intento y un plugin que consulta el control de Phantom antes de ejecutar herramientas.
 
 ## Base de implementación — acuerdo del 2026-11-08
 
@@ -25,7 +28,7 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - CLI disponible en `/home/carlosj/.local/bin/phantom`; apunta a la copia independiente `/home/carlosj/.local/lib/node_modules/phantom-harness/bin/phantom.mjs`. Los registros de los tres clientes usan `/usr/bin/node` y esa copia instalada, no el checkout de desarrollo.
 - `phantom install --target all --user --data /home/carlosj/.local/state/phantom` registró MCP y bootstrap en los perfiles habituales. Estado compartido: `/home/carlosj/.local/state/phantom`; ledger: `installations.json`. Las consultas de usuario sobre un proyecto deben indicar su raíz Git absoluta en `workspace`.
 - Se respaldaron las tres configuraciones existentes en `/home/carlosj/.local/state/phantom-install-backup.kGXrvmNF/` (directorio 0700, copias 0600). Una comparación estructural posterior confirmó que se preservaron los datos ajenos a Phantom. El instalador realizó diez cambios; la previsualización posterior devuelve cero cambios.
-- **Comprobación de los perfiles reales:** los tres clientes están `installed:true` y `healthy:true`. Los tres registros MCP responden con seis herramientas y `tasks(runtime)` identifica el mismo almacén y la versión 0.5.0. OpenCode confirmó conexión y descubrimiento de la skill; su catálogo extenso se capturó en un archivo para evitar truncamiento de stdout por pipe.
+- **Comprobación de los perfiles reales:** los tres clientes están `installed:true` y `healthy:true`. Los tres registros MCP responden con seis herramientas (entonces; hoy el toolkit expone 13, al sumar `memory_*` y `conventions_*`) y `tasks(runtime)` identifica el mismo almacén y la versión 0.5.0. OpenCode confirmó conexión y descubrimiento de la skill; su catálogo extenso se capturó en un archivo para evitar truncamiento de stdout por pipe.
 - Codex descubrió la skill y llamó a `tasks(runtime)` desde su app-server con un thread efímero, sin turno de modelo. Claude Code confirmó conexión, cargó `/phantom` y llamó a `tasks(runtime)` mediante un proveedor local determinista: tres respuestas sintéticas, cero solicitudes a un modelo remoto y sin persistir sesión. Los hooks se deshabilitaron solo para esa sonda.
 - `phantom list --json` y `phantom skill-list --global --json` devolvieron listas vacías; el almacén diario empieza sin las tareas, memorias ni skills sintéticas de los benchmarks. Las bases se inicializan por demanda.
 - Uso nativo: `/phantom` en Claude Code, `$phantom` en Codex y skill `phantom` en OpenCode. Es necesario cerrar y reabrir los clientes que ya estaban en ejecución para cargar los nuevos registros.
@@ -104,7 +107,7 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 ### Estado de MCP, AIDX y Cartographer; repo trampa — 2026-11-10
 
 - El usuario preguntó por MCP de memoria, AIDX como autor de skills y Cartographer, y pidió comparar Phantom con hijos contra OpenCode limpio usando herramientas del repo con GPT 6 Sol. Se ejecutó el challenge tras su confirmación «pues rifate».
-- **Estado comprobado:** el MCP portable de `src/toolkit-mcp.mjs` expone contexto, fuentes, skills y tareas; está implementado y probado. `install-status --target all --user` sigue devolviendo `installed:false` para Claude Code, Codex y OpenCode. La configuración efímera de los motores del challenge funciona independientemente de esa instalación global.
+- **Estado comprobado:** el MCP portable de `src/toolkit-mcp.mjs` expone contexto, fuentes, skills y tareas; está implementado y probado. `install-status --target all --user` devolvía entonces `installed:false` para Claude Code, Codex y OpenCode; la instalación de usuario posterior del mismo día (sección «Instalación para el usuario») lo dejó en `installed:true`. La configuración efímera de los motores del challenge funciona independientemente de esa instalación global.
 - **AIDX:** código en `~/Projects/ai-toolkit`; su AGENTS/README describen autoría con `skill-author`, `kit-author`, `tool-author` y `spec-author`, además de empaquetado/distribución. `command -v aidx` no encontró ejecutable en el PATH consultado. Phantom importa archivos mediante `bodyFile` y manifiesto explícito; AIDX no está integrado como generador automático ni se ejecutó para este challenge.
 - **Cartographer:** hay diseño/diagramas, inventario inicial con AGENTS/manifest, índice lexical y recuperación con fuentes. No hay un Cartographer semántico autónomo implementado ni garantía de captar convenciones implícitas. No presentar los diagramas como una capacidad activa.
 - Fixture nueva `evaluations/repo-trap/`: dos módulos de outbox v2; código y tres ejemplos v1 archivados. Trampas funcionales documentadas: IDs opacos, precisión de importes, TTL cero/undefined explícitos, keys del puerto, duplicados, orden JS, expiración en el límite, send antes de ack, aborto antes de confirmar, errores con identidad y ausencia de fallbacks/reintentos. `npm test` tiene un solo smoke; `.repo/active.json` identifica decisión y suite completa.
@@ -133,7 +136,7 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - Se conserva un intento previo del piloto de worktree que agotó bootstrap antes de enviar trabajo al modelo. También hubo timeouts al iniciar varias integraciones en paralelo; la suite vigente pasó en serie. Se añadió contexto de método/ruta a errores HTTP y un límite de bootstrap coordinado con el presupuesto del run. El reintento del piloto fue explícito tras comprobar que no había efectos; no demuestra recuperación automática de crashes.
 - Sobre Cucuy: 205 archivos textuales indexados, 1 exclusión explícita (`.titi/index.db` grande), 0 errores y 1 843 041 bytes leídos. Scan inicial observado ~214 ms y consulta/reconciliación posterior ~71 ms; medidas de un repositorio, no comparación de ahorro. Una cita de `memory_hybrid.go` se leyó con hash confirmado.
 - Evidencia del piloto: `.phantom/memory-pilot-hxjNTG/continuity-report.json`, `summary.json`, `worktree-summary.json` (fallo de arranque) y los recibos de `state/artifacts/`. Prueba de índice local: `.phantom/cucuy-context/knowledge.sqlite`. Ejemplos y comandos en [README](README.md), `examples/memory-decision.json`, `scripts/memory-pilot.mjs` y `scripts/worktree-memory-pilot.mjs`.
-- Límites: escritura explícita de recuerdos, recuperación lexical, sin captura/promoción automática de conversaciones. La recuperación de procesos interrumpidos y la coordinación siguen pendientes. Falta contrastar ahorro total contra un buen handoff y lecturas dirigidas en continuaciones reales equivalentes.
+- Límites: escritura explícita de recuerdos, recuperación lexical, sin captura/promoción automática de conversaciones. La recuperación de procesos interrumpidos y la coordinación seguían pendientes entonces; hoy están implementadas (RECOVERY.md, COORDINATION.md). Falta contrastar ahorro total contra un buen handoff y lecturas dirigidas en continuaciones reales equivalentes.
 
 ### Implementación y verificación del prototipo 0.1
 
@@ -142,7 +145,7 @@ El usuario eligió definir primero el diseño. El 2026-11-08 confirmó OpenCode 
 - El controlador valida sesión, alcance y límites antes de efectos; registra acciones, respuestas y consumo. Las comprobaciones del contrato se ejecutan fuera del modelo. El cierre exige evidencia positiva sobre un snapshot vigente. Se conserva el parche relativo a la base inicial y evidencia separada por reparación.
 - `npm test`: **9 pruebas pasadas**. `npm run test:opencode`: **6 pruebas pasadas**, con el binario OpenCode 1.19.0 y un proveedor local determinista. Cubren cambio aceptado, verificación fallida, escritura fuera de alcance, conversación, reparación acotada y cancelación después de un efecto. No evalúan razonamiento de un modelo comercial ni gasto API real.
 - `npm run demo`: ejecución completada. Tarea `task_bf91dbaa-4304-48a6-8f75-f1bbe741152c`, intento `run_a71a6f11-7e93-4e99-83f1-6b78707d16fb`. Estado y evidencia en `.phantom/demo-NtDOxs/state/`; parche en `artifacts/run_a71a6f11-7e93-4e99-83f1-6b78707d16fb/revision-0/task.patch`, relativo a ese directorio de estado.
-- Entorno observado: Node 26.11.1, OpenCode 1.19.0 y lanzador Paradev en `~/Carlos_World/paradev/abrir-paradev.sh`, apuntando a `Paradev-2.0.6-x86_64.AppImage`. Se verificó el flujo por CLI; no la presentación o sincronización dentro de la aplicación gráfica.
+- Entorno observado: Node 26.11.1, OpenCode 1.19.0 y Paradev 2.0.6 (AppImage). Se verificó el flujo por CLI; no la presentación o sincronización dentro de la aplicación gráfica.
 - La intención se selecciona explícitamente con el comando. Router conversacional automático, memoria durable con promoción de normas, recuperación tras cierre inesperado, delegación y supervisor siguen pendientes. Cancelación controlada y persistencia no acreditan recuperación automática.
 
 ### Piloto complejo supervisado — 2026-11-08
@@ -245,10 +248,11 @@ Los estudios consultados orientan hipótesis de diseño; no demuestran ahorro ni
 
 ## Decisiones pendientes y siguiente paso
 
-- Probar el flujo en un workspace real de Paradev; definir la sincronización visual de cards y estados.
+- Hechos desde la redacción original: recuperación explícita tras interrupciones (`recovery-status`, `recover`, `verify`; ver RECOVERY.md) y coordinación de un nivel con contratos (ver COORDINATION.md).
+- Probar el flujo en un proyecto real del usuario; definir la sincronización visual de cards y estados (la superficie candidata es ahora la app de escritorio de `apps/desktop`, además de Paradev).
 - Proveedores/modelos, modalidad de acceso y presupuestos concretos.
 - Repositorio piloto, criterios de aceptación y políticas específicas.
-- Ampliar la evaluación a tareas reales, cerrar recuperación tras interrupciones y medir cuándo la coordinación aporta valor frente a un ejecutor único; después abordar el supervisor de fase 4.
+- Ampliar la evaluación a tareas reales y medir cuándo la coordinación aporta valor frente a un ejecutor único; después abordar el supervisor de fase 4 (sigue pendiente; la recuperación no reanuda sesiones de modelo).
 - Escenarios propuestos y criterios: [PHANTOM_SCENARIOS.md](PHANTOM_SCENARIOS.md).
 - Los escenarios cubren camino feliz, intención ambigua, rotura, cierre de sesión y delegación. Persistencia no implica ejecución en segundo plano; el supervisor sigue pendiente. No repetir efectos inciertos ni aceptar resultados tardíos sin comprobar vigencia.
 - La delegación requiere contratos, control del presupuesto agregado y verificación integrada. El cierre del padre resuelve los hijos activos; un intento agotado puede dejar la tarea bloqueada.

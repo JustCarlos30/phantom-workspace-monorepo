@@ -1,6 +1,6 @@
 # Instalar Phantom en Claude Code, Codex y OpenCode
 
-Phantom 0.5 es un **toolkit portable**: instala un MCP local y un bootstrap
+Phantom 0.6 es un **toolkit portable**: instala un MCP local y un bootstrap
 nativo pequeño en cada cliente. Los tres consultan el mismo almacén de memoria,
 índice, skills y tareas. La ejecución controlada de `phantom do` / `phantom run`
 usa OpenCode o, con un modelo `claude-code/<modelo>`, Claude Code; una edición hecha directamente por Claude Code o Codex sigue los
@@ -14,14 +14,19 @@ La ejecución gestionada y su recuperación requieren Linux con `/proc` e
 identidad de máquina (`/etc/machine-id`) accesibles.
 Validación realizada en Linux; no acredita soporte general de otros sistemas.
 
-Desde la carpeta fuente:
+El paquete vive en `packages/harness` del monorepo y el `package-lock.json` está
+en la raíz. Desde la raíz del monorepo:
 
 ```sh
 npm ci
-npm run package
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./.phantom/packages/phantom-harness-0.6.0.tgz
+npm run package -w phantom-harness
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.6.0.tgz
 "$HOME/.local/bin/phantom" --version
 ```
+
+`npm run package` también se puede lanzar desde `packages/harness`, una vez
+instaladas las dependencias en la raíz; el `.tgz` queda siempre en
+`packages/harness/.phantom/packages/`.
 
 El `.tgz` se puede copiar e instalar en otra máquina con
 `npm install -g --prefix "$HOME/.local" --ignore-scripts RUTA.tgz`.
@@ -31,7 +36,8 @@ evaluaciones y evidencia local. Esta distribución es por archivo local, no una
 publicación en el registro npm.
 
 También puedes configurar clientes directamente desde el checkout usando
-`node bin/phantom.mjs` en lugar de `phantom`. El registro apunta a la instalación
+`node packages/harness/bin/phantom.mjs` (o `npm run phantom --` desde la raíz)
+en lugar de `phantom`. El registro apunta a la instalación
 desde la que se ejecuta el comando.
 
 ## Activar en los clientes
@@ -87,6 +93,47 @@ Las entradas usan rutas absolutas a Node y al CLI para funcionar también desde
 clientes gráficos con otro PATH. Son registros locales: comparte el paquete
 y ejecuta el instalador en cada máquina. Si mueves una instalación gestionada,
 reinstala desde su nueva ubicación; los registros ajenos no se sobrescriben.
+
+### MCP compartido por HTTP
+
+Por defecto (`--transport stdio`) cada sesión de cliente lanza su propio
+`phantom mcp`. Con HTTP, Claude Code y OpenCode se conectan a **un solo servidor
+por instancia** (un directorio `--data`):
+
+```sh
+phantom mcp-service install            # servicio systemd de usuario; o, a mano: phantom mcp --http
+phantom install --target all --user --transport http
+phantom install-status --target all --user
+```
+
+- Solo con `--user`: el token iría en la configuración del proyecto, que suele
+  versionarse. `--project` con HTTP se rechaza.
+- Codex sigue en stdio. Con `--target all` se registra por stdio; `--target codex`
+  con HTTP se rechaza.
+- El servidor escucha solo en loopback (`127.0.0.1`, `::1` o `localhost`), puerto
+  **47817** por defecto (`--port N` en `install`, `mcp --http` y `mcp-service`;
+  debe ser el mismo en los tres).
+- Exige un token Bearer guardado en `<data>/mcp-http.token` (modo 0600). Se crea
+  una sola vez y lo comparten servidor y clientes. `--dry-run` no lo crea.
+- El servidor en marcha anota URL, puerto y PID en `<data>/mcp-http.json`.
+- `install` sin `--transport http` vuelve a registrar stdio.
+
+Qué se escribe, en el mismo archivo de MCP de usuario de la tabla anterior:
+
+| Cliente | Entrada `phantom` |
+|---|---|
+| Claude Code | `{ "type": "http", "url": "http://127.0.0.1:47817/mcp?client=claude", "headers": { "Authorization": "Bearer …" } }` |
+| OpenCode | `{ "type": "remote", "url": "http://127.0.0.1:47817/mcp?client=opencode", "headers": { "Authorization": "Bearer …" }, "enabled": true }` |
+
+`install-status` informa `transport: "http"` y si el servidor responde
+(`server.reachable`); sin servidor activo el cliente no queda healthy.
+
+`phantom mcp-service install|uninstall|status [--port N] [--dry-run]` gestiona
+la unidad `phantom-mcp-<hash>.service` en `~/.config/systemd/user/` (respeta
+`XDG_CONFIG_HOME`). Arranca `phantom --data <data> mcp --http`, con
+`Restart=on-failure` y `MemoryMax=768M`. No toca una unidad que no generó
+Phantom. `status` indica si está instalada, activa y alcanzable. Solo Linux con
+systemd de usuario; en otros sistemas, `phantom mcp --http` a mano.
 
 ## Usarlo
 
@@ -162,7 +209,7 @@ plan, dependencias y límites de esta fase.
 
 ### Desplegar convencions sobre la instalación local existente
 
-Desde el checkout fuente, el paso controlado autorizado es:
+Desde `packages/harness` en el checkout fuente, el paso controlado autorizado es:
 
 ```sh
 node scripts/deploy-conventions.mjs --apply --prefix .local --data .local/state/phantom
@@ -212,9 +259,9 @@ clientes en vivo. El controlador informa el resultado de sus checks.
 ### Actualización general del paquete
 
 ```sh
-# Desde fuentes, usando siempre un prefijo de usuario explícito:
-npm run package
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./.phantom/packages/phantom-harness-0.6.0.tgz
+# Desde la raíz del monorepo, usando siempre un prefijo de usuario explícito:
+npm run package -w phantom-harness
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.6.0.tgz
 "$HOME/.local/bin/phantom" install-status --target all --user --data "$HOME/.local/state/phantom"
 
 # Solo cuando se necesita crear/cambiar registros de los clientes:
@@ -253,6 +300,8 @@ cambios antes de retirar manualmente un lock huérfano.
 
 ## Pruebas de mantenimiento
 
+Desde `packages/harness` (o con `-w phantom-harness` desde la raíz):
+
 ```sh
 npm test
 npm run test:toolkit-clients
@@ -265,9 +314,10 @@ modelo; OpenCode mediante sus comandos reales de MCP y descubrimiento de skills.
 Los tests de empaquetado instalan el `.tgz` en un prefijo temporal y comprueban
 el ejecutable extraído y sus recursos, no un enlace al checkout.
 
-### Validación realizada
+### Validación realizada (histórica)
 
-La versión 0.5.0 se validó el 2026-11-10 con Node 26.11.1, npm 12.2.0,
+Registro de la versión 0.5.0, anterior al monorepo y al transporte HTTP; no se ha
+repetido con 0.6.0. La versión 0.5.0 se validó el 2026-11-10 con Node 26.11.1, npm 12.2.0,
 Claude Code 2.1.319, Codex CLI 0.162.1 y OpenCode 1.19.0. Pasaron **116 pruebas
 del núcleo** y **38 de integración**, sin omisiones en este entorno. Incluyen
 recuperación tras SIGKILL, verificación sin modelo, guardianes de procesos,

@@ -1,10 +1,12 @@
-# Recuperación de ejecuciones — Phantom 0.5
+# Recuperación de ejecuciones — Phantom 0.6
 
 La ejecución gestionada requiere Linux con `/proc`. Cada intento registra la
 identidad de su controlador y sus procesos antes de habilitarlos. Un guardián
 mantiene el grupo de cada motor, check o comando de creación de worktrees; si
-se pierde el controlador, termina ese grupo. La recuperación del registro es
-explícita y conserva los archivos y la evidencia.
+se pierde el controlador, termina ese grupo. Con systemd, cada árbol corre además
+en un scope propio con topes de memoria y CPU, y cada proceso lleva la marca
+`PHANTOM_OWNER`. La recuperación del registro es explícita y conserva los archivos
+y la evidencia.
 
 ## Recorrido
 
@@ -112,6 +114,32 @@ Limitaciones: el gasto de cada intento queda en su run (`usage.history` lo resum
 conserva la labor fallida; lo desconocido es `null`); los límites siguen siendo por
 intento y no hay tope acumulado. No se mide ahorro frente a OpenCode virgen.
 
+## Scopes y barrido de huérfanos
+
+Si hay sesión de usuario de systemd, cada motor, check o creación de worktree corre
+en un scope de `phantom.slice` con `MemoryMax` y `CPUWeight`. Por defecto: checks
+4G y peso 50, motores 3G y peso 100, worktrees 1G y peso 100. `PHANTOM_MEMORY_MAX` y
+`PHANTOM_CPU_WEIGHT` cambian el tope general; `PHANTOM_MEMORY_MAX_CHECK` (o `_ENGINE`,
+`_WORKSPACE`) lo cambian por tipo. `PHANTOM_CGROUPS=0` desactiva los scopes. Sin
+systemd todo sigue igual, solo con grupos de procesos. Un Phantom anidado, por
+ejemplo dentro de un check, se queda en el scope que ya lo contiene.
+
+El scope alcanza lo que escapa del grupo con `setsid`. La marca `PHANTOM_OWNER`
+identifica la instancia, el intento y el proceso dueño de cada proceso.
+
+```sh
+phantom processes-sweep --dry-run   # Qué terminaría, sin tocar nada
+phantom processes-sweep [--json]
+```
+
+El barrido solo toca scopes y procesos con la marca de esta instancia (`--data`)
+cuyo controlador ya no existe, o cuyo intento terminó y registró el proceso como
+cerrado. Usa el mismo criterio de controlador que `recover`. Primero detiene los
+scopes; después manda TERM y luego KILL por PID, siempre con la identidad
+comprobada. `run`, `verify` y `live` barren automáticamente antes de empezar; un
+fallo del barrido solo avisa y nunca bloquea el comando. `PHANTOM_SWEEP=0` lo
+desactiva.
+
 ## Identidad y exclusión
 
 La identidad incluye máquina, arranque, namespace, PID y tiempo de creación.
@@ -144,9 +172,11 @@ identidad/registro de procesos requieren revisión manual. Si se pierde también
 el guardián y quedan procesos vivos, se mantiene el lease; no hay liberación
 forzada basada solo en un número de PID.
 
-Los comandos deben trabajar en primer plano y permanecer en el grupo gestionado.
-Este mecanismo no es un sandbox para comandos que se separen deliberadamente,
-cambien de privilegios o produzcan efectos externos. No demuestra ejecución
+Los comandos deben trabajar en primer plano. Sin systemd, un proceso que salga del
+grupo gestionado queda fuera del guardián; con scopes, el barrido lo alcanza por su
+cgroup o por la marca `PHANTOM_OWNER`. Los contenedores no se cubren: corren bajo
+`dockerd`, fuera del árbol del intento. Este mecanismo no es un sandbox para comandos
+que cambien de privilegios o produzcan efectos externos. No demuestra ejecución
 exactamente una vez ni recupera automáticamente el estado de servicios remotos.
 Tampoco reanuda una sesión de modelo ni implementa el supervisor continuo de fase 4.
 

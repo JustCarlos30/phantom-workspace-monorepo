@@ -59,4 +59,4 @@ Un hallazgo reproducido en laboratorio y un acceso observado en auditoría son e
 
 [RECURSOS.md](RECURSOS.md) reúne los repositorios de metodología, scanners, advisories, exploits y laboratorios. Usa lo que responda a una pregunta concreta. Fija versiones, reglas y plantillas antes de medir resultados; registra fallos de ejecución y pérdida de autenticación como cobertura incompleta.
 
-El [informe de investigación de esta entrega](../../reports/Harnesses%20y%20agentes%20para%20pentesting.md) está en `/home/carlosj/Carlos_World/reports/`. El enlace es relativo a este directorio y puede dejar de resolver al transportar el kit; el informe no es un requisito de ejecución.
+El informe de investigación de esta entrega («Harnesses y agentes para pentesting») está fuera de este repo, en `/home/carlosj/Carlos_World/reports/`. No es un requisito de ejecución.
