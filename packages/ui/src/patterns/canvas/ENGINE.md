@@ -2,7 +2,7 @@
 
 Estado: alpha. Alcance: **comportamiento del canvas** (cámara, entrada, animación, fondo, atención, rendimiento, varios canvas). Los nodos (`TaskNode`) se tratan como contenido; aquí solo se ajusta lo necesario para el nivel de detalle. Datos: **fixtures**, sin gestores ni backend reales.
 
-Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la paleta, el movimiento y la densidad siguen sin decidirse. Todo lo visual del canvas sale de los tokens `--ph-canvas-*` de `canvas.tokens.css` (derivados de `src/foundations/tokens.css`) y se puede sobrescribir desde los controles de la story `Playground`.
+Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la paleta, el movimiento y la densidad siguen sin decidirse. Todo lo visual del canvas sale de los tokens `--ph-canvas-*` del registro (`src/tokens/canvas.ts`, ADR 0011) y se puede sobrescribir desde los controles de la story `Playground`.
 
 ## 1. Cámara
 
@@ -34,8 +34,8 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 - Pan con **inercia** al soltar (velocidad muestreada de los últimos ~80 ms, decaimiento exponencial).
 - Zoom suavizado con amortiguador crítico hacia la cámara objetivo.
 - `flyTo(rect)`: transición de cámara; si el destino está lejos, aleja y luego acerca (estilo van Wijk). Duración desde tokens de motion.
-- Cambio de banda de detalle: fundido de `opacity` corto (token `--ph-canvas-motion-band`).
-- Pulso del estado `running` solo con `transform`/`opacity`; se pausa fuera de pantalla y con `document.hidden`.
+- Cambio de banda de detalle: fundido de `opacity` corto (token `--ph-canvas-motion-band`) en el contenedor de las tareas, **sin remontarlas**: cada banda tiene su nombre de keyframes y cambiar `data-detail` en el plano reinicia la animación.
+- Pulso del estado `running` solo con `transform`/`opacity`; se pausa con `document.hidden` y con movimiento reducido mediante el eje `data-motion="paused"` en la raíz del lienzo (fija `--ph-motion-state`). Ningún estilo del lienzo sobrescribe `animation-play-state` de un componente ajeno (STANDARDS §3); las animaciones infinitas propias (cursor de la terminal, verbo en curso, barrido de carga del navegador) leen `--ph-motion-state`.
 - `prefers-reduced-motion`: cámara instantánea, sin inercia, sin pulso.
 - Solo se animan `transform` y `opacity`. Nunca `top/left/width/height`, nunca CSS `zoom`.
 
@@ -57,10 +57,13 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 
 - **Culling**: solo se montan los nodos que intersectan el viewport + 1 pantalla de margen. Índice espacial por rejilla hash (`spatialIndex.ts`).
 - Aristas en un solo SVG, también recortadas al área visible.
-- Nodos con `contain: layout paint style`.
+- Nodos con `contain: layout paint style` y envueltos en `memo`; los huecos del lienzo (`TaskSlot`, `FreeSlot`) también, y `FreeSlot` solo se repinta si cambia su caja, su banda, `onscreen` o quien lo pinta.
+- Regiones y títulos de columna pasan por el mismo recorte que los nodos; el SVG de aristas y regiones mide solo la parte visible del plano (`viewBox` sobre ese rectángulo), no el plano entero.
+- La cámara se guarda en el store al asentarse (fin de gesto o de animación, `controller.onSettle`) y al desmontar, no en cada fotograma.
 - `will-change: transform` en el plano **solo durante el gesto** (se quita al terminar para que el texto quede nítido).
 - En `far` se pinta una versión mínima del nodo (punto + título + resumen).
-- Sin `setInterval`, sin timers por nodo, sin sombras ni filtros en nodos.
+- Sin `setInterval`, sin timers por nodo, sin blur ni filtros animados en nodos. **Única sombra permitida:** `--ph-shadow-raised` (corta y sin desenfoque grande) en la caja del nodo, porque DESIGN.md la exige para leer la elevación (nodo = `--ph-surface` + `--ph-shadow-raised`), y en los pines de comentario. Lo que va dentro de un nodo (cajones, insignias) se separa con borde u `outline`, no con sombra.
+- Lo que flota sobre el plano en movimiento (indicadores de atención) usa `glassFlat`, sin `backdrop-filter`.
 - Meta: **60 fps** en pan/zoom con 500 nodos; 0 commits de React durante un gesto.
 - `PerfOverlay` (opcional, prop `debug`): FPS, ms/frame, nodos montados/total, commits de React.
 
@@ -77,7 +80,9 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 - `will-change` permanente.
 - Montar todos los canvas a la vez.
 - Timers por nodo, `setInterval`.
-- Sombras, blur o filtros en nodos.
+- Blur o filtros en nodos; sombras distintas de `--ph-shadow-raised` en su caja.
+- `backdrop-filter` en lo que viaja con el plano o flota sobre él mientras se mueve.
+- `key` de banda en un contenedor de nodos (remonta todo lo visible).
 - Capturar teclas globales o el zoom del navegador fuera del canvas.
 - Librerías de pizarra (tldraw, React Flow) en esta etapa.
 
@@ -89,22 +94,22 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 
 Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, trayectoria van Wijk), `engine/useCamera.ts` (controlador con el bucle rAF, inercia, amortiguador y `flyTo`), `engine/useCanvasInput.ts` (listeners nativos sobre el viewport), `engine/spatialIndex.ts`, `engine/canvasStore.ts`, `CanvasBackground`, `AttentionIndicators`, `PerfOverlay`.
 
-- **Suscripción de React.** `useSyncExternalStore` con instantáneas de texto: la banda y la clave del rango de celdas del índice espacial (celdas de 512 px del plano) que cubre el viewport + 1 pantalla. Mismo rango de celdas, mismo conjunto montado: React solo hace commit al cruzar una celda o cambiar de banda. Los indicadores de atención usan otra instantánea (agrupación por borde y tramo, 5 tramos por borde).
+- **Suscripción de React.** `useSyncExternalStore` con instantáneas de texto: la banda y el rectángulo montado, que es el viewport + 1 pantalla ampliado al borde de las celdas de culling. La celda crece con el alejamiento (`cullCell(z)`: 512 px del plano a z ≥ 1, ×2 por cada mitad de escala), así en pantalla mide siempre ~500–1000 px y el pan en far no cruza una celda por fotograma. Misma clave, mismo conjunto montado: React solo hace commit al cruzar una celda o cambiar de banda. Los indicadores de atención usan otra instantánea (agrupación por borde y tramo, 5 tramos por borde), calculada una vez por fotograma y guardada con su clave. Una tercera dice qué nodos libres están en el viewport estricto (`onscreen`).
 - **Layout por banda.** `deriveLayout(tasks, { detail })` calcula el alto de los nodos según el detalle (`nodeHeight(task, detail)`), así que las posiciones cambian al cambiar de banda. El ajuste (`fit`) prueba near → mid → far y se queda con el primer encuadre cuya banda coincide con su layout. `Default` arranca ajustado; con `defaultZoom` arranca en esa escala anclado al origen.
 - **Plano.** Títulos de columna (Lista, En curso, Revisión/Bloqueada, Completada y, si hay, Cancelada) sobre las columnas. Aristas con flecha (`markerUnits = strokeWidth`, escala con `--ph-canvas-edge-width`) que salen y entran a la altura del título.
 - **Far legible.** El nodo far muestra punto, título y resumen con tamaños del plano `--ph-canvas-far-*` (título 28 px, resumen 22 px): el texto queda ≥ micro (11 px) en pantalla hasta z ≈ 0.5. Por debajo es vista de conjunto.
 - **Rutas de scope.** Una línea por archivo; si no cabe, se recorta por `/` desde el principio (`…/canvas/TaskNode.tsx`) y, en último caso, elipsis. La ruta completa queda en `title`.
 - **Fondo.** Dos capas (nivel fino y ×4) con `--m`, `--x`, `--y` escritos por frame; la capa fina se funde entre z·4ᵏ = 1 y 0.25. Se corrige la rejilla v0, cuyo `background-size` de un solo valor dejaba una fila de puntos suelta.
 - **Movimiento.** Duraciones desde tokens (`--ph-canvas-motion-fly`, `-zoom`, `-inertia`, `-band`) multiplicadas por `--ph-canvas-motion-scale` (0 = instantáneo). Se leen con `getComputedStyle` al empezar un gesto, no por frame.
-- **Pulso.** Se pausa con `document.hidden` (variable `--canvas-pulse-state` en la raíz). Fuera de pantalla los nodos se desmontan por culling; dentro del margen de una pantalla siguen montados.
+- **Pulso.** Se pausa con `document.hidden` o movimiento reducido (`data-motion="paused"` en la raíz). Fuera de pantalla los nodos se desmontan por culling; dentro del margen de una pantalla siguen montados, y los nodos libres reciben `onscreen = false` para no pintar lo caro (la terminal de `SessionNode`).
 - **Teclado.** Además de la tabla del §2, con el plano enfocado las flechas mueven 64 px. Los nodos culled no están en el orden de Tab; los indicadores de atención y `flyTo` dan acceso a lo importante fuera de vista. Si el nodo enfocado se desmonta, el foco vuelve al plano.
 - **Varios canvas.** El `Canvas` recibe `store` y usa `workspace.id`; la cámara se guarda en cada frame escrito y se restaura al montar. Para cambiar de repo se remonta con `key` (la story `MultiRepo` usa Tabs con un solo panel montado).
 - **API.** Props nuevas: `defaultCamera`, `background`, `debug`, `reducedMotion`, `store`, `handleRef` (`flyToTask`, `fit`, `getCamera`). Se retiran `zoom`/`onZoomChange` (la cámara ya no es estado de React).
-- **Fixtures.** `generateWorkspace({ seed, count })` (mulberry32) genera tareas con dependencias hacia tareas previas y cards; `repoWorkspaces` son 10 repos generados.
+- **Fixtures** (`__stories__/fixtures.ts`, solo Storybook: ningún archivo de runtime importa de `__stories__/`). `generateWorkspace({ seed, count })` (mulberry32) genera tareas con dependencias hacia tareas previas y cards; `repoWorkspaces` son 10 repos generados.
 
 ## 11. Nodos libres (2026-12-03)
 
-- `Canvas` recibe `nodes` (`CanvasFreeNode`): cada uno trae su caja (`x`, `y`, `width`, `height`), se pinta él mismo con `render(detail)` y puede declarar `attention` para los indicadores del borde. Van a la derecha de las tareas; entran en el culling, en `fit` y en `flyToTask` como cualquier nodo.
+- `Canvas` recibe `nodes` (`CanvasFreeNode`, solo datos): cada uno trae su caja (`x`, `y`, `width`, `height`) y puede declarar `attention` para los indicadores del borde. Los pinta un único `renderNode(id, detail, onscreen)` estable (`useCallback`); `render` por nodo queda `@deprecated` porque un closure por nodo impide memoizar el hueco. Van a la derecha de las tareas; entran en el culling, en `fit` y en `flyToTask` como cualquier nodo.
 - **Caja fija.** A diferencia de `TaskNode`, un nodo libre no cambia de alto con la banda: nada se mueve al cruzar un umbral.
 - **Fuera del fundido de banda.** Se montan en un contenedor sin `key` de banda para conservar su estado (lo que escribes). Mientras hay foco en un campo de dentro, o el nodo declara `hold`, su banda no cambia.
 - **Volar a un nodo libre** lleva a z = 1,25 (banda cercana): es donde se trabaja con él.

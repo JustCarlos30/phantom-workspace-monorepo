@@ -1,0 +1,70 @@
+import { Meta, Title, Primary, Controls, Stories, ArgTypes } from '@storybook/addon-docs/blocks';
+import * as SessionRailStories from './SessionRail.stories';
+
+<Meta of={SessionRailStories} />
+
+<Title />
+
+## Propósito y estado
+
+La barra de la mesa responde **¿quién trabaja y quién me necesita?** Resume lo que pasa en el espacio, de varios repositorios a la vez, con la forma de la barra lateral de Finder.
+
+**Estado:** `alpha` · sustituye a la barra lateral de V3 (retirada)
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Como Finder.** Secciones con título pequeño en gris y su conteo al final (Te necesitan, Trabajando, En reposo, En el mapa), sin iconos en las cabeceras ni líneas entre secciones: las separa el aire. En hover y con foco el conteo cede su sitio al chevron. Es `DisclosureGroup variant="sidebar"` con `meta`.
+- **Espacio interior.** La barra es una caja de nivel panel con `--ph-inset-sidebar`: las filas y su selección no tocan el canto. Filas cómodas (`size="lg"`) y `--ph-gap-group` entre secciones. Tres franjas separadas por `--ph-gap-related`: filtro, secciones y uso.
+- **Filas: marca y título, nada más.** Cada sesión lleva la marca de su agente (Claude, Codex, OpenCode o una terminal) en gris, y su título. El estado va en la marca: una señal amarilla en la esquina si te espera, roja si falló; la marca respira mientras trabaja; en reposo, quieta. Es `RowItem` con `icon` y `status`.
+- **Tarjeta de detalle.** Al dejar el puntero sobre una fila (o al llegar con el teclado) sale, desde el canto de la barra y a la altura de la fila, una tarjeta con lo que la fila calla: estado y su motivo, repositorio y rama, agente, cuánto lleva (o cuánto duró), cuándo cambió y el plan. Tarda lo que un tooltip; recorriendo la lista, la siguiente sale al momento. Se va al salir de la fila, al pulsarla, con Escape o al desplazar. No tiene nada que pulsar: el puntero la atraviesa.
+- **Filtro arriba.** `SearchField variant="fill"`: un relleno suave, no un hueco. Filtra por título, repositorio, agente o estado; las secciones sin coincidencias desaparecen y las demás se abren.
+- **Lo que no cabe.** Cada sección muestra `rowsPerBlock` filas; «Mostrar N más» despliega el resto ahí mismo. Si la lista no cabe, se desplaza y se funde al llegar al pie.
+- **Uso al pie.** Un `Meter` por proveedor conectado; los demás, en una línea en gris.
+- **Acciones por fila.** Salen del registro de comandos (`row-menu`, ADR 0007): abrir, detener o reanudar, renombrar y archivar, según el estado. Con `onSessionAction` las recibe la barra; sin él, dentro de un `CommandProvider` se ejecutan en el registro y solo aparecen las que tienen manejador.
+- **Tarjeta común.** La tarjeta de detalle es `HoverCard`, la misma que usará el dock.
+- **Riel.** `collapsed` (o `defaultCollapsed`) la reduce a un botón por sección; pulsarlo abre la barra con esa sección. Un punto amarillo avisa si alguien te necesita.
+- **Compacta.** Declara `data-density="compact"` (filas de 32 px); pasar otro `data-density` la cambia.
+- **Hoja.** `data-sheet` hace translúcidos el hover, el pulsado y la selección. Ver ADR 0006.
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** la ventana es la mesa (el lienzo a pantalla completa) y hace falta el resumen del espacio.
+- **No usar cuando:** se busca en todo (usar la búsqueda del dock, Ctrl K) o se necesita el detalle de una sesión (usar su panel).
+
+## Anatomía
+
+1. Cabecera: filtro y botón para contraer.
+2. Secciones: título pequeño en gris y conteo al final; el chevron, en hover.
+3. Filas (`RowItem` cómodas): marca del agente con su estado y título; «Más» en hover.
+4. En el mapa: navegadores, notas, editores y terminales sueltas, con su icono.
+5. Pie: uso de cada proveedor.
+6. Tarjeta de detalle: `PopoverPanel` no modal, anclado al canto de la barra.
+
+Las secciones vacías no se pintan. Sin nada que mostrar, una frase dice qué aparecerá ahí; con el filtro, que nada coincide.
+
+## Variantes y estados
+
+`Default` abre lo que te necesita y lo que trabaja; `Selected` marca una sesión; `Empty` cubre el espacio vacío; `Busy`, más de veinte sesiones; `AllOpen`, todas las secciones abiertas; `Detail`, la tarjeta de una fila; `WithActions`, `Filtered` y `Collapsed`; `Matrix`, los tres materiales.
+
+<Stories />
+
+## Accesibilidad
+
+- **Roles:** la barra es un `nav` «Resumen del espacio»; cada sección es una cabecera de nivel 2 con un botón `aria-expanded`; cada lista es un `listbox` de selección única con su nombre.
+- **Teclado:** `Tab` recorre filtro, cabeceras y listas; dentro de una lista, flechas y `Enter`. Al llegar a una fila con el teclado sale su tarjeta; `Escape` la cierra. La barra no captura atajos globales.
+- **Lo que la fila calla:** el nombre accesible de cada fila lleva título, palabra de estado, repositorio, agente, plan, cuánto lleva y cuándo cambió. La tarjeta lo repite a la vista y se oculta al lector de pantalla para no decirlo dos veces. El color solo acompaña en la señal de la marca.
+- **Movimiento:** con movimiento reducido, las secciones abren sin animar la altura y la marca no respira.
+
+## Props
+
+<ArgTypes of={SessionRailStories} />
+
+## Tokens usados
+
+- Medidas: `--ph-width-sidebar`, `--ph-width-rail`, `--ph-inset-sidebar`, `--ph-inset-row`, `--ph-size-row-comfortable`, `--ph-gap-group`, `--ph-gap-related`, `--ph-gap-inline`, `--ph-gap-stack`, `--ph-space-24` (fundido del pie).
+- Tarjeta: `--ph-measure-narrow` (ancho), `--ph-inset-group` (relleno), `--ph-type-control` (título) y la superficie de `PopoverPanel`.
+- Material: `--ph-radius-group` y los del instrumento (`--ph-satin-*`, `--ph-glass-*`); estados con `--ph-sheet-*` y `--ph-state-relief` vía `data-sheet`; puntos planos vía `data-dots`.
+- Texto: `--ph-ink`, `--ph-ink-2`, `--ph-ink-3`, `--ph-type-support`; las cabeceras usan `--ph-type-micro` desde `Disclosure`.

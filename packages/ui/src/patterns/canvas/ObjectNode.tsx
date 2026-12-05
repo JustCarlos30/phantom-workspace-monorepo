@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, memo, type ReactNode, useState } from 'react';
 import { Button as AriaButton, Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -6,12 +6,11 @@ import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { StatusDot } from '../../components/Status/Status';
-import { cx } from '../../components/cx';
-import './canvas.tokens.css';
+import { cx } from '../../internal/cx';
 import { NodeHead, type NodeHeadState } from './NodeHead';
 import { ASKABLE_WORD, liveThreads, threadStage, threadSummary, type AskableKind, type CommentThread, type OwnerView } from './objects';
 import type { CanvasDetail } from './types';
-import styles from './ObjectNode.module.css';
+import * as styles from './ObjectNode.css';
 
 /* ---------- Chip «de <sesión>» ---------- */
 
@@ -262,7 +261,7 @@ export interface ObjectNodeProps extends Omit<ComponentProps<'article'>, 'childr
  *
  * @status alpha
  */
-export function ObjectNode({
+export const ObjectNode = memo(function ObjectNode({
   kind,
   icon,
   title,
@@ -389,7 +388,7 @@ export function ObjectNode({
       ) : null}
     </article>
   );
-}
+});
 
 /** Botón a la escala del plano (mid y far): un `Button` normal no se alcanza a esa distancia. */
 export function PlaneAction({ children, onPress, quiet, label }: { children: ReactNode; onPress?: () => void; quiet?: boolean; label?: string }) {

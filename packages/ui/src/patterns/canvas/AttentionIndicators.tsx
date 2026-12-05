@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
-import { useCallback, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { Button } from '../../components/Button/Button';
 import type { IconName } from '../../components/Icon/icons';
 import { StatusDot } from '../../components/Status/Status';
-import styles from './AttentionIndicators.module.css';
+import { cx } from '../../internal/cx';
+import * as styles from './AttentionIndicators.css';
 import type { Camera, Rect } from './engine/camera';
 import type { CameraController } from './engine/useCamera';
 import type { CanvasStatus } from './types';
@@ -73,6 +74,8 @@ function groupsFor(camera: Camera, width: number, height: number, targets: reado
   return [...groups.values()];
 }
 
+const EMPTY = { key: '', groups: [] as Group[] };
+
 const keyOf = (groups: Group[]) => groups.map((g) => `${g.side}:${g.slot}:${g.ids.join(',')}`).join('|');
 
 function labelOf(group: Group) {
@@ -89,16 +92,18 @@ function labelOf(group: Group) {
  * Estado: alpha.
  */
 export function AttentionIndicators({ controller, targets, onActivate }: AttentionIndicatorsProps) {
-  const compute = useCallback(() => {
-    const { width, height } = controller.size();
-    return groupsFor(controller.get(), width, height, targets);
+  /* La agrupación se calcula una vez por fotograma y se guarda junto a su clave: el render usa la misma. */
+  const snapshot = useMemo(() => {
+    let last: { key: string; groups: Group[] } = { key: '', groups: [] };
+    return () => {
+      const { width, height } = controller.size();
+      const groups = groupsFor(controller.get(), width, height, targets);
+      const key = keyOf(groups);
+      if (key !== last.key) last = { key, groups };
+      return last;
+    };
   }, [controller, targets]);
-  const key = useSyncExternalStore(
-    controller.subscribe,
-    () => keyOf(compute()),
-    () => '',
-  );
-  const groups = key === '' ? [] : compute();
+  const { groups } = useSyncExternalStore(controller.subscribe, snapshot, () => EMPTY);
 
   if (groups.length === 0) return null;
   return (
@@ -109,11 +114,11 @@ export function AttentionIndicators({ controller, targets, onActivate }: Attenti
         return (
           <div
             key={`${group.side}:${group.slot}`}
-            className={`${styles.slot} ${styles[group.side]}`}
+            className={cx(styles.slot, styles[group.side])}
             style={vertical ? { top: along } : { left: along }}
           >
             <Button
-              variant="glass"
+              variant="ghost"
               shape="pill"
               size="sm"
               icon={SIDE_ICON[group.side]}

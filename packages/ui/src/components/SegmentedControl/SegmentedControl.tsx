@@ -1,15 +1,16 @@
-import { useState, type CSSProperties, type Ref } from 'react';
+import { useState, type Ref } from 'react';
+import { assignInlineVars } from '@vanilla-extract/dynamic';
 import {
   ToggleButton as AriaToggleButton,
   ToggleButtonGroup as AriaToggleButtonGroup,
   type ToggleButtonGroupProps as AriaToggleButtonGroupProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
+import { cx } from '../../internal/cx';
 import { Icon } from '../Icon/Icon';
 import type { IconName } from '../Icon/icons';
-import styles from './SegmentedControl.module.css';
+import * as styles from './SegmentedControl.css';
 
-export type SegmentedControlSize = 'sm' | 'md';
+export type SegmentedControlSize = NonNullable<styles.SegmentedControlVariants['size']>;
 
 export interface SegmentedOption<T extends string = string> {
   id: T;
@@ -61,8 +62,8 @@ export function SegmentedControl<T extends string = string>({
   return (
     <AriaToggleButtonGroup
       {...rest}
-      className={cx(styles.root, className)}
-      style={{ '--seg-count': options.length, '--seg-index': Math.max(index, 0) } as CSSProperties}
+      className={cx(styles.root({ size, iconOnly }), className)}
+      style={assignInlineVars({ [styles.count]: String(options.length), [styles.index]: String(Math.max(index, 0)) })}
       data-size={size}
       data-icon-only={iconOnly ? '' : undefined}
       data-empty={index < 0 ? '' : undefined}

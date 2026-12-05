@@ -15,8 +15,8 @@ const barra = {
 
 const acciones = (
   <>
-    <IconButton icon="copy" size="sm" aria-label="Duplicar sesión" />
-    <IconButton icon="more" size="sm" aria-label="Más acciones" />
+    <IconButton icon="copy" size="xs" aria-label="Duplicar sesión" />
+    <IconButton icon="more" size="xs" aria-label="Más acciones" />
   </>
 );
 
@@ -58,16 +58,16 @@ export function RowSpecimen() {
               <Row icon="folder" meta="ayer">worktrees/04711ac8-e278-4640-8a16-9ba9883a1df2/8a588e2d</Row>
             </div>
             <div style={pila}>
-              <span style={etiqueta}>size comfortable</span>
-              <Row size="comfortable" status="working" live meta="12 min">Primitivas de estructura y apoyo</Row>
-              <Row size="comfortable" status="attention" meta="2 min" defaultSelected>Arreglar el arranque en frío</Row>
+              <span style={etiqueta}>size lg</span>
+              <Row size="lg" status="working" live meta="12 min">Primitivas de estructura y apoyo</Row>
+              <Row size="lg" status="attention" meta="2 min" defaultSelected>Arreglar el arranque en frío</Row>
             </div>
             <div style={pila}>
               <span style={etiqueta}>Estado en el icono</span>
-              <Row size="comfortable" icon="claude" status="working" live>Barra lateral con primitivas</Row>
-              <Row size="comfortable" icon="claude" status="attention">Migrar tokens de V3</Row>
-              <Row size="comfortable" icon="codex" status="error" defaultSelected>PTY resize en Wayland</Row>
-              <Row size="comfortable" icon="terminal" status="paused">Servidor de desarrollo</Row>
+              <Row size="lg" icon="claude" status="working" live>Barra lateral con primitivas</Row>
+              <Row size="lg" icon="claude" status="attention">Migrar tokens de V3</Row>
+              <Row size="lg" icon="codex" status="error" defaultSelected>PTY resize en Wayland</Row>
+              <Row size="lg" icon="terminal" status="paused">Servidor de desarrollo</Row>
             </div>
           </Rows>
         </ThemePair>

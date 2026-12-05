@@ -7,10 +7,11 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { ProgressBar } from '../../components/ProgressBar/ProgressBar';
 import { SegmentedControl, type SegmentedOption } from '../../components/SegmentedControl/SegmentedControl';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
+import { usePrefersReducedMotion } from '../../internal/usePrefersReducedMotion';
 import { SESSION_PROVIDER_ICON, SESSION_PROVIDER_LABEL } from '../session/model';
 import { DiffFile, type DiffMode, type LineSelection, type ReviewComment } from './DiffFile';
 import { fileDir, fileName, fileStats, linesLabel, reviewGroups, reviewTotals, riskOf, type Review, type ReviewFile } from './model';
-import styles from './Review.module.css';
+import * as styles from './Review.css';
 
 export type { ReviewComment } from './DiffFile';
 
@@ -47,11 +48,17 @@ const MODES: SegmentedOption<DiffMode>[] = [
 
 type Outcome = { kind: 'sent'; count: number } | { kind: 'queued' } | { kind: 'resolving' };
 
-const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Distancia bajo el borde superior del código a la que un archivo pasa a ser «el que tienes delante». */
+const ACTIVE_LINE = 64;
+/** Cuánto se extiende hacia arriba la raíz del observador del archivo activo: «sin límite», en la práctica. */
+const ABOVE = 1_000_000;
 
-/** Fotogramas del nacimiento: un recorte que va del marco del nodo a la hoja entera. Sin nodo, aparece. */
-function growFrames(sheet: HTMLElement, origin: DOMRect | null | undefined): Keyframe[] {
-  if (!origin || reduced()) return [{ opacity: 0 }, { opacity: 1 }];
+/**
+ * Fotogramas del nacimiento: un recorte que va del marco del nodo a la hoja entera. Sin nodo (o con
+ * movimiento reducido), aparece.
+ */
+function growFrames(sheet: HTMLElement, origin: DOMRect | null | undefined, reduced: boolean): Keyframe[] {
+  if (!origin || reduced) return [{ opacity: 0 }, { opacity: 1 }];
   const to = sheet.getBoundingClientRect();
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const from = parseFloat(getComputedStyle(sheet).getPropertyValue('--ph-radius-panel')) * rem || 0;
@@ -90,6 +97,7 @@ export function ReviewSheet({
   const sheetRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
+  const reduced = usePrefersReducedMotion();
 
   const groups = useMemo(() => reviewGroups(review), [review]);
   const order = useMemo(() => groups.flatMap((group) => group.files), [groups]);
@@ -137,7 +145,7 @@ export function ReviewSheet({
     closing.current = false;
     const sheet = sheetRef.current;
     if (!sheet) return;
-    sheet.animate(growFrames(sheet, origin), { duration: durationOf(sheet, '--ph-duration-float') * 1.6, easing: getComputedStyle(sheet).getPropertyValue('--ph-ease-out').trim() || 'ease-out' });
+    sheet.animate(growFrames(sheet, origin, reduced), { duration: durationOf(sheet, '--ph-duration-float') * 1.6, easing: getComputedStyle(sheet).getPropertyValue('--ph-ease-out').trim() || 'ease-out' });
     /* Abre en el archivo pedido: desplegado y arriba del todo. */
     const target = openAt ? review.files.find((item) => item.path === openAt) : undefined;
     if (target) {
@@ -155,41 +163,64 @@ export function ReviewSheet({
     closing.current = true;
     const duration = sheet ? durationOf(sheet, '--ph-duration-exit') * 1.6 : 0;
     if (!sheet || duration === 0) return onClose();
-    const run = sheet.animate(growFrames(sheet, origin).reverse(), { duration, easing: 'ease-in', fill: 'forwards' });
+    const run = sheet.animate(growFrames(sheet, origin, reduced).reverse(), { duration, easing: 'ease-in', fill: 'forwards' });
     overlayRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' });
     run.finished.then(onClose, onClose);
   };
 
-  /* El archivo que tienes delante se marca en el índice. */
+  /* El archivo que tienes delante se marca en el índice: el último cuyo borde superior ya pasó la línea de
+     ACTIVE_LINE bajo el borde del código (o el primero, si ninguno). Sin trabajo por frame: un
+     IntersectionObserver con el código como raíz y su rectángulo convertido en una franja que acaba en esa
+     línea y se extiende sin límite hacia arriba. Así «interseca» equivale a «su borde ya pasó la línea», y
+     el observador solo avisa cuando un archivo la cruza (también en saltos de scrollIntoView). El margen de
+     abajo depende de la altura del código: se rehace solo cuando esta cambia. */
   useEffect(() => {
     const root = codeRef.current;
     if (!isOpen || !root) return;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const top = root.getBoundingClientRect().top;
+    const sections = [...root.querySelectorAll<HTMLElement>('[data-file]')];
+    const passed = new Set<Element>();
+    const pick = () => {
       let current = order[0]?.id;
-      for (const section of root.querySelectorAll<HTMLElement>('[data-file]')) {
-        if (section.getBoundingClientRect().top - top <= 64) current = section.dataset.file;
+      for (const section of sections) {
+        if (passed.has(section)) current = section.dataset.file;
         else break;
       }
       setActive(current);
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
+    let observer: IntersectionObserver | undefined;
+    let height = -1;
+    const observe = () => {
+      if (root.clientHeight === height) return;
+      height = root.clientHeight;
+      observer?.disconnect();
+      passed.clear();
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) passed.add(entry.target);
+            else passed.delete(entry.target);
+          }
+          pick();
+        },
+        /* +1: el original contaba «a ACTIVE_LINE o menos» como pasado. */
+        { root, rootMargin: `${ABOVE}px 0px ${ACTIVE_LINE + 1 - height}px 0px` },
+      );
+      for (const section of sections) observer.observe(section);
     };
-    root.addEventListener('scroll', onScroll, { passive: true });
-    update();
+    const resize = new ResizeObserver(observe);
+    resize.observe(root);
+    observe();
+    pick();
     return () => {
-      root.removeEventListener('scroll', onScroll);
-      cancelAnimationFrame(frame);
+      resize.disconnect();
+      observer?.disconnect();
     };
   }, [isOpen, order]);
 
   const goTo = (id: string) => {
     setOpenOverride((current) => ({ ...current, [id]: true }));
     requestAnimationFrame(() => {
-      codeRef.current?.querySelector<HTMLElement>(`[data-file="${id}"]`)?.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+      codeRef.current?.querySelector<HTMLElement>(`[data-file="${id}"]`)?.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
     });
   };
 

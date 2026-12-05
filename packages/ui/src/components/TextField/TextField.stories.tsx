@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { ICON_NAMES } from '../Icon/icons';
+import { ICON_NAMES } from '../Icon/iconNames';
 import { TextField } from './TextField';
 
 const SIZES = ['sm', 'md', 'lg'] as const;

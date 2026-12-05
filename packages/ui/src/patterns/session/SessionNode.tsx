@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { type ComponentProps, memo, type ReactNode, useEffect, useState } from 'react';
 import { ListBox as AriaListBox, ListBoxItem as AriaListBoxItem, TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -6,8 +6,8 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { SegmentedControl } from '../../components/SegmentedControl/SegmentedControl';
 import { Titi } from '../../components/Titi/Titi';
-import { cx } from '../../components/cx';
-import '../canvas/canvas.tokens.css';
+import { cx } from '../../internal/cx';
+import { usePrefersReducedMotion } from '../../internal/usePrefersReducedMotion';
 import { VoiceAura } from '../mesa/VoiceAura';
 import { NodeHead } from '../canvas/NodeHead';
 import type { CanvasDetail } from '../canvas/types';
@@ -32,7 +32,7 @@ import {
   type SessionProvider,
   type SessionView,
 } from './model';
-import styles from './SessionNode.module.css';
+import * as styles from './SessionNode.css';
 import {
   changesLine,
   OpenChangesContext,
@@ -73,6 +73,11 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   session: Session;
   /** Banda de zoom del lienzo. */
   detail?: CanvasDetail;
+  /**
+   * Está en el viewport estricto del lienzo (`renderNode` lo recibe). Fuera de vista sigue montado por el
+   * margen de culling, pero no pinta la terminal: es lo más caro del nodo (en la app, xterm). Por defecto `true`.
+   */
+  onscreen?: boolean;
   /** `entering` nace desde el dock; `leaving` se recoge y avisa con `onExited`. */
   presence?: SessionPresence;
   onExited?: () => void;
@@ -296,9 +301,11 @@ function SessionComposer({
 }
 
 /** La vista de terminal: en el lienzo es una foto de las últimas líneas; xterm se monta aquí en la app. */
-function TerminalView({ session, lines }: { session: Session; lines?: number }) {
+function TerminalView({ session, lines, onscreen = true }: { session: Session; lines?: number; onscreen?: boolean }) {
   const terminal = session.terminal;
   const tail = terminal?.tail ?? [];
+  /* Fuera de vista se queda la caja vacía: mismo sitio, nada que pintar. */
+  if (!onscreen) return <div className={styles.terminal} data-keys="terminal" />;
   return (
     <div className={styles.terminal} data-keys="terminal">
       <pre className={styles.screen} tabIndex={lines ? undefined : 0} aria-label={`Terminal de ${session.title}`} data-canvas-scroll="">
@@ -344,9 +351,10 @@ function Welcome({ session, providers, onConfigure }: Pick<SessionNodeProps, 'se
  *
  * @status alpha
  */
-export function SessionNode({
+export const SessionNode = memo(function SessionNode({
   session,
   detail = 'near',
+  onscreen = true,
   presence = 'present',
   onExited,
   selected = false,
@@ -384,9 +392,10 @@ export function SessionNode({
   const fresh = session.messages.length === 0 && !session.terminal && !session.run;
 
   /* Con movimiento reducido no hay animación de salida que avise: se avisa al momento. */
+  const reduced = usePrefersReducedMotion();
   useEffect(() => {
-    if (presence === 'leaving' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) onExited?.();
-  }, [presence, onExited]);
+    if (presence === 'leaving' && reduced) onExited?.();
+  }, [presence, reduced, onExited]);
 
   const label = [session.title, state.word, state.reason, SESSION_PROVIDER_LABEL[session.provider]].filter(Boolean).join(', ');
 
@@ -438,7 +447,7 @@ export function SessionNode({
           </section>
         ) : null}
         {session.view === 'terminal' ? (
-          <TerminalView session={session} lines={7} />
+          <TerminalView session={session} lines={7} onscreen={onscreen} />
         ) : session.run && !state.needsYou ? (
           <section className={styles.nowplan}>
             <p className={styles.label}>Checks</p>
@@ -492,7 +501,7 @@ export function SessionNode({
       <OpenChangesContext.Provider value={onOpenChanges}>
         {tree ?? <SessionProgress session={session} />}
         {session.view === 'terminal' ? (
-          <TerminalView session={session} />
+          <TerminalView session={session} onscreen={onscreen} />
         ) : (
           <SessionThread session={session} empty={fresh ? <Welcome session={session} providers={providers} onConfigure={onConfigure} /> : <p className={styles.dim}>Sin conversación todavía.</p>} />
         )}
@@ -560,4 +569,4 @@ export function SessionNode({
       ) : null}
     </article>
   );
-}
+});

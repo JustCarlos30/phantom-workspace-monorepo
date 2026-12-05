@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Spinner } from '../../components/Spinner/Spinner';
@@ -7,7 +7,7 @@ import { Markdown } from './markdown';
 import { ObjectNode, type ObjectNodeProps, type ThreadHandlers } from './ObjectNode';
 import { ASK_TONE, ASK_WORD, ASKABLE_WORD, noteTasks, noteTitle, type NoteObject } from './objects';
 import type { CanvasDetail } from './types';
-import styles from './NoteNode.module.css';
+import * as styles from './NoteNode.css';
 
 export type NoteAction = 'edit' | 'detach' | 'attach' | 'go-owner' | 'go-about' | 'retry-ask' | 'copy' | 'close' | 'delete';
 
@@ -68,7 +68,7 @@ function menuFor(note: NoteObject): MenuEntry[] {
  *
  * @status alpha
  */
-export function NoteNode({ note, detail = 'near', defaultEditing = false, onChange, onAction, threadHandlers, ...rest }: NoteNodeProps) {
+export const NoteNode = memo(function NoteNode({ note, detail = 'near', defaultEditing = false, onChange, onAction, threadHandlers, ...rest }: NoteNodeProps) {
   const [editing, setEditing] = useState(defaultEditing);
   const [draft, setDraft] = useState(note.markdown);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -177,4 +177,4 @@ export function NoteNode({ note, detail = 'near', defaultEditing = false, onChan
       {body}
     </ObjectNode>
   );
-}
+});

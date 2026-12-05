@@ -19,7 +19,7 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { Meter } from '../../components/ProgressBar/ProgressBar';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
-import { cx } from '../../components/cx';
+import { cx } from '../../internal/cx';
 import { BLOCKER_CATEGORY_LABEL, type RunCheck } from './model';
 import { PreviewRow } from '../canvas/BrowserNode';
 import { PlanTicks } from './SessionParts';
@@ -49,7 +49,7 @@ import {
   type TreeChild,
   type TreePhase,
 } from './tree';
-import styles from './SessionTree.module.css';
+import * as styles from './SessionTree.css';
 
 /* ---------- Verbos de cada rama ---------- */
 

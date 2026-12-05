@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { ICON_NAMES } from '../Icon/icons';
+import { ICON_NAMES } from '../Icon/iconNames';
 import { Disclosure, DisclosureGroup } from './Disclosure';
 
 const meta = {

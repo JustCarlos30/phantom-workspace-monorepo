@@ -1,0 +1,56 @@
+import { Meta, Unstyled } from '@storybook/addon-docs/blocks';
+import { ThemeAxes, ThemeList, ThemePreview } from './ThemeSpecimen';
+
+<Meta title="Foundations/Temas" />
+
+# Temas
+
+**Fuente:** `packages/ui/src/theme/` y `packages/ui/src/tokens/axes.ts` (ADR 0011).
+
+## Regla
+
+El tema es un conjunto de atributos `data-*` sobre un elemento. El CSS hace el resto: cambiar de tema no re-renderiza ningún componente. Claro y oscuro son los esquemas base; un tema personalizado parte de uno y solo cambia valores.
+
+## Pruébalo
+
+El tema se aplica solo a este recuadro, con la misma función que usa la app (`applyTheme`).
+
+<Unstyled>
+  <ThemePreview />
+</Unstyled>
+
+## Temas
+
+<Unstyled>
+  <ThemeList />
+</Unstyled>
+
+## Ejes
+
+Los **de usuario** los guarda `useTheme()`. Los **de composición** los pone un patrón en un ancestro (ADR 0006).
+
+<Unstyled>
+  <ThemeAxes />
+</Unstyled>
+
+## En código
+
+```tsx
+// Antes de montar React (sin destello):
+import { applyStoredTheme } from 'phantom-ui/theme';
+applyStoredTheme();
+
+// En un componente:
+const { theme, scheme, ambient, setTheme } = useTheme();
+setTheme({ theme: 'system', ambient: 'purple', density: 'compact' });
+
+// Un tema propio, en runtime:
+registerTheme(defineTheme({
+  id: 'sepia', label: 'Sepia', base: 'light',
+  overrides: { canvas: 'oklch(0.95 0.02 80)', surface: 'oklch(0.98 0.015 80)' },
+}));
+```
+
+- `theme: 'system'` sigue a `prefers-color-scheme` y cambia en vivo.
+- La elección se guarda en `localStorage` (`phantom.theme`).
+- En Electron, el renderer avisa al main para sincronizar `nativeTheme` y el fondo de la ventana.

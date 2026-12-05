@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react';
 import { Backdrop, Case, Cases, Rows, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
-import { PopoverSurface } from '../Popover/Popover';
-import { Select, SelectList, type SelectOption } from './Select';
+import { PopoverSurface } from '../Popover/Popover.specimen';
+import { Select, type SelectOption } from './Select';
+import { SelectList } from './Select.specimen';
 
 const field: CSSProperties = { width: 'calc(var(--ph-space-48) * 5)' };
 const column: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 'var(--ph-float-offset)', width: 'calc(var(--ph-space-48) * 6)' };

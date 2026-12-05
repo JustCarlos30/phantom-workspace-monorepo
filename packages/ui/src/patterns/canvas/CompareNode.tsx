@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -8,7 +9,7 @@ import { Switch } from '../../components/Switch/Switch';
 import { ObjectNode, OwnerChip, type ObjectNodeProps } from './ObjectNode';
 import { LIVE_VIEW_CAP, liveViews, PREVIEW_WORD, routeOf, type BrowserObject } from './objects';
 import type { CanvasDetail } from './types';
-import styles from './CompareNode.module.css';
+import * as styles from './CompareNode.css';
 
 /** Cuántas vistas caben en la rejilla: «En vivo» más tres sesiones, o cuatro sesiones. */
 export const COMPARE_MAX = 4;
@@ -83,7 +84,7 @@ function Tile({ view, detail, onWake, onRemove, onFocusView }: { view: BrowserOb
  *
  * @status alpha
  */
-export function CompareNode({ views, detail = 'near', synced = true, onSyncedChange, onNavigate, onWake, onRemove, onFocusView, onAction, ...rest }: CompareNodeProps) {
+export const CompareNode = memo(function CompareNode({ views, detail = 'near', synced = true, onSyncedChange, onNavigate, onWake, onRemove, onFocusView, onAction, ...rest }: CompareNodeProps) {
   const shown = [...views].sort((a, b) => Number(b.source === 'live') - Number(a.source === 'live')).slice(0, COMPARE_MAX);
   const route = routeOf(shown[0]?.url ?? '/');
   const { live } = liveViews(shown);
@@ -129,4 +130,4 @@ export function CompareNode({ views, detail = 'near', synced = true, onSyncedCha
       </ol>
     </ObjectNode>
   );
-}
+});

@@ -2,18 +2,22 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Button } from '../components/Button/Button';
 import { Chip } from '../components/Chip/Chip';
-import { Dialog, DialogSurface } from '../components/Dialog/Dialog';
+import { Dialog } from '../components/Dialog/Dialog';
+import { DialogSurface } from '../components/Dialog/Dialog.specimen';
 import { Icon } from '../components/Icon/Icon';
 import { IconButton } from '../components/IconButton/IconButton';
 import { Menu, type MenuEntry } from '../components/Menu/Menu';
-import { Popover, PopoverSurface } from '../components/Popover/Popover';
+import { Popover } from '../components/Popover/Popover';
+import { PopoverSurface } from '../components/Popover/Popover.specimen';
 import { Row, RowItem, RowList } from '../components/Row/Row';
-import { Select, SelectList, type SelectOption } from '../components/Select/Select';
+import { Select, type SelectOption } from '../components/Select/Select';
+import { SelectList } from '../components/Select/Select.specimen';
 import { Status } from '../components/Status/Status';
 import { Surface, type SurfacePlane } from '../components/Surface/Surface';
 import { Switch } from '../components/Switch/Switch';
 import { Toast } from '../components/Toast/Toast';
-import { Tooltip, TooltipBubble } from '../components/Tooltip/Tooltip';
+import { Tooltip } from '../components/Tooltip/Tooltip';
+import { TooltipBubble } from '../components/Tooltip/Tooltip.specimen';
 import { Section, TablaTokens, ThemePair, Uso } from './ColorKit';
 import './elevacion.specimen.css';
 
@@ -276,7 +280,7 @@ function Panel({ floats = false }: { floats?: boolean }) {
         <pre className="elev-code">{'$ npm test\n 42 pruebas, 0 fallos\n$ git push origin feature/vidrio'}</pre>
       </Surface>
       {floats && (
-        <Toast className="elev-toast" tone="success" title="Rama publicada" onClose={noop}>feature/vidrio ya está en origin.</Toast>
+        <Toast className="elev-toast" tone="success" title="Rama publicada" onDismiss={noop}>feature/vidrio ya está en origin.</Toast>
       )}
     </Surface>
   );

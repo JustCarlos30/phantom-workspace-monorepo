@@ -38,7 +38,7 @@ import {
   type StepStatus,
   type ToolPart,
 } from './model';
-import styles from './SessionNode.module.css';
+import * as styles from './SessionNode.css';
 
 /* ---------- Texto ---------- */
 

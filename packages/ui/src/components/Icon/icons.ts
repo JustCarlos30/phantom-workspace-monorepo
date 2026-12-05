@@ -1,70 +1,71 @@
-import {
-  Activity01Icon,
-  Add01Icon,
-  BrowserIcon,
-  CodeIcon,
-  DashboardSpeed01Icon,
-  Layers01Icon,
-  Note01Icon,
-  Image01Icon,
-  Comment01Icon,
-  GridViewIcon,
-  Moon02Icon,
-  Plug01Icon,
-  Alert02Icon,
-  ArrowDown01Icon,
-  ArrowLeft01Icon,
-  ArrowUp01Icon,
-  ArrowUp02Icon,
-  Clock01Icon,
-  InboxIcon,
-  LinkSquare02Icon,
-  MinusSignIcon,
-  RefreshIcon,
-  ViewIcon,
-  Cursor01Icon,
-  HandIcon,
-  HelpCircleIcon,
-  MapsIcon,
-  ArrowRight01Icon,
-  BotIcon,
-  CancelCircleIcon,
-  CheckmarkCircle02Icon,
-  Cancel01Icon,
-  ComputerTerminal01Icon,
-  Copy01Icon,
-  DatabaseIcon,
-  KeyboardIcon,
-  Mic01Icon,
-  PaintBoardIcon,
-  QrCodeIcon,
-  SmartPhone01Icon,
-  Delete02Icon,
-  Download01Icon,
-  File01Icon,
-  Folder01Icon,
-  GitBranchIcon,
-  InformationCircleIcon,
-  LockIcon,
-  MoreHorizontalIcon,
-  Notification01Icon,
-  PauseIcon,
-  PencilEdit01Icon,
-  PlayIcon,
-  Search01Icon,
-  Settings01Icon,
-  SidebarLeftIcon,
-  SparklesIcon,
-  StopIcon,
-  Tick02Icon,
-  UserIcon,
-} from '@hugeicons/core-free-icons';
-import type { IconSvgElement } from '@hugeicons/react';
+// Un import por icono: Vite no pre-empaqueta el barrel entero (12.211 módulos) en dev.
+import Activity01Icon from '@hugeicons/core-free-icons/Activity01Icon';
+import Add01Icon from '@hugeicons/core-free-icons/Add01Icon';
+import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon';
+import ArrowDown01Icon from '@hugeicons/core-free-icons/ArrowDown01Icon';
+import ArrowLeft01Icon from '@hugeicons/core-free-icons/ArrowLeft01Icon';
+import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon';
+import ArrowUp01Icon from '@hugeicons/core-free-icons/ArrowUp01Icon';
+import ArrowUp02Icon from '@hugeicons/core-free-icons/ArrowUp02Icon';
+import BotIcon from '@hugeicons/core-free-icons/BotIcon';
+import BrowserIcon from '@hugeicons/core-free-icons/BrowserIcon';
+import Cancel01Icon from '@hugeicons/core-free-icons/Cancel01Icon';
+import CancelCircleIcon from '@hugeicons/core-free-icons/CancelCircleIcon';
+import CheckmarkCircle02Icon from '@hugeicons/core-free-icons/CheckmarkCircle02Icon';
+import Clock01Icon from '@hugeicons/core-free-icons/Clock01Icon';
+import CodeIcon from '@hugeicons/core-free-icons/CodeIcon';
+import Comment01Icon from '@hugeicons/core-free-icons/Comment01Icon';
+import ComputerTerminal01Icon from '@hugeicons/core-free-icons/ComputerTerminal01Icon';
+import Copy01Icon from '@hugeicons/core-free-icons/Copy01Icon';
+import Cursor01Icon from '@hugeicons/core-free-icons/Cursor01Icon';
+import DashboardSpeed01Icon from '@hugeicons/core-free-icons/DashboardSpeed01Icon';
+import DatabaseIcon from '@hugeicons/core-free-icons/DatabaseIcon';
+import Delete02Icon from '@hugeicons/core-free-icons/Delete02Icon';
+import Download01Icon from '@hugeicons/core-free-icons/Download01Icon';
+import File01Icon from '@hugeicons/core-free-icons/File01Icon';
+import Folder01Icon from '@hugeicons/core-free-icons/Folder01Icon';
+import GitBranchIcon from '@hugeicons/core-free-icons/GitBranchIcon';
+import GridViewIcon from '@hugeicons/core-free-icons/GridViewIcon';
+import HandIcon from '@hugeicons/core-free-icons/HandIcon';
+import HelpCircleIcon from '@hugeicons/core-free-icons/HelpCircleIcon';
+import Image01Icon from '@hugeicons/core-free-icons/Image01Icon';
+import InboxIcon from '@hugeicons/core-free-icons/InboxIcon';
+import InformationCircleIcon from '@hugeicons/core-free-icons/InformationCircleIcon';
+import KeyboardIcon from '@hugeicons/core-free-icons/KeyboardIcon';
+import Layers01Icon from '@hugeicons/core-free-icons/Layers01Icon';
+import LinkSquare02Icon from '@hugeicons/core-free-icons/LinkSquare02Icon';
+import LockIcon from '@hugeicons/core-free-icons/LockIcon';
+import MapsIcon from '@hugeicons/core-free-icons/MapsIcon';
+import Mic01Icon from '@hugeicons/core-free-icons/Mic01Icon';
+import MinusSignIcon from '@hugeicons/core-free-icons/MinusSignIcon';
+import Moon02Icon from '@hugeicons/core-free-icons/Moon02Icon';
+import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon';
+import Note01Icon from '@hugeicons/core-free-icons/Note01Icon';
+import Notification01Icon from '@hugeicons/core-free-icons/Notification01Icon';
+import PaintBoardIcon from '@hugeicons/core-free-icons/PaintBoardIcon';
+import PauseIcon from '@hugeicons/core-free-icons/PauseIcon';
+import PencilEdit01Icon from '@hugeicons/core-free-icons/PencilEdit01Icon';
+import PlayIcon from '@hugeicons/core-free-icons/PlayIcon';
+import Plug01Icon from '@hugeicons/core-free-icons/Plug01Icon';
+import QrCodeIcon from '@hugeicons/core-free-icons/QrCodeIcon';
+import RefreshIcon from '@hugeicons/core-free-icons/RefreshIcon';
+import Search01Icon from '@hugeicons/core-free-icons/Search01Icon';
+import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon';
+import SidebarLeftIcon from '@hugeicons/core-free-icons/SidebarLeftIcon';
+import SmartPhone01Icon from '@hugeicons/core-free-icons/SmartPhone01Icon';
+import SparklesIcon from '@hugeicons/core-free-icons/SparklesIcon';
+import StopIcon from '@hugeicons/core-free-icons/StopIcon';
+import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
+import UserIcon from '@hugeicons/core-free-icons/UserIcon';
+import ViewIcon from '@hugeicons/core-free-icons/ViewIcon';
+
+/** Forma de un icono Hugeicons: lista de elementos SVG con sus atributos. */
+export type IconData = readonly (readonly [string, Readonly<Record<string, string | number>>])[];
 
 /* Marcas de los agentes, de Simple Icons (CC0; las marcas son de sus dueños). Son rellenas, no de trazo:
    se dibujan al 80 % de la caja (OpenCode, más maciza, al 70 %) para que pesen como un icono de trazo 1,5
    y se pintan en el color del texto, nunca en el de la marca. */
-const CLAUDE: IconSvgElement = [
+const CLAUDE: IconData = [
   ['path', {
     key: '0',
     fill: 'currentColor',
@@ -74,7 +75,7 @@ const CLAUDE: IconSvgElement = [
 ];
 
 /** La marca de OpenAI, para Codex. */
-const CODEX: IconSvgElement = [
+const CODEX: IconData = [
   ['path', {
     key: '0',
     fill: 'currentColor',
@@ -83,7 +84,7 @@ const CODEX: IconSvgElement = [
   }],
 ];
 
-const OPENCODE: IconSvgElement = [
+const OPENCODE: IconData = [
   ['path', { key: '0', fill: 'currentColor', transform: 'translate(3.6 3.6) scale(0.7)', d: 'M22 24H2V0h20zM17 4.8H7v14.4h10z' }],
 ];
 
@@ -158,4 +159,3 @@ export type IconName = keyof typeof ICONS;
 /** Iconos rellenos (las marcas): se pintan sin el trazo de 1,5 que llevan los demás. */
 export const FILLED_ICONS: ReadonlySet<IconName> = new Set<IconName>(['claude', 'codex', 'opencode']);
 
-export const ICON_NAMES = Object.keys(ICONS) as IconName[];

@@ -1,8 +1,20 @@
-import { useId, type ReactNode, type Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Checkbox as AriaCheckbox, type CheckboxProps as AriaCheckboxProps } from 'react-aria-components';
-import { cx } from '../cx';
-import { Icon } from '../Icon/Icon';
-import styles from './Checkbox.module.css';
+import { cx } from '../../internal/cx';
+import { iconBox } from '../../internal/iconBox.css';
+import { useLabelledParts } from '../Field/labelling';
+import * as styles from './Checkbox.css';
+
+/**
+ * Trazos de la marca (los de `check` y `minus` del registro de iconos) con su propio grosor: la casilla es
+ * pequeña y la marca necesita más peso que el trazo 1,5 de Icon, sin pisar a Icon desde fuera.
+ */
+const MARK = {
+  check: 'M5 14L8.5 17.5L19 6.5',
+  minus: 'M20 12L4 12',
+} as const;
+
+const markClass = cx(iconBox({ size: 'sm' }), styles.mark);
 
 export interface CheckboxProps extends Omit<AriaCheckboxProps, 'className' | 'style' | 'children'> {
   /** Línea de apoyo bajo la etiqueta. Se anuncia como descripción, no como nombre. */
@@ -20,24 +32,29 @@ export interface CheckboxProps extends Omit<AriaCheckboxProps, 'className' | 'st
  * @status alpha
  */
 export function Checkbox({ description, className, children, ...rest }: CheckboxProps) {
-  const id = useId();
   const hasLabel = children != null;
-  const labelId = hasLabel ? `${id}-label` : undefined;
-  const descriptionId = description != null ? `${id}-description` : undefined;
-  const describedBy = [rest['aria-describedby'], descriptionId].filter(Boolean).join(' ') || undefined;
+  const { labelId, descriptionId, ...aria } = useLabelledParts({
+    hasLabel,
+    hasDescription: description != null,
+    labelledBy: rest['aria-labelledby'],
+    describedBy: rest['aria-describedby'],
+  });
 
   return (
-    <AriaCheckbox
-      {...rest}
-      className={cx(styles.root, className)}
-      aria-labelledby={rest['aria-labelledby'] ?? (descriptionId ? labelId : undefined)}
-      aria-describedby={describedBy}
-    >
+    <AriaCheckbox {...rest} {...aria} className={cx(styles.root, className)}>
       {({ isIndeterminate }) => (
         <>
           <span className={styles.slot}>
             <span className={styles.box}>
-              <Icon name={isIndeterminate ? 'minus' : 'check'} size="sm" className={styles.mark} />
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={markClass}>
+                <path
+                  d={isIndeterminate ? MARK.minus : MARK.check}
+                  stroke="currentColor"
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </span>
           </span>
           {(hasLabel || description != null) && (

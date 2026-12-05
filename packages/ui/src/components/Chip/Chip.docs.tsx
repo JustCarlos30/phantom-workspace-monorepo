@@ -11,7 +11,7 @@ export function ChipSpecimen() {
             <Case name="icon"><Chip icon="branch">feature/canvas</Chip></Case>
             <Case name="status"><Chip status="working">3 sesiones</Chip></Case>
             <Case name="status"><Chip status="attention">Espera respuesta</Chip></Case>
-            <Case name="onRemove"><Chip icon="folder" onRemove={() => {}}>phantom-workspace</Chip></Case>
+            <Case name="onDismiss"><Chip icon="folder" onDismiss={() => {}}>phantom-workspace</Chip></Case>
           </Cases>
         </ThemePair>
       </Section>

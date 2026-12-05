@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { Button } from '../Button/Button';
 import { Backdrop, Section, Specimen, TablaTokens, ThemePair, Uso } from '../docs/Specimen';
 import { IconButton } from '../IconButton/IconButton';
-import { PopoverSurface } from '../Popover/Popover';
+import { PopoverSurface } from '../Popover/Popover.specimen';
 import { Menu, type MenuEntry } from './Menu';
 
 const column: CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 'var(--ph-float-offset)' };

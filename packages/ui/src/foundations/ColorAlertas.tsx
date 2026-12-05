@@ -1,5 +1,6 @@
 import { Button } from '../components/Button/Button';
-import { Dialog, DialogSurface } from '../components/Dialog/Dialog';
+import { Dialog } from '../components/Dialog/Dialog';
+import { DialogSurface } from '../components/Dialog/Dialog.specimen';
 import { Backdrop } from '../components/docs/Specimen';
 import type { IconName } from '../components/Icon/icons';
 import { Notice, type NoticeTone } from '../components/Notice/Notice';

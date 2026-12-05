@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dialog as AriaDialog, Modal, ModalOverlay } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { IconButton } from '../../components/IconButton/IconButton';
-import { downloadTaskHtml } from './exportHtml';
 import { shortId, type TaskRecord } from './model';
 import { TaskDocument } from './TaskDocument';
-import styles from './TaskSheet.module.css';
+import * as styles from './TaskSheet.css';
 
 export interface TaskSheetProps {
   task: TaskRecord;
@@ -13,12 +12,21 @@ export interface TaskSheetProps {
   onClose: () => void;
   /** «Ver los cambios»: abre la hoja de revisión de la sesión dueña. Sin él, no se ofrece. */
   onOpenReview?: () => void;
-  /** «Exportar»: por defecto descarga el `.html` autónomo. */
+  /**
+   * «Exportar»: por defecto descarga el `.html` autónomo, con el tema del ancestro `data-theme` más cercano
+   * al botón (la hoja va en un portal: si ningún ancestro del portal lo fija, manda el de `<html>`).
+   */
   onExport?: (task: TaskRecord) => void;
 }
 
+/** Cuánto dura el «Copiado» antes de volver al icono de copiar. */
+const COPIED_MS = 1600;
+
 function CopyCommand({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Al desmontarse, el temporizador pendiente no debe tocar el estado de un componente que ya no está.
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <IconButton
       icon={copied ? 'check' : 'copy'}
@@ -27,11 +35,37 @@ function CopyCommand({ command }: { command: string }) {
       onPress={() => {
         void navigator.clipboard?.writeText(command).then(() => {
           setCopied(true);
-          setTimeout(() => setCopied(false), 1600);
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => setCopied(false), COPIED_MS);
         });
       }}
     />
   );
+}
+
+/**
+ * Exportar por defecto. `exportHtml` arrastra `react-dom/server`: se carga con `import()` al pulsar, para
+ * que no entre en el bundle de la app. Devuelve la limpieza de la descarga (revoca la URL del blob), que la
+ * hoja ejecuta al desmontarse.
+ */
+function useDefaultExport() {
+  const cleanup = useRef<(() => void) | undefined>(undefined);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      cleanup.current?.();
+      cleanup.current = undefined;
+    };
+  }, []);
+  return (task: TaskRecord, source: Element | null) => {
+    void import('./exportHtml').then(({ downloadTaskHtml }) => {
+      if (!mounted.current) return;
+      cleanup.current?.();
+      cleanup.current = downloadTaskHtml(task, { source });
+    });
+  };
 }
 
 /**
@@ -43,6 +77,7 @@ function CopyCommand({ command }: { command: string }) {
  */
 export function TaskSheet({ task, isOpen, onClose, onOpenReview, onExport }: TaskSheetProps) {
   const titleId = `task-${shortId(task.id)}`;
+  const exportHtml = useDefaultExport();
   return (
     <ModalOverlay
       isOpen={isOpen}
@@ -57,7 +92,7 @@ export function TaskSheet({ task, isOpen, onClose, onOpenReview, onExport }: Tas
           <header className={styles.bar}>
             <span className={styles.bartitle}>{task.kind === 'card' ? 'Ficha de la card' : 'Ficha de la tarea'}</span>
             <div className={styles.tools}>
-              <Button size="sm" variant="ghost" icon="download" onPress={() => (onExport ? onExport(task) : downloadTaskHtml(task))}>
+              <Button size="sm" variant="ghost" icon="download" onPress={(event) => (onExport ? onExport(task) : exportHtml(task, event.target))}>
                 Exportar HTML
               </Button>
               <IconButton icon="x" size="sm" aria-label="Cerrar la ficha (Esc)" onPress={onClose} />

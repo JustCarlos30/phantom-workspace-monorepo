@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
+import { ZOOM_STEP } from './camera';
 import type { CameraController } from './useCamera';
 
 export interface CanvasInputOptions {
@@ -12,7 +13,6 @@ export interface CanvasInputOptions {
 
 const DRAG_THRESHOLD = 3;
 const VELOCITY_WINDOW = 80;
-const ZOOM_STEP = 1.2;
 const KEY_PAN = 64;
 const WHEEL_ZOOM_K = 0.0015;
 

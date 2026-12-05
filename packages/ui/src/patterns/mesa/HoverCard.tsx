@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { PopoverPanel } from '../../components/Popover/Popover';
-import styles from './HoverCard.module.css';
+import * as styles from './HoverCard.css';
 
 /** Espera antes de abrir, la misma que `Tooltip`. */
 const OPEN_DELAY = 600;

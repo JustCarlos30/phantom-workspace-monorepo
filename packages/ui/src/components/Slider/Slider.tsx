@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode, Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
+import { assignInlineVars } from '@vanilla-extract/dynamic';
 import {
   Label,
   Slider as AriaSlider,
@@ -7,8 +8,8 @@ import {
   SliderTrack,
   type SliderProps as AriaSliderProps,
 } from 'react-aria-components';
-import { cx } from '../cx';
-import styles from './Slider.module.css';
+import { cx } from '../../internal/cx';
+import * as styles from './Slider.css';
 
 export interface SliderProps extends Omit<AriaSliderProps<number>, 'className' | 'style' | 'children' | 'orientation'> {
   /** Etiqueta visible. Sin ella, pasa `aria-label`. */
@@ -37,7 +38,7 @@ export function Slider({ label, showValue = true, className, ...rest }: SliderPr
       <SliderTrack className={styles.track}>
         {({ state }) => (
           <>
-            <span className={styles.fill} style={{ '--slider-fill': `${state.getThumbPercent(0) * 100}%` } as CSSProperties} />
+            <span className={styles.fill} style={assignInlineVars({ [styles.fillPercent]: `${state.getThumbPercent(0) * 100}%` })} />
             <SliderThumb className={styles.thumb} />
           </>
         )}

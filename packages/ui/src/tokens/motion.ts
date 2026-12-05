@@ -28,4 +28,5 @@ export const motion = group('motion', 'root', {
   'scale-grab': { value: '1.15' },
   'press-opacity': { value: '1', description: 'Lo que aplica un control al pulsarse; lo cambia data-press en un ancestro.' },
   'press-transform': { value: 'none' },
+  'motion-state': { value: 'running', description: 'animation-play-state de toda animación infinita. El eje `motion` la pausa en un subárbol (lienzo fuera de vista, ventana oculta).' },
 });

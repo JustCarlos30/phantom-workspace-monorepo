@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -9,7 +9,7 @@ import { StatusDot } from '../../components/Status/Status';
 import { CommentPins, ObjectNode, PlaneAction, type ObjectNodeProps, type ObjectStateLine, type ThreadHandlers } from './ObjectNode';
 import { BROWSER_SOURCE_LABEL, hostOf, PREVIEW_TONE, PREVIEW_WORD, routeOf, type BrowserObject, type BrowserPreview } from './objects';
 import type { CanvasDetail } from './types';
-import styles from './BrowserNode.module.css';
+import * as styles from './BrowserNode.css';
 
 export type BrowserAction = 'open-external' | 'copy-url' | 'compare' | 'sleep' | 'wake' | 'go-owner' | 'retry' | 'log' | 'close';
 
@@ -150,7 +150,7 @@ function BrowserBar({ browser, onNavigate, onBack, onForward, onReload, onAction
  *
  * @status alpha
  */
-export function BrowserNode({ browser, detail = 'near', onNavigate, onBack, onForward, onReload, onAction, onPinPick, threadHandlers, activeThread, ...rest }: BrowserNodeProps) {
+export const BrowserNode = memo(function BrowserNode({ browser, detail = 'near', onNavigate, onBack, onForward, onReload, onAction, onPinPick, threadHandlers, activeThread, ...rest }: BrowserNodeProps) {
   const preview = browser.preview;
   const covered = preview && preview.state !== 'ready';
   const asleep = preview?.state === 'asleep';
@@ -205,7 +205,7 @@ export function BrowserNode({ browser, detail = 'near', onNavigate, onBack, onFo
       {page}
     </ObjectNode>
   );
-}
+});
 
 /* ---------- La fila «Vista previa» de la sesión ---------- */
 
