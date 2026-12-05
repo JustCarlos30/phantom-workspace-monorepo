@@ -9,7 +9,7 @@ Toolkit local instalable en **Claude Code, Codex y OpenCode**, con ejecución co
 ```sh
 npm ci
 npm run package
-npm install -g ./.phantom/packages/phantom-harness-0.6.0.tgz
+npm install -g ./.phantom/packages/phantom-harness-0.7.0.tgz
 phantom install --target all --user
 ```
 
