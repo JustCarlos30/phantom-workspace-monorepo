@@ -31,7 +31,7 @@ Pregúntate si descubriste algo sustentado que evite volver a investigar o que c
 - **El usuario decidió algo en la sesión:** `memory_add` con `kind: decision` y `space: project`, con sus palabras.
 - **No:** nada. No guardes logs, resultados de checks ni resúmenes de sesión.
 
-Termina tu respuesta con una línea: `memoria: add <key>`, `memoria: edit <key>` o `memoria: noop (motivo)`.
+Termina tu respuesta con una línea: `memoria: add <key>`, `memoria: edit <key>` o `memoria: noop (motivo)`. Si cambiaste código y no la pones, la compuerta de cierre te la pide una vez.
 
 ## Documentos
 

@@ -9,7 +9,8 @@ import path from 'node:path';
 import { parse as parseJson, parseTree, findNodeAtLocation, modify, applyEdits } from 'jsonc-parser';
 import { httpToken, DEFAULT_HTTP_PORT } from './toolkit-http.mjs';
 
-const ROUTE = '/hooks/memory', EVENT = 'UserPromptSubmit';
+// UserPromptSubmit inyecta la memoria en el primer prompt; Stop es la compuerta de consolidación.
+const ROUTE = '/hooks/memory', EVENTS = ['UserPromptSubmit', 'Stop'];
 const ROUTES = new Set([ROUTE, '/hooks/session-start']);
 // Edición por índice: insertar o borrar solo la entrada propia, sin reescribir sus vecinas.
 const edit = (text, keys, value, extra = {}) => {
@@ -30,42 +31,40 @@ export async function claudeHooks(action, { data, port = DEFAULT_HTTP_PORT, home
   let before = null; try { before = await readFile(file, 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   const parsed = before === null ? {} : parseJson(before, [], { allowTrailingComma: true });
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${file} no es un objeto JSON`);
-  const groups = Array.isArray(parsed.hooks?.[EVENT]) ? parsed.hooks[EVENT] : [];
-  const installed = groups.some(ours);
-  if (action === 'status') return { file, installed };
-  let next = before ?? '{}\n';
-  const arrayNode = text => findNodeAtLocation(parseTree(text), ['hooks', EVENT]);
+  const groupsOf = (text, event) => { const value = parseJson(text, [], { allowTrailingComma: true })?.hooks?.[event]; return Array.isArray(value) ? value : []; };
+  const installedIn = EVENTS.filter(event => groupsOf(before ?? '{}', event).some(ours));
+  if (action === 'status') return { file, installed: installedIn.length === EVENTS.length, events: installedIn };
+  const arrayNode = (text, event) => findNodeAtLocation(parseTree(text), ['hooks', event]);
   // Quita las entradas propias por rango de texto, de atrás hacia adelante; sus vecinas no se tocan.
-  const removeOurs = text => {
+  const removeOurs = (text, event) => {
+    const groups = groupsOf(text, event);
     for (let i = groups.length - 1; i >= 0; i--) {
       if (!ours(groups[i])) continue;
-      const items = arrayNode(text).children, item = items[i], end = item.offset + item.length;
+      const items = arrayNode(text, event).children, item = items[i], end = item.offset + item.length;
       if (i > 0) { const prev = items[i - 1]; text = text.slice(0, prev.offset + prev.length) + text.slice(end); }
       else if (items[1]) text = text.slice(0, item.offset) + text.slice(items[1].offset);
-      else text = edit(text, ['hooks', EVENT], []);
+      else text = edit(text, ['hooks', event], undefined);
     }
     return text;
   };
   // Añade la entrada propia en una línea tras el último elemento, con la sangría de ese elemento.
-  const append = (text, group) => {
-    const node = arrayNode(text), last = node?.children?.at(-1);
-    if (!last) return edit(text, ['hooks', EVENT], [group]);
+  const append = (text, event, group) => {
+    const node = arrayNode(text, event), last = node?.children?.at(-1);
+    if (!last) return edit(text, ['hooks', event], [group]);
     const lineStart = text.lastIndexOf('\n', last.offset) + 1, indent = text.slice(lineStart, last.offset).match(/^\s*/)[0];
     const at = last.offset + last.length, eol = text.includes('\r\n') ? '\r\n' : '\n';
     const sameLine = !text.slice(node.offset, at).includes('\n');
     return text.slice(0, at) + (sameLine ? ', ' : `,${eol}${indent}`) + JSON.stringify(group) + text.slice(at);
   };
+  let next = before ?? '{}\n';
   if (action === 'uninstall') {
-    if (!installed) return { file, changed: false };
-    next = removeOurs(next);
-    if (groups.every(ours)) next = edit(next, ['hooks', EVENT], undefined);
+    if (!installedIn.length) return { file, changed: false };
+    for (const event of EVENTS) next = removeOurs(next, event);
   } else {
     const token = await httpToken(data, { create: !dryRun }) ?? '<token>', group = memoryHookGroup({ port, token });
-    const current = groups.filter(ours);
-    if (current.length === 1 && JSON.stringify(current[0]) === JSON.stringify(group)) return { file, changed: false };
-    next = removeOurs(next);
-    const left = groups.length - current.length;
-    next = left ? append(next, group) : edit(next, ['hooks', EVENT], [group]);
+    const same = EVENTS.every(event => { const own = groupsOf(next, event).filter(ours); return own.length === 1 && JSON.stringify(own[0]) === JSON.stringify(group); });
+    if (same) return { file, changed: false };
+    for (const event of EVENTS) next = append(removeOurs(next, event), event, group);
   }
   if (dryRun) return { file, changed: true, dryRun: true };
   await mkdir(base, { recursive: true });

@@ -32,7 +32,9 @@ test('claude-hooks: instala solo su entrada, es idempotente y desinstalar deja e
   const ours = parsed.hooks.UserPromptSubmit[1].hooks[0];
   assert.equal(ours.url, 'http://127.0.0.1:47999/hooks/memory?client=claude');
   assert.equal(ours.headers.Authorization, `Bearer ${await httpToken(data, { create: false })}`);
-  assert.deepEqual(parsed.hooks.Stop, JSON.parse(ORIGINAL).hooks.Stop);
+  assert.equal(parsed.hooks.Stop.length, 2, 'Stop conserva el ajeno y añade la compuerta');
+  assert.deepEqual(parsed.hooks.Stop[0], JSON.parse(ORIGINAL).hooks.Stop[0]);
+  assert.deepEqual(parsed.hooks.Stop[1].hooks[0], ours);
   assert.equal((await claudeHooks('install', { data, home, env, port: 47999 })).changed, false, 'idempotente');
   assert.equal((await claudeHooks('status', { data, home, env })).installed, true);
   await claudeHooks('uninstall', { data, home, env });
@@ -60,4 +62,22 @@ test('hook de memoria: inyecta normas y hechos en el primer prompt de la sesión
   const ledger = new UsageLedger(path.join(data, 'usage.sqlite')); t.after(() => ledger.close());
   const summary = usageSummary(ledger, { since: '1h' });
   assert.equal(summary.tools['hook.memory'].calls, 2);
+});
+
+test('compuerta Stop: bloquea una vez si cambió código sin decidir la memoria, y nunca con stop_hook_active', async t => {
+  const f = await fixture(t), data = path.join(f.home, 'state'), roots = path.join(f.home, 'projects');
+  await mkdir(path.join(roots, 'p'), { recursive: true });
+  const transcript = path.join(roots, 'p/s.jsonl');
+  await writeFile(transcript, JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: '1', name: 'Edit', input: { file_path: path.join(f.root, 'sum.mjs') } }] } }) + '\n');
+  const served = await serveToolkitHttp({ data, port: 0, discovery: false, transcriptRoots: [roots] }); t.after(() => served.close());
+  const token = await httpToken(data, { create: false }), url = served.url.replace('/mcp', '/hooks/memory');
+  const stop = body => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ hook_event_name: 'Stop', cwd: f.root, transcript_path: transcript, ...body }) }).then(r => r.json());
+  assert.deepEqual(await stop({ session_id: 'a', stop_hook_active: true }), {}, 'si ya sigue por un Stop, deja cerrar');
+  assert.deepEqual(await stop({ session_id: 'b', last_assistant_message: 'Listo.\nmemoria: noop (sin hallazgos)' }), {}, 'justificado en el último mensaje');
+  const blocked = await stop({ session_id: 'c', last_assistant_message: 'Listo.' });
+  assert.equal(blocked.decision, 'block'); assert.match(blocked.reason, /sum\.mjs/); assert.match(blocked.reason, /memoria: noop/);
+  assert.deepEqual(await stop({ session_id: 'c', last_assistant_message: 'Listo.' }), {}, 'una sola vez por sesión');
+  assert.deepEqual(await stop({ session_id: 'd', transcript_path: '/etc/passwd.jsonl' }), {}, 'transcript fuera de las raíces: no lee');
+  const ledger = new UsageLedger(path.join(data, 'usage.sqlite')); t.after(() => ledger.close());
+  assert.equal(usageSummary(ledger, { since: '1h' }).tools['hook.stop'].calls, 2, 'solo las evaluadas');
 });

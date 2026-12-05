@@ -8,6 +8,7 @@ import { readFile, writeFile, mkdir, link, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Toolkit, toolkitConnection, toolkitServerInfo } from './toolkit-mcp.mjs';
 import { docsStatus } from './docs-drift.mjs';
+import { analyzeTranscript, shouldGate, gateReason, readTranscript, defaultTranscriptRoots, gitChangedCode } from './consolidation.mjs';
 
 export const DEFAULT_HTTP_PORT = 47817;
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -79,7 +80,7 @@ export async function sessionStartContext(backend, cwd, { maxBytes = 6000, promp
   return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
 }
 
-export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAULT_HTTP_PORT, token, workspace, client = 'generic', idleMs = 3_600_000, events = {}, discovery = true } = {}) {
+export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAULT_HTTP_PORT, token, workspace, client = 'generic', idleMs = 3_600_000, events = {}, discovery = true, transcriptRoots = defaultTranscriptRoots() } = {}) {
   if (!data || !path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
   if (!LOOPBACK.has(host)) throw new Error('El servidor MCP HTTP solo escucha en loopback (127.0.0.1, ::1 o localhost)');
   token ??= await httpToken(data);
@@ -118,6 +119,7 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
     const who = url.searchParams.get('client') ?? 'claude';
     let backend; try { backend = backendFor(who, workspace); } catch { return reply(res, 200, {}); }
     const started = performance.now(), session = typeof payload?.session_id === 'string' ? payload.session_id.slice(0, 80) : null;
+    if (payload?.hook_event_name === 'Stop') return stopGate(res, backend, who, session, payload, started);
     const event = payload?.hook_event_name === 'SessionStart' ? 'SessionStart' : 'UserPromptSubmit';
     if (event === 'UserPromptSubmit') {
       if (!session || primed.has(session)) return reply(res, 200, {});
@@ -131,6 +133,28 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
       reply(res, 200, context ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.text } } : {});
     } catch (error) {
       backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.memory', ok: false, ms: performance.now() - started, error: error.message });
+      reply(res, 200, {});
+    }
+  }
+
+  // Stop: compuerta de consolidación. Una vez por sesión, y nunca si Claude ya sigue por un Stop anterior.
+  const gated = new Set();
+  async function stopGate(res, backend, who, session, payload, started) {
+    try {
+      if (!session || payload.stop_hook_active || gated.has(session)) return reply(res, 200, {});
+      const text = await readTranscript(payload.transcript_path, { roots: transcriptRoots });
+      if (text === null) return reply(res, 200, {});
+      const summary = analyzeTranscript(text);
+      // El transcript puede no traer aún el último mensaje: manda last_assistant_message si viene.
+      if (typeof payload.last_assistant_message === 'string' && /memoria:\s*(add|edit|retire|noop)/i.test(payload.last_assistant_message)) summary.justified = true;
+      if (summary.shell && typeof payload.cwd === 'string' && path.isAbsolute(payload.cwd)) summary.codeEdits = [...new Set([...summary.codeEdits, ...gitChangedCode(payload.cwd)])];
+      const block = shouldGate(summary);
+      if (block) { gated.add(session); if (gated.size > 5000) gated.delete(gated.values().next().value); }
+      backend.usage?.record({ session, client: who, source: 'hook', workspace: typeof payload.cwd === 'string' ? payload.cwd : null, tool: 'hook.stop', ms: performance.now() - started,
+        metrics: { blocked: block, codeEdits: summary.codeEdits.length, memoryWrites: summary.memoryWrites, justified: summary.justified, fixedFailingTest: summary.fixedFailingTest } });
+      reply(res, 200, block ? { decision: 'block', reason: gateReason(summary) } : {});
+    } catch (error) {
+      backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.stop', ok: false, ms: performance.now() - started, error: error.message });
       reply(res, 200, {});
     }
   }
