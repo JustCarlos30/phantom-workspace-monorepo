@@ -49,16 +49,32 @@ const validId = id => typeof id === 'string' || typeof id === 'number' && Number
 
 // Texto para SessionStart: normas del proyecto (rule/decision) y cuántos hechos de proyecto hay, con las
 // herramientas exactas para consultarlos y el cierre que se espera. Acotado para no gastar contexto.
-export async function sessionStartContext(backend, cwd, { maxBytes = 6000, prompt = '' } = {}) {
+// Palabras que no distinguen un área: sin esto «para», «que» o «los» hacen relevante cualquier memoria.
+const STOPWORDS = new Set('que los las del por para con una uno unos unas como más pero sus este esta esto ese esa eso hay ser son fue está están todo toda todos cada sin sobre entre cuando donde desde hasta muy ya también solo the and for with this that from are was not you'.split(' '));
+
+// mode: full (normas completas hasta maxBytes + lista de hechos), relevant (solo lo que comparte términos con el
+// prompt, con cuerpo) o pointer (una línea: cuántas hay y cómo consultarlas).
+export async function sessionStartContext(backend, cwd, { maxBytes = 6000, prompt = '', mode = 'full' } = {}) {
   if (!cwd || !path.isAbsolute(cwd)) return null;
   let root; try { root = await backend.root(cwd); } catch { return null; }
   const records = (await backend.knowledge.list(root)).filter(r => r.state === 'active' && r.validity?.status === 'current');
   // Orden por relevancia frente al primer prompt (palabras compartidas con key, título y cuerpo); a igualdad, lo más
   // reciente. Así, con cientos de memorias, entra primero lo que toca el encargo y no «las primeras N».
-  const words = new Set((String(prompt).normalize('NFC').toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? []));
+  const words = new Set((String(prompt).normalize('NFC').toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? []).filter(w => !STOPWORDS.has(w)));
   const score = r => { if (!words.size) return 0; const text = `${r.key} ${r.title} ${r.body}`.toLowerCase(); let n = 0; for (const w of words) if (text.includes(w)) n++; return n; };
   const ranked = list => list.map(r => ({ r, s: score(r) })).sort((a, b) => b.s - a.s || String(b.r.updatedAt).localeCompare(String(a.r.updatedAt))).map(x => ({ ...x.r, relevance: x.s }));
   const rules = ranked(records.filter(r => r.kind === 'rule' || r.kind === 'decision')), facts = ranked(records.filter(r => r.kind === 'fact' || r.kind === 'hypothesis'));
+  const cycle = 'Ciclo: consulta con mcp__phantom__memory_query y mcp__phantom__context antes de Grep; al cerrar, guarda bugs o trampas con mcp__phantom__memory_add (kind fact, space project, evidence) o corrige con memory_edit, y termina con «memoria: add|edit|noop».';
+  if (mode === 'pointer') return { root, rules: rules.length, facts: facts.length, text: [
+    `Phantom: este repo tiene ${rules.length} normas del operador y ${facts.length} hechos (bugs, trampas) en memoria. Antes de cambiar código, búscalos con mcp__phantom__context (query con los términos del encargo; trae las memorias pertinentes y citas de código).`, cycle].join('\n') };
+  if (mode === 'relevant') {
+    const pick = list => list.filter(r => r.relevance >= Math.max(1, Math.ceil(words.size / 4))).slice(0, 8);
+    const hits = [...pick(rules), ...pick(facts)], lines = [`Phantom: memoria del repo ${root} (${rules.length} normas, ${facts.length} hechos). Las que tocan este encargo:`];
+    for (const r of hits) { const line = `- [${r.kind}] ${r.key}: ${r.title}. ${r.body.replace(/\s+/g, ' ').slice(0, 400)}`; if (Buffer.byteLength(lines.join('\n') + line) > maxBytes - 600) break; lines.push(line); }
+    if (!hits.length) lines.push('- ninguna coincide con el encargo.');
+    lines.push(`Las demás (${rules.length + facts.length - hits.length}) no se muestran: si el encargo cambia de área, búscalas con mcp__phantom__context (query del área).`, cycle);
+    return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
+  }
   const lines = [`Phantom: memoria del repo ${root} (${rules.length} normas, ${facts.length} hechos vigentes).`,
     'Normas y decisiones del operador (mandan):'];
   for (const r of rules) {
@@ -76,7 +92,7 @@ export async function sessionStartContext(backend, cwd, { maxBytes = 6000, promp
     const stale = docs.docs.filter(d => d.status !== 'current');
     if (stale.length) lines.push(`Documentación desactualizada (${stale.length}): ${stale.slice(0, 6).map(d => `${d.path}${d.commits ? ` (por ${d.commits.slice(0, 3).map(c => c.hash).join(', ')})` : d.uncommitted ? ' (cambios sin commit)' : d.missing ? ' (sources borrados)' : ''}`).join('; ')}. Si tu encargo toca esa área, actualízala con la skill documentar (mcp__phantom__docs da el detalle).`);
   } catch { /* sin git o sin docs: nada que avisar */ }
-  lines.push('Ciclo: consulta con mcp__phantom__memory_query y mcp__phantom__context antes de Grep; al cerrar, guarda bugs o trampas con mcp__phantom__memory_add (kind fact, space project, evidence) o corrige con memory_edit, y termina con «memoria: add|edit|noop».');
+  lines.push(cycle);
   return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
 }
 
@@ -127,7 +143,7 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
       if (primed.size > 5000) for (const [key, at] of primed) if (Date.now() - at > 86_400_000 || primed.size > 4000) primed.delete(key);
     }
     try {
-      const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null, { prompt: typeof payload?.prompt === 'string' ? payload.prompt.slice(0, 2000) : '' });
+      const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null, { prompt: typeof payload?.prompt === 'string' ? payload.prompt.slice(0, 2000) : '', mode: ['full', 'relevant', 'pointer'].includes(url.searchParams.get('mode')) ? url.searchParams.get('mode') : 'full' });
       backend.usage?.record({ session, client: who, source: 'hook', workspace: context?.root ?? null, tool: 'hook.memory', ms: performance.now() - started,
         metrics: context ? { rules: context.rules, facts: context.facts, bytes: Buffer.byteLength(context.text) } : { skipped: true } });
       reply(res, 200, context ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.text } } : {});
