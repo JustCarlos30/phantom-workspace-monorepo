@@ -74,6 +74,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
          --revision N --reason T        Revisión vigente obligatoria y motivo auditado
   recovery-status [ID]                 Inspeccionar controladores y procesos registrados
   recover ID [--abandon]               Reconciliar un controlador muerto sin repetir efectos
+  processes-sweep [--dry-run] [--json] Terminar procesos y scopes huérfanos de esta instancia (marca PHANTOM_OWNER)
   verify ID [--judge] [--model P/M]    Verificar artefacto recuperado, sin llamar al modelo;
                                        --judge invoca solo al judge si el contrato lo exige
   index --workspace RUTA               Reconciliar índice textual local
@@ -420,6 +421,14 @@ try {
         if (values.supersedes !== undefined && command !== 'create') throw new Error('--supersedes solo se utiliza con create');
         if (values['older-than'] !== undefined && command !== 'expire') throw new Error('--older-than solo se utiliza con expire');
         if (values.validate !== undefined && command !== 'create') throw new Error('--validate solo se utiliza con create');
+        // Antes de lanzar trabajo largo se barren los huérfanos de esta instancia (controlador muerto); nunca bloquea el comando.
+        if (['run', 'verify', 'live'].includes(command) && process.env.PHANTOM_SWEEP !== '0') {
+          try {
+            const { sweepOrphans } = await import('../src/process-sweep.mjs');
+            const swept = await sweepOrphans(store, { dataDir: data });
+            if (swept.terminated.length || swept.survivors.length) console.error(`Phantom: barrido de huérfanos: ${swept.terminated.length} terminados, ${swept.survivors.length} sobreviven`);
+          } catch (error) { console.error(`Phantom: aviso: barrido de huérfanos: ${error.message}`); }
+        }
         const admit = async (input, options) => {
           const normalized = contract(input);
           const { errors, warnings } = await lintContract(input, normalized);
@@ -512,6 +521,18 @@ try {
           const tasks = argument ? [store.task(argument)] : store.list().filter(t => !t.parentRunId && ['running', 'verifying', 'recovering'].includes(t.status));
           const statuses = []; for (const task of tasks) statuses.push(await recoveryStatus(store, task.id));
           output(argument ? statuses[0] : statuses);
+        } else if (command === 'processes-sweep') {
+          if (argument) throw new Error('processes-sweep no recibe argumentos');
+          const { sweepOrphans } = await import('../src/process-sweep.mjs');
+          const result = await sweepOrphans(store, { dataDir: data, dryRun: values['dry-run'] ?? false });
+          if (values.json) output(result);
+          else {
+            const line = r => `${r.type === 'unit' ? r.unit : `pid ${r.pid} ${r.command}`} (${r.runId ?? '-'}): ${r.reason}`;
+            console.log(`${result.dryRun ? 'Huérfanos (sin terminar)' : 'Huérfanos'}: ${result.orphans.length}. Scopes: ${result.scopes}.`);
+            for (const r of result.orphans) console.log(`- ${line(r)}`);
+            if (!result.dryRun) console.log(`Terminados: ${result.terminated.length}. Sobreviven: ${result.survivors.length}.`);
+          }
+          if (result.survivors.length) process.exitCode = 1;
         } else if (command === 'recover') {
           if (!argument) throw new Error('recover requiere el ID de tarea');
           const { recover } = await import('../src/recovery.mjs');

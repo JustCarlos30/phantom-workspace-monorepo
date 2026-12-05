@@ -8,6 +8,7 @@ import { writeTaskPatch } from './evidence.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills } from './skills.mjs';
 import { check, checkTiming, measuredCheck } from './checks.mjs';
+import { sweepOrphans } from './process-sweep.mjs';
 
 const save = (file, value) => writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 const inside = (root, file) => { const rel = path.relative(root, file); return rel === '' || rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
@@ -50,6 +51,10 @@ export async function recover(store, taskId, { signal, waitMs = 5000, abandon = 
     if (tree.members.some(m => inside(m.run?.workspace ?? m.task.contract.workspace, canonical))) throw new Error('La evidencia de recuperación apunta dentro del workspace');
     const directory = path.join(canonical, 'recoveries', claim.id); await mkdir(directory, { recursive: true, mode: 0o700 });
     file = path.join(directory, 'report.json');
+    // Con los controladores ya muertos (claimRecovery), lo que aún lleve la marca de estos intentos es huérfano:
+    // se termina antes de esperar la quiescencia, que sigue siendo quien decide.
+    let swept = [];
+    if (store.file !== ':memory:') try { swept = (await sweepOrphans(store, { runIds: tree.members.map(m => m.run?.id).filter(Boolean) })).terminated; } catch { /* auxiliar */ }
     for (const { task, run } of tree.members) {
       if (!run || !['running', 'recovering'].includes(run.status)) continue;
       signal?.throwIfAborted();
@@ -84,7 +89,7 @@ export async function recover(store, taskId, { signal, waitMs = 5000, abandon = 
         usage: run.usage, usageStatus: run.turns && !run.usage?.reports?.length ? 'unavailable_after_crash' : 'recorded_or_no_model_calls',
         attribution: 'Cambios observados desde la base; no acredita autoría exclusiva ni repetición segura de efectos externos.' });
     }
-    const report = { claim, state: abandon ? 'abandoned' : 'reconciled', reports, checkedAt: new Date().toISOString(), effectsReplayed: false, modelsCalled: 0 };
+    const report = { claim, state: abandon ? 'abandoned' : 'reconciled', reports, swept, checkedAt: new Date().toISOString(), effectsReplayed: false, modelsCalled: 0 };
     await save(file, report);
     if (abandon) {
       const task = store.abandonRecovery(tree.task.id, claim.id, reports, file);
