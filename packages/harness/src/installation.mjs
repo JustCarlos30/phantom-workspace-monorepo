@@ -101,8 +101,10 @@ export function clientLayout(target, { scope, root, home, env }) {
 // proceso stdio. Solo en ámbito user: el token iría en la configuración y la del proyecto suele versionarse.
 function registration(target, { data, scope, root, transport, url, token }) {
   if (transport === 'http') {
-    const headers = { Authorization: `Bearer ${token}` };
-    return target === 'opencode' ? { type: 'remote', url, headers, enabled: true } : { type: 'http', url, headers };
+    // ?client= le dice al servidor compartido qué cliente es cada sesión (afecta a tasks.runtime).
+    const headers = { Authorization: `Bearer ${token}` }, endpoint = new URL(url);
+    endpoint.searchParams.set('client', target);
+    return target === 'opencode' ? { type: 'remote', url: endpoint.href, headers, enabled: true } : { type: 'http', url: endpoint.href, headers };
   }
   const args = [cliFile, 'mcp', '--data', data, '--client', target, ...(scope === 'project' ? ['--workspace', root] : [])];
   if (target === 'opencode') return { type: 'local', command: [process.execPath, ...args], enabled: true };

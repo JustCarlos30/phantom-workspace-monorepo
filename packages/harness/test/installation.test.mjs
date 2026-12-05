@@ -153,14 +153,14 @@ test('transport http registra el servidor compartido en claude y opencode, deja 
   assert.equal((await installToolkit(http)).changed, 0, 'idempotente');
   const token = await httpToken(f.data, { create: false });
   const claude = jsonc(await readFile(layout(f, 'claude').candidates[0], 'utf8')).mcpServers.phantom;
-  assert.deepEqual(claude, { type: 'http', url: served.url, headers: { Authorization: `Bearer ${token}` } });
+  assert.deepEqual(claude, { type: 'http', url: `${served.url}?client=claude`, headers: { Authorization: `Bearer ${token}` } });
   const opencode = jsonc(await readFile(layout(f, 'opencode').candidates[1], 'utf8')).mcp.phantom;
-  assert.deepEqual(opencode, { type: 'remote', url: served.url, headers: { Authorization: `Bearer ${token}` }, enabled: true });
+  assert.deepEqual(opencode, { type: 'remote', url: `${served.url}?client=opencode`, headers: { Authorization: `Bearer ${token}` }, enabled: true });
   const codex = toml(await readFile(layout(f, 'codex').candidates[0], 'utf8')).mcp_servers.phantom;
   assert.equal(codex.command, process.execPath, 'codex sigue en stdio');
   const status = await installationStatus(f);
   const row = status.clients.find(c => c.target === 'claude');
-  assert.equal(row.transport, 'http'); assert.deepEqual(row.server, { url: served.url, reachable: true }); assert.equal(row.healthy, true);
+  assert.equal(row.transport, 'http'); assert.deepEqual(row.server, { url: `${served.url}?client=claude`, reachable: true }); assert.equal(row.healthy, true);
   await served.close();
   assert.equal((await installationStatus(f)).clients.find(c => c.target === 'claude').healthy, false, 'servidor caído');
   await installToolkit(f);
