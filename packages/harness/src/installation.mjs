@@ -5,6 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { parse as parseJson, parseTree, modify, applyEdits } from 'jsonc-parser';
 import { parse as parseToml } from 'smol-toml';
 import { packageRoot, cliFile, packageInfo } from './package-info.mjs';
+import { httpToken, httpEndpoint, DEFAULT_HTTP_PORT } from './toolkit-http.mjs';
 
 export const installTargets = ['claude', 'codex', 'opencode'];
 const begin = '# >>> phantom-harness:mcp';
@@ -96,7 +97,13 @@ export function clientLayout(target, { scope, root, home, env }) {
   return { target, format: 'jsonc', container: 'mcp', skillDir: path.join(scope === 'project' ? path.join(root, '.opencode') : base, 'skills/phantom'),
     candidates: [path.join(base, 'opencode.jsonc'), path.join(base, 'opencode.json')] };
 }
-function registration(target, { data, scope, root }) {
+// transport http: el cliente se conecta al servidor compartido (`phantom mcp --http`) en lugar de lanzar su propio
+// proceso stdio. Solo en ámbito user: el token iría en la configuración y la del proyecto suele versionarse.
+function registration(target, { data, scope, root, transport, url, token }) {
+  if (transport === 'http') {
+    const headers = { Authorization: `Bearer ${token}` };
+    return target === 'opencode' ? { type: 'remote', url, headers, enabled: true } : { type: 'http', url, headers };
+  }
   const args = [cliFile, 'mcp', '--data', data, '--client', target, ...(scope === 'project' ? ['--workspace', root] : [])];
   if (target === 'opencode') return { type: 'local', command: [process.execPath, ...args], enabled: true };
   if (target === 'codex') return { command: process.execPath, args, enabled: true, startup_timeout_sec: 20, tool_timeout_sec: 60 };
@@ -104,14 +111,21 @@ function registration(target, { data, scope, root }) {
 }
 
 async function settings(options) {
-  const { target = 'all', scope = 'project', workspace = process.cwd(), data, env = process.env } = options;
+  const { target = 'all', scope = 'project', workspace = process.cwd(), data, env = process.env, transport = 'stdio', port = DEFAULT_HTTP_PORT } = options;
   if (!['user', 'project'].includes(scope)) throw new Error('Ámbito de instalación: user o project');
   if (!data || !path.isAbsolute(data)) throw new Error('El estado de instalación requiere una ruta absoluta');
   const home = await realpath(options.home ?? homedir()), root = scope === 'project' ? await realpath(workspace) : home;
   if (!(await stat(root)).isDirectory()) throw new Error('La raíz de instalación debe ser un directorio');
   const targets = target === 'all' ? installTargets : target.split(',').map(s => s.trim());
   if (!targets.length || targets.some(t => !installTargets.includes(t))) throw new Error('target: claude, codex, opencode o all');
-  return { targets: [...new Set(targets)], scope, root, home, data, env };
+  if (!['stdio', 'http'].includes(transport)) throw new Error('transport: stdio o http');
+  if (transport === 'stdio') return { targets: [...new Set(targets)], scope, root, home, data, env, transport };
+  if (scope !== 'user') throw new Error('transport http solo con --user: el token no debe quedar en la configuración del proyecto');
+  if (target === 'all' ? false : targets.includes('codex')) throw new Error('transport http aún no está soportado para codex; usa stdio');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port debe ser un entero entre 1 y 65535');
+  // Con all, codex sigue en stdio: el servidor compartido solo se registra donde el cliente lo admite.
+  const token = await httpToken(data, { create: !options.dryRun }) ?? '<token>';
+  return { targets: [...new Set(targets)], scope, root, home, data, env, transport, port, token, url: httpEndpoint({ port }) };
 }
 async function ledgerAt(data) {
   const file = path.join(data, 'installations.json'), text = await optional(file);
@@ -204,7 +218,7 @@ async function planInstall(config, ledger, plan) {
   const all = Object.entries(ledger.value.installations);
   const sourceFiles = ['SKILL.md', 'references/usage.md'];
   for (const layout of layouts) {
-    const previous = layout.previous, desired = registration(layout.target, config), item = await plan.get(layout.config);
+    const previous = layout.previous, desired = registration(layout.target, layout.target === 'codex' ? { ...config, transport: 'stdio' } : config), item = await plan.get(layout.config);
     checkPreviousTarget(previous?.config, item);
     const parsed = parseConfig(item.before, layout.format, layout.config), current = valueAt(parsed, layout);
     const otherOwners = all.filter(([id, record]) => id !== layout.id && sameConfigOwner(record, item, layout));
@@ -333,12 +347,21 @@ export async function installationStatus(options) {
       files.push({ path: file.file, owned: file.owned, matches: text !== null && sha(text) === file.sha256 && await physical(file.file) === file.target });
     }
     const configMatches = equal(value, record.config.installed) && await physical(layout.config) === record.config.target;
-    const launch = layout.target === 'opencode' ? record.config.installed.command : [record.config.installed.command, ...(record.config.installed.args ?? [])];
-    let runtimePresent = true;
-    for (const file of launch.slice(0, 2)) {
-      try { if (typeof file !== 'string' || !(await stat(file)).isFile()) runtimePresent = false; } catch { runtimePresent = false; }
+    const installed = record.config.installed, remote = typeof installed.url === 'string';
+    let runtimePresent = true, server;
+    if (remote) {
+      // Sin token, un servidor vivo responde 401; cualquier otra cosa (o nada) es que no está.
+      try { const res = await fetch(installed.url, { method: 'POST', signal: AbortSignal.timeout(1500) }); runtimePresent = res.status === 401; }
+      catch { runtimePresent = false; }
+      server = { url: installed.url, reachable: runtimePresent };
+    } else {
+      const launch = layout.target === 'opencode' ? installed.command : [installed.command, ...(installed.args ?? [])];
+      for (const file of launch.slice(0, 2)) {
+        try { if (typeof file !== 'string' || !(await stat(file)).isFile()) runtimePresent = false; } catch { runtimePresent = false; }
+      }
     }
     rows.push({ target: layout.target, installed: true, version: record.version, config: layout.config, configOwned: record.config.owned,
+      transport: remote ? 'http' : 'stdio', ...(server ? { server } : {}),
       configMatches, runtimePresent, files, healthy: configMatches && runtimePresent && files.every(f => f.matches) });
   }
   return { scope: config.scope, root: config.root, data: config.data, clients: rows };

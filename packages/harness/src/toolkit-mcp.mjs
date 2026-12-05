@@ -166,14 +166,22 @@ export class Toolkit {
   }
 }
 
-export async function serveToolkit(options, { input = process.stdin, output = process.stdout } = {}) {
-  const { events: eventOptions = {}, ...toolkitOptions } = options;
-  const backend = new Toolkit(toolkitOptions), info = await packageInfo();
-  const serverInfo = { name: info.name, version: info.version };
+export async function toolkitServerInfo() { const info = await packageInfo(); return { name: info.name, version: info.version }; }
+
+// Una conexión MCP: su propio estado de negociación de Events y sus streams. stdio tiene una; HTTP, una por sesión.
+export function toolkitConnection(backend, { serverInfo, events: eventOptions = {} }) {
   // El acceso se revalida en cada entrega: una instalación vinculada solo sirve su propio proyecto.
   const events = new EventsMcp({ serverInfo, instructions: toolkitInstructions, maxStreams: eventOptions.maxStreams, heartbeatMs: eventOptions.heartbeatMs,
     feed: () => new TaskActivityFeed(backend.store, { pollIntervalMs: eventOptions.pollIntervalMs,
       authorize: (_filter, project) => !backend.bound || projectIdentity(backend.bound).id === project.id }) });
+  return { events, dispatch: (request, { send, signal }) => events.handle(request, { signal, send,
+    base: req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo, call: (name, args) => backend.call(name, args, signal) }) }) };
+}
+
+export async function serveToolkit(options, { input = process.stdin, output = process.stdout } = {}) {
+  const { events: eventOptions = {}, ...toolkitOptions } = options;
+  const backend = new Toolkit(toolkitOptions), serverInfo = await toolkitServerInfo();
+  const connection = toolkitConnection(backend, { serverInfo, events: eventOptions });
   const lines = createInterface({ input, crlfDelay: Infinity }), pending = new Map();
   let stopping = false;
   const send = value => { if (!stopping && !output.destroyed) output.write(JSON.stringify(value) + '\n'); };
@@ -197,9 +205,7 @@ export async function serveToolkit(options, { input = process.stdin, output = pr
       if (request?.method === 'notifications/cancelled') { pending.get(request.params?.requestId)?.abort.abort(new Error('MCP request cancelled')); continue; }
       if (pending.has(request?.id)) { send({ jsonrpc: '2.0', id: request.id, error: { code: -32600, message: 'Duplicate request id' } }); continue; }
       const abort = new AbortController();
-      const base = req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo,
-        call: (name, args) => backend.call(name, args, abort.signal) });
-      const operation = events.handle(request, { base, signal: abort.signal, send: message => emit(message, abort.signal) })
+      const operation = connection.dispatch(request, { signal: abort.signal, send: message => emit(message, abort.signal) })
         .then(response => { if (response) send(response); });
       pending.set(request?.id, { abort, operation });
       operation.then(() => pending.delete(request?.id), error => {

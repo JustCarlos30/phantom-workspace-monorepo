@@ -140,3 +140,32 @@ test('un bootstrap idéntico ya existente se utiliza sin reclamarlo ni borrarlo'
   assert.equal((await installationStatus(f)).clients[0].files.find(f => f.path === file).owned, false);
   await uninstallToolkit(f); assert.equal(await missing(file), false);
 });
+
+test('transport http registra el servidor compartido en claude y opencode, deja codex en stdio y vuelve a stdio sin conflictos', async t => {
+  const { serveToolkitHttp, httpToken } = await import('../src/toolkit-http.mjs');
+  const f = await fixture(t, 'user');
+  await installToolkit(f);
+  const served = await serveToolkitHttp({ data: f.data, port: 0 }); t.after(() => served.close());
+  const http = { ...f, transport: 'http', port: served.port };
+  const planned = await installToolkit({ ...http, dryRun: true });
+  assert.ok(planned.changed > 0);
+  const installed = await installToolkit(http); assert.ok(installed.changed > 0);
+  assert.equal((await installToolkit(http)).changed, 0, 'idempotente');
+  const token = await httpToken(f.data, { create: false });
+  const claude = jsonc(await readFile(layout(f, 'claude').candidates[0], 'utf8')).mcpServers.phantom;
+  assert.deepEqual(claude, { type: 'http', url: served.url, headers: { Authorization: `Bearer ${token}` } });
+  const opencode = jsonc(await readFile(layout(f, 'opencode').candidates[1], 'utf8')).mcp.phantom;
+  assert.deepEqual(opencode, { type: 'remote', url: served.url, headers: { Authorization: `Bearer ${token}` }, enabled: true });
+  const codex = toml(await readFile(layout(f, 'codex').candidates[0], 'utf8')).mcp_servers.phantom;
+  assert.equal(codex.command, process.execPath, 'codex sigue en stdio');
+  const status = await installationStatus(f);
+  const row = status.clients.find(c => c.target === 'claude');
+  assert.equal(row.transport, 'http'); assert.deepEqual(row.server, { url: served.url, reachable: true }); assert.equal(row.healthy, true);
+  await served.close();
+  assert.equal((await installationStatus(f)).clients.find(c => c.target === 'claude').healthy, false, 'servidor caído');
+  await installToolkit(f);
+  assert.equal(jsonc(await readFile(layout(f, 'claude').candidates[0], 'utf8')).mcpServers.phantom.type, 'stdio');
+  await assert.rejects(installToolkit({ ...f, scope: 'project', transport: 'http' }), /solo con --user/);
+  await assert.rejects(installToolkit({ ...f, target: 'codex', transport: 'http' }), /codex/);
+  await assert.rejects(installToolkit({ ...f, transport: 'sse' }), /stdio o http/);
+});

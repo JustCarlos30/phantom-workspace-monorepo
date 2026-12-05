@@ -1,0 +1,180 @@
+// Transporte HTTP del toolkit (MCP Streamable HTTP): un solo proceso por instancia sirve a todas las sesiones,
+// en lugar de un `phantom mcp` stdio por cliente (ADR 0010 §3). Escucha solo en loopback, exige token Bearer y
+// rechaza Host u Origin ajenos (rebinding de DNS). Cada sesión MCP tiene su propia conexión: negociación de
+// Events, streams y peticiones pendientes; los backends (SQLite) se comparten por cliente y workspace vinculado.
+import http from 'node:http';
+import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile, writeFile, mkdir, link, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { Toolkit, toolkitConnection, toolkitServerInfo } from './toolkit-mcp.mjs';
+
+export const DEFAULT_HTTP_PORT = 47817;
+const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
+const MAX_BODY = 256000;
+const TOKEN = /^[A-Za-z0-9_-]{32,}$/;
+
+// Token compartido de la instancia, en <data>/mcp-http.token (0600). Se crea una vez; dos creadores a la vez
+// convergen en el mismo archivo porque link() no sobrescribe.
+export async function httpToken(data, { create = true } = {}) {
+  const file = path.join(data, 'mcp-http.token');
+  const current = async () => { try { const value = (await readFile(file, 'utf8')).trim(); if (TOKEN.test(value)) return value; throw new Error(`Token MCP inválido en ${file}`); } catch (error) { if (error.code === 'ENOENT') return null; throw error; } };
+  const existing = await current();
+  if (existing || !create) return existing;
+  await mkdir(data, { recursive: true, mode: 0o700 });
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, randomBytes(32).toString('base64url') + '\n', { mode: 0o600, flag: 'wx' });
+    try { await link(temp, file); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+  } finally { await rm(temp, { force: true }); }
+  return current();
+}
+
+export function httpEndpoint({ host = '127.0.0.1', port = DEFAULT_HTTP_PORT, workspace, client } = {}) {
+  const url = new URL(`http://${host.includes(':') ? `[${host}]` : host}:${port}/mcp`);
+  if (workspace) url.searchParams.set('workspace', workspace);
+  if (client && client !== 'generic') url.searchParams.set('client', client);
+  return url.href;
+}
+
+const hostname = value => { try { return new URL(`http://${value}`).hostname.replace(/^\[|\]$/g, ''); } catch { return null; } };
+const sameToken = (header, token) => {
+  const match = /^Bearer\s+(\S+)$/i.exec(header ?? ''); if (!match) return false;
+  const given = Buffer.from(match[1]), expected = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+};
+const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+const validId = id => typeof id === 'string' || typeof id === 'number' && Number.isFinite(id);
+
+export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAULT_HTTP_PORT, token, workspace, client = 'generic', idleMs = 3_600_000, events = {}, discovery = true } = {}) {
+  if (!data || !path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
+  if (!LOOPBACK.has(host)) throw new Error('El servidor MCP HTTP solo escucha en loopback (127.0.0.1, ::1 o localhost)');
+  token ??= await httpToken(data);
+  if (!TOKEN.test(token ?? '')) throw new Error('Token MCP inválido');
+  const serverInfo = await toolkitServerInfo();
+  const backends = new Map(), sessions = new Map();
+  const backendFor = (who, bound) => {
+    const key = `${who}\0${bound ?? ''}`;
+    let backend = backends.get(key);
+    if (!backend) { backend = new Toolkit({ data, client: who, ...(bound ? { workspace: bound } : {}) }); backends.set(key, backend); }
+    return backend;
+  };
+  const endSession = id => { const session = sessions.get(id); if (!session) return; sessions.delete(id); for (const item of session.pending.values()) item.abort.abort(new Error('Sesión MCP cerrada')); };
+
+  const reply = (res, status, body, headers = {}) => {
+    if (res.headersSent) return res.end();
+    const text = body === undefined ? '' : JSON.stringify(body);
+    res.writeHead(status, { ...(text ? { 'content-type': 'application/json' } : {}), ...headers }); res.end(text);
+  };
+  const readBody = req => new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    // Lo que excede el tope se drena sin guardarlo, para contestar 413 sin cortar la conexión.
+    req.on('data', chunk => { size += chunk.length; if (size <= MAX_BODY) chunks.push(chunk); });
+    req.on('end', () => size > MAX_BODY ? reject(Object.assign(new Error('Request too large'), { status: 413 })) : resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname !== '/mcp') return reply(res, 404);
+    if (!LOOPBACK.has(hostname(req.headers.host ?? ''))) return reply(res, 403, rpcError(null, -32000, 'Host no permitido'));
+    if (req.headers.origin !== undefined) {
+      let origin = null; try { origin = new URL(req.headers.origin).hostname.replace(/^\[|\]$/g, ''); } catch { /* origen ilegible */ }
+      if (!LOOPBACK.has(origin)) return reply(res, 403, rpcError(null, -32000, 'Origin no permitido'));
+    }
+    if (!sameToken(req.headers.authorization, token)) return reply(res, 401, rpcError(null, -32000, 'Falta token válido'), { 'www-authenticate': 'Bearer' });
+    const sessionId = req.headers['mcp-session-id'];
+    if (req.method === 'DELETE') {
+      if (!sessions.has(sessionId)) return reply(res, 404, rpcError(null, -32001, 'Sesión desconocida'));
+      endSession(sessionId); return reply(res, 204);
+    }
+    // No hay mensajes iniciados por el servidor fuera de una petición: el stream GET no se ofrece.
+    if (req.method !== 'POST') return reply(res, 405, undefined, { allow: 'POST, DELETE' });
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return reply(res, 415, rpcError(null, -32000, 'Content-Type debe ser application/json'));
+    let message;
+    try { message = JSON.parse(await readBody(req)); }
+    catch (error) { return error.status ? reply(res, error.status, rpcError(null, -32600, error.message)) : reply(res, 400, rpcError(null, -32700, 'Parse error')); }
+    if (!message || typeof message !== 'object' || Array.isArray(message)) return reply(res, 400, rpcError(null, -32600, 'Invalid Request'));
+
+    let session = sessions.get(sessionId), created = null;
+    if (message.method === 'initialize' && Object.hasOwn(message, 'id')) {
+      let backend;
+      try { backend = backendFor(url.searchParams.get('client') ?? client, url.searchParams.get('workspace') ?? workspace); }
+      catch (error) { return reply(res, 400, rpcError(message.id, -32602, error.message)); }
+      created = randomUUID();
+      session = { connection: toolkitConnection(backend, { serverInfo, events }), pending: new Map(), seen: Date.now() };
+      sessions.set(created, session);
+    } else if (!sessionId) return reply(res, 400, rpcError(message.id, -32600, 'Falta Mcp-Session-Id; inicia con initialize'));
+    else if (!session) return reply(res, 404, rpcError(message.id, -32001, 'Sesión desconocida o caducada'));
+    session.seen = Date.now();
+    const headers = created ? { 'mcp-session-id': created } : {};
+
+    if (message.method === 'notifications/cancelled') session.pending.get(message.params?.requestId)?.abort.abort(new Error('MCP request cancelled'));
+    // Notificaciones y respuestas del cliente no llevan cuerpo de vuelta.
+    if (typeof message.method !== 'string' || !Object.hasOwn(message, 'id')) return reply(res, 202, undefined, headers);
+    if (!validId(message.id)) return reply(res, 400, rpcError(null, -32600, 'Invalid id'));
+    if (session.pending.has(message.id)) return reply(res, 400, rpcError(message.id, -32600, 'Duplicate request id'), headers);
+
+    // La respuesta es JSON salvo que el manejador emita antes de terminar (events/stream): entonces pasa a SSE.
+    const abort = new AbortController(), entry = { abort };
+    session.pending.set(message.id, entry);
+    res.on('close', () => { if (!res.writableFinished) abort.abort(new Error('Cliente desconectado')); });
+    let streaming = false;
+    const event = value => res.write(`event: message\ndata: ${JSON.stringify(value)}\n\n`);
+    const send = async value => {
+      if (abort.signal.aborted || res.destroyed) return;
+      if (!streaming) { streaming = true; res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', ...headers }); }
+      if (event(value)) return;
+      await new Promise(resolve => {
+        const done = () => { res.off('drain', done); res.off('close', done); abort.signal.removeEventListener('abort', done); resolve(); };
+        res.once('drain', done); res.once('close', done); abort.signal.addEventListener('abort', done, { once: true });
+      });
+    };
+    try {
+      const response = await session.connection.dispatch(message, { send, signal: abort.signal });
+      if (res.destroyed) return;
+      if (streaming) { if (response) event(response); res.end(); }
+      else if (response) reply(res, 200, response, headers);
+      else reply(res, 202, undefined, headers);
+    } catch (error) {
+      const failure = rpcError(message.id, -32603, error.message);
+      if (streaming) { event(failure); res.end(); } else reply(res, 500, failure, headers);
+    } finally { session.pending.delete(message.id); session.seen = Date.now(); }
+  }
+
+  const server = http.createServer((req, res) => { handle(req, res).catch(error => reply(res, 500, rpcError(null, -32603, error.message))); });
+  server.requestTimeout = 0; // events/stream mantiene la respuesta abierta; los latidos la sostienen.
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => { server.off('error', reject); resolve(); }); });
+  const bound = server.address().port, url = httpEndpoint({ host, port: bound });
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [id, session] of sessions) if (!session.pending.size && now - session.seen > idleMs) endSession(id);
+  }, Math.min(idleMs, 60_000)); sweep.unref();
+  const discoveryFile = path.join(data, 'mcp-http.json');
+  if (discovery) await writeFile(discoveryFile, JSON.stringify({ url, port: bound, pid: process.pid, startedAt: new Date().toISOString() }, null, 2) + '\n', { mode: 0o600 });
+  let closing;
+  const close = () => closing ??= (async () => {
+    clearInterval(sweep);
+    for (const id of [...sessions.keys()]) endSession(id);
+    server.closeAllConnections?.();
+    await new Promise(resolve => server.close(() => resolve()));
+    for (const backend of backends.values()) backend.close();
+    if (discovery) {
+      // Solo se borra el descubrimiento propio: otro servidor pudo ocupar el archivo después.
+      try { if (JSON.parse(await readFile(discoveryFile, 'utf8')).pid === process.pid) await rm(discoveryFile, { force: true }); } catch { /* ya no existe */ }
+    }
+  })();
+  return { url, port: bound, server, sessions, close };
+}
+
+// Punto de entrada de la CLI: sirve hasta SIGINT/SIGTERM.
+export async function runToolkitHttp(options, { log = message => process.stderr.write(message + '\n') } = {}) {
+  let served;
+  try { served = await serveToolkitHttp(options); }
+  catch (error) {
+    if (error.code === 'EADDRINUSE') throw new Error(`El puerto ${options.port ?? DEFAULT_HTTP_PORT} ya está en uso: ¿hay otro servidor MCP de Phantom? Revisa ${path.join(options.data, 'mcp-http.json')}`);
+    throw error;
+  }
+  log(`Phantom MCP HTTP en ${served.url} (token en ${path.join(options.data, 'mcp-http.token')})`);
+  await new Promise(resolve => { process.once('SIGINT', resolve); process.once('SIGTERM', resolve); });
+  await served.close();
+}

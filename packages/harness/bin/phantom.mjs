@@ -20,11 +20,14 @@ const metadata = await packageInfo();
 const help = `Phantom ${metadata.version} · toolkit portable y ejecución controlada sobre OpenCode o Claude Code
 
   install --target CLIENTE             Instalar MCP + bootstrap nativo
+  install --user --transport http      Registrar el servidor MCP compartido (claude, opencode) en lugar de uno stdio por sesión
        [--user | --project]             Usuario o proyecto actual (default)
        [--workspace RUTA] [--dry-run]   Previsualizar o elegir raíz del proyecto
   uninstall --target CLIENTE           Retirar solamente componentes propios
   install-status --target CLIENTE      Comprobar registro y archivos instalados
   mcp [--workspace RUTA]               Servidor stdio del toolkit portable
+  mcp --http [--port N] [--host H]    Un solo servidor MCP HTTP para todas las sesiones (loopback, token en <data>/mcp-http.token)
+  mcp-service install|uninstall|status  Servicio systemd de usuario para el servidor MCP compartido
   version                             Versión del paquete
 
   create CONTRATO.json                 Registrar tarea o card según su carril
@@ -159,6 +162,7 @@ try {
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
     validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
     execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
+    http: { type: 'boolean' }, port: { type: 'string' }, host: { type: 'string' }, transport: { type: 'string' },
   } });
   const [command, argument] = positionals;
   const reasons = values.reason;
@@ -190,13 +194,30 @@ try {
         if (values.user && values.project) throw new Error('Elige --user o --project, no ambos');
         const installation = await import('../src/installation.mjs');
         const method = { install: 'installToolkit', uninstall: 'uninstallToolkit', 'install-status': 'installationStatus' }[command];
+        if (values.transport !== undefined && command === 'install-status') throw new Error('--transport solo aplica a install y uninstall');
+        const port = values.port === undefined ? undefined : Number(values.port);
         const result = await installation[method]({ data, target: values.target ?? 'all', scope: values.user ? 'user' : 'project',
+          ...(values.transport ? { transport: values.transport } : {}), ...(port !== undefined ? { port } : {}),
           workspace: path.resolve(values.workspace ?? process.cwd()), dryRun: values['dry-run'] ?? false });
         output(result);
+      } else if (command === 'mcp-service') {
+        if (!['install', 'uninstall', 'status'].includes(argument)) throw new Error('Usa: phantom mcp-service install|uninstall|status [--port N] [--dry-run]');
+        const port = values.port === undefined ? undefined : Number(values.port);
+        const { mcpService } = await import('../src/mcp-service.mjs');
+        output(await mcpService(argument, { data, ...(port !== undefined ? { port } : {}), dryRun: values['dry-run'] ?? false }));
       } else if (command === 'mcp') {
         if (argument) throw new Error('mcp no recibe argumentos posicionales');
-        const { serveToolkit } = await import('../src/toolkit-mcp.mjs');
-        await serveToolkit({ data, ...(values.workspace ? { workspace: path.resolve(values.workspace) } : {}), client: values.client ?? 'generic' });
+        const bound = values.workspace ? { workspace: path.resolve(values.workspace) } : {};
+        if (values.http) {
+          const port = values.port === undefined ? undefined : Number(values.port);
+          if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536)) throw new Error('--port debe ser un entero entre 0 y 65535');
+          const { runToolkitHttp } = await import('../src/toolkit-http.mjs');
+          await runToolkitHttp({ data, ...bound, client: values.client ?? 'generic', ...(port !== undefined ? { port } : {}), ...(values.host ? { host: values.host } : {}) });
+        } else {
+          if (values.port !== undefined || values.host !== undefined) throw new Error('--port y --host requieren --http');
+          const { serveToolkit } = await import('../src/toolkit-mcp.mjs');
+          await serveToolkit({ data, ...bound, client: values.client ?? 'generic' });
+        }
       } else if (['skill-publish', 'skill-list', 'skill-resolve', 'skill-show', 'skill-activate', 'skill-retire'].includes(command)) {
         if (values.global && values.workspace) throw new Error('Elige --global o --workspace, no ambos');
         if (!values.global && !values.workspace) throw new Error('Se requiere --global o --workspace');
