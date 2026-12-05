@@ -28,15 +28,15 @@ La barra del lienzo responde **¿con qué toco el lienzo y dónde está todo?**:
 
 | Pieza | Forma | Color |
 | --- | --- | --- |
-| Sesión (agente o terminal) | Caja llena | Color de su proyecto al 58 % |
-| Objeto (navegador, nota, editor…) | Contorno con velo | Color de su proyecto |
+| Sesión (agente o terminal) | Caja llena | Neutro (`--ph-ink-3` al 58 %); con `tone`, el de su proyecto |
+| Objeto (navegador, nota, editor…) | Contorno con velo | Neutro; con `tone`, el de su proyecto |
 | Trabajando | Punto en la esquina | Verde vivo |
 | Te necesita | Punto en la esquina | Amarillo vivo |
 | Falló | Punto en la esquina | Rojo |
 | Listo, en pausa | Nada | Calma: la caja sola |
 | Lo que ves | Marco en `ink-2` con relleno `--ph-fill` | Neutro |
 
-- **Color fuerte en lo pequeño.** El mapa es pequeño, así que el color del proyecto se ve entero; el estado va en el punto, nunca como fondo. Con muchas piezas el punto encoge con su caja (container query) para no taparla.
+- **Neutro, con el estado en color.** Las piezas van en gris: colorear cada sesión por proyecto era ruido. Solo lo que te necesita o falló lleva color, en el punto, nunca como fondo. `tone` sigue existiendo para una mesa con varios proyectos a la vez. Con muchas piezas el punto encoge con su caja (container query) para no taparla.
 - **Encuadre.** El marco abarca el contenido y la vista, con aire y la proporción 3:2 de la caja: nada se deforma y el marco nunca se sale.
 - **Ir.** Pulsar en vacío centra la vista ahí; arrastrar la lleva contigo; pulsar una pieza vuela a ella (`flyToTask`). Con el teclado, las flechas mueven la vista un octavo del plano.
 - **Con un `Canvas`.** `useCanvasMinimap(canvasRef, meta)` lee las cajas del plano y sigue la cámara en cada fotograma; `meta` dice qué es cada id (sesión u objeto, proyecto, estado y nombre). `Canvas` gana para eso `getNodes()`, `subscribeView(listener)` y `centerAt(x, y)` en su handle.

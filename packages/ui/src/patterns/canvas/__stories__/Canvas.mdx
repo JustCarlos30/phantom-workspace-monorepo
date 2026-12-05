@@ -38,7 +38,7 @@ El canvas muestra el **trabajo** de un workspace —tareas, cards y sus contrato
 
 ## Variantes y estados
 
-La story `Matrix` cruza estado × nivel de detalle del nodo. `Default` arranca ajustado; `Playground` sobrescribe `--ph-canvas` y las variables `--ph-canvas-*` en línea. `Far`, `Mid` y `Near` fijan el zoom; `Blocked` enfoca la tarea bloqueada a zoom near; `Empty` y `Busy` cubren el workspace vacío y uno con más de 20 tareas. `Dots`, `Lines` y `NoBackground` cubren el fondo; `Attention`, los indicadores de borde; `FlyTo`, la transición de cámara; `ReducedMotion`, el movimiento reducido; `Stress100/500/1000`, el rendimiento con datos generados por semilla; `MultiRepo`, diez repos con un canvas montado a la vez.
+La story `Matrix` cruza estado × nivel de detalle del nodo. `Default` arranca ajustado; `Playground` sobrescribe `--ph-canvas` y las variables `--ph-canvas-*` en línea. `Far`, `Mid` y `Near` fijan el zoom; `Blocked` enfoca la tarea bloqueada a zoom near; `Empty` y `Busy` cubren el workspace vacío y uno con más de 20 tareas. `Dots`, `Lines` y `NoBackground` cubren el fondo; `Attention`, los indicadores de borde; `FlyTo`, la transición de cámara; `Focus`, el encuadre inicial sobre unos nodos (`defaultCamera={{ nodes, minZ }}`, también `fitNodes(ids)` en el handle: si no caben a `minZ`, que por defecto es 0,6, la vista arranca en el primero); `ReducedMotion`, el movimiento reducido; `Stress100/500/1000`, el rendimiento con datos generados por semilla; `MultiRepo`, diez repos con un canvas montado a la vez.
 
 <Stories />
 

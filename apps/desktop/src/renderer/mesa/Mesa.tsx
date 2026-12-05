@@ -18,11 +18,11 @@ import {
   CommandProvider,
   Composer,
   Dock,
-  MAP_KIND,
   Minimap,
   needsYou,
   Phantom,
   PHANTOM_TARGET,
+  SessionRail,
   SIDEBAR_AGENT_ICON,
   SPACE_COMMANDS,
   TopBar,
@@ -35,7 +35,6 @@ import {
   type MapItem,
   type MinimapMeta,
   type PhantomAlert,
-  type PhantomGroup,
   type PhantomStep,
   type PhantomTurn,
   type SidebarSession,
@@ -91,6 +90,9 @@ const MERGE_MS = 4000;
 const LIVE_BLOCK_MS = 8000;
 const LIVE_PERMISSION: PermissionPart = { type: 'permission', id: 'live-perm', tool: 'Bash', detail: 'npm install react-markdown', reason: 'Instala una dependencia nueva', status: 'pending' };
 
+/** Al abrir, la vista va a lo que te necesita (las sesiones con aviso), a un zoom que se lea. */
+const FOCUS = { nodes: sessions.allSessions.filter((session) => sessionAlert(session)).map((session) => session.id) };
+
 /** Las revisiones por sesión: la de Claude con su historia y la de Codex que choca con main. */
 const REVIEWS: Record<string, Review> = { review: typographyReview, push: pushConflictReview };
 
@@ -139,6 +141,7 @@ export function Mesa() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState(initialSettings);
   const [contextOpen, setContextOpen] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const [spaceByProject, setSpaceByProject] = useState<Record<string, string>>({});
   const projectSpaces = spacesOf(activeProjectId);
   const activeSpaceId = spaceByProject[activeProjectId] ?? projectSpaces[0]?.id;
@@ -482,29 +485,16 @@ export function Mesa() {
           session.id,
           {
             kind: 'session',
-            tone: projects.find((item) => item.name === session.project?.name)?.ambient ?? project.ambient,
             status: sessionState(session).tone,
             label: session.title,
           },
         ]),
       ),
-    [live, project.ambient],
+    [live],
   );
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
   const items = [...mapItems, ...created];
-  const sessionRow = (session: SidebarSession) => ({
-    id: session.id,
-    title: session.title,
-    icon: SIDEBAR_AGENT_ICON[session.agent],
-    status: session.status,
-    meta: session.plan ? `${session.plan.done} de ${session.plan.total}` : session.duration,
-  });
-  const groups: PhantomGroup[] = [
-    { id: 'working', label: 'Trabajando', rows: list.filter((session) => session.status === 'working').slice(0, 6).map(sessionRow) },
-    { id: 'rest', label: 'En reposo', rows: list.filter((session) => !needsYou(session) && session.status !== 'working').slice(0, 6).map(sessionRow) },
-    { id: 'map', label: 'En el lienzo', rows: items.map((item) => ({ id: item.id, title: item.title, icon: MAP_KIND[item.kind].icon })) },
-  ];
   const usage = providers.map((provider) => (provider.connected && provider.percent != null ? `${provider.label} ${provider.percent} %` : `${provider.label} sin conectar`)).join(' · ');
 
   /* Guardar la apariencia cambia el tema de verdad: el resto de ajustes vive solo en la demo. */
@@ -515,7 +505,7 @@ export function Mesa() {
 
   return (
     <CommandProvider handlers={handlers}>
-      <div ref={mesa} className={styles.mesa} data-ambient={project.ambient} data-material="satin" data-satin="neutral" data-listening={voice.listening ? 'border' : undefined}>
+      <div ref={mesa} className={styles.mesa} data-ambient={project.ambient} data-rail={railCollapsed ? 'collapsed' : 'open'} data-material="satin" data-satin="neutral" data-listening={voice.listening ? 'border' : undefined}>
         <Canvas
           className={styles.table}
           chrome="none"
@@ -525,10 +515,23 @@ export function Mesa() {
           nodes={nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
-          defaultCamera="fit-width"
+          defaultCamera={FOCUS}
           tool={tool}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
+        <div className={styles.rail}>
+        <SessionRail
+          className={styles.railInner}
+          projects={projects}
+          sessions={list}
+          mapItems={items}
+          providers={providers}
+          collapsed={railCollapsed}
+          onCollapsedChange={setRailCollapsed}
+          selectedId={selectedId}
+          onSelect={(id) => (live.some((session) => session.id === id) ? goTo(id) : setSelectedId(null))}
+        />
+        </div>
         <VoiceAura variant="border" active={voice.listening && !selected} />
         <TopBar
           className={styles.top}
@@ -559,7 +562,6 @@ export function Mesa() {
             focusId={focusId}
             busy={busy}
             doing={doing}
-            groups={groups}
             selectedId={selectedId}
             onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
             footer={usage}

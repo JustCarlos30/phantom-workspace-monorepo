@@ -206,6 +206,9 @@ export const FlyTo: Story = {
   render: (args) => <FlyToDemo {...args} />,
 };
 
+/** Encuadre inicial sobre unos nodos (`defaultCamera={{ nodes }}`): lo que te necesita, sin bajar de 0,6. */
+export const Focus: Story = { args: { defaultCamera: { nodes: [BLOCKED_TASK_ID] } } };
+
 /** Cámara instantánea, sin inercia ni pulso. */
 export const ReducedMotion: Story = { args: { reducedMotion: true } };
 

@@ -54,6 +54,8 @@ export interface CanvasHandle {
   /** Vuela a la tarea y la enfoca. `onArrive` corre al llegar (no si otro gesto corta el vuelo). */
   flyToTask(id: string, onArrive?: () => void): void;
   fit(): void;
+  /** Encuadra estos nodos (tareas o libres) sin bajar de `minZ`: si no caben, empieza por el primero. */
+  fitNodes(ids: readonly string[], minZ?: number): void;
   /** Acerca (factor > 1) o aleja (factor < 1) desde el centro. */
   zoomBy(factor: number): void;
   /** Lleva el zoom a `z` (1 = 100 %) desde el centro. */
@@ -101,7 +103,7 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   /** Pinta los nodos libres por id. Estable entre renders (`useCallback`). */
   renderNode?: CanvasRenderNode;
   /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
-  defaultCamera?: Camera | 'fit' | 'fit-width';
+  defaultCamera?: Camera | 'fit' | 'fit-width' | CanvasFocus;
   /** Zoom inicial anclado al origen del plano. */
   defaultZoom?: number;
   /** Muestra las tareas canceladas. */
@@ -143,6 +145,15 @@ const FREE_MARGIN = 48;
 const FREE_FLY_Z = 1.25;
 /** Aire lateral del encuadre a lo ancho. */
 const FIT_WIDTH_PAD = 48;
+/** Zoom mínimo al encuadrar nodos concretos: por debajo, el texto de mid ya no se lee. */
+const FOCUS_MIN_Z = 0.6;
+
+/** Encuadre inicial sobre unos nodos (p. ej. lo que te necesita), a un zoom que se lea. */
+export interface CanvasFocus {
+  nodes: readonly string[];
+  /** Zoom mínimo; por defecto 0,6 (el umbral de mid). */
+  minZ?: number;
+}
 const EDITABLE = 'textarea, input, [contenteditable="true"]';
 
 type PlacedFree = CanvasFreeNode & { left: number; top: number };
@@ -280,7 +291,7 @@ export function Canvas({
   const saved = store?.get(workspaceId);
   const startsFit = saved === undefined && (defaultCamera === 'fit' || (defaultCamera === undefined && defaultZoom === undefined));
   const controller = useCamera(
-    () => saved?.camera ?? (typeof defaultCamera === 'object' ? defaultCamera : { x: 0, y: 0, z: defaultZoom ?? 1 }),
+    () => saved?.camera ?? (typeof defaultCamera === 'object' && !('nodes' in defaultCamera) ? defaultCamera : { x: 0, y: 0, z: defaultZoom ?? 1 }),
     reduced,
   );
   const band = useSyncExternalStore(controller.subscribe, controller.band, controller.band);
@@ -422,6 +433,27 @@ export function Canvas({
 
   const fit = useCallback(() => controller.fitWith(fitCamera), [controller, fitCamera]);
 
+  /**
+   * Encuadra unos nodos. Si caben a `minZ` o más, quedan centrados; si no, la vista arranca en la esquina
+   * del primero a `minZ` (lo que te necesita va primero) y el resto queda a mano.
+   */
+  const focusCamera = useCallback(
+    (ids: readonly string[], minZ = FOCUS_MIN_Z) =>
+      (width: number, height: number): Camera => {
+        const nodes = withFree(layoutFor('near')).nodes.filter((node) => ids.includes(node.id));
+        if (nodes.length === 0) return fitCamera(width, height);
+        const x = Math.min(...nodes.map((n) => n.x));
+        const y = Math.min(...nodes.map((n) => n.y));
+        const rect = { x, y, width: Math.max(...nodes.map((n) => n.x + n.width)) - x, height: Math.max(...nodes.map((n) => n.y + n.height)) - y };
+        const fitted = fitRect(rect, width, height, fitPadding);
+        if (fitted.z >= minZ) return fitted;
+        const z = clampZ(minZ);
+        const pad = fitPadding ?? FIT_WIDTH_PAD;
+        return { x: pad - rect.x * z, y: pad - rect.y * z, z };
+      },
+    [withFree, layoutFor, fitCamera, fitPadding],
+  );
+
   const flyToTask = useCallback(
     (id: string, onArrive?: () => void) => {
       const z = clampZ(Math.max(freeById.has(id) ? FREE_FLY_Z : 1, controller.get().z));
@@ -444,6 +476,7 @@ export function Canvas({
     () => ({
       flyToTask,
       fit,
+      fitNodes: (ids, minZ) => controller.fitWith(focusCamera(ids, minZ)),
       zoomBy: (factor: number) => controller.zoomBy(factor),
       zoomTo: (z: number) => controller.zoomTo(z),
       getCamera: controller.get,
@@ -469,7 +502,7 @@ export function Canvas({
         controller.set({ x: width / 2 - x * z, y: height / 2 - y * z, z });
       },
     }),
-    [flyToTask, fit, controller],
+    [flyToTask, fit, controller, focusCamera],
   );
 
   useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask, hand: tool === 'hand' });
@@ -484,11 +517,13 @@ export function Canvas({
     [withFree, layoutFor, fitPadding],
   );
 
+
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const plane = planeRef.current;
     if (!viewport || !plane) return;
-    if (saved === undefined && defaultCamera === 'fit-width') controller.fitWith(fitWidthCamera);
+    if (saved === undefined && typeof defaultCamera === 'object' && 'nodes' in defaultCamera) controller.fitWith(focusCamera(defaultCamera.nodes, defaultCamera.minZ));
+    else if (saved === undefined && defaultCamera === 'fit-width') controller.fitWith(fitWidthCamera);
     else if (startsFit) controller.fitWith(fitCamera);
     return controller.attach(viewport, plane);
     // Solo al montar: la cámara inicial no se recalcula al cambiar props.

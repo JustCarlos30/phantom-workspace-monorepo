@@ -31,7 +31,8 @@ const span = (value: string, size: string) => `calc(${value} / ${size} * 100%)`;
 
 export const root = style({
   boxSizing: 'border-box',
-  width: vars.widthMenu,
+  // Tres cuartos de un menú: basta para orientarse y no tapa nodos.
+  width: `calc(${vars.widthMenu} * 0.75)`,
   borderRadius: vars.radiusControl,
   outline: 'none',
   background: vars.well,
@@ -62,9 +63,9 @@ export const surface = style({
   touchAction: 'none',
 });
 
-/** Pieza: caja en el color de su proyecto. Mínimo visible aunque el plano sea enorme. */
+/** Pieza: caja neutra (o en el color de su proyecto, si se pide). Mínimo visible aunque el plano sea enorme. */
 export const item = style({
-  vars: { [tone]: vars.tint },
+  vars: { [tone]: vars.ink3 },
   position: 'absolute',
   left: along(itemX, frameX, frameW),
   top: along(itemY, frameY, frameH),

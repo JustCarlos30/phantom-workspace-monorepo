@@ -3,7 +3,7 @@
  * lo de `__stories__/` (stories, fixtures, capturas) solo lo carga Storybook.
  */
 
-export { Canvas, CANVAS_ZOOM_STEP, type CanvasFreeNode, type CanvasHandle, type CanvasProps, type CanvasRenderNode } from './Canvas';
+export { Canvas, CANVAS_ZOOM_STEP, type CanvasFocus, type CanvasFreeNode, type CanvasHandle, type CanvasProps, type CanvasRenderNode } from './Canvas';
 export * from './types';
 
 /* Nodos del plano. */

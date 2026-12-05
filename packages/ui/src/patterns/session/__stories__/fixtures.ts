@@ -508,7 +508,7 @@ export const loop: Session = {
 export const awaitingTask: Session = {
   ...delegated,
   id: 'awaiting-task',
-  title: 'Retirar la barra lateral de V3',
+  title: 'Quitar el modelo viejo de la barra',
   running: false,
   queue: undefined,
   messages: delegated.messages.map((message) => (message.status === 'streaming' ? { ...message, status: 'done' } : message)),

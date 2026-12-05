@@ -16,8 +16,8 @@ export const root = style({
 });
 
 /*
- * La superficie es un instrumento más (Instrument.css.ts) en satín con el tono de Titi: el material y la
- * sombra son los del sistema; aquí solo la forma.
+ * La superficie es un instrumento más (Instrument.css.ts), en el mismo satín neutro que las otras barras:
+ * el material y la sombra son los del sistema; aquí solo la forma.
  *
  * Espacios por regla: la superficie lleva el relleno de las barras de la mesa (el de la barra superior) y
  * separa con gap; nada de dentro lleva margen.

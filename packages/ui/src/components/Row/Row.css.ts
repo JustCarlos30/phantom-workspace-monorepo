@@ -12,6 +12,8 @@ import { vars } from '../../tokens/index.ts';
 
 /** Alto de la fila. Lo fija la fila suelta o la lista (y lo heredan sus filas). */
 const height = createVar();
+/** Tipografía de la fila: la de control; la `sm` baja a la de apoyo. */
+const rowText = createVar();
 const bg = createVar();
 const ink = createVar();
 
@@ -61,7 +63,7 @@ export const rowBase = style({
   outline: 'none',
   background: bg,
   color: ink,
-  font: vars.typeControl,
+  font: fallbackVar(rowText, vars.typeControl),
   letterSpacing: vars.trackingControl,
   cursor: 'pointer',
   transitionProperty: 'background-color, opacity, transform',
@@ -101,6 +103,8 @@ export const row = recipe({
   base: [rowBase, standalone],
   variants: {
     size: {
+      /** Densa: listas largas en barras laterales. */
+      sm: { vars: { [height]: vars.sizeControlSm, [rowText]: vars.typeSupport } },
       md: { vars: { [height]: vars.sizeRow } },
       lg: { vars: { [height]: vars.sizeRowComfortable } },
     },
@@ -255,6 +259,8 @@ export const list = recipe({
   },
   variants: {
     size: {
+      /** Densa: listas largas en barras laterales. */
+      sm: { vars: { [height]: vars.sizeControlSm, [rowText]: vars.typeSupport } },
       md: { vars: { [height]: vars.sizeRow } },
       lg: { vars: { [height]: vars.sizeRowComfortable } },
     },

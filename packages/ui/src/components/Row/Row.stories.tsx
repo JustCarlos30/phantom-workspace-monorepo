@@ -36,6 +36,8 @@ export const Selected: Story = { args: { defaultSelected: true, meta: '12 min' }
 export const WithStatus: Story = { args: { icon: undefined, status: 'working', live: true, meta: 'main' } };
 export const WithActions: Story = { args: { meta: '⌘1', actions: acciones } };
 export const Large: Story = { args: { size: 'lg', meta: 'hace 3 h' } };
+/** Densa: 28 px y texto de apoyo. Para listas largas en barras laterales (SessionRail). */
+export const Small: Story = { args: { size: 'sm', meta: 'hace 3 h' } };
 export const Truncated: Story = { args: { children: 'Migrar el almacenamiento de sesiones a SQLite y limpiar los worktrees huérfanos', meta: 'ayer' } };
 export const Disabled: Story = { args: { isDisabled: true, meta: 'archivada' } };
 

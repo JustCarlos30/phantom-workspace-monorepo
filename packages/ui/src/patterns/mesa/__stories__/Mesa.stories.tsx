@@ -25,6 +25,7 @@ import { Minimap, useCanvasMinimap, type MinimapMeta } from '../Minimap';
 import type { Material, Tone } from './Mesa.decorators';
 import * as styles from './Mesa.stories.css';
 import { MAP_KIND, needsYou, SIDEBAR_AGENT_ICON, type MapItem, type SidebarSession } from '../model';
+import { SessionRail } from '../SessionRail';
 import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomStep, type PhantomTurn } from '../Phantom';
 import { demoHistory, demoReply, type DemoStep } from './phantomDemo';
 import { bindCanvasView, TopBar } from '../TopBar';
@@ -52,6 +53,8 @@ interface MesaProps {
   target?: string;
   /** La luz de la voz: el canto de quien te escucha o el remolino entero. */
   aura?: 'border' | 'vortex';
+  /** Barra lateral de sesiones a la izquierda (como la app). Con ella, Phantom no repite quién trabaja. */
+  rail?: boolean;
 }
 
 const d = demoSessions;
@@ -103,12 +106,13 @@ const uid = (prefix: string) => `${prefix}${++seq}`;
 const calm = (list: Session[]): Session[] => list.filter((session) => !sessionAlert(session));
 
 /**
- * La mesa: el lienzo ocupa toda la ventana y es el único fondo. Arriba, la barra superior en neutro (¿dónde
- * estoy?). Abajo, en el centro, Phantom: el corazón, lo único con el índigo de Titi. Sin barra lateral: quién
- * trabaja y qué te espera vive dentro de la conversación. Lo que escribes va a él, actúa en la mesa con los
+ * La mesa: el lienzo ocupa toda la ventana y es el único fondo. Arriba, la barra superior (¿dónde estoy?);
+ * a la izquierda, la barra de sesiones; abajo, en el centro, Phantom. Todos los instrumentos en el mismo
+ * satín neutro: el índigo es solo de Titi. Sin barra (`rail: false`), quién trabaja vive en la conversación. Lo que escribes va a él, actúa en la mesa con los
  * mismos comandos que tú y te cuenta lo que se bloquea sin que preguntes.
  */
-function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false, content = 'sesiones', target, aura = 'border' }: MesaProps) {
+function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = false, listening = false, content = 'sesiones', target, aura = 'border', rail = true }: MesaProps) {
+  const [railCollapsed, setRailCollapsed] = useState(false);
   const [activeProjectId, setActiveProjectId] = useState('design');
   const [selectedId, setSelectedId] = useState<string | null>(target ?? null);
   const [zoom, setZoom] = useState<number>();
@@ -491,15 +495,16 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           session.id,
           {
             kind: 'session',
-            tone: projects.find((item) => item.name === session.project?.name)?.ambient ?? project.ambient,
             status: sessionState(session).tone,
             label: session.title,
           },
         ]),
       ),
-    [live, project.ambient],
+    [live],
   );
   const minimap = useCanvasMinimap(canvas, minimapMeta);
+  /* Al abrir, la vista va a lo que te necesita, a un zoom que se lea (sin avisos, encuadra todo). */
+  const [focus] = useState(() => ({ nodes: live.filter((session) => sessionAlert(session)).map((session) => session.id) }));
 
   const approve = (stepId: string) => {
     patchStep(stepId, 'running');
@@ -519,7 +524,8 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     status: session.status,
     meta: session.plan ? `${session.plan.done} de ${session.plan.total}` : session.duration,
   });
-  const groups: PhantomGroup[] = [
+  // Con barra lateral, quién trabaja y qué hay en el mapa ya están en ella: Phantom no lo repite.
+  const groups: PhantomGroup[] = rail ? [] : [
     { id: 'working', label: 'Trabajando', rows: list.filter((session) => session.status === 'working').slice(0, 6).map(sessionRow) },
     { id: 'rest', label: 'En reposo', rows: list.filter((session) => !needsYou(session) && session.status !== 'working').slice(0, 6).map(sessionRow) },
     { id: 'map', label: 'En el lienzo', rows: items.map((item) => ({ id: item.id, title: item.title, icon: MAP_KIND[item.kind].icon })) },
@@ -534,6 +540,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
         data-ambient={project.ambient} data-material={material} data-satin={tone}
         data-canvas={tone === 'deep' ? 'deep' : undefined}
         data-listening={voice.listening ? aura : undefined}
+        data-rail={rail ? (railCollapsed ? 'collapsed' : 'open') : undefined}
       >
         <Canvas
           className={styles.table}
@@ -544,10 +551,25 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
           nodes={content === 'tareas' ? undefined : nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
-          defaultCamera={content === 'sesiones' ? 'fit-width' : 'fit'}
+          defaultCamera={content === 'tareas' ? 'fit' : focus}
           tool={tool}
           emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
         />
+        {rail && (
+          <div className={styles.rail}>
+            <SessionRail
+              className={styles.railInner}
+              projects={projects}
+              sessions={list}
+              mapItems={items}
+              providers={providers}
+              collapsed={railCollapsed}
+              onCollapsedChange={setRailCollapsed}
+              selectedId={selectedId}
+              onSelect={(id) => (live.some((session) => session.id === id) ? goTo(id) : setSelectedId(null))}
+            />
+          </div>
+        )}
         {/* Te escucha Phantom: la luz recorre el canto de la ventana. Si hablas a una sesión, recorre el de su nodo. */}
         <VoiceAura variant={aura} active={voice.listening && (aura === 'vortex' || !selected)} />
         <TopBar
@@ -638,7 +660,7 @@ const meta = {
   component: Mesa,
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
-  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false, listening: false, content: 'sesiones' },
+  args: { scene: 'trabajando', material: 'satin', tone: 'neutral', start: 'avisos', open: false, listening: false, content: 'sesiones', rail: true },
   argTypes: {
     scene: { control: 'inline-radio', options: ['vacia', 'trabajando', 'cargada'] },
     material: { control: 'inline-radio', options: ['glass', 'satin', 'solid'] },
@@ -647,6 +669,7 @@ const meta = {
     open: { control: 'boolean' },
     content: { control: 'inline-radio', options: ['sesiones', 'tareas', 'todo'], description: 'Qué hay sobre el lienzo.' },
     aura: { control: 'inline-radio', options: ['border', 'vortex'], description: 'La luz de la voz: el canto de quien escucha o el remolino entero.' },
+    rail: { control: 'boolean', description: 'Barra lateral de sesiones, como en la app.' },
     target: { table: { disable: true } },
     listening: { control: 'boolean', description: 'Enciende el aura de voz sin micrófono, a media voz y con un texto fijo.' },
   },

@@ -77,7 +77,7 @@ interface ListEntry {
   /** Nombre completo para lectores de pantalla: lo que la fila calla a la vista. */
   label: string;
   text: string;
-  icon: IconName;
+  icon?: IconName;
   status?: SidebarSession['status'];
   actions?: ReactNode;
 }
@@ -97,7 +97,7 @@ function List({ label, rowsPerBlock, showAll, onToggleAll, selectedId, onSelect,
   return (
     <RowList
       aria-label={label}
-      size="lg"
+      size="sm"
       selectionMode="single"
       selectedKeys={selectedId ? [selectedId] : []}
       onSelectionChange={(keys) => {
@@ -282,7 +282,8 @@ export function SessionRail({
       const when = since(session.updated);
       return {
         id: session.id,
-        icon: SIDEBAR_AGENT_ICON[session.agent],
+        // Claude es el agente por defecto: su icono en cada fila no dice nada. Se marca lo que no lo es.
+        icon: session.agent === 'claude' ? undefined : SIDEBAR_AGENT_ICON[session.agent],
         status: session.status,
         label: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${duration}${when ? `, cambió ${when}` : ''}`,
         text: session.title,

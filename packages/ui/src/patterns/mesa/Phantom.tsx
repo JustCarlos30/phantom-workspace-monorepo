@@ -320,8 +320,8 @@ function Line({
  * Phantom, el corazón de la mesa: una isla pequeña abajo, en el centro. Cerrada es una píldora (Titi y el
  * campo) y, si pasa algo, una sola línea encima: el aviso con su botón o lo que Phantom hace ahora. Titi la
  * abre: dentro está la conversación, que es también la mesa (lo que te espera, quién trabaja, qué está en
- * reposo, qué hay en el lienzo) y lo que has pedido. Es un instrumento en satín con el tono de Titi
- * (`data-satin="titi"`), el único de la mesa: los demás van en neutro. Oscuro también en tema claro.
+ * reposo, qué hay en el lienzo) y lo que has pedido. Es un instrumento como los demás: satín neutro
+ * que sigue el tema; el índigo es solo de Titi.
  *
  * @status alpha
  */
@@ -369,11 +369,8 @@ export function Phantom({
       ref={ref}
       aria-label="Phantom"
       className={cx(styles.root, className)}
-      // Intencional: Phantom es la isla de Titi y su satín índigo va en oscuro también en tema claro (como el
-      // Tooltip). Fija el tema de su subárbol para que tinta, bordes y Titi lean los valores oscuros.
-      data-theme="dark"
-      data-material="satin"
-      data-satin="titi"
+      // Mismo material que el resto de instrumentos (satín neutro, sigue el tema): tres barras con tres
+      // materiales se leían como tres apps. El índigo vive solo en Titi.
       data-view={open ? 'open' : hasLine ? 'line' : 'rest'}
       data-listening={listening ? '' : undefined}
     >

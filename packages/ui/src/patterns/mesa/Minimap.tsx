@@ -28,8 +28,8 @@ export type MinimapKind = 'session' | 'object';
 /** Lo que el minimapa sabe de una pieza además de su caja. */
 export interface MinimapMeta {
   kind: MinimapKind;
-  /** Color del proyecto al que pertenece. */
-  tone: SidebarAmbient;
+  /** Color del proyecto. Opcional: sin él la pieza va en neutro, que es lo normal en una mesa. */
+  tone?: SidebarAmbient;
   /** Estado de la sesión. Solo trabajando, atención y error se pintan: lo demás es calma. */
   status?: StatusKey;
   label: string;
@@ -230,7 +230,7 @@ export function Minimap({ items, view, subscribeView, onNavigate, onActivate, na
         {items.map((item) => (
           <span
             key={item.id}
-            className={cx(css.item, css.itemTone[item.tone])}
+            className={cx(css.item, item.tone && css.itemTone[item.tone])}
             data-kind={item.kind}
             data-minimap-id={item.id}
             style={assignInlineVars({

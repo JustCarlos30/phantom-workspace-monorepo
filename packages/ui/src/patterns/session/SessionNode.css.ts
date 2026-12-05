@@ -62,6 +62,15 @@ globalStyle(`${node}[data-detail="mid"]`, {
   vars: { '--text-size': 'var(--ph-canvas-mid-text-size)', '--text-line': 'var(--ph-canvas-mid-text-line-height)', '--mark-size': 'var(--ph-canvas-mid-mark)' },
 });
 
+/*
+ * Lejos, la tarjeta mide lo que lleva: el hueco del lienzo sigue siendo el de near (los nodos no se mueven
+ * al hacer zoom), pero no se pinta una caja de 660 px con tres líneas arriba.
+ */
+globalStyle(`${node}:not([data-detail="near"])`, {
+  height: 'auto',
+  maxHeight: '100%',
+});
+
 globalStyle(`${node}[data-detail="far"]`, {
   vars: { '--text-size': 'var(--ph-canvas-far-support-size)', '--text-line': 'var(--ph-canvas-far-support-line-height)', '--mark-size': 'var(--ph-canvas-far-mark)' },
 });
