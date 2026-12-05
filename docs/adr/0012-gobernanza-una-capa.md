@@ -1,4 +1,4 @@
-# ADR 0011: Gobernanza en una sola capa, sin un proceso por llamada
+# ADR 0012: Gobernanza en una sola capa, sin un proceso por llamada
 
 - **Fecha:** 2026-12-05
 - **Estado:** Propuesta. Research hecho; espera el sí de Carlos.
