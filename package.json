@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "verify": "npm run tokens:build && npm run lint:css && npm run typecheck",
     "test:harness": "npm test -w phantom-harness",
-    "phantom": "node packages/harness/bin/phantom.mjs"
+    "phantom": "node packages/harness/bin/phantom.mjs",
+    "app": "npm run dev -w phantom-app"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "4.4.0",
