@@ -338,3 +338,26 @@ test('una docena de normas con evidencia cabe en context: el paquete no arrastra
   const stamp = await k.policyStamp(root, ['sum.mjs']);
   await k.assertPolicy(root, ['sum.mjs'], stamp);
 }));
+
+test('un fact de proyecto (un bug) lo ve otro worktree con el mismo código y queda stale donde el archivo difiere', async t => withKnowledge(t, async ({ root, home, k }) => {
+  execFileSync('git', ['add', '-A'], { cwd: root }); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base', '--allow-empty'], { cwd: root });
+  const same = path.join(home, 'same'), changed = path.join(home, 'changed');
+  execFileSync('git', ['worktree', 'add', '-q', same], { cwd: root });
+  execFileSync('git', ['worktree', 'add', '-q', changed], { cwd: root });
+  const bug = await k.add(root, { key: 'bug.sum-resta', kind: 'fact', space: 'project', title: 'Bug: sum resta', body: 'sum devuelve a - b; las pruebas de suma fallan.', scope: 'sum.mjs', evidence: ['sum.mjs'] });
+  assert.equal(bug.space, 'project');
+  // Otro worktree con los mismos bytes: el hecho vale y entra en el contexto.
+  assert.equal((await k.get(same, bug.id)).validity.status, 'current');
+  assert.deepEqual((await k.recall(same, { query: 'sum', scopes: ['sum.mjs'] })).observations.map(o => o.id), [bug.id]);
+  // Un worktree donde el archivo cambió: el hecho existe pero no se presenta como vigente.
+  await writeFile(path.join(changed, 'sum.mjs'), 'export const sum = (a, b) => a + b;\n');
+  assert.equal((await k.get(changed, bug.id)).validity.status, 'stale');
+  assert.equal((await k.recall(changed, { query: 'sum', scopes: ['sum.mjs'] })).observations.length, 0);
+  // Borrar el worktree de origen no deja el hecho stale para los demás.
+  execFileSync('git', ['worktree', 'add', '-q', path.join(home, 'origin2')], { cwd: root });
+  const fromOrigin2 = await k.add(path.join(home, 'origin2'), { key: 'bug.sum-2', kind: 'fact', space: 'project', title: 'Bug 2', body: 'Igual.', scope: 'sum.mjs', evidence: ['sum.mjs'] });
+  execFileSync('git', ['worktree', 'remove', '--force', path.join(home, 'origin2')], { cwd: root });
+  assert.equal((await k.get(same, fromOrigin2.id)).validity.status, 'current');
+  // Sin evidencia no se comparte.
+  await assert.rejects(k.add(root, { key: 'h', kind: 'hypothesis', space: 'project', title: 'h', body: 'h' }), /requiere evidencia/);
+}));

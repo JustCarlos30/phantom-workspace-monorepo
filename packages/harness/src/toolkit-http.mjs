@@ -45,6 +45,25 @@ const sameToken = (header, token) => {
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const validId = id => typeof id === 'string' || typeof id === 'number' && Number.isFinite(id);
 
+// Texto para SessionStart: normas del proyecto (rule/decision) y cuántos hechos de proyecto hay, con las
+// herramientas exactas para consultarlos y el cierre que se espera. Acotado para no gastar contexto.
+export async function sessionStartContext(backend, cwd, { maxBytes = 6000 } = {}) {
+  if (!cwd || !path.isAbsolute(cwd)) return null;
+  let root; try { root = await backend.root(cwd); } catch { return null; }
+  const records = (await backend.knowledge.list(root)).filter(r => r.state === 'active' && r.validity?.status === 'current');
+  const rules = records.filter(r => r.kind === 'rule' || r.kind === 'decision'), facts = records.filter(r => r.kind === 'fact' || r.kind === 'hypothesis');
+  const lines = [`Phantom: memoria del repo ${root} (${rules.length} normas, ${facts.length} hechos vigentes).`,
+    'Normas y decisiones del operador (mandan):'];
+  for (const r of rules) {
+    const line = `- [${r.kind}] ${r.key}: ${r.title}. ${r.body.replace(/\s+/g, ' ').slice(0, 220)}`;
+    if (Buffer.byteLength(lines.join('\n') + line) > maxBytes - 600) { lines.push(`- … y ${rules.length - (lines.length - 2)} más: mcp__phantom__memory_query`); break; }
+    lines.push(line);
+  }
+  if (facts.length) lines.push(`Hechos (bugs, trampas, mediciones): ${facts.slice(0, 12).map(f => f.key).join(', ')}${facts.length > 12 ? ', …' : ''}. Antes de tocar esas áreas, léelos con mcp__phantom__memory_query (get).`);
+  lines.push('Ciclo: consulta con mcp__phantom__memory_query y mcp__phantom__context antes de Grep; al cerrar, guarda bugs o trampas con mcp__phantom__memory_add (kind fact, space project, evidence) o corrige con memory_edit, y termina con «memoria: add|edit|noop».');
+  return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
+}
+
 export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAULT_HTTP_PORT, token, workspace, client = 'generic', idleMs = 3_600_000, events = {}, discovery = true } = {}) {
   if (!data || !path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
   if (!LOOPBACK.has(host)) throw new Error('El servidor MCP HTTP solo escucha en loopback (127.0.0.1, ::1 o localhost)');
@@ -73,15 +92,36 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
     req.on('error', reject);
   });
 
+  // Hook http de Claude Code (SessionStart): inyecta las normas vigentes del repo de `cwd` y recuerda el ciclo
+  // de memoria, sin depender de que el modelo llame a memory_query. Nunca bloquea: ante cualquier fallo, {}.
+  async function sessionStartHook(req, res, url) {
+    if (req.method !== 'POST') return reply(res, 405, undefined, { allow: 'POST' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req)); } catch (error) { return reply(res, error.status ?? 400, {}); }
+    const who = url.searchParams.get('client') ?? 'claude';
+    let backend; try { backend = backendFor(who, workspace); } catch { return reply(res, 200, {}); }
+    const started = performance.now(), session = typeof payload?.session_id === 'string' ? payload.session_id.slice(0, 80) : null;
+    try {
+      const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null);
+      backend.usage?.record({ session, client: who, source: 'hook', workspace: context?.root ?? null, tool: 'hook.session_start', ms: performance.now() - started,
+        metrics: context ? { rules: context.rules, facts: context.facts, bytes: Buffer.byteLength(context.text) } : { skipped: true } });
+      reply(res, 200, context ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context.text } } : {});
+    } catch (error) {
+      backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.session_start', ok: false, ms: performance.now() - started, error: error.message });
+      reply(res, 200, {});
+    }
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname !== '/mcp') return reply(res, 404);
+    if (url.pathname !== '/mcp' && url.pathname !== '/hooks/session-start') return reply(res, 404);
     if (!LOOPBACK.has(hostname(req.headers.host ?? ''))) return reply(res, 403, rpcError(null, -32000, 'Host no permitido'));
     if (req.headers.origin !== undefined) {
       let origin = null; try { origin = new URL(req.headers.origin).hostname.replace(/^\[|\]$/g, ''); } catch { /* origen ilegible */ }
       if (!LOOPBACK.has(origin)) return reply(res, 403, rpcError(null, -32000, 'Origin no permitido'));
     }
     if (!sameToken(req.headers.authorization, token)) return reply(res, 401, rpcError(null, -32000, 'Falta token válido'), { 'www-authenticate': 'Bearer' });
+    if (url.pathname === '/hooks/session-start') return sessionStartHook(req, res, url);
     const sessionId = req.headers['mcp-session-id'];
     if (req.method === 'DELETE') {
       if (!sessions.has(sessionId)) return reply(res, 404, rpcError(null, -32001, 'Sesión desconocida'));

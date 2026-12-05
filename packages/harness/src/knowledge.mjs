@@ -86,7 +86,9 @@ export class Knowledge {
     if (!['rule', 'decision', 'fact', 'hypothesis'].includes(kind)) throw new Error('kind: rule, decision, fact o hypothesis');
     const space = input.space === undefined ? defaults.space ?? 'workspace' : input.space;
     if (!['workspace', 'project'].includes(space)) throw new Error('space: workspace o project');
-    if (space === 'project' && !normative(kind)) throw new Error('Solo normas y decisiones explícitas se comparten a nivel proyecto');
+    // Un hecho de proyecto (un bug, una trampa, una medición) lo ve cada worktree del repo, pero solo vale donde su
+    // evidencia tiene los mismos bytes: validity lo comprueba contra el worktree que consulta, no contra el de origen.
+    if (space === 'project' && !normative(kind) && !(input.evidence ?? defaults.evidence ?? []).length) throw new Error('Un fact o hypothesis de proyecto requiere evidencia del repositorio');
     const scope = input.scope === undefined ? defaults.scope ?? '.' : input.scope; if (scope !== '.') relativeFile(scope);
     const sources = input.evidence ?? [];
     if (!Array.isArray(sources) || sources.length > 12 || kind === 'fact' && !sources.length) throw new Error('Un fact requiere evidencia (máximo 12 fuentes)');
@@ -160,7 +162,8 @@ export class Knowledge {
     const changed = [];
     for (const source of record.evidence) {
       signal?.throwIfAborted();
-      const sourceRoot = source.root ?? root, cacheKey = `${sourceRoot}\0${source.path}`;
+      // Hechos de proyecto: la evidencia se mira en el worktree que consulta (allí tiene que valer).
+      const sourceRoot = record.space === 'project' && !normative(record.kind) ? root : source.root ?? root, cacheKey = `${sourceRoot}\0${source.path}`;
       if (!cache.has(cacheKey)) {
         try { cache.set(cacheKey, { hash: (await readIndexedText(sourceRoot, source.path)).hash }); }
         catch (error) { cache.set(cacheKey, { error: error.message }); }

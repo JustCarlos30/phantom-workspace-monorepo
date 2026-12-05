@@ -27,7 +27,7 @@ El MCP `phantom` (servidor compartido) da memoria, índice de código y tareas. 
 
 Pregúntate si descubriste algo sustentado que evite volver a investigar o que cambie una decisión futura.
 
-- **Sí, un hecho:** `memory_add` con `kind: fact`, `scope` estrecho, `key` estable y `evidence` a archivos del repo. Si ya existe, `memory_edit` con la revisión que leíste.
+- **Sí, un bug, una trampa o una medición:** `mcp__phantom__memory_add` con `kind: fact`, `space: project` (así lo ven las demás terminales), `scope` estrecho, `key` estable (`bug.<área>.<qué>`) y `evidence` a los archivos que lo muestran. Si ya existe, `mcp__phantom__memory_edit` con la revisión que leíste.
 - **El usuario decidió algo en la sesión:** `memory_add` con `kind: decision` y `space: project`, con sus palabras.
 - **No:** nada. No guardes logs, resultados de checks ni resúmenes de sesión.
 

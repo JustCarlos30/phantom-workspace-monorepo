@@ -13,7 +13,7 @@ Desde la raíz del monorepo (el `package-lock.json` está allí):
 ```sh
 npm ci
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.7.1.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.8.0.tgz
 phantom install --target all --user
 ```
 

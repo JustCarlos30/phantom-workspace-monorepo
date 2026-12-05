@@ -80,6 +80,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   index --workspace RUTA               Reconciliar índice textual local
   index-status --workspace RUTA        Ver cobertura y última comprobación
   index-gc [--dry-run] [--vacuum]       Quitar índices de worktrees borrados y fragmentos sin uso
+  claude-hooks install|uninstall|status [--port N] [--dry-run]  Hook SessionStart de Claude Code → servidor MCP (normas al abrir sesión)
   usage [--since 7d] [--workspace RUTA] [--json]  Ledger de uso: ¿se consulta memoria, se usa el índice, se consolida?
   search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
   source CITA --workspace RUTA         Leer una cita si sigue vigente
@@ -243,6 +244,9 @@ try {
             output(await skills[command === 'skill-activate' ? 'activate' : 'retire'](workspace, argument, values.version));
           }
         }
+      } else if (command === 'claude-hooks') {
+        const { claudeHooks } = await import('../src/claude-hooks.mjs');
+        output(await claudeHooks(argument ?? 'status', { data, port: values.port === undefined ? undefined : Number(values.port), dryRun: values['dry-run'] ?? false }));
       } else if (command === 'usage') {
         const { UsageLedger, usageSummary } = await import('../src/usage-ledger.mjs');
         const ledger = new UsageLedger(path.join(data, 'usage.sqlite'));

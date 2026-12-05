@@ -86,7 +86,7 @@ test('Toolkit mantiene aislamiento de proyectos/workspaces y el vínculo limita 
   const localFact = await call(f.root, 'memory_add', { memory: fact() });
   const localHypothesis = await call(f.root, 'memory_add', { memory: { ...rule(), key: 'guess', kind: 'hypothesis' } });
   assert.deepEqual((await call(child, 'memory_query', { operation: 'list' })).memories.map(r => r.id), [shared.id]);
-  for (const kind of ['fact', 'hypothesis']) await assert.rejects(call(child, 'memory_add', { memory: { ...fact(), kind, space: 'project' } }), /Solo normas/);
+  await assert.rejects(call(child, 'memory_add', { memory: { ...rule(), key: 'sin-evidencia', kind: 'hypothesis', space: 'project' } }), /requiere evidencia/);
   for (const id of [localRule.id, localFact.id, localHypothesis.id]) {
     for (const operation of ['get', 'history']) await assert.rejects(call(child, 'memory_query', { operation, id }), /desconocida/);
   }

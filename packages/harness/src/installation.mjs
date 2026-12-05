@@ -60,7 +60,7 @@ function valueAt(config, layout) {
   if (container !== undefined && !plain(container)) conflict(layout.config, `${layout.container} debe ser una tabla/objeto`);
   return container?.phantom;
 }
-function jsonEdit(text, keys, value) {
+export function jsonEdit(text, keys, value) {
   const source = text?.trim() ? text : '{}\n';
   return applyEdits(source, modify(source, keys, value, { formattingOptions: { insertSpaces: !/^\t/m.test(source), tabSize: 2, eol: source.includes('\r\n') ? '\r\n' : '\n' } }));
 }

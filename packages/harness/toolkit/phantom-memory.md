@@ -15,8 +15,9 @@ antes de investigar o proponer una escritura. Si falta una herramienta, declara
 qué consulta o persistencia queda pendiente; no simules su resultado.
 
 Entrega hallazgos con fuentes y separa:
-- `fact`: observación sustentada por fuentes reales del repo, local al workspace.
-- `hypothesis`: inferencia con incertidumbre y modo de contrastarla, también local.
+- `fact`: observación sustentada por fuentes reales del repo. Por defecto es local al worktree; con `space: project`
+  (bugs, trampas, mediciones) la ve todo el repo y vale en cada worktree donde su evidencia coincide.
+- `hypothesis`: inferencia con incertidumbre y modo de contrastarla; con evidencia también admite `space: project`.
 - `rule` / `decision`: declaración explícita del operador, con motivo y alcance;
   una inferencia o implementación no la crea ni revoca.
 
