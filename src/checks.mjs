@@ -43,8 +43,103 @@ export function checkCacheKey(snapshot, spec, root = null) {
     ...(spec.affected ? { affected: spec.affectedScope ?? [] } : {}) })).digest('hex');
 }
 
-const cacheable = result => !result.error || (!result.error.startsWith('process_guard') &&
-  !['cancelled', 'timeout', 'output_limit'].includes(result.error));
+const cacheable = result => !result.retries && (!result.error || (!result.error.startsWith('process_guard') &&
+  !['cancelled', 'timeout', 'output_limit'].includes(result.error)));
+
+export const checkOutcome = result => result.passed ? 'passed' : result.error === 'timeout' ? 'timeout' : result.error === 'cancelled' ? 'cancelled' : 'failed';
+
+const BOOLEAN_FLAGS = new Set(['--test', '--test-only', '--test-force-exit', '--no-warnings', '--no-deprecation', '--enable-source-maps', '--expose-gc', '--trace-warnings']);
+
+// Reintento de solo los archivos fallidos de node --test; ante cualquier duda devuelve null (check completo).
+function failedFilesSpec(spec, result, root) {
+  const files = result.tests?.files;
+  if (!root || !isNodeTest(spec.argv) || !Array.isArray(files) || !files.length) return null;
+  const failed = files.filter(item => !item.success);
+  if (!failed.length || failed.length === files.length || failed.some(item => typeof item.file !== 'string')) return null;
+  const flags = [];
+  for (const arg of spec.argv.slice(1)) {
+    if (!arg.startsWith('-')) continue;
+    if (arg === '--' || !(BOOLEAN_FLAGS.has(arg) || /^--[\w-]+=/.test(arg) || /^--(experimental|no)-[\w-]+$/.test(arg))) return null;
+    flags.push(arg);
+  }
+  let cwd;
+  try { cwd = path.resolve(realpathSync(root), spec.cwd ?? '.'); } catch { return null; }
+  const relative = [];
+  for (const item of failed) {
+    const file = path.relative(cwd, path.resolve(cwd, item.file));
+    if (!file || file === '..' || file.startsWith(`..${path.sep}`) || path.isAbsolute(file)) return null;
+    relative.push(file);
+  }
+  return { files: relative, absolute: failed.map(item => item.file),
+    spec: { ...spec, argv: [spec.argv[0], ...flags, ...relative], affected: false, minPassedTests: 1 } };
+}
+
+function composeRetry(first, retry, reduced, spec) {
+  if (!retry.tests?.files || retry.error && retry.error !== 'test_failures') return { ...retry, argv: first.argv };
+  const replaced = new Map(retry.tests.files.map(item => [path.resolve(item.file), item]));
+  const files = first.tests.files.map(item => replaced.get(path.resolve(item.file)) ?? item);
+  const counts = { tests: 0, passed: 0, failed: 0, cancelled: 0, skipped: 0, todo: 0 };
+  for (const item of files) for (const key of Object.keys(counts)) counts[key] += item.counts?.[key] ?? 0;
+  const min = spec.minPassedTests ?? 1;
+  const error = files.some(item => !item.success) || counts.failed || counts.cancelled ? 'test_failures'
+    : counts.passed < min || counts.tests === 0 ? 'insufficient_passing_tests' : null;
+  const passed = !error && retry.exitCode === 0 && !retry.signal;
+  return { ...first, passed, error: error ?? (passed ? null : retry.error), exitCode: retry.exitCode, signal: retry.signal,
+    tests: { ...first.tests, counts, files, passed: !error, error }, retriedArgv: retry.executedArgv,
+    stdout: retry.stdout, stderr: retry.stderr, durationMs: (first.durationMs ?? 0) + (retry.durationMs ?? 0) };
+}
+
+const attempt = (result, spec) => ({ outcome: result.outcome ?? checkOutcome(result), durationMs: result.durationMs ?? null, timeoutMs: spec.timeoutMs, error: result.error ?? null });
+
+// Política de verificación: un timeout se repite con el doble de tope; una falla de pruebas o de salida se repite una vez
+// (solo los archivos fallidos si es seguro); si vuelve a fallar se contrasta con la base, sin aceptar nunca la entrega.
+export async function verifyCheck(spec, { run, runBase, root, baseUnavailable } = {}) {
+  const first = await run(spec);
+  first.outcome ??= checkOutcome(first);
+  let final, last = spec;
+  if (first.outcome === 'timeout') {
+    last = { ...spec, timeoutMs: spec.timeoutMs * 2 };
+    final = { ...await run(last), timedOut: true };
+  } else if (first.outcome === 'failed' && (first.error === null || first.error === undefined || first.error === 'test_failures')) {
+    const reduced = failedFilesSpec(spec, first, root);
+    const retry = await run(reduced?.spec ?? spec);
+    final = reduced ? composeRetry(first, retry, reduced, spec) : { ...retry };
+    if (final.passed) final.flaky = reduced ? reduced.files : [spec.name];
+  } else return first;
+  final.outcome = checkOutcome(final);
+  final.retries = [attempt(first, spec)];
+  if (final.passed || final.outcome === 'cancelled') return final;
+  if (!runBase) {
+    if (baseUnavailable) final.baseUnavailable = baseUnavailable;
+    return final;
+  }
+  try {
+    const base = await runBase(last);
+    const outcome = base.outcome ?? checkOutcome(base);
+    final.base = { passed: Boolean(base.passed), outcome };
+    final.failsInBase = !base.passed && outcome !== 'cancelled';
+  } catch (error) { final.baseUnavailable = `no se pudo comprobar la base: ${error?.message ?? error}`; }
+  final.passed = false;
+  return final;
+}
+
+export function checkFailureReason(results) {
+  return results.filter(result => !result.passed).map(result => {
+    const previous = result.retries?.[0];
+    let text;
+    if (result.timedOut) {
+      text = result.outcome === 'timeout'
+        ? `agotó el tope de tiempo de ${previous.timeoutMs} ms y se reintentó con el doble (${previous.timeoutMs * 2} ms) sin terminar`
+        : `agotó el tope de tiempo de ${previous.timeoutMs} ms; al reintentar con el doble (${previous.timeoutMs * 2} ms) ${result.error === 'test_failures' ? 'hay pruebas que fallan' : `falló (${result.error ?? `salida ${result.exitCode}`})`}`;
+    } else if (result.outcome === 'timeout') text = 'agotó el tope de tiempo';
+    else if (result.error === 'test_failures') text = previous ? 'pruebas que fallan también al repetir' : 'pruebas que fallan';
+    else text = result.error ? `falló (${result.error})` : `falló con salida ${result.exitCode}${previous ? ' también al repetir' : ''}`;
+    if (result.failsInBase) text += '; el fallo ya estaba en la base';
+    else if (result.base?.passed) text += '; en la base sin las entregas pasa';
+    else if (result.baseUnavailable) text += `; ${result.baseUnavailable}`;
+    return `${result.name}: ${text}`;
+  }).join(' | ');
+}
 
 export function createCheckCache(directory, { maxEntries = 256, maxOutput = 16384 } = {}) {
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 0 || !Number.isSafeInteger(maxOutput) || maxOutput < 0) {
@@ -117,6 +212,7 @@ export function evaluateCheckGrowth(result, spec, baseline) {
     result.tests.counts.passed - baselinePassedTests >= spec.minNewPassedTests;
   const error = result.error || (enough ? null : 'insufficient_new_tests');
   return { ...result, passed: result.passed && enough, error,
+    ...(result.outcome === 'passed' && !enough ? { outcome: 'failed' } : {}),
     tests: { ...result.tests, baselinePassedTests, minNewPassedTests: spec.minNewPassedTests,
       passed: Boolean(result.tests?.passed && enough), error: result.tests?.error || (enough ? null : 'insufficient_new_tests') } };
 }
@@ -133,10 +229,10 @@ export async function check(root, spec, signal, tracker) {
   let managed;
   if (tracker) {
     try { managed = await tracker.prepare({ kind: 'check', command: argv[0], args: argv.slice(1), cwd, env, signal }); }
-    catch (error) { return { name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: false, error: `process_guard: ${error.message}`, durationMs: Date.now() - startedAt }; }
+    catch (error) { return { name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: false, outcome: 'failed', error: `process_guard: ${error.message}`, durationMs: Date.now() - startedAt }; }
   }
   return new Promise(resolve => {
-    if (signal?.aborted && !managed) return resolve({ name: spec.name, passed: false, error: 'cancelled', durationMs: 0 });
+    if (signal?.aborted && !managed) return resolve({ name: spec.name, passed: false, outcome: 'cancelled', error: 'cancelled', durationMs: 0 });
     const child = managed?.child ?? spawn(argv[0], argv.slice(1), { cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true, env });
     let stdout = '', stderr = '', error = null, killTimer;
     const limit = 1024 * 1024;
@@ -154,7 +250,8 @@ export async function check(root, spec, signal, tracker) {
       else if (guarded) { exitCode = null; error ??= 'process_guard: comando sin desenlace confirmado'; }
       const tests = isNodeTest(spec.argv) ? testEvidence(stdout, affected?.reduced ? 1 : spec.minPassedTests ?? 1) : null;
       if (!error && tests && !tests.passed) error = tests.error;
-      resolve({ name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed: exitCode === 0 && !error && !exitSignal, exitCode, signal: exitSignal, error, tests, ...(affected ? { affected } : {}), stdout: stdout.slice(0, limit), stderr: stderr.slice(0, limit), durationMs: Date.now() - startedAt });
+      const passed = exitCode === 0 && !error && !exitSignal;
+      resolve({ name: spec.name, argv: spec.argv, executedArgv: argv, cwd: spec.cwd, passed, outcome: checkOutcome({ passed, error }), exitCode, signal: exitSignal, error, tests, ...(affected ? { affected } : {}), stdout: stdout.slice(0, limit), stderr: stderr.slice(0, limit), durationMs: Date.now() - startedAt });
     };
     if (managed) {
       managed.closed.then(result => done(result.code, result.signal, result));

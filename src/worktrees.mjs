@@ -129,3 +129,9 @@ export async function createWorktree(root, target, base, files, signal, tracker)
   await linkDependencies(root, target);
   return target;
 }
+
+export async function removeWorktree(root, target, tracker) {
+  try { await lstat(target); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  await git(root, ['worktree', 'remove', '--force', target], undefined, tracker);
+  await git(root, ['worktree', 'prune'], undefined, tracker);
+}

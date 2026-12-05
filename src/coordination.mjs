@@ -2,10 +2,10 @@ import { mkdir, realpath, readFile, writeFile } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { workspaceRoot, projectIdentity, boundedPath, snapshot, changes, diff, assertNoLinkChanges, entryOf } from './workspace.mjs';
-import { captureFiles, createWorktree, applyFiles, assertSnapshot, afterFiles } from './worktrees.mjs';
+import { captureFiles, createWorktree, applyFiles, assertSnapshot, afterFiles, removeWorktree } from './worktrees.mjs';
 import { planReuse, assertDelivery as assertDeliveryState, receiptOf } from './coordination-resume.mjs';
 import { prepareContext, deliveryFor, withoutBodies } from './delegation-context.mjs';
-import { check, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth } from './checks.mjs';
+import { check, checkFailureReason, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, verifyCheck } from './checks.mjs';
 import { writeTaskPatch } from './evidence.mjs';
 import { retireRunWorktrees, TERMINAL_TASK } from './retention.mjs';
 import { SkillSession } from './skills.mjs';
@@ -95,9 +95,14 @@ export async function executeCoordinated(store, taskId, options) {
     const walk = k => { for (const dep of byKey.get(k).dependencies) if (!selected.has(dep)) { selected.add(dep); walk(dep); } };
     walk(key); return ordered.filter(c => selected.has(c.key)).map(c => deliveries.get(c.key));
   };
-  const performChecks = async (workspace, checks, final = false) => {
+  const performChecks = async (workspace, checks, final = false, runBase) => {
     const results = [];
-    for (const item of checks) { stopSignal.throwIfAborted(); const result = await check(workspace, item, stopSignal, tracker); results.push(final ? evaluateCheckGrowth(result, item, baseline) : result); }
+    for (const item of checks) {
+      stopSignal.throwIfAborted();
+      const run = spec => check(workspace, spec, stopSignal, tracker);
+      const result = final ? await verifyCheck(item, { run, runBase, root: workspace }) : await run(item);
+      results.push(final ? evaluateCheckGrowth(result, item, baseline) : result);
+    }
     stopSignal.throwIfAborted(); return results;
   };
   const settleUsage = async () => {
@@ -267,12 +272,20 @@ export async function executeCoordinated(store, taskId, options) {
     const integrated = await timed('integration', () => applyFiles(integrationRoot, combined, { expected: base, signal: stopSignal }));
     const expected = afterFiles(base, combined);
     await assertSnapshot(integrationRoot, expected);
-    const combinedChecks = await timed('integration_verification', () => performChecks(integrationRoot, spec.checks, true));
+    const recheckRoot = path.join(directory, 'workspaces', 'base-recheck');
+    let recheck = null;
+    const runBase = async item => {
+      recheck ??= createWorktree(root, recheckRoot, base, initialFiles, stopSignal, tracker);
+      return check(await recheck, item, stopSignal, tracker);
+    };
+    let combinedChecks;
+    try { combinedChecks = await timed('integration_verification', () => performChecks(integrationRoot, spec.checks, true, runBase)); }
+    finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* retire() retira el resto */ }); }
     const integrationDependencies = (() => { try { return JSON.stringify(spec.checks.map(item => dependencyFingerprint(integrationRoot, item.cwd))); } catch { return null; } })();
     const stable = (await snapshot(integrationRoot)).hash === integrated.hash;
     const integrationProof = { stage: 'integration', passed: stable && combinedChecks.every(r => r.passed), stable, snapshot: integrated.hash, children: receipts, checks: combinedChecks };
     await save('integration-checks.json', integrationProof); store.evidence(run.id, integrationProof);
-    if (!integrationProof.passed) throw new Error('La verificación conjunta falló; las entregas permanecen aisladas');
+    if (!integrationProof.passed) throw new Error(`La verificación conjunta falló; las entregas permanecen aisladas: ${stable ? checkFailureReason(combinedChecks) : 'los checks modificaron el conjunto integrado'}`);
     for (const delivery of deliveries.values()) await assertDelivery(delivery);
     await authority(); await assertSnapshot(root, base);
     const patch = await writeTaskPatch(path.join(directory, 'revision-0'), integrationRoot, spec, originals, base, integrated);
