@@ -92,36 +92,44 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
     req.on('error', reject);
   });
 
-  // Hook http de Claude Code (SessionStart): inyecta las normas vigentes del repo de `cwd` y recuerda el ciclo
-  // de memoria, sin depender de que el modelo llame a memory_query. Nunca bloquea: ante cualquier fallo, {}.
-  async function sessionStartHook(req, res, url) {
+  // Hook http de Claude Code: inyecta las normas vigentes del repo de `cwd` y recuerda el ciclo de memoria, sin
+  // depender de que el modelo llame a memory_query. Claude Code 2.1.337 no admite http en SessionStart, así que
+  // se engancha a UserPromptSubmit y solo inyecta en el primer prompt de cada sesión. Nunca bloquea: ante fallo, {}.
+  const primed = new Map();
+  async function memoryHook(req, res, url) {
     if (req.method !== 'POST') return reply(res, 405, undefined, { allow: 'POST' });
     let payload;
     try { payload = JSON.parse(await readBody(req)); } catch (error) { return reply(res, error.status ?? 400, {}); }
     const who = url.searchParams.get('client') ?? 'claude';
     let backend; try { backend = backendFor(who, workspace); } catch { return reply(res, 200, {}); }
     const started = performance.now(), session = typeof payload?.session_id === 'string' ? payload.session_id.slice(0, 80) : null;
+    const event = payload?.hook_event_name === 'SessionStart' ? 'SessionStart' : 'UserPromptSubmit';
+    if (event === 'UserPromptSubmit') {
+      if (!session || primed.has(session)) return reply(res, 200, {});
+      primed.set(session, Date.now());
+      if (primed.size > 5000) for (const [key, at] of primed) if (Date.now() - at > 86_400_000 || primed.size > 4000) primed.delete(key);
+    }
     try {
       const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null);
-      backend.usage?.record({ session, client: who, source: 'hook', workspace: context?.root ?? null, tool: 'hook.session_start', ms: performance.now() - started,
+      backend.usage?.record({ session, client: who, source: 'hook', workspace: context?.root ?? null, tool: 'hook.memory', ms: performance.now() - started,
         metrics: context ? { rules: context.rules, facts: context.facts, bytes: Buffer.byteLength(context.text) } : { skipped: true } });
-      reply(res, 200, context ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context.text } } : {});
+      reply(res, 200, context ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.text } } : {});
     } catch (error) {
-      backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.session_start', ok: false, ms: performance.now() - started, error: error.message });
+      backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.memory', ok: false, ms: performance.now() - started, error: error.message });
       reply(res, 200, {});
     }
   }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname !== '/mcp' && url.pathname !== '/hooks/session-start') return reply(res, 404);
+    if (url.pathname !== '/mcp' && url.pathname !== '/hooks/memory') return reply(res, 404);
     if (!LOOPBACK.has(hostname(req.headers.host ?? ''))) return reply(res, 403, rpcError(null, -32000, 'Host no permitido'));
     if (req.headers.origin !== undefined) {
       let origin = null; try { origin = new URL(req.headers.origin).hostname.replace(/^\[|\]$/g, ''); } catch { /* origen ilegible */ }
       if (!LOOPBACK.has(origin)) return reply(res, 403, rpcError(null, -32000, 'Origin no permitido'));
     }
     if (!sameToken(req.headers.authorization, token)) return reply(res, 401, rpcError(null, -32000, 'Falta token válido'), { 'www-authenticate': 'Bearer' });
-    if (url.pathname === '/hooks/session-start') return sessionStartHook(req, res, url);
+    if (url.pathname === '/hooks/memory') return memoryHook(req, res, url);
     const sessionId = req.headers['mcp-session-id'];
     if (req.method === 'DELETE') {
       if (!sessions.has(sessionId)) return reply(res, 404, rpcError(null, -32001, 'Sesión desconocida'));
