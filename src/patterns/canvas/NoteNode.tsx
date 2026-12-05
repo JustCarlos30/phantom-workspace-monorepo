@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
+import { Spinner } from '../../components/Spinner/Spinner';
 import type { MenuEntry } from '../../components/Menu/Menu';
 import { Markdown } from './markdown';
 import { ObjectNode, type ObjectNodeProps, type ThreadHandlers } from './ObjectNode';
-import { noteTasks, noteTitle, type NoteObject } from './objects';
+import { ASK_TONE, ASK_WORD, ASKABLE_WORD, noteTasks, noteTitle, type NoteObject } from './objects';
 import type { CanvasDetail } from './types';
 import styles from './NoteNode.module.css';
 
-export type NoteAction = 'edit' | 'detach' | 'attach' | 'go-owner' | 'copy' | 'close' | 'delete';
+export type NoteAction = 'edit' | 'detach' | 'attach' | 'go-owner' | 'go-about' | 'retry-ask' | 'copy' | 'close' | 'delete';
 
-export interface NoteNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLink' | 'threadsOpen' | 'onThreadsOpenChange' | 'activeThread'> {
+export interface NoteNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLink' | 'threadsOpen' | 'onThreadsOpenChange' | 'activeThread' | 'onAsk' | 'defaultAsking'> {
   note: NoteObject;
   detail?: CanvasDetail;
   /** Empieza editando (recién creada con N). */
@@ -21,7 +22,19 @@ export interface NoteNodeProps extends Pick<ObjectNodeProps, 'selected' | 'onLin
 }
 
 function menuFor(note: NoteObject): MenuEntry[] {
+  const ask = note.ask;
   return [
+    ...(ask
+      ? [
+          {
+            id: 'asked',
+            items: [
+              { id: 'go-about', label: `Ir a ${ask.about.title}`, icon: 'eye' as const },
+              ...(ask.state === 'failed' ? [{ id: 'retry-ask', label: 'Volver a preguntar', icon: 'refresh' as const }] : []),
+            ],
+          },
+        ]
+      : []),
     {
       id: 'note',
       items: [
@@ -65,7 +78,9 @@ export function NoteNode({ note, detail = 'near', defaultEditing = false, onChan
   }, [editing]);
   const near = detail === 'near';
   const tasks = noteTasks(note.markdown);
-  const title = noteTitle(note.markdown);
+  const ask = note.ask;
+  /* Una respuesta se titula con su pregunta: así se reconoce desde lejos y al colgarla de una sesión. */
+  const title = ask ? ask.question : noteTitle(note.markdown);
   /* El título ya va en la cabecera: el cuerpo empieza en lo siguiente. */
   const rest_ = note.markdown.replace(/^\s*#{1,3}\s+.*\n?/, '');
 
@@ -74,7 +89,25 @@ export function NoteNode({ note, detail = 'near', defaultEditing = false, onChan
     if (draft !== note.markdown) onChange?.(draft);
   };
 
-  const body = editing && near ? (
+  const body = ask && ask.state !== 'answered' ? (
+    <div className={styles.read} data-detail={detail} role="status">
+      {ask.state === 'asking' ? (
+        <p className={styles.askingline}>
+          <Spinner size={near ? 'sm' : 'lg'} />
+          Preguntando sobre {ASKABLE_WORD[ask.about.kind]} «{ask.about.title}»…
+        </p>
+      ) : (
+        <div className={styles.asking} data-failed="">
+          <p className={styles.askreason}>{ask.reason ?? 'El turno falló.'}</p>
+          {near ? (
+            <Button size="sm" variant="secondary" icon="refresh" onPress={() => onAction?.('retry-ask')}>
+              Volver a preguntar
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  ) : editing && near ? (
     <AriaTextField className={styles.editor} aria-label={`Nota ${title}`} value={draft} onChange={setDraft}>
       <AriaTextArea
         ref={area}
@@ -100,10 +133,16 @@ export function NoteNode({ note, detail = 'near', defaultEditing = false, onChan
       kind="note"
       icon="note"
       title={title}
-      description="Nota"
+      description={ask ? 'Respuesta' : 'Nota'}
       detail={detail}
       bodyPlane="surface"
-      state={note.owner ? { word: 'Colgada', reason: 'entra en su contexto' } : { word: 'Suelta', reason: 'la lee Titi' }}
+      state={
+        ask
+          ? { tone: ASK_TONE[ask.state], word: ASK_WORD[ask.state], live: ask.state === 'asking', reason: ask.state === 'answered' && ask.by ? `sobre «${ask.about.title}» · ${ask.by}` : `sobre «${ask.about.title}»` }
+          : note.owner
+            ? { word: 'Colgada', reason: 'entra en su contexto' }
+            : { word: 'Suelta', reason: 'la lee Titi' }
+      }
       age={note.updated}
       owner={note.owner}
       onOwnerPress={() => onAction?.('go-owner')}
@@ -112,6 +151,7 @@ export function NoteNode({ note, detail = 'near', defaultEditing = false, onChan
       menu={menuFor(note)}
       onMenuAction={(id) => (id === 'edit' ? setEditing(true) : onAction?.(id as NoteAction))}
       toolbar={
+        ask && ask.state !== 'answered' ? null : (
         <div className={styles.bar}>
           {tasks ? (
             <span className={styles.tasks}>
@@ -130,6 +170,7 @@ export function NoteNode({ note, detail = 'near', defaultEditing = false, onChan
             </Button>
           )}
         </div>
+        )
       }
       footer={tasks && !near ? <span>{`${tasks.done} de ${tasks.total} hechas`}</span> : null}
     >

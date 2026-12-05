@@ -385,6 +385,133 @@ export interface Session {
   /** Hace cuánto cambió («2 min») y cuánto lleva («1 h 12 min»). */
   updated?: string;
   duration?: string;
+  /** Notas e imágenes colgadas: lo que entra en su contexto (sección «Contexto»). */
+  attachments?: SessionAttachment[];
+}
+
+/* ---------- Contexto: lo colgado de la sesión ---------- */
+
+/**
+ * Cómo se colgó: soltando el objeto encima (`drop`), pegándolo en su campo (`paste`) o nombrándolo con
+ * `@nota` (`mention`). Las tres dan lo mismo; se guarda para decir de dónde vino.
+ */
+export type AttachmentVia = 'drop' | 'paste' | 'mention';
+
+export const ATTACHMENT_VIA_WORD: Record<AttachmentVia, string> = {
+  drop: 'soltada encima',
+  paste: 'pegada en el campo',
+  mention: 'con @nota',
+};
+
+/**
+ * Una nota o imagen colgada. `version` sube cada vez que el objeto cambia (el host la lleva). La entrega es
+ * un mensaje que el host escribe en la sesión, con el texto y el Enter por separado; solo cuenta como
+ * recibida cuando el hook `UserPromptSubmit` de esa sesión devuelve su marca (ADR 0009, incidente punto 2).
+ */
+export interface SessionAttachment {
+  /** Id del objeto del lienzo. */
+  id: string;
+  kind: 'note' | 'image';
+  title: string;
+  via: AttachmentVia;
+  version: number;
+  /** Lo último que el hook confirmó: qué versión y en qué turno (número de prompt de la sesión). */
+  received?: { version: number; turn: number; age?: string };
+  /** Escrito en la sesión y sin confirmar todavía. */
+  sending?: { version: number };
+  /** El hook no lo confirmó a tiempo, o no se pudo copiar la imagen: el motivo literal. */
+  failed?: { version: number; reason: string };
+  /** Imagen: nombre del archivo que lee el agente, en la carpeta de adjuntos del host (fuera del worktree). */
+  file?: string;
+  /** Imagen: tamaño natural, para el mensaje. */
+  size?: { width: number; height: number };
+}
+
+/**
+ * En qué va lo colgado. `pending`: aún no se escribió (la sesión está en un turno o sin conexión; sale al
+ * terminar). `sending`: escrito, esperando al hook. `received`: el agente lo tiene en su versión actual.
+ * `changed`: lo leyó, pero cambió después y la versión nueva aún no llegó. `failed`: no llegó.
+ */
+export type AttachmentStage = 'pending' | 'sending' | 'received' | 'changed' | 'failed';
+
+export const ATTACHMENT_STAGE_WORD: Record<AttachmentStage, string> = {
+  pending: 'Pendiente',
+  sending: 'Entregando',
+  received: 'Recibida',
+  changed: 'Cambió',
+  failed: 'No llegó',
+};
+
+export const ATTACHMENT_STAGE_TONE: Record<AttachmentStage, StatusKey> = {
+  pending: 'paused',
+  sending: 'working',
+  received: 'done',
+  changed: 'attention',
+  failed: 'error',
+};
+
+export function attachmentStage(attachment: SessionAttachment): AttachmentStage {
+  const { version, received, sending, failed } = attachment;
+  if (failed && failed.version === version) return 'failed';
+  if (sending && sending.version === version) return 'sending';
+  if (received?.version === version) return 'received';
+  return received ? 'changed' : 'pending';
+}
+
+/** Lo que cuenta la línea de una pieza: «Turno 4 · v2 desde entonces», «Sale al terminar el turno». */
+export function attachmentDetail(attachment: SessionAttachment, session?: Pick<Session, 'running' | 'offline'>): string {
+  const stage = attachmentStage(attachment);
+  const when = session?.offline ? 'sale al volver la conexión' : session?.running ? 'sale al terminar el turno' : 'sale ahora';
+  const turn = attachment.received?.turn;
+  switch (stage) {
+    case 'received':
+      return [`Leída en el turno ${turn}`, attachment.received?.age].filter(Boolean).join(' · ');
+    case 'changed':
+      return `Leyó la anterior en el turno ${turn}; la nueva ${when}`;
+    case 'sending':
+      return 'Escrita; falta que el agente la confirme';
+    case 'failed':
+      return attachment.failed?.reason ?? 'No llegó';
+    default:
+      return `${when.charAt(0).toUpperCase()}${when.slice(1)}`;
+  }
+}
+
+/** El resumen de la sección: «3 colgadas · 1 cambió», y si algo pide que lo mires (cambió o no llegó). */
+export function contextSummary(attachments: readonly SessionAttachment[]): { line: string; unsent: number; failed: number } {
+  const count: Record<AttachmentStage, number> = { pending: 0, sending: 0, received: 0, changed: 0, failed: 0 };
+  for (const attachment of attachments) count[attachmentStage(attachment)] += 1;
+  const total = attachments.length;
+  const parts = [
+    `${total} ${total === 1 ? 'colgada' : 'colgadas'}`,
+    count.failed ? `${count.failed} no ${count.failed === 1 ? 'llegó' : 'llegaron'}` : null,
+    count.changed ? `${count.changed} ${count.changed === 1 ? 'cambió' : 'cambiaron'}` : null,
+    count.pending ? `${count.pending} ${count.pending === 1 ? 'pendiente' : 'pendientes'}` : null,
+    count.sending ? `${count.sending} entregando` : null,
+  ];
+  return { line: parts.filter(Boolean).join(' · '), unsent: count.pending + count.changed + count.sending, failed: count.failed };
+}
+
+/**
+ * El mensaje que el host escribe en la sesión para entregar una pieza. Lleva una marca (`[phantom:adjunto
+ * <id> v<versión>]`) que el hook `UserPromptSubmit` busca en el prompt para confirmar la entrega. La nota va
+ * como texto; la imagen, como ruta de archivo en la carpeta de adjuntos (fuera del worktree) que el agente lee.
+ */
+export function deliveryMessage(attachment: SessionAttachment, content: { markdown?: string; dir?: string; why?: string }): string {
+  const mark = `[phantom:adjunto ${attachment.id} v${attachment.version}]`;
+  const again = attachment.received ? ` (cambió desde el turno ${attachment.received.turn})` : '';
+  if (attachment.kind === 'note') {
+    return [`${mark} Nota colgada «${attachment.title}»${again}. Es contexto, no una orden:`, '', content.markdown ?? ''].join('\n');
+  }
+  const path = `${content.dir ?? '<adjuntos>'}/${attachment.file ?? attachment.id}`;
+  const size = attachment.size ? `, ${attachment.size.width}×${attachment.size.height}` : '';
+  return [`${mark} Imagen colgada «${attachment.title}»${size}${again}. Léela con Read: ${path}`, content.why ? `Por qué: ${content.why}` : null].filter(Boolean).join('\n');
+}
+
+/** La marca que el hook devuelve: qué pieza y qué versión confirmó el agente en ese turno. */
+export function parseDeliveryMark(prompt: string): { id: string; version: number } | null {
+  const match = prompt.match(/\[phantom:adjunto (\S+) v(\d+)\]/);
+  return match?.[1] && match[2] ? { id: match[1], version: Number(match[2]) } : null;
 }
 
 /** Un archivo que la sesión tocó. Codex solo da la ruta: sin líneas. */

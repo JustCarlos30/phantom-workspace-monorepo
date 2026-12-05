@@ -595,3 +595,55 @@ export const fresh: Session = { id: 'fresh', title: 'Nueva sesión', provider: '
 
 /** Todas, en el orden «lo que te necesita primero». */
 export const allSessions: Session[] = [permission, question, blocked, review, conflict, stalled, loop, working, delegated, verifying, coordinating, compacting, awaitingTask, awaitingProcess, idle, waiting, failed, queued, integrated, pendingClose, finished, terminal, terminalAsking, offline, fresh];
+
+/* ---------- Contexto: lo colgado ---------- */
+
+/**
+ * Lo colgado de «Nodo de sesión con tres bandas», con los objetos de `canvas/objectFixtures`: la nota de la
+ * vista por sesión (leída y editada después), la captura del permiso (recibida), la nota para Titi (recién
+ * nombrada con `@`, sale al terminar el turno) y una captura que no llegó porque el hook no la confirmó.
+ */
+export const attachments: Session['attachments'] = [
+  { id: 'note-vista', kind: 'note', title: 'Antes de integrar la vista por sesión', via: 'drop', version: 3, received: { version: 2, turn: 1, age: '14 min' } },
+  {
+    id: 'image-permission',
+    kind: 'image',
+    title: 'Captura de pantalla 2026-12-04 08-50-2.png',
+    via: 'paste',
+    version: 1,
+    received: { version: 1, turn: 2, age: '10 min' },
+    file: 'image-permission.png',
+    size: { width: 1280, height: 800 },
+  },
+  { id: 'note-titi', kind: 'note', title: 'Para Titi', via: 'mention', version: 1 },
+  {
+    id: 'image-topbar',
+    kind: 'image',
+    title: 'Captura de pantalla 2026-12-04 08-50.png',
+    via: 'drop',
+    version: 1,
+    failed: { version: 1, reason: 'El hook UserPromptSubmit no la confirmó en 30 s: el texto quedó sin enviar en el campo' },
+    file: 'image-topbar.png',
+    size: { width: 560, height: 100 },
+  },
+];
+
+/** Trabajando, con notas e imágenes colgadas en todas sus fases. */
+export const withContext: Session = { ...working, id: 'with-context', attachments };
+
+/** Todo entregado y al día: sin nada que mirar, la sección queda plegada. */
+export const contextReceived: Session = {
+  ...finished,
+  id: 'context-received',
+  attachments: [{ id: 'note-vista', kind: 'note', title: 'Antes de integrar la vista por sesión', via: 'drop', version: 2, received: { version: 2, turn: 1, age: '20 min' } }],
+};
+
+/** Una sesión sin nada colgado: la sección enseña cómo se cuelga. */
+export const contextEmpty: Session = { ...idle, id: 'context-empty', attachments: [] };
+
+/** Escrita y esperando al hook. */
+export const contextSending: Session = {
+  ...idle,
+  id: 'context-sending',
+  attachments: [{ id: 'note-titi', kind: 'note', title: 'Para Titi', via: 'drop', version: 1, sending: { version: 1 } }],
+};

@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Button as AriaButton } from 'react-aria-components';
+import { Button as AriaButton, Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
@@ -9,7 +9,7 @@ import { StatusDot } from '../../components/Status/Status';
 import { cx } from '../../components/cx';
 import './canvas.tokens.css';
 import { NodeHead, type NodeHeadState } from './NodeHead';
-import { liveThreads, threadStage, threadSummary, type CommentThread, type OwnerView } from './objects';
+import { ASKABLE_WORD, liveThreads, threadStage, threadSummary, type AskableKind, type CommentThread, type OwnerView } from './objects';
 import type { CanvasDetail } from './types';
 import styles from './ObjectNode.module.css';
 
@@ -172,6 +172,46 @@ export function CommentPins({ threads, active, onPick }: { threads: readonly Com
   );
 }
 
+/* ---------- Preguntar ---------- */
+
+/** La entrada del menú, la misma en todos los objetos (grupo incluido): siempre la primera. */
+export const ASK_MENU: MenuEntry = { id: 'ask', items: [{ id: 'ask', label: 'Preguntar…', icon: 'help', shortcut: '?' }] };
+
+/**
+ * El campo de «Preguntar»: una pregunta, un turno, solo lectura. `Enter` pregunta y `Esc` lo deja. La
+ * respuesta no va aquí: nace como nota junto al objeto.
+ */
+export function AskField({ kind, title, onAsk, onCancel, className }: { kind: AskableKind; title: string; onAsk: (question: string) => void; onCancel: () => void; className?: string }) {
+  const [question, setQuestion] = useState('');
+  const send = () => {
+    const value = question.trim();
+    if (value) onAsk(value);
+  };
+  return (
+    <div className={cx(styles.ask, className)}>
+      <div className={styles.askrow}>
+        <Icon name="help" size="sm" className={styles.dimicon} />
+        <AriaTextField className={styles.askfield} aria-label={`Pregunta sobre ${title}`} value={question} onChange={setQuestion} autoFocus>
+          <AriaInput
+            className={styles.askinput}
+            placeholder={`¿Qué quieres saber de esta ${ASKABLE_WORD[kind]}?`}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') send();
+              if (event.key === 'Escape') onCancel();
+              event.stopPropagation();
+            }}
+          />
+        </AriaTextField>
+        <Button size="sm" variant="secondary" isDisabled={!question.trim()} onPress={send}>
+          Preguntar
+        </Button>
+        <IconButton size="sm" icon="x" aria-label="Dejar la pregunta" onPress={onCancel} />
+      </div>
+      <p className={styles.askhint}>Un turno, solo lectura. La respuesta queda como nota colgada de {kind === 'group' ? 'él' : 'ella'}.</p>
+    </div>
+  );
+}
+
 /* ---------- La caja común ---------- */
 
 /** La línea de estado de un objeto: la de `NodeHead`. */
@@ -201,6 +241,10 @@ export interface ObjectNodeProps extends Omit<ComponentProps<'article'>, 'childr
   /** Menú de la cabecera. Las mismas palabras en los tres objetos: Cerrar oculta, Borrar destruye con deshacer. */
   menu?: MenuEntry[];
   onMenuAction?: (id: string) => void;
+  /** «Preguntar…»: con él, el menú lo ofrece primero y el campo se abre bajo la cabecera (cerca). */
+  onAsk?: (question: string) => void;
+  /** Empieza con el campo de «Preguntar» abierto. */
+  defaultAsking?: boolean;
   /** Barra bajo la cabecera, solo cerca (la del navegador). */
   toolbar?: ReactNode;
   /** Lo que pinta el objeto en la banda actual. */
@@ -237,6 +281,8 @@ export function ObjectNode({
   threadHandlers,
   menu,
   onMenuAction,
+  onAsk,
+  defaultAsking = false,
   toolbar,
   children,
   footer,
@@ -245,6 +291,8 @@ export function ObjectNode({
   ...rest
 }: ObjectNodeProps) {
   const [ownOpen, setOwnOpen] = useState(false);
+  const [asking, setAsking] = useState(defaultAsking);
+  const items = onAsk ? [ASK_MENU, ...(menu ?? [])] : menu;
   const open = threadsOpen ?? ownOpen;
   const setOpen = (value: boolean) => {
     setOwnOpen(value);
@@ -273,6 +321,13 @@ export function ObjectNode({
         onLink?.(false);
         rest.onPointerLeave?.(event);
       }}
+      onKeyDown={(event) => {
+        if (onAsk && near && event.key === '?' && event.target === event.currentTarget) {
+          event.preventDefault();
+          setAsking(true);
+        }
+        rest.onKeyDown?.(event);
+      }}
     >
       <NodeHead
         icon={icon}
@@ -290,7 +345,7 @@ export function ObjectNode({
             ) : threads.length ? (
               <IconButton variant={open ? 'secondary' : 'ghost'} size="sm" icon="comment" aria-expanded={open} aria-label={`Comentarios: ${summary}`} onPress={() => setOpen(!open)} />
             ) : null}
-            {menu?.length ? <Menu placement="bottom end" items={menu} onAction={(key) => onMenuAction?.(String(key))} trigger={<IconButton icon="more" size="sm" aria-label={`Más acciones de ${title}`} />} /> : null}
+            {items?.length ? <Menu placement="bottom end" items={items} onAction={(key) => (key === 'ask' ? setAsking(true) : onMenuAction?.(String(key)))} trigger={<IconButton icon="more" size="sm" aria-label={`Más acciones de ${title}`} />} /> : null}
           </>
         }
         glance={
@@ -302,6 +357,17 @@ export function ObjectNode({
           ) : null
         }
       />
+      {near && asking && onAsk ? (
+        <AskField
+          kind={kind === 'compare' ? 'browser' : kind}
+          title={title}
+          onCancel={() => setAsking(false)}
+          onAsk={(question) => {
+            setAsking(false);
+            onAsk(question);
+          }}
+        />
+      ) : null}
       {near && toolbar ? <div className={styles.toolbar}>{toolbar}</div> : null}
       <div className={styles.body} data-plane={bodyPlane}>
         {children}

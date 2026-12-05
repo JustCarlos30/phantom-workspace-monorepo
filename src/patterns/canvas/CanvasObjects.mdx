@@ -44,7 +44,7 @@ Hasta cuatro vistas en rejilla con la misma ruta y la navegación sincronizada. 
 ## Nota
 
 - **Markdown sobre plano opaco** (`surface`, nunca vidrio). El título es su primera línea, y el cuerpo empieza en lo siguiente.
-- **Suelta o colgada.** Suelta, la lee Titi. Colgada de una sesión, lleva su chip, se mueve con ella y entra en su contexto. La línea de estado lo dice: «Colgada · entra en su contexto» o «Suelta · la lee Titi».
+- **Suelta o colgada.** Suelta, la lee Titi. Colgada de una sesión, lleva su chip, se mueve con ella y entra en su contexto. La línea de estado lo dice: «Colgada · entra en su contexto» o «Suelta · la lee Titi». Qué recibió el agente y cuándo se ve en la sección «Contexto» de la sesión (`Patterns/Session/SessionNode`).
 - **Editar** con el botón, `Enter` desde el menú, o nada más crearla con N (`defaultEditing`). `⌘↵` o `Esc` la dejan.
 - **Bandas.** Lejos: título y «2 de 4 hechas». Media: los primeros cuatro bloques a la escala del plano. Cerca: todo, con desplazamiento propio.
 
@@ -54,6 +54,21 @@ Hasta cuatro vistas en rejilla con la misma ruta y la navegación sincronizada. 
 - **«Por qué»** es el pie editable. Lejos y a media distancia se lee bajo la foto.
 - **Sobre una sesión** lleva su chip y entra en su contexto. «Pasar a una sesión…» la cuelga después.
 - La caja se ajusta a la proporción al nacer (`imageNodeSize`), con un tope de 640 de alto.
+
+## Preguntar
+
+«Preguntar…» es la primera entrada del menú de **cualquier objeto**: imagen, nota, navegador y grupo (`ASK_MENU`). También se abre con `?` teniendo el objeto enfocado. El campo aparece bajo la cabecera; `Enter` pregunta y `Esc` lo deja.
+
+- **Un turno, solo lectura.** `askPrompt` arma el encargo con lo que se ve del objeto: el texto de la nota, la ruta de la imagen, la URL y la última foto de la página o lo que contiene el grupo. El modelo solo puede leer (`Read`), no toca ningún worktree y no sigue la conversación.
+- **La respuesta es una nota.** Nace a la derecha del objeto (`placeBeside`), colgada de él (`ask.about`) y con la línea hasta él. Se titula con la pregunta y dice «sobre «…»» en la línea de estado. Como cualquier nota, se edita, se cierra o se **cuelga de una sesión** («Colgar de una sesión…»), y desde ahí entra en su contexto.
+
+| Fase | Línea de estado | Cuerpo |
+| --- | --- | --- |
+| Preguntando | Punto verde que respira, «Preguntando» | Giro y «Preguntando sobre …» |
+| Respondida | Check, «Respondida», sobre qué y quién respondió | La respuesta en Markdown |
+| Falló | Icono rojo, «Falló» | El error del turno, tal cual, y «Volver a preguntar» |
+
+El modelo es `askNote` (nace en Preguntando) y `settleAsk` (respuesta o fallo), en `objects.ts`.
 
 ## Cerrar y borrar (inconsistencia 2)
 
@@ -117,4 +132,5 @@ El botón de comentarios de la cabecera cuenta los que piden algo (abiertos y en
 - **Iconos nuevos** en `src/components/Icon/icons.ts`: `image`, `comment`, `grid` (Comparar) y `moon` (Dormida).
 - **Sin tokens nuevos.** El pin usa `--ph-size-control-xs` y el radio de pill con una esquina en `--ph-space-2` (no hay token de radio de pin). La foco de la dirección usa `--ph-field-focus-border` como contorno.
 - **Fotos reales:** capturas del Storybook levantado con `env up vista` el 2026-12-04, en `assets/`.
-- **Pendiente de la app:** la página viva sobre la foto, `<sesión>.<proyecto>.localhost`, el tope aplicado por el host y el sincronizado de rutas en Comparar.
+- **Preguntar** añade `ASK_MENU` y `AskField` a `ObjectNode`, y `onAsk` a `GroupNode`. El icono es `help`; no hay tokens nuevos.
+- **Pendiente de la app:** quién responde a «Preguntar» (proveedor y modelo por defecto) y la carpeta de adjuntos del host. También la página viva sobre la foto, `<sesión>.<proyecto>.localhost`, el tope aplicado por el host y el sincronizado de rutas en Comparar.

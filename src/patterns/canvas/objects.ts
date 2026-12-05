@@ -226,8 +226,10 @@ export const routeOf = (url: string) => {
 export interface NoteObject {
   id: string;
   kind: 'note';
-  /** Markdown. El título es su primera línea. */
+  /** Markdown. El título es su primera línea. Una respuesta de «Preguntar» lo trae vacío hasta que llega. */
   markdown: string;
+  /** Respuesta de «Preguntar»: cuelga del objeto sobre el que se preguntó, no de una sesión. */
+  ask?: ObjectAsk;
   /** Colgada de una sesión: se mueve con ella, lleva la línea y entra en su contexto. Suelta, la lee Titi. */
   owner?: OwnerView;
   updated: string;
@@ -245,6 +247,75 @@ export function noteTasks(markdown: string): { done: number; total: number } | n
   const tasks = markdown.match(/^\s*[-*]\s+\[[ x]\]/gm) ?? [];
   if (!tasks.length) return null;
   return { done: tasks.filter((task) => task.includes('[x]')).length, total: tasks.length };
+}
+
+/* ---------- Preguntar ---------- */
+
+/** Sobre qué se puede preguntar: cualquier objeto del lienzo, grupo incluido. */
+export type AskableKind = CanvasObjectKind | 'group';
+
+export const ASKABLE_WORD: Record<AskableKind, string> = { browser: 'página', note: 'nota', image: 'imagen', group: 'grupo' };
+
+/**
+ * Una pregunta rápida sobre un objeto: un turno, solo lectura. La respuesta queda como nota colgada del
+ * objeto (`about`) y desde ahí se puede colgar de una sesión como cualquier nota.
+ * `asking`: el turno está en marcha. `answered`: respondió. `failed`: el turno falló; va el motivo literal.
+ */
+export type AskState = 'asking' | 'answered' | 'failed';
+
+export const ASK_WORD: Record<AskState, string> = { asking: 'Preguntando', answered: 'Respondida', failed: 'Falló' };
+export const ASK_TONE: Record<AskState, StatusKey> = { asking: 'working', answered: 'done', failed: 'error' };
+
+export interface ObjectAsk {
+  question: string;
+  state: AskState;
+  /** De qué objeto cuelga. */
+  about: { id: string; kind: AskableKind; title: string };
+  /** Quién respondió: proveedor y modelo, como lo informa el turno. */
+  by?: string;
+  /** El error del turno, tal cual. */
+  reason?: string;
+}
+
+/** Lo que se le da al modelo de cada objeto: lo que se ve de él, nunca el worktree entero. */
+export type AskSubject =
+  | { kind: 'note'; title: string; markdown: string }
+  | { kind: 'image'; title: string; file: string; alt: string; why?: string }
+  | { kind: 'browser'; title: string; url: string; snapshot?: string }
+  | { kind: 'group'; title: string; contents: string; members: readonly string[] };
+
+/**
+ * El encargo del turno: la pregunta y lo que se ve del objeto. Solo lectura: la imagen y la foto de la página
+ * van como rutas que el modelo lee con `Read`; no hay más herramientas ni se toca ningún worktree.
+ */
+export function askPrompt(question: string, subject: AskSubject): string {
+  const head = `Responde en un turno y en Markdown breve, sin usar más herramienta que Read. Pregunta sobre ${ASKABLE_WORD[subject.kind]} «${subject.title}» del lienzo:`;
+  const body = (() => {
+    switch (subject.kind) {
+      case 'note':
+        return ['Texto de la nota:', subject.markdown];
+      case 'image':
+        return [`Imagen (léela): ${subject.file}`, `Qué se ve: ${subject.alt}`, subject.why ? `Por qué está ahí: ${subject.why}` : null];
+      case 'browser':
+        return [`Página: ${subject.url}`, subject.snapshot ? `Última foto (léela): ${subject.snapshot}` : null];
+      case 'group':
+        return [`Contiene: ${subject.contents}`, ...subject.members.map((member) => `- ${member}`)];
+    }
+  })();
+  return [head, '', ...body.filter((line) => line != null), '', `Pregunta: ${question}`].join('\n');
+}
+
+/** La nota que nace al preguntar: vacía y «Preguntando», junto al objeto. */
+export function askNote(id: string, question: string, about: ObjectAsk['about']): NoteObject {
+  return { id, kind: 'note', markdown: '', ask: { question, state: 'asking', about }, updated: 'ahora', threads: [] };
+}
+
+/** Llega la respuesta (o el fallo) del turno. */
+export function settleAsk(note: NoteObject, result: { answer: string; by?: string } | { error: string }): NoteObject {
+  if (!note.ask) return note;
+  return 'error' in result
+    ? { ...note, ask: { ...note.ask, state: 'failed', reason: result.error } }
+    : { ...note, markdown: result.answer, ask: { ...note.ask, state: 'answered', by: result.by } };
 }
 
 /* ---------- Imagen ---------- */

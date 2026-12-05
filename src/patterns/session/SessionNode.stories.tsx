@@ -5,7 +5,27 @@ import type { CanvasDetail } from '../canvas/types';
 import { answerPermission, answerQuestion, configure, removeQueued, send, stop } from './demo';
 import * as fixtures from './fixtures';
 import type { Session } from './model';
-import { SESSION_NODE_SIZE, SessionNode, type SessionPresence } from './SessionNode';
+import { SESSION_NODE_SIZE, SessionNode, type AttachableObject, type SessionPresence } from './SessionNode';
+
+/** Lo que hay en el lienzo para colgar con `@`: las notas e imágenes de `canvas/objectFixtures`. */
+const ATTACHABLE: AttachableObject[] = [
+  { id: 'note-vista', kind: 'note', title: 'Antes de integrar la vista por sesión' },
+  { id: 'note-titi', kind: 'note', title: 'Para Titi' },
+  { id: 'image-topbar', kind: 'image', title: 'Captura de pantalla 2026-12-04 08-50.png' },
+  { id: 'image-permission', kind: 'image', title: 'Captura de pantalla 2026-12-04 08-50-2.png' },
+  { id: 'image-link', kind: 'image', title: 'patterns-session-sessionnode--docs' },
+];
+
+/* La entrega como la haría el host: se escribe, el hook la confirma un momento después en el turno siguiente. */
+const turnOf = (session: Session) => session.messages.filter((message) => message.role === 'user').length + 1;
+const confirm = (session: Session, id: string): Session => ({
+  ...session,
+  attachments: session.attachments?.map((a) => (a.id === id && a.sending ? { ...a, sending: undefined, received: { version: a.sending.version, turn: turnOf(session), age: 'ahora' } } : a)),
+});
+const deliver = (session: Session, id: string): Session => ({
+  ...session,
+  attachments: session.attachments?.map((a) => (a.id === id ? { ...a, failed: undefined, sending: { version: a.version } } : a)),
+});
 
 const SESSIONS = {
   working: fixtures.working,
@@ -30,6 +50,10 @@ const SESSIONS = {
   terminal: fixtures.terminal,
   terminalAsking: fixtures.terminalAsking,
   fresh: fixtures.fresh,
+  withContext: fixtures.withContext,
+  contextEmpty: fixtures.contextEmpty,
+  contextSending: fixtures.contextSending,
+  contextReceived: fixtures.contextReceived,
 } satisfies Record<string, Session>;
 
 type SessionKey = keyof typeof SESSIONS;
@@ -40,6 +64,8 @@ const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
 
 interface FrameProps {
   state: SessionKey;
+  /** Un objeto encima, a punto de colgarse. */
+  dropping?: { kind: 'note' | 'image'; title: string };
   detail: CanvasDetail;
   /** Escala del lienzo. Sin ella, la típica de la banda. */
   zoom?: number;
@@ -50,7 +76,7 @@ interface FrameProps {
 }
 
 /** El nodo en su caja del plano, a la escala del lienzo, y vivo: responde como lo haría el host. */
-function Frame({ state, detail, zoom = ZOOM[detail], listening = false, selected = false, presence, onExited }: FrameProps) {
+function Frame({ state, detail, zoom = ZOOM[detail], listening = false, selected = false, presence, onExited, dropping }: FrameProps) {
   const [session, setSession] = useState<Session>(SESSIONS[state]);
   useEffect(() => setSession(SESSIONS[state]), [state]);
   const box: CSSProperties = { width: SESSION_NODE_SIZE.width * zoom, height: SESSION_NODE_SIZE.height * zoom, flex: 'none' };
@@ -66,6 +92,7 @@ function Frame({ state, detail, zoom = ZOOM[detail], listening = false, selected
           selected={selected}
           presence={presence}
           onExited={onExited}
+          dropping={dropping}
           models={session.provider === 'claude' ? CLAUDE_MODELS : undefined}
           providers={['claude', 'codex', 'opencode']}
           onPermission={(id, decision) => setSession((current) => answerPermission(current, id, decision))}
@@ -74,6 +101,21 @@ function Frame({ state, detail, zoom = ZOOM[detail], listening = false, selected
           onStop={() => setSession(stop)}
           onConfigure={(patch) => setSession((current) => configure(current, patch))}
           onQueueRemove={(id) => setSession((current) => removeQueued(current, id))}
+          attachable={ATTACHABLE.filter((item) => !session.attachments?.some((a) => a.id === item.id))}
+          onAttach={(id, via) => {
+            const item = ATTACHABLE.find((candidate) => candidate.id === id);
+            if (!item) return;
+            setSession((current) => ({ ...current, attachments: [...(current.attachments ?? []), { ...item, via, version: 1 }] }));
+            if (!session.running) {
+              setSession((current) => deliver(current, id));
+              window.setTimeout(() => setSession((current) => confirm(current, id)), 1200);
+            }
+          }}
+          onDetach={(id) => setSession((current) => ({ ...current, attachments: current.attachments?.filter((a) => a.id !== id) }))}
+          onRedeliver={(id) => {
+            setSession((current) => deliver(current, id));
+            window.setTimeout(() => setSession((current) => confirm(current, id)), 1200);
+          }}
         />
       </div>
     </div>
@@ -95,6 +137,7 @@ const meta = {
     listening: { control: 'boolean' },
     selected: { control: 'boolean' },
     presence: { table: { disable: true } },
+    dropping: { table: { disable: true } },
     onExited: { table: { disable: true } },
   },
 } satisfies Meta<typeof Frame>;
@@ -145,6 +188,21 @@ export const TerminalAsking: Story = { args: { state: 'terminalAsking' } };
 export const Fresh: Story = { args: { state: 'fresh' } };
 /** Titi te escucha y lo que digas va a esta sesión: el campo escribe lo que oye. */
 export const Listening: Story = { args: { state: 'question', listening: true, selected: true } };
+
+/**
+ * «Contexto»: lo colgado y en qué va cada pieza. La nota cambió después de leerla en el turno 1; la captura
+ * del permiso llegó en el turno 2; «Para Titi» sale al terminar el turno; la otra captura no llegó (el hook
+ * no la confirmó) y se reintenta desde aquí. Escribe `@` en el campo para colgar otra.
+ */
+export const Context: Story = { args: { state: 'withContext' } };
+/** Sin nada colgado: la sección dice cómo se cuelga. */
+export const ContextEmpty: Story = { args: { state: 'contextEmpty' } };
+/** Escrita en la sesión y esperando a que el hook `UserPromptSubmit` la confirme. */
+export const ContextSending: Story = { args: { state: 'contextSending' } };
+/** A media distancia, lo colgado es una cifra más junto a archivos y cola. */
+export const ContextMid: Story = { args: { state: 'withContext', detail: 'mid' } };
+/** Una nota encima de la sesión, a punto de soltarse: el nodo entero es la diana. */
+export const Dropping: Story = { args: { state: 'contextReceived', dropping: { kind: 'note', title: 'Para Titi' } } };
 
 /** Las tres bandas de la misma sesión, a su escala: lo que te pide se resuelve desde cualquiera. */
 export const Bands: Story = {

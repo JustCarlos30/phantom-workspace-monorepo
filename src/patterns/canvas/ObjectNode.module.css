@@ -428,3 +428,61 @@ button.owner {
     transition: none;
   }
 }
+
+/* ---------- Preguntar ---------- */
+
+.ask {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ph-space-4);
+  padding: 0 var(--ph-inset-row) var(--ph-inset-row);
+}
+
+.askrow {
+  display: flex;
+  align-items: center;
+  gap: var(--ph-space-6);
+  min-width: 0;
+  height: var(--ph-size-control-sm);
+  padding: 0 var(--ph-space-2) 0 var(--ph-space-12);
+  border-radius: var(--ph-radius-pill);
+  background: var(--ph-well);
+  box-shadow: var(--ph-well-shadow);
+}
+
+.askrow:focus-within {
+  outline: var(--ph-line) solid var(--ph-field-focus-border);
+  outline-offset: calc(var(--ph-line) * -1);
+}
+
+.askfield {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.askinput {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ph-ink);
+  font: var(--ph-type-support);
+  letter-spacing: var(--ph-tracking-support);
+  caret-color: var(--ph-cursor);
+}
+
+.askinput::placeholder {
+  color: var(--ph-ink-3);
+}
+
+.askhint {
+  margin: 0;
+  padding: 0 var(--ph-space-12);
+  color: var(--ph-ink-3);
+  font: var(--ph-type-micro);
+  letter-spacing: var(--ph-tracking-micro);
+}
