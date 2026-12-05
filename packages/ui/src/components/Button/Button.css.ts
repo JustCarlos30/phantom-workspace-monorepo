@@ -121,6 +121,8 @@ export const button = recipe({
       danger: weighted(vars.dangerFill, vars.dangerFillHover, vars.onDanger),
     },
     size: {
+      /** Dentro de un campo o de una fila. */
+      xs: { height: vars.sizeControlXs, padding: `0 ${vars.insetRow}`, borderRadius: vars.radiusMark },
       sm: { height: vars.sizeControlSm },
       md: {},
       lg: { height: vars.sizeControlLg },
@@ -136,6 +138,7 @@ export const button = recipe({
     },
   },
   compoundVariants: [
+    { variants: { iconOnly: true, size: 'xs' }, style: { width: vars.sizeControlXs } },
     { variants: { iconOnly: true, size: 'sm' }, style: { width: vars.sizeControlSm } },
     { variants: { iconOnly: true, size: 'lg' }, style: { width: vars.sizeControlLg } },
   ],

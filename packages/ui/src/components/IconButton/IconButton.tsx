@@ -16,7 +16,7 @@ export interface IconButtonProps extends Omit<ButtonProps, 'children' | 'icon' |
 export function IconButton({ icon, variant = 'ghost', size = 'md', ...rest }: IconButtonProps) {
   return (
     <Button {...rest} variant={variant} size={size} iconOnly>
-      <Icon name={icon} size={size === 'lg' ? 'lg' : 'md'} />
+      <Icon name={icon} size={size === 'lg' ? 'lg' : size === 'xs' ? 'sm' : 'md'} />
     </Button>
   );
 }
