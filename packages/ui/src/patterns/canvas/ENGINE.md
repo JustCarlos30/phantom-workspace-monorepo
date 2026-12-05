@@ -62,7 +62,7 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 - La cámara se guarda en el store al asentarse (fin de gesto o de animación, `controller.onSettle`) y al desmontar, no en cada fotograma.
 - `will-change: transform` en el plano **solo durante el gesto** (se quita al terminar para que el texto quede nítido).
 - En `far` se pinta una versión mínima del nodo (punto + título + resumen).
-- Sin `setInterval`, sin timers por nodo, sin blur ni filtros animados en nodos. **Única sombra permitida:** `--ph-shadow-raised` (corta y sin desenfoque grande) en la caja del nodo, porque DESIGN.md la exige para leer la elevación (nodo = `--ph-surface` + `--ph-shadow-raised`), y en los pines de comentario. Lo que va dentro de un nodo (cajones, insignias) se separa con borde u `outline`, no con sombra.
+- Sin `setInterval`, sin timers por nodo, sin blur ni filtros animados en nodos. **Únicas sombras permitidas en la caja del nodo:** `--ph-node-material` y, si te necesita, `--ph-node-needs` / `--ph-node-failed` (brillo interior y caídas cortas, desenfoque ≤ 28 px; medidas en `Stress 500` haciendo zoom, rinden igual que `--ph-shadow-raised`). En los pines de comentario, `--ph-shadow-raised`. Lo que va dentro de un nodo (cajones, insignias) se separa con borde u `outline`, no con sombra.
 - Lo que flota sobre el plano en movimiento (indicadores de atención) usa `glassFlat`, sin `backdrop-filter`.
 - Meta: **60 fps** en pan/zoom con 500 nodos; 0 commits de React durante un gesto.
 - `PerfOverlay` (opcional, prop `debug`): FPS, ms/frame, nodos montados/total, commits de React.
@@ -80,7 +80,7 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 - `will-change` permanente.
 - Montar todos los canvas a la vez.
 - Timers por nodo, `setInterval`.
-- Blur o filtros en nodos; sombras distintas de `--ph-shadow-raised` en su caja.
+- Blur o filtros en nodos; en su caja, sombras distintas de `--ph-node-material`, `--ph-node-needs` y `--ph-node-failed`.
 - `backdrop-filter` en lo que viaja con el plano o flota sobre él mientras se mueve.
 - `key` de banda en un contenedor de nodos (remonta todo lo visible).
 - Capturar teclas globales o el zoom del navegador fuera del canvas.

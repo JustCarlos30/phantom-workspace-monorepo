@@ -46,7 +46,7 @@ export const node = style({
   borderRadius: vars.radiusPanel,
   outline: 'none',
   background: vars.surface,
-  boxShadow: vars.shadowRaised,
+  boxShadow: vars.nodeMaterial,
   color: vars.ink,
   font: vars.typeBody,
   letterSpacing: vars.trackingBody,
@@ -80,13 +80,16 @@ globalStyle(`${node}[data-selected]`, {
   borderColor: vars.tint,
 });
 
-/* Te necesita: color fuerte en lo pequeño. El canto, el punto y la palabra; nunca el fondo. */
+/*
+ * Te necesita: un acento arriba en su color y un halo suave, no un contorno entero (con varias, el lienzo se
+ * leía como una cuadrícula de rectángulos). Queda un punto más alto que el nodo en reposo. Nunca el fondo.
+ */
 globalStyle(`${node}[data-needs][data-tone="attention"]`, {
-  borderColor: vars.attention,
+  boxShadow: vars.nodeNeeds,
 });
 
 globalStyle(`${node}[data-needs][data-tone="error"]`, {
-  borderColor: vars.danger,
+  boxShadow: vars.nodeFailed,
 });
 
 /* Llega algo que te necesita: un solo destello del canto, hacia dentro. */

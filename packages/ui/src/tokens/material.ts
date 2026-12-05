@@ -26,11 +26,33 @@ export const materialByTheme = themed('material', {
   'action-highlight': { light: 'inset 0 1px 0 oklch(1 0 0 / 0.2)', dark: 'inset 0 -1px 0 oklch(0 0 0 / 0.12)' },
   'well-shadow': { light: 'inset 0 1px 2px oklch(0 0 0 / 0.07), inset 0 0 0 1px oklch(0 0 0 / 0.08)', dark: 'inset 0 1px 2px oklch(0 0 0 / 0.45), inset 0 0 0 1px oklch(1 0 0 / 0.06)', description: 'Hundido: sombra interior de lo que queda bajo la superficie (campos, pistas, pozos).' },
   'shadow-raised': { light: '0 1px 2px oklch(0 0 0 / 0.1), 0 0 0 1px oklch(0 0 0 / 0.04)', dark: '0 1px 2px oklch(0 0 0 / 0.5), 0 0 0 1px oklch(1 0 0 / 0.04)' },
+  'node-highlight': {
+    light: 'inset 0 1px 0 oklch(1 0 0 / 0.85)',
+    dark: 'inset 0 1px 0 oklch(1 0 0 / 0.07)',
+    description: 'Nodo del lienzo: brillo superior, el mismo lenguaje que el satín de los instrumentos. Sin coste de pintado.',
+  },
+  'shadow-node': {
+    light: '0 0 0 1px oklch(0 0 0 / 0.06), 0 1px 2px oklch(0 0 0 / 0.06), 0 8px 20px -6px oklch(0 0 0 / 0.14)',
+    dark: '0 0 0 1px oklch(1 0 0 / 0.05), 0 1px 2px oklch(0 0 0 / 0.5), 0 8px 20px -6px oklch(0 0 0 / 0.6)',
+    description: 'Nodo del lienzo apoyado en el plano: canto, contacto y una caída corta que se sigue viendo al 60 % (el plano escala con el zoom). Más corta que shadow-float: con 500 nodos, una sombra amplia se repinta con cada zoom.',
+  },
   'shadow-float': { light: '0 18px 44px oklch(0 0 0 / 0.16), 0 2px 6px oklch(0 0 0 / 0.1)', dark: '0 0 0 1px oklch(0 0 0 / 0.6), 0 18px 44px oklch(0 0 0 / 0.6), 0 2px 6px oklch(0 0 0 / 0.4)', description: 'Sobre casi negro la sombra sola no se ve: un contorno oscuro por fuera separa lo que flota.' },
 });
 
 /** Se redeclaran en cada `[data-theme]`: resuelven con los valores del tema local. */
 export const materialRoles = group('material', 'theme', {
+  'node-material': {
+    value: 'var(--ph-node-highlight), var(--ph-shadow-node)',
+    description: 'Material del nodo del lienzo (sesión, tarea, objeto): brillo superior y sombra de nodo.',
+  },
+  'node-needs': {
+    value: 'inset 0 2px 0 var(--ph-attention), var(--ph-node-highlight), 0 16px 28px -14px color-mix(in oklab, var(--ph-attention) 28%, transparent), var(--ph-shadow-node)',
+    description: 'Nodo que te necesita: acento arriba en su color y una caída teñida debajo (luz de color en el plano), en vez de un contorno. Un punto más alto que el nodo en reposo.',
+  },
+  'node-failed': {
+    value: 'inset 0 2px 0 var(--ph-danger), var(--ph-node-highlight), 0 16px 28px -14px color-mix(in oklab, var(--ph-danger) 28%, transparent), var(--ph-shadow-node)',
+    description: 'Nodo que falló: como node-needs, en rojo.',
+  },
   'sheet-relief': { value: 'var(--ph-control-highlight), var(--ph-control-edge)', description: 'Relieve de la hoja: brillo arriba y canto fino, el mismo del Badge.' },
   'state-relief': { value: 'none', description: 'Relieve de un estado (hover, selección): ninguno por defecto; la hoja le pone el del Badge.' },
   'control-sheen': { value: 'linear-gradient(to bottom, oklch(1 0 0 / 0.1), oklch(1 0 0 / 0) 60%)', description: 'Brillo vertical de los rellenos con peso (primario, destructivo).' },

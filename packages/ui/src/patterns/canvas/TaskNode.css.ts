@@ -15,7 +15,7 @@ export const node = style({
   borderRadius: vars.radiusGroup,
   outline: 'none',
   background: vars.surface,
-  boxShadow: vars.shadowRaised,
+  boxShadow: vars.nodeMaterial,
   color: vars.ink,
   font: vars.typeSupport,
   letterSpacing: vars.trackingSupport,
@@ -199,3 +199,7 @@ globalStyle(`${mark}[data-size="lg"]`, {
   width: vars.space16,
   height: vars.space16,
 });
+
+/* En revisión o bloqueada: el mismo acento y halo que una sesión que te necesita. */
+globalStyle(`${node}[data-status="review"]`, { boxShadow: vars.nodeNeeds });
+globalStyle(`${node}[data-status="blocked"]`, { boxShadow: vars.nodeFailed });

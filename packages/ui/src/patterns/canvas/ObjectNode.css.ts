@@ -24,7 +24,7 @@ export const node = style({
   borderRadius: vars.radiusPanel,
   outline: 'none',
   background: vars.surface,
-  boxShadow: vars.shadowRaised,
+  boxShadow: vars.nodeMaterial,
   color: vars.ink,
   font: vars.typeBody,
   letterSpacing: vars.trackingBody,
