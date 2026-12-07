@@ -267,10 +267,11 @@ function Line({
   busy: boolean;
   onOpen: () => void;
 } & Pick<PhantomProps, 'onAlert' | 'onAlertChoice' | 'onDismiss' | 'onApprove' | 'onReject'>) {
-  if (exchange) {
-    const reply = exchange.filter((turn) => turn.role === 'phantom').at(-1);
-    const stepsDone = reply?.steps ?? [];
-    const waiting = stepsDone.find((step) => step.status === 'approval');
+  const reply = exchange?.filter((turn) => turn.role === 'phantom').at(-1);
+  const stepsDone = reply?.steps ?? [];
+  const waiting = stepsDone.find((step) => step.status === 'approval');
+  /* Un aviso que te bloquea pasa por delante de la respuesta de Phantom, salvo que ella misma espere tu aprobación. */
+  if (exchange && (waiting || !alert)) {
     const current = waiting ?? stepsDone.at(-1);
     const command = current?.command ? commandOf(current.command) : undefined;
     return (
