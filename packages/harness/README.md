@@ -450,6 +450,8 @@ Garantiza: solo registra si todos los archivos que difieren de HEAD (incluidos n
 
 Ceremonia por riesgo y estado de implementación: [RISK_LANES.md](RISK_LANES.md).
 
+**main es compartido.** Si el workspace tiene `main` como rama (checkout principal o worktree enlazado) y hay más de un archivo distinto de HEAD, `phantom live` lo rechaza antes de crear la tarea: «El registro live en main admite un solo archivo; trabaja en tu propio worktree (`git worktree add`) y fusiona a main», con la lista de archivos. Un archivo en main y cualquier número en otras ramas o con HEAD separado se registran igual que antes.
+
 No garantiza: no hay copia aislada ni verificación previa; el cambio ya existe en el worktree antes de registrarse y un registro rechazado no lo revierte.
 
 ## Recuperar una interrupción
@@ -573,6 +575,18 @@ El modelo dispone de:
 El paquete inicial de memoria tiene un presupuesto de 12 000 bytes y la recuperación combinada, 14 000. Las observaciones opcionales se seleccionan dentro del presupuesto; una norma requerida que no cabe produce un bloqueo explícito. Se registran bytes y fuentes entregadas. Las fuentes de recuerdos fuera del ámbito pertinente no se releen para construir ese paquete.
 
 El arranque del plugin usa negociación de capacidades y confirmación final de inicialización. Si el módulo falla al cargar, el encargo no se envía al modelo. Las consultas pendientes se cancelan/drenan antes de cerrar el almacén. La memoria usa el puente local de OpenCode; no requiere iniciar un servicio vectorial ni un servidor MCP de memoria aparte.
+
+## Hooks de Claude Code
+
+El servicio HTTP atiende los hooks `UserPromptSubmit`, `Stop` y `PreToolUse` (matcher `Bash`). La guardia `PreToolUse` (`src/git-guard.mjs`) protege el checkout compartido: cuando el `cwd` del comando (o el de un `cd`/`git -C` previo) está en la rama `main`, deniega estos comandos git, porque descartan trabajo de otras sesiones sin etiquetar:
+
+- `git checkout -- <ruta>` y `git checkout .`
+- `git restore` sin `--staged`
+- `git reset --hard`
+- `git clean` con `-f`/`--force`
+- `git stash` y `git stash push` sin `-m`/`--message`
+
+También los detecta tras `&&`, `||`, `;`, `|` y el prefijo `rtk`. La respuesta indica usar un worktree propio (`git worktree add <tmp> HEAD`) o guardar los cambios con `git diff > parche`. Otra rama, HEAD separado, un directorio que no es repositorio o cualquier fallo de la guardia no deniegan. Esta misma regla de main compartido hace que [`phantom live`](#carril-live-registro-posterior) admita un solo archivo en main.
 
 ## Contratos reproducibles
 

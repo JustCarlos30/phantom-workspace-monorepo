@@ -6,6 +6,7 @@ import { writeTaskPatch } from './evidence.mjs';
 import { judgePolicy, laneFor } from './policy.mjs';
 import { processTracker } from './managed-process.mjs';
 import { check, checkTiming, measuredCheck } from './checks.mjs';
+import { sharedCheckout } from './git-guard.mjs';
 
 const save = (file, value) => writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 const inside = (root, file) => { const rel = path.relative(root, file); return rel === '' || rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
@@ -34,6 +35,7 @@ export async function registerLive(store, { goal, workspace, artifacts, signal, 
   const root = await workspaceRoot(workspace), policy = await judgePolicy(root);
   const changed = liveChanges(root);
   if (!changed.length) throw new Error('No hay cambios respecto a HEAD que registrar');
+  if (changed.length > 1 && sharedCheckout(root)) throw new Error(`El registro live en main admite un solo archivo; trabaja en tu propio worktree (git worktree add) y fusiona a main: ${changed.join(', ')}`);
   const head = headEntries(root, changed);
   const judged = ['medium', 'high'].includes(classification?.risk);
   if (judged && (!judge?.model || !judge.requirements?.length || !judge.checks?.length)) throw new Error('El registro live de riesgo medio o alto requiere al menos un check, un requisito y un modelo');

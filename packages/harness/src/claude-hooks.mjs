@@ -9,8 +9,9 @@ import path from 'node:path';
 import { parse as parseJson, parseTree, findNodeAtLocation, modify, applyEdits } from 'jsonc-parser';
 import { httpToken, DEFAULT_HTTP_PORT } from './toolkit-http.mjs';
 
-// UserPromptSubmit inyecta la memoria en el primer prompt; Stop es la compuerta de consolidación.
-const ROUTE = '/hooks/memory', EVENTS = ['UserPromptSubmit', 'Stop'];
+// UserPromptSubmit inyecta la memoria en el primer prompt; Stop es la compuerta de consolidación;
+// PreToolUse (matcher Bash) es la guardia de git destructivo en el checkout compartido.
+const ROUTE = '/hooks/memory', EVENTS = ['UserPromptSubmit', 'Stop', 'PreToolUse'];
 const ROUTES = new Set([ROUTE, '/hooks/session-start']);
 // Edición por índice: insertar o borrar solo la entrada propia, sin reescribir sus vecinas.
 const edit = (text, keys, value, extra = {}) => {
@@ -43,13 +44,25 @@ export async function claudeHooks(action, { data, port = DEFAULT_HTTP_PORT, home
       const items = arrayNode(text, event).children, item = items[i], end = item.offset + item.length;
       if (i > 0) { const prev = items[i - 1]; text = text.slice(0, prev.offset + prev.length) + text.slice(end); }
       else if (items[1]) text = text.slice(0, item.offset) + text.slice(items[1].offset);
-      else text = edit(text, ['hooks', event], undefined);
+      else {
+        const prop = arrayNode(text, event).parent, props = prop.parent.children, at = props.indexOf(prop);
+        if (at > 0) text = text.slice(0, props[at - 1].offset + props[at - 1].length) + text.slice(prop.offset + prop.length);
+        else if (props[1]) text = text.slice(0, prop.offset) + text.slice(props[1].offset);
+        else text = edit(text, ['hooks', event], undefined);
+      }
     }
     return text;
   };
   // Añade la entrada propia en una línea tras el último elemento, con la sangría de ese elemento.
   const append = (text, event, group) => {
     const node = arrayNode(text, event), last = node?.children?.at(-1);
+    if (!node) {
+      const props = findNodeAtLocation(parseTree(text), ['hooks'])?.children, tail = props?.at(-1);
+      if (tail) {
+        const start = text.lastIndexOf('\n', tail.offset) + 1, pad = text.slice(start, tail.offset).match(/^\s*/)[0], end = tail.offset + tail.length;
+        return text.slice(0, end) + `,${text.includes('\r\n') ? '\r\n' : '\n'}${pad}${JSON.stringify(event)}: ${JSON.stringify([group])}` + text.slice(end);
+      }
+    }
     if (!last) return edit(text, ['hooks', event], [group]);
     const lineStart = text.lastIndexOf('\n', last.offset) + 1, indent = text.slice(lineStart, last.offset).match(/^\s*/)[0];
     const at = last.offset + last.length, eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -61,10 +74,11 @@ export async function claudeHooks(action, { data, port = DEFAULT_HTTP_PORT, home
     if (!installedIn.length) return { file, changed: false };
     for (const event of EVENTS) next = removeOurs(next, event);
   } else {
-    const token = await httpToken(data, { create: !dryRun }) ?? '<token>', group = memoryHookGroup({ port, token });
-    const same = EVENTS.every(event => { const own = groupsOf(next, event).filter(ours); return own.length === 1 && JSON.stringify(own[0]) === JSON.stringify(group); });
+    const token = await httpToken(data, { create: !dryRun }) ?? '<token>', base = memoryHookGroup({ port, token });
+    const groupFor = event => event === 'PreToolUse' ? { matcher: 'Bash', ...base } : base;
+    const same = EVENTS.every(event => { const own = groupsOf(next, event).filter(ours); return own.length === 1 && JSON.stringify(own[0]) === JSON.stringify(groupFor(event)); });
     if (same) return { file, changed: false };
-    for (const event of EVENTS) next = append(removeOurs(next, event), event, group);
+    for (const event of EVENTS) next = append(removeOurs(next, event), event, groupFor(event));
   }
   if (dryRun) return { file, changed: true, dryRun: true };
   await mkdir(base, { recursive: true });

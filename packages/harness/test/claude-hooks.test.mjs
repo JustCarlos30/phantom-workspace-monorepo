@@ -35,6 +35,9 @@ test('claude-hooks: instala solo su entrada, es idempotente y desinstalar deja e
   assert.equal(parsed.hooks.Stop.length, 2, 'Stop conserva el ajeno y añade la compuerta');
   assert.deepEqual(parsed.hooks.Stop[0], JSON.parse(ORIGINAL).hooks.Stop[0]);
   assert.deepEqual(parsed.hooks.Stop[1].hooks[0], ours);
+  assert.equal(parsed.hooks.PreToolUse.length, 1);
+  assert.equal(parsed.hooks.PreToolUse[0].matcher, 'Bash');
+  assert.deepEqual(parsed.hooks.PreToolUse[0].hooks[0], ours, 'misma URL y token');
   assert.equal((await claudeHooks('install', { data, home, env, port: 47999 })).changed, false, 'idempotente');
   assert.equal((await claudeHooks('status', { data, home, env })).installed, true);
   await claudeHooks('uninstall', { data, home, env });

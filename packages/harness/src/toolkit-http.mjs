@@ -8,6 +8,7 @@ import { readFile, writeFile, mkdir, link, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Toolkit, toolkitConnection, toolkitServerInfo } from './toolkit-mcp.mjs';
 import { docsStatus } from './docs-drift.mjs';
+import { guardBash } from './git-guard.mjs';
 import { analyzeTranscript, shouldGate, gateReason, readTranscript, defaultTranscriptRoots, gitChangedCode } from './consolidation.mjs';
 
 export const DEFAULT_HTTP_PORT = 47817;
@@ -136,6 +137,7 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
     let backend; try { backend = backendFor(who, workspace); } catch { return reply(res, 200, {}); }
     const started = performance.now(), session = typeof payload?.session_id === 'string' ? payload.session_id.slice(0, 80) : null;
     if (payload?.hook_event_name === 'Stop') return stopGate(res, backend, who, session, payload, started);
+    if (payload?.hook_event_name === 'PreToolUse') return bashGuard(res, backend, who, session, payload, started);
     const event = payload?.hook_event_name === 'SessionStart' ? 'SessionStart' : 'UserPromptSubmit';
     if (event === 'UserPromptSubmit') {
       if (!session || primed.has(session)) return reply(res, 200, {});
@@ -149,6 +151,18 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
       reply(res, 200, context ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.text } } : {});
     } catch (error) {
       backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.memory', ok: false, ms: performance.now() - started, error: error.message });
+      reply(res, 200, {});
+    }
+  }
+
+  // PreToolUse/Bash: niega git destructivo en el checkout compartido. Ante fallo propio, {}.
+  function bashGuard(res, backend, who, session, payload, started) {
+    try {
+      const verdict = payload.tool_name === 'Bash' ? guardBash({ command: payload.tool_input?.command, cwd: payload.cwd }) : null;
+      backend.usage?.record({ session, client: who, source: 'hook', workspace: typeof payload.cwd === 'string' ? payload.cwd : null, tool: 'hook.guard', ms: performance.now() - started, metrics: { denied: Boolean(verdict) } });
+      reply(res, 200, verdict ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: verdict.deny } } : {});
+    } catch (error) {
+      try { backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.guard', ok: false, ms: performance.now() - started, error: error.message }); } catch { /* sin ledger */ }
       reply(res, 200, {});
     }
   }

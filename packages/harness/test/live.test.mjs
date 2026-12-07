@@ -18,7 +18,7 @@ const passCheck = { name: 'docs', argv: [process.execPath, '-e', "require('fs').
 async function repo(t, policy = { judgeRequired: ['src'], live: { paths: ['docs', 'notes.txt'], checks: [passCheck] } }) {
   const home = await mkdtemp(path.join(tmpdir(), 'phantom-live-'));
   const root = path.join(home, 'repo'); await mkdir(path.join(root, 'docs'), { recursive: true }); await mkdir(path.join(root, 'src'));
-  execFileSync('git', ['init', '--quiet', root]);
+  execFileSync('git', ['init', '--quiet', '-b', 'work', root]);
   await writeFile(path.join(root, 'docs/a.md'), 'uno\n');
   await writeFile(path.join(root, 'docs/old.md'), 'viejo\n');
   await writeFile(path.join(root, 'src/x.mjs'), 'export const x = 1;\n');
@@ -99,6 +99,33 @@ test('registerLive rechaza enlaces simbólicos y archivos protegidos', async t =
   await symlink('a.md', path.join(f.root, 'docs/link.md'));
   await writeFile(path.join(f.root, 'docs/AGENTS.md'), 'x\n');
   await assert.rejects(registerLive(f.store, { goal: 'g', workspace: f.root, artifacts: f.artifacts }), /docs\/AGENTS\.md.*docs\/link\.md/);
+  assert.equal(f.store.list().length, 0);
+});
+
+const gitAs = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args], { cwd, encoding: 'utf8' });
+const dos = async (root, text = 'dos\n') => { await writeFile(path.join(root, 'docs/a.md'), text); await writeFile(path.join(root, 'docs/nuevo.md'), text); };
+const rule = /un solo archivo.*git worktree add.*docs\/a\.md, docs\/nuevo\.md/;
+
+test('registerLive en main: dos archivos se rechazan sin tarea, uno se admite y otra rama admite varios', async t => {
+  const f = await repo(t), git = gitAs;
+  await dos(f.root);
+  await assert.doesNotReject(registerLive(f.store, { goal: 'otra rama', workspace: f.root, artifacts: f.artifacts }));
+  git(f.root, 'add', '.'); git(f.root, 'commit', '-qm', 'dos');
+  git(f.root, 'branch', '-m', 'main');
+  await dos(f.root, 'tres\n');
+  const before = f.store.list().length;
+  await assert.rejects(registerLive(f.store, { goal: 'g', workspace: f.root, artifacts: f.artifacts }), rule);
+  assert.equal(f.store.list().length, before);
+  git(f.root, 'checkout', '-q', 'docs/nuevo.md');
+  const one = await registerLive(f.store, { goal: 'uno', workspace: f.root, artifacts: f.artifacts });
+  assert.equal(one.status, 'completed', one.reason);
+});
+
+test('registerLive rechaza dos archivos en un worktree enlazado que está en main', async t => {
+  const f = await repo(t), linked = path.join(f.home, 'linked');
+  gitAs(f.root, 'branch', '-m', 'side'); gitAs(f.root, 'worktree', 'add', '-q', '--detach', linked); gitAs(linked, 'switch', '-q', '-c', 'main');
+  await dos(linked, 'cuatro\n');
+  await assert.rejects(registerLive(f.store, { goal: 'g', workspace: linked, artifacts: f.artifacts }), rule);
   assert.equal(f.store.list().length, 0);
 });
 
