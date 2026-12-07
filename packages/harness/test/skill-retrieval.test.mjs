@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cases, catalog, changeFor, filesFor, promptFor, packet, resolveSkills } from '../evaluations/skill-retrieval/protocol.mjs';
@@ -9,7 +10,7 @@ import { callTool } from '../evaluations/skill-retrieval/server.mjs';
 import { evaluate } from '../evaluations/skill-retrieval/oracle.mjs';
 
 async function temp(t) {
-  const root = await mkdtemp('/tmp/opencode/skills-pilot-test-');
+  const root = await mkdtemp(path.join(tmpdir(), 'skills-pilot-test-'));
   t.after(() => rm(root, { recursive: true, force: true })); return root;
 }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { catalog, cases, filesFor, nativeFiles, promptFor, resolveSkills, retrievalFor } from '../../evaluations/skill-channels/protocol.mjs';
@@ -12,7 +13,7 @@ import { evaluate } from '../../evaluations/skill-retrieval/oracle.mjs';
 import { snapshot, changes } from '../../src/workspace.mjs';
 
 for (const mode of ['native', 'mcp']) test(`OpenCode real: diez skills por ${mode}, catálogo correcto y cuerpos lazy`, { timeout: 90000 }, async t => {
-  const home = await mkdtemp('/tmp/opencode/skill-channels-test-'), root = path.join(home, 'repo');
+  const home = await mkdtemp(path.join(tmpdir(), 'skill-channels-test-')), root = path.join(home, 'repo');
   await mkdir(root); execFileSync('git', ['init', '--quiet', root]);
   t.after(() => rm(home, { recursive: true, force: true }));
   const item = cases[0], refs = resolveSkills(item.project, item.action);

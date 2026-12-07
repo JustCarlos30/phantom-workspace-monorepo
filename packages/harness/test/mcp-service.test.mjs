@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { mcpService, serviceUnit, serviceName } from '../src/mcp-service.mjs';
 
 async function fixture(t) {
-  const base = await mkdtemp('/tmp/opencode/phantom-service-'), home = path.join(base, 'home'), data = path.join(base, 'state');
+  const base = await mkdtemp(path.join(tmpdir(), 'phantom-service-')), home = path.join(base, 'home'), data = path.join(base, 'state');
   await mkdir(home); t.after(() => rm(base, { recursive: true, force: true }));
   const calls = [], systemctl = async args => { calls.push(args.join(' ')); return { code: args[0] === 'is-active' ? 3 : 0, stdout: args[0] === 'is-active' ? 'inactive' : '' }; };
   return { base, home, data, calls, options: { data, home, env: {}, platform: 'linux', systemctl, port: 47999, node: '/usr/bin/node', cli: '/opt/phantom/bin/phantom.mjs' } };

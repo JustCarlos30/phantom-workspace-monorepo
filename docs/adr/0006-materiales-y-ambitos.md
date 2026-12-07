@@ -16,8 +16,8 @@ La mesa (`Examples/Mesa`) pone el lienzo a pantalla completa y tres instrumentos
   - `data-canvas="deep"`: `--ph-canvas` sigue al satín profundo.
 - **API transversal:** `DisclosureGroup` gana `variant="divided"` (línea entre secciones sin plano) y `Disclosure` gana `inset` (`title` | `none`).
 - Tokens nuevos de medida: `--ph-size-dot`, `--ph-inset-float`, `--ph-measure-meta`, `--ph-titi-dot-inset`.
-- `Patterns/Sidebar` queda `deprecated`; la sustituyen los tres instrumentos. Se retira en la siguiente major. `sidebar/model.ts` y sus fixtures siguen siendo la fuente de datos.
-- **Actualización 2026-12-02:** `Patterns/Sidebar` se retira antes de la major por decisión de Carlos (no tenía consumidores fuera de Storybook). El modelo y los fixtures pasan a `packages/ui/src/patterns/mesa/` (`model.ts`, `fixtures.ts`).
+- `Patterns/Sidebar` queda `deprecated`; la sustituyen los tres instrumentos. Se retira en la siguiente major. El modelo de la barra lateral y sus fixtures siguen siendo la fuente de datos.
+- **Actualización 2026-12-02:** `Patterns/Sidebar` se retira antes de la major por decisión de Carlos (no tenía consumidores fuera de Storybook). El modelo y los fixtures pasan a `packages/ui/src/patterns/mesa/` (`model.ts`, `__stories__/fixtures.ts`).
 
 ## Consecuencias
 

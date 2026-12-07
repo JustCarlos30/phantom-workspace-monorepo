@@ -15,18 +15,18 @@
 1. **Los tokens viven en TypeScript**, en `packages/ui/src/tokens/`, un módulo por categoría: `color`, `material`, `typography`, `space`, `shape`, `motion` y `layer`.
    - Cada token tiene valor (o `light`/`dark`), descripción y estado (`stable`, `beta`, `alpha`, `deprecated`).
    - La clave es el nombre CSS sin prefijo (`'ink-2'` → `--ph-ink-2`), así que el mismo grep encuentra el token en TS y en CSS.
-2. **Los ejes del tema** (`tokens/axes.ts`) son los atributos `data-*` que sobrescriben valores en un subárbol. Nunca crean nombres.
+2. **Los ejes del tema** (`packages/ui/src/tokens/axes.ts`) son los atributos `data-*` que sobrescriben valores en un subárbol. Nunca crean nombres.
    - De usuario: `ambient`, `sans`, `mono` y `density`.
    - De composición: `sheet`, `dots`, `canvas` y `press`.
    - Además, el movimiento reducido.
-3. **vanilla-extract** compila los tokens a CSS en build (`theme/tokens.css.ts`). Es el único sitio que escribe `--ph-*` de fundamento.
+3. **vanilla-extract** compila los tokens a CSS en build (`packages/ui/src/theme/tokens.css.ts`). Es el único sitio que escribe `--ph-*` de fundamento.
    - Los estilos nuevos se escriben en `.css.ts` con `vars` tipadas (`vars.radiusControl`) y `recipe()` para las variantes.
    - Los CSS Modules existentes siguen valiendo, porque los nombres no cambian, y migran por piezas.
 4. **Temas.**
    - `light` y `dark` son los esquemas base.
    - Un tema personalizado (`defineTheme`) parte de uno de ellos y solo cambia valores de tokens que ya varían con el tema. Se aplica con `data-theme-variant`.
    - Los de la librería se compilan (p. ej. `contrast`). Los que llegan en runtime se inyectan con `registerTheme()`.
-5. **Runtime del tema** (`theme/store.ts`): un store fuera de React.
+5. **Runtime del tema** (`packages/ui/src/theme/store.ts`): un store fuera de React.
    - La preferencia puede ser `system`, `light`, `dark` o un tema propio. Se guarda en `localStorage` y sigue a `prefers-color-scheme`.
    - `applyStoredTheme()` se llama antes de montar React, para que no haya destello.
    - `useTheme()` solo re-renderiza a quien lo llama: el resto cambia por CSS.
@@ -43,5 +43,5 @@ Se comparó declaración por declaración el CSS que emite vanilla-extract con e
 
 - Un valor se cambia en un solo sitio, con tipos. Las tablas de Foundations pueden leer el registro en vez de copiarlo.
 - El registro completo solo se evalúa en build y en docs. El runtime del tema importa `define` y `axes`, nunca el índice.
-- Sigue fuera del registro `patterns/canvas/canvas.tokens.css` (47 variables). Se migra con el lienzo.
+- Quedaba fuera del registro `canvas.tokens.css` del lienzo (47 variables). **Actualización:** migrado a `packages/ui/src/tokens/canvas.ts` (commit 69f6dd4); el archivo CSS ya no existe.
 - No hay salida para React Native. Si hace falta, se genera desde el registro.

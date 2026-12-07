@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fixture } from './helpers.mjs';
 import { Store } from '../src/store.mjs';
@@ -55,7 +56,7 @@ test('solo cuentan las corridas aprobadas y la ventana queda acotada', async t =
 });
 
 test('las duraciones persisten al reabrir el store y migran un estado v1', async t => {
-  const home = await mkdtemp('/tmp/opencode/phantom-timeout-');
+  const home = await mkdtemp(path.join(tmpdir(), 'phantom-timeout-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   const file = path.join(home, 'phantom.sqlite');
   const legacy = new DatabaseSync(file);

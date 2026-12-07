@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, writeFile, rm, readFile, symlink } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.mjs';
 import { snapshot } from '../src/workspace.mjs';
@@ -13,7 +14,7 @@ export const fixed = {
 export const git = (root, ...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8' });
 
 export async function coordinationFixture(t) {
-  const home = await mkdtemp('/tmp/opencode/phantom-coordinate-'), root = path.join(home, 'repo');
+  const home = await mkdtemp(path.join(tmpdir(), 'phantom-coordinate-')), root = path.join(home, 'repo');
   await mkdir(root); git(root, 'init', '--quiet');
   await writeFile(path.join(root, 'api.mjs'), fixed['api.mjs'].replace('42', '0'));
   await writeFile(path.join(root, 'client.mjs'), fixed['client.mjs'].replace('payload.value', 'payload.missing'));

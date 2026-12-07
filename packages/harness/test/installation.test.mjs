@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm, symlink, lstat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parse as jsonc } from 'jsonc-parser';
 import { parse as toml } from 'smol-toml';
@@ -8,7 +9,7 @@ import { installToolkit, uninstallToolkit, installationStatus, clientLayout } fr
 import { packageRoot } from '../src/package-info.mjs';
 
 async function fixture(t, scope = 'user') {
-  const base = await mkdtemp('/tmp/opencode/phantom-install-'), home = path.join(base, 'home'), workspace = path.join(base, 'project'), data = path.join(base, 'state');
+  const base = await mkdtemp(path.join(tmpdir(), 'phantom-install-')), home = path.join(base, 'home'), workspace = path.join(base, 'project'), data = path.join(base, 'state');
   await mkdir(home); await mkdir(workspace); t.after(() => rm(base, { recursive: true, force: true }));
   const env = { CLAUDE_CONFIG_DIR: path.join(home, 'claude-profile'), CODEX_HOME: path.join(home, 'codex-profile'), XDG_CONFIG_HOME: path.join(home, 'config') };
   return { base, home, workspace, data, env, scope, target: 'all' };

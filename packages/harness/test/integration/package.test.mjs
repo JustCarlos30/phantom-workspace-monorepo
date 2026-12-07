@@ -4,12 +4,13 @@ import { mkdtemp, mkdir, readFile, rm, realpath } from 'node:fs/promises';
 import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { packageRoot, packageInfo, parsePackResult } from '../../src/package-info.mjs';
 
 const exec = promisify(execFile);
 test('el tgz instala un ejecutable independiente con MCP, plantillas y desinstalación', { timeout: 120000 }, async t => {
-  const temp = await mkdtemp('/tmp/opencode/phantom-package-'); t.after(() => rm(temp, { recursive: true, force: true }));
+  const temp = await mkdtemp(path.join(tmpdir(), 'phantom-package-')); t.after(() => rm(temp, { recursive: true, force: true }));
   const output = path.join(temp, 'packages'), prefix = path.join(temp, 'prefix'), home = path.join(temp, 'home'), data = path.join(temp, 'state');
   await mkdir(output); await mkdir(home);
   const { stdout } = await exec('npm', ['pack', '--json', '--pack-destination', output], { cwd: packageRoot, timeout: 30000, maxBuffer: 4 * 1024 * 1024 });

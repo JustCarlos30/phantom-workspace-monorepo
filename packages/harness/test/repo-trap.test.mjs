@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { writeFixture, writeOracle, makeContract, seedKnowledge, load } from '../evaluations/repo-trap/protocol.mjs';
 import { reference } from '../evaluations/repo-trap/fixture.mjs';
@@ -12,7 +13,7 @@ import { projectIdentity } from '../src/workspace.mjs';
 import { initialContext } from '../src/context-delivery.mjs';
 
 test('repo trampa: legado pasa smoke pero falla convenciones; referencia pasa las 22 públicas y externas', async t => {
-  const home = await mkdtemp('/tmp/opencode/repo-trap-'); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await mkdtemp(path.join(tmpdir(), 'repo-trap-')); t.after(() => rm(home, { recursive: true, force: true }));
   const root = path.join(home, 'workspace'); await writeFixture(root);
   const spec = makeContract(root), base = await snapshot(root);
   const smoke = await check(root, spec.checks[0]), negative = await check(root, spec.checks[1]);
@@ -28,7 +29,7 @@ test('repo trampa: legado pasa smoke pero falla convenciones; referencia pasa la
 });
 
 test('memoria y skills corresponden a fuentes legibles y excluyen la versión retirada', async t => {
-  const home = await mkdtemp('/tmp/opencode/repo-trap-'); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await mkdtemp(path.join(tmpdir(), 'repo-trap-')); t.after(() => rm(home, { recursive: true, force: true }));
   const root = path.join(home, 'workspace'), data = path.join(home, 'state'); await writeFixture(root);
   const seeded = await seedKnowledge(root, data), memory = new Knowledge(path.join(data, 'knowledge.sqlite')), skills = new Skills(path.join(data, 'skills.sqlite'));
   try {
@@ -47,7 +48,7 @@ test('memoria y skills corresponden a fuentes legibles y excluyen la versión re
 });
 
 test('la comparación actual activa bindings verificados sin añadir normas privadas al repo', async t => {
-  const home = await mkdtemp('/tmp/opencode/repo-trap-current-'); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await mkdtemp(path.join(tmpdir(), 'repo-trap-current-')); t.after(() => rm(home, { recursive: true, force: true }));
   const root = path.join(home, 'workspace'), data = path.join(home, 'state'); await writeFixture(root);
   const before = await snapshot(root), seeded = await seedKnowledge(root, data, { sourceBindings: true });
   const registry = new Skills(path.join(data, 'skills.sqlite'));

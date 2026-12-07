@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, nativeTheme, shell } from 'electron';
 
 // Fondo del lienzo por esquema (--ph-canvas): la ventana nace con él para que no haya destello.
@@ -7,11 +8,26 @@ type Scheme = keyof typeof CANVAS;
 
 const schemeNow = (): Scheme => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
 
+const PREFERENCES = ['system', 'light', 'dark'] as const;
+type Preference = (typeof PREFERENCES)[number];
+
+const isPreference = (value: unknown): value is Preference => PREFERENCES.includes(value as Preference);
+const isScheme = (value: unknown): value is Scheme => value === 'light' || value === 'dark';
+
+// Ventanas propias: solo sus webContents pueden hablar por IPC.
+const windows = new Set<BrowserWindow>();
+
 // El renderer avisa cuando cambia el tema (useTheme): Electron sigue la preferencia para que
 // scrollbars, menús y diálogos nativos coincidan, y la ventana toma el fondo del lienzo.
-ipcMain.on('theme:changed', (event, { preference, scheme }: { preference: 'system' | 'light' | 'dark'; scheme: Scheme }) => {
+// Se descarta cualquier mensaje de un remitente ajeno o con un payload fuera de los valores permitidos.
+ipcMain.on('theme:changed', (event, payload: unknown) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || !windows.has(win) || event.senderFrame !== event.sender.mainFrame) return;
+  if (typeof payload !== 'object' || payload === null) return;
+  const { preference, scheme } = payload as { preference?: unknown; scheme?: unknown };
+  if (!isPreference(preference) || !isScheme(scheme)) return;
   nativeTheme.themeSource = preference;
-  BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(CANVAS[scheme]);
+  win.setBackgroundColor(CANVAS[scheme]);
 });
 
 function createWindow(): void {
@@ -32,6 +48,8 @@ function createWindow(): void {
     },
   });
 
+  windows.add(win);
+  win.on('closed', () => windows.delete(win));
   win.once('ready-to-show', () => win.show());
 
   // Los enlaces externos se abren en el navegador del sistema, nunca dentro de la app.
@@ -41,9 +59,27 @@ function createWindow(): void {
   });
 
   // En dev, electron-vite expone la URL del dev server (HMR); en build, el HTML empaquetado.
-  const devUrl = process.env['ELECTRON_RENDERER_URL'];
-  if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  const devUrl = !app.isPackaged ? process.env['ELECTRON_RENDERER_URL'] : undefined;
+  const rendererFile = join(__dirname, '../renderer/index.html');
+
+  // La ventana nunca sale del origen de la app: el dev server de vite en dev, el HTML empaquetado
+  // (file://) en build. Cualquier otra navegación se cancela; los enlaces externos van por setWindowOpenHandler.
+  const appOrigin = devUrl ? new URL(devUrl).origin : null;
+  const appFile = pathToFileURL(rendererFile).pathname;
+  win.webContents.on('will-navigate', (event, url) => {
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      event.preventDefault();
+      return;
+    }
+    const allowed = appOrigin ? target.origin === appOrigin : target.protocol === 'file:' && target.pathname === appFile;
+    if (!allowed) event.preventDefault();
+  });
+
+  if (devUrl) void win.loadURL(devUrl);
+  else void win.loadFile(rendererFile);
 }
 
 app.whenReady().then(() => {

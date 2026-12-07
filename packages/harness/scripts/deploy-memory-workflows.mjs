@@ -3,14 +3,16 @@ import { readFile, writeFile, mkdir, lstat, realpath, mkdtemp, cp, rm, chmod } f
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
-const installed = '/home/carlosj/.local/lib/node_modules/phantom-harness';
-const data = '/home/carlosj/.local/state/phantom';
+// Mismas raíces que bin/phantom.mjs: PHANTOM_HOME > XDG_STATE_HOME > ~/.local/state. El runtime
+// instalado vive bajo el prefijo npm del usuario (PHANTOM_INSTALLED lo sustituye si es otro).
+const installed = path.resolve(process.env.PHANTOM_INSTALLED ?? path.join(homedir(), '.local/lib/node_modules/phantom-harness'));
+const data = path.resolve(process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const additions = {
   import: "import { memoryMcpTools, memoryToolNames, dispatchMemory } from './memory-mcp.mjs';\n",

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runNative } from '../../evaluations/efficiency/native.mjs';
 import { writeFixture, prepareLauncher, realBinary, load, makeContract, seedKnowledge } from '../../evaluations/repo-trap/protocol.mjs';
@@ -11,7 +12,7 @@ import { Store } from '../../src/store.mjs';
 import { snapshot } from '../../src/workspace.mjs';
 
 test('OpenCode limpio conserva --pure y puede ejecutar el check del repo por terminal', { timeout: 90000 }, async t => {
-  const home = await mkdtemp('/tmp/opencode/trap-native-'); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await mkdtemp(path.join(tmpdir(), 'trap-native-')); t.after(() => rm(home, { recursive: true, force: true }));
   const root = path.join(home, 'workspace'); await writeFixture(root); const before = await snapshot(root);
   const requests = [];
   const server = createServer(async (req, res) => {
@@ -37,7 +38,7 @@ test('OpenCode limpio conserva --pure y puede ejecutar el check del repo por ter
 });
 
 test('Phantom usa normas actuales y recurso MCP v2 en ambos hijos antes de verificar el repo trampa', { timeout: 120000 }, async t => {
-  const home = await mkdtemp('/tmp/opencode/trap-phantom-'); t.after(() => rm(home, { recursive: true, force: true }));
+  const home = await mkdtemp(path.join(tmpdir(), 'trap-phantom-')); t.after(() => rm(home, { recursive: true, force: true }));
   const root = path.join(home, 'workspace'), data = path.join(home, 'state'); await writeFixture(root); await seedKnowledge(root, data);
   const requests = [], errors = [];
   const server = createServer(async (req, res) => {

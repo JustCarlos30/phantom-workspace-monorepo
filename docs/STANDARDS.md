@@ -36,7 +36,7 @@ NO DEBEN crearse archivos de memoria, bitácoras ni diarios en Markdown. Una dec
 
 ## 2. Tokens
 
-- La fuente única DEBE ser el registro de `packages/ui/src/tokens/` (ADR 0011). Solo `theme/tokens.css.ts` emite `--ph-*` de fundamento. *Porqué:* un valor, un sitio, con tipos. *Verificación:* `npm run tokens:check`.
+- La fuente única DEBE ser el registro de `packages/ui/src/tokens/` (ADR 0011). Solo `packages/ui/src/theme/tokens.css.ts` emite `--ph-*` de fundamento. *Porqué:* un valor, un sitio, con tipos. *Verificación:* `npm run tokens:check`.
 - Todo token DEBERÍA llevar descripción, y su estado DEBE ser explícito si no es `stable`. Un token `deprecated` NO DEBE usarse en archivos nuevos. *Porqué:* la librería se lee desde su registro. *Verificación:* `tokens:check` avisa de los deprecated en uso.
 - Los estilos nuevos DEBERÍAN escribirse en `.css.ts` (vanilla-extract) con `vars` y `recipe()`; los CSS Modules existentes migran por piezas. *Porqué:* tokens y variantes tipados. *Verificación:* typecheck.
 - Los componentes DEBEN consumir solo tokens con prefijo `--ph-`, y DEBERÍAN preferir el de rol (`--ph-action`, `--ph-focus-ring`, `--ph-inset-control`) al de escala (`--ph-space-16`). *Porqué:* el rol sobrevive a un cambio de valor. *Verificación:* stylelint y revisión.
@@ -82,7 +82,7 @@ Cada componente vive en `packages/ui/src/components/<Nombre>/` con cinco archivo
 
 La página DEBE seguir el mismo orden que las de Foundations, según `packages/ui/templates/ComponentPage.mdx`: estado; **Regla** (un párrafo); espécimen con oscuro y claro lado a lado; **Uso** (Sí / No con ejemplos reales); **Pruébalo** (story con controles); **Accesibilidad**; **Tokens**. *Porqué:* una sola forma de leer todo el sistema. *Verificación:* revisión.
 
-Las piezas de página (`Section`, `ThemePair`, `Uso`, `TablaTokens`, `Cases`) se importan de `packages/ui/src/components/docs/Specimen`. Una página NO DEBE recrear un componente con clases propias: importa el real. *Porqué:* lo que se documenta es lo que se usa. *Verificación:* revisión de imports.
+Las piezas de página (`Section`, `ThemePair`, `Uso`, `TablaTokens`, `Cases`) se importan de `packages/ui/src/components/docs/Specimen.tsx`. Una página NO DEBE recrear un componente con clases propias: importa el real. *Porqué:* lo que se documenta es lo que se usa. *Verificación:* revisión de imports.
 
 ## 7. Accesibilidad
 

@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cases, filesFor, changeFor, resolveSkills } from '../../evaluations/skill-retrieval/protocol.mjs';
 import { runTrial } from '../../evaluations/skill-retrieval/runtime.mjs';
 import { evaluate } from '../../evaluations/skill-retrieval/oracle.mjs';
 
 test('OpenCode real descubre MCP, carga versiones exactas y aplica el guard del piloto', { timeout: 90000 }, async t => {
-  const home = await mkdtemp('/tmp/opencode/skills-integration-'), root = path.join(home, 'repo');
+  const home = await mkdtemp(path.join(tmpdir(), 'skills-integration-')), root = path.join(home, 'repo');
   await mkdir(root); execFileSync('git', ['init', '--quiet', root]);
   t.after(() => rm(home, { recursive: true, force: true }));
   const item = cases[0];

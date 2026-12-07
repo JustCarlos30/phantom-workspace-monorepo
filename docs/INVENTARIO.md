@@ -1,5 +1,7 @@
 # Inventario y faltantes del rediseño
 
+> **Histórico (marcado el 2026-12-07):** foto del 2026-12-03; varias rutas y nombres ya no existen. No se mantiene: consulta el código y los ADR vigentes.
+
 - **Fecha:** 2026-12-03
 - **Fuentes:** la app (`phantom-workspace`), el harness (`phantom` 0.5.0), este repo y una prueba de la organizadora contra el workspace real.
 
