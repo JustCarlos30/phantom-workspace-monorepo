@@ -1,16 +1,16 @@
 /**
- * De dónde salen los datos de la app. En Electron, las tareas del lienzo vienen del harness (`./harness.ts`)
- * y el resto aún de la demo (`./demo.ts`); fuera de Electron (sin puente), todo es demo. La mesa no se entera:
- * recibe los mismos tipos.
+ * En Electron: proyecto y conversaciones del host, tareas y evidencia del harness. Fuera del puente se
+ * conserva la demo de Storybook. Las capacidades todavía no conectadas no simulan operaciones reales.
  */
 import { createDemoSource } from './demo';
 import { createHarnessSource } from './harness';
 import type { MesaSource } from './source';
+import { createWorkspaceSource } from './workspace';
 
 export { harnessLine } from './harness';
 export type { HarnessStatus, MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
 
 export const createMesaSource = (): MesaSource => {
-  const bridge = typeof window !== 'undefined' ? window.phantom?.harness : undefined;
-  return bridge ? createHarnessSource(bridge) : createDemoSource();
+  const bridge = typeof window !== 'undefined' ? window.phantom : undefined;
+  return bridge?.workspace ? createWorkspaceSource(bridge) : bridge?.harness ? createHarnessSource(bridge.harness) : createDemoSource();
 };

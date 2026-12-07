@@ -25,6 +25,7 @@ npm run app              # app de escritorio en modo dev (HMR del renderer, rein
 npm run storybook        # Storybook en http://127.0.0.1:6006
 npm run verify           # tokens + lint + tipos + pruebas de integración/arquitectura de desktop
 npm run test:desktop     # pruebas sin abrir Electron, con servidor MCP aislado
+npm run test:e2e         # Electron real; requiere PHANTOM_E2E_HOST_ROOT (ver docs/arquitectura/pruebas-electron.md)
 npm run test:harness     # pruebas del harness
 npm run phantom -- help  # la CLI del harness de este repo
 ```
@@ -32,6 +33,8 @@ npm run phantom -- help  # la CLI del harness de este repo
 ## apps/desktop
 
 Electron 45 con electron-vite. El renderer importa el sistema de diseño con el alias `@ds/…` (`packages/ui/src`). Cada proceso tiene dueño: al cerrar la última ventana la app se cierra entera (ADR 0010 §2).
+
+El recorrido de sesiones usa el host actual por socket y el harness por MCP HTTP. El host debe estar corriendo; `PHANTOM_HOST_SOCKET` permite seleccionar otra instancia. La app no lo importa ni lo lanza detached. El perfil de Electron puede separarse con `PHANTOM_DESKTOP_DATA`. Detalle: `docs/arquitectura/sesiones-host.md`.
 
 ## packages/ui
 

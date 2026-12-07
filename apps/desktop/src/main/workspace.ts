@@ -1,0 +1,127 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { z } from 'zod';
+import { HostRpc } from './host-rpc';
+import type { ChatDocument, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+const run = promisify(execFile);
+const text = z.string().min(1);
+const nodeSchema = z.object({ id: text, title: z.string(), type: text, data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
+const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
+const stateSchema = z.object({ workspaces: z.array(workspaceSchema) }).passthrough();
+const chatSchema = z.object({
+  provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), mode: z.enum(['ask', 'auto', 'full']).optional(),
+  meta: z.object({ model: z.string().optional(), contextTokens: z.number().nonnegative().optional(), contextWindow: z.number().positive().optional() }).passthrough().optional(),
+  messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())) })),
+  queue: z.array(z.object({ id: text, text: z.string() })),
+});
+export const sessionCommandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('send'), text: text.max(2_000_000) }).strict(),
+  z.object({ type: z.literal('stop') }).strict(),
+  z.object({ type: z.literal('close') }).strict(),
+  z.object({ type: z.literal('configure'), change: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).optional(), model: text.max(200).optional(), permissionMode: z.enum(['ask', 'auto', 'full']).optional(), effort: text.max(40).optional() }).strict() }).strict(),
+  z.object({ type: z.literal('removeQueued'), id: text.max(200) }).strict(),
+  z.object({ type: z.literal('permission'), requestId: text.max(200), decision: z.enum(['allow', 'always', 'deny']) }).strict(),
+  z.object({ type: z.literal('question'), requestId: text.max(200), answers: z.record(z.string(), z.string()).nullable() }).strict(),
+]);
+
+/** Proyecto y sesiones del host. La conexión nunca posee ni apaga el daemon compartido. */
+export class WorkspaceController {
+  private readonly rpc: HostRpc;
+  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [] };
+  private epoch = 0;
+  private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  private refreshing: Promise<void> | undefined;
+  private readRevision = 0;
+  private dirty = false;
+  private closed = false;
+  private desired: string | undefined;
+  constructor(private readonly publish: (state: WorkspaceSnapshot) => void, private readonly projectChanged: (project: ProjectDocument) => Promise<void>) {
+    const state = process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state');
+    const socket = process.env['PHANTOM_HOST_SOCKET'] || join(process.env['PHANTOM_WORKSPACE_HOME'] || join(state, 'phantom-workspace'), 'host.sock');
+    this.rpc = new HostRpc(socket, (connected, message) => {
+      this.emit({ status: connected ? { state: 'connected' } : { state: 'off', message: message || 'Inicia el host de Phantom Workspace' } });
+      if (connected) {
+        if (this.current.project) this.schedule();
+        else if (this.desired) void this.open(this.desired).catch(error => this.failure(error));
+      }
+    }, event => {
+      if (!this.current.project || event['workspaceId'] && event['workspaceId'] !== this.current.project.id) return;
+      if (['state.changed', 'chat.update', 'tool.status'].includes(String(event['type']))) this.schedule();
+    });
+  }
+  snapshot() { return this.current; }
+  private emit(change: Partial<WorkspaceSnapshot>) {
+    if (this.closed) return;
+    this.current = { ...this.current, ...change, revision: this.current.revision + 1 }; this.publish(this.current);
+  }
+  private failure(error: unknown) { this.emit({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }); }
+  private schedule() {
+    this.dirty = true;
+    if (this.refreshTimer || this.refreshing || this.closed) return;
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = undefined; this.dirty = false;
+      this.refreshing = this.refresh().catch(error => this.failure(error)).finally(() => { this.refreshing = undefined; if (this.dirty) this.schedule(); });
+    }, 50);
+  }
+  async open(path: string) {
+    this.desired = path;
+    const epoch = ++this.epoch;
+    const { stdout } = await run('git', ['rev-parse', '--show-toplevel'], { cwd: path, timeout: 5000 });
+    const root = stdout.trim();
+    const workspace = workspaceSchema.parse(await this.rpc.request('workspace.open', { path: root }));
+    const { stdout: branch } = await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, timeout: 5000 });
+    if (epoch !== this.epoch || this.closed) return;
+    const project = { id: workspace.id, name: workspace.name, path: root, branch: branch.trim() };
+    this.emit({ project, sessions: [], status: { state: 'connected' } });
+    await this.projectChanged(project);
+    if (epoch === this.epoch) await this.refresh();
+  }
+  private selected() {
+    if (this.current.status.state !== 'connected' || !this.current.project) throw new Error('Abre un proyecto con el host conectado');
+    return this.current.project;
+  }
+  async refresh() {
+    const project = this.current.project, epoch = this.epoch, revision = ++this.readRevision;
+    if (!project) return;
+    const state = stateSchema.parse(await this.rpc.request('state.get', { workspaceId: project.id }));
+    const workspace = state.workspaces.find(item => item.id === project.id);
+    if (!workspace) throw new Error('El proyecto ya no está disponible en el host');
+    const sessions: SessionDocument[] = [];
+    for (const node of workspace.nodes) {
+      if (!node.data.chat?.provider) continue;
+      const chat: ChatDocument = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
+      sessions.push({ id: node.id, title: node.title, chat });
+    }
+    if (epoch === this.epoch && revision === this.readRevision && !this.closed) this.emit({ sessions, status: { state: 'connected' } });
+  }
+  async createSession(title: string): Promise<SessionDocument> {
+    const project = this.selected(), epoch = this.epoch;
+    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, data: { chat: { provider: 'claude' } } }));
+    const chat = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
+    if (epoch !== this.epoch) throw new Error('El proyecto cambió; la sesión creada se conserva en su proyecto original');
+    await this.refresh(); return { id: node.id, title: node.title, chat };
+  }
+  async command(id: string, command: SessionCommand) {
+    const project = this.selected();
+    if (!this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
+    const base = { workspaceId: project.id, nodeId: id };
+    if (command.type === 'send') await this.rpc.request('chat.send', { ...base, text: command.text });
+    else if (command.type === 'stop') await this.rpc.request('chat.stop', base);
+    else if (command.type === 'close') await this.rpc.request('node.remove', { workspaceId: project.id, id });
+    else if (command.type === 'configure') {
+      const { effort, ...change } = command.change;
+      await this.rpc.request('chat.configure', { ...base, ...change, ...(effort ? { reasoning: effort } : {}) });
+    }
+    else if (command.type === 'removeQueued') await this.rpc.request('chat.queue.remove', { ...base, id: command.id });
+    else if (command.type === 'permission') await this.rpc.request('chat.permission.answer', { ...base, requestId: command.requestId, decision: command.decision });
+    else await this.rpc.request('chat.question.answer', { ...base, requestId: command.requestId, answers: command.answers });
+    await this.refresh();
+  }
+  async runTask(id: string) {
+    const project = this.selected();
+    await this.rpc.request('phantom.control', { workspaceId: project.id, id, action: 'run' });
+  }
+  close() { this.closed = true; ++this.epoch; clearTimeout(this.refreshTimer); this.rpc.close(); }
+}

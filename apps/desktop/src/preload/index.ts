@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { HarnessUpdate } from '../shared/harness';
+import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { Review } from '@ds/patterns/review';
+import type { TaskRecord } from '@ds/patterns/task';
 
 export type { HarnessStatus, HarnessTaskDocument, HarnessUpdate } from '../shared/harness';
 
@@ -27,6 +30,16 @@ const phantom = {
     snapshot: () => ipcRenderer.invoke('harness:snapshot') as Promise<HarnessUpdate | null>,
     /** Lote atómico con revisión; replace retira lo que ya no está en la foto. */
     onUpdate: (listener: (update: HarnessUpdate) => void) => on('harness:update', listener),
+  },
+  workspace: {
+    snapshot: () => ipcRenderer.invoke('workspace:snapshot') as Promise<WorkspaceSnapshot>,
+    onUpdate: (listener: (snapshot: WorkspaceSnapshot) => void) => on('workspace:update', listener),
+    openFolder: () => ipcRenderer.invoke('workspace:open') as Promise<void>,
+    createSession: (title: string) => ipcRenderer.invoke('workspace:create-session', title) as Promise<SessionDocument>,
+    command: (id: string, command: SessionCommand) => ipcRenderer.invoke('workspace:session-command', id, command) as Promise<void>,
+    task: (id: string) => ipcRenderer.invoke('workspace:task', id) as Promise<TaskRecord>,
+    runTask: (id: string) => ipcRenderer.invoke('workspace:run-task', id) as Promise<void>,
+    review: (id: string) => ipcRenderer.invoke('workspace:review', id) as Promise<Review>,
   },
 };
 

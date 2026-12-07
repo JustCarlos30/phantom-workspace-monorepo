@@ -40,7 +40,7 @@ flowchart LR
 2. El contexto delegado importa las reglas de ruta, evitando `contract ↔ delegation-context`.
 3. El juez importa la conexión de motores, no el runtime que lo invoca. Así desaparece `runtime → coordination → judge → runtime`.
 4. El build de las pruebas obtiene el grafo de imports con esbuild y falla si reintroduce un ciclo alcanzable desde runtime o servidor HTTP.
-5. Otra prueba construye el cliente del main y comprueba que no arrastra ningún módulo del harness salvo el contrato puro. La del modelo de UI comprueba que solo carga vocabulario y no incorpora Zod al renderer.
+5. Otra prueba construye el entrypoint real del main, incluidos el cliente del host y el lector de evidencia, y comprueba que no arrastra ningún módulo del harness salvo el contrato puro. La del modelo de UI comprueba que solo carga vocabulario y no incorpora Zod al renderer.
 6. La política protege los cinco módulos extraídos con `judgeRequired`, autorizado por Carlos para esta integración. Una prueba comprueba la cobertura real de sus rutas.
 
 ## Límites y trampas

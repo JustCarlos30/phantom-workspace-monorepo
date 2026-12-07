@@ -5,17 +5,19 @@ sources: [apps/desktop/src/renderer/data, apps/desktop/src/shared/harness.ts, ap
 
 ## Qué es
 
-La mesa (`Mesa.tsx`) no sabe de dónde salen sus datos: habla solo con un `MesaSource`. Hoy hay dos implementaciones: la demo, que simula todo, y la del harness, que trae las tareas reales y deja el resto en la demo. Los tipos de tarea usan el vocabulario del harness: mismos estados, causas y nombres de campo.
+La mesa (`Mesa.tsx`) recibe un `MesaSource`: la demo de Storybook, la fuente de tareas y, en Electron, la fuente real que combina host y harness. Proyectos y chats vienen del host; tareas y evidencia, del MCP. Los tipos de tarea usan el vocabulario del harness.
 
 ## Diagrama
 
 ```mermaid
 flowchart LR
   Mesa[Mesa.tsx] -- "lee y ordena" --> Src{{MesaSource<br/>data/source.ts}}
-  Src -. "Electron" .-> H[createHarnessSource<br/>data/harness.ts]
+   Src -. "Electron" .-> W[createWorkspaceSource<br/>data/workspace.ts]
+   W -- "proyecto y conversaciones" --> Host[window.phantom.workspace]
+   W -- "tareas" --> H[createHarnessSource<br/>data/harness.ts]
   Src -. "sin puente" .-> D[createDemoSource<br/>data/demo.ts]
   H -- "tareas" --> B[window.phantom.harness]
-  H -- "sesiones, revisión, Phantom, ajustes" --> D
+   H -. "eventos demo desactivados en la fuente real" .-> D
   D -- "fixtures" --> F["@ds/demo"]
   H & D -- "MesaSink: patchSession, deliverReview,<br/>tasks, harness" --> Mesa
 ```
@@ -28,6 +30,7 @@ flowchart LR
 | Elección | `apps/desktop/src/renderer/data/index.ts` | `createMesaSource()`: harness si existe `window.phantom.harness`; si no, demo. |
 | Demo | `apps/desktop/src/renderer/data/demo.ts` | Fixtures de `@ds/demo` y el ritmo simulado (pensar, pasos, arreglos, integración, un bloqueo que llega solo). |
 | Harness | `apps/desktop/src/renderer/data/harness.ts` | Tareas reales con `toCanvasTask`; el resto lo delega en la demo. |
+| Host | `apps/desktop/src/renderer/data/workspace.ts` | Proyecto y sesiones reales, comandos async y acceso a ficha/revisión. No conecta los temporizadores de la demo. |
 | Vocabulario | `packages/harness/src/task-protocol.mjs` | Estados, carriles, causas y espera de la tarea, reexportados por la UI; los tipos se derivan de los esquemas de lectura. `TaskRecord` sigue siendo la proyección de presentación de la ficha. |
 | Tarea del lienzo | `packages/ui/src/patterns/canvas/types.ts` | `CanvasTask`: recorte de `tasks.document` y del último run; `checkState` deduce «en curso» de `verifying`. |
 
@@ -37,11 +40,12 @@ flowchart LR
 | --- | --- | --- |
 | Tareas del lienzo | harness | `goal`, `status`, `lane`, `checks` con `passed`, `budget.tokensSpent`, `cause`, `next`, `waiting`, `supersedes`. |
 | Estado de la conexión | harness (main) | `connecting`, `connected`, `off`. |
-| Proyectos, espacios, objetos del mapa, ambiente | UI | El harness no agrupa tareas por espacio. |
-| Sesiones (chat, permisos, preguntas, terminal) | demo | Su dueño será el host actual (ADR 0009 §1, aceptado); la conexión aún no está implementada. |
-| Revisión e integración | demo | El harness nunca registra integración (`closure.integration` es siempre `not_recorded`). |
-| Respuestas de Phantom | demo | `phantom ask` y `route` existen, pero no devuelven comandos de la mesa. |
-| Proveedores | demo | La forma ya es la de `phantom board` (`usedPercent`, `windowMinutes`, `resetsAt`, avisos). |
+| Proyecto | host + Git | Identidad y carpeta del host, rama consultada a Git. |
+| Espacios y objetos del mapa | pendientes en modo real | No se crean terminales ni objetos simulados desde el dock real. |
+| Chats, permisos y preguntas | host | La conversación se relee y sus órdenes esperan confirmación. PTY/xterm sigue pendiente. |
+| Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |
+| Respuestas principales de Phantom | pendientes | La fuente real indica abrir una sesión; no simula una respuesta de IA. |
+| Proveedores, contexto y ajustes del host | pendientes | La fuente real no muestra uso inventado y rechaza las capacidades aún no conectadas. |
 
 ## Flujos
 
@@ -50,6 +54,7 @@ flowchart LR
 3. Un `useEffect` le entrega a la fuente un `MesaSink` y guarda la desconexión. La fuente avisa por ahí: sesiones que cambian, revisiones nuevas, la lista de tareas y el estado del harness.
 4. Las órdenes del usuario (enviar, parar, revisar, preguntar a Phantom) van a métodos de `data`; lo que pase después vuelve por el sink.
 5. Para tareas, foto y actualizaciones de IPC llevan revisión. El adaptador aplica primero la foto y luego los lotes en vuelo posteriores; cada reemplazo sustituye la colección completa. No retrocede por una respuesta antigua.
+6. Las órdenes de sesión son async y se ejecutan fuera de actualizadores de React; la creación conserva el UUID del host. Los errores se muestran como avisos reales.
 
 ## Límites y trampas
 
@@ -59,6 +64,7 @@ flowchart LR
 - **Conectar algo nuevo es escribir otra fuente o extender la del harness**, nunca tocar `Mesa.tsx` para meter datos.
 - **Desconocido no es cero:** `CanvasTask.budget` admite `null` para consumo no medido y para tope no declarado; el nodo lo dice y solo dibuja progreso cuando conoce ambos números.
 - **Controlador perdido no es tarea fallida:** `controller` es una observación separada del estado durable. El nodo muestra el motivo y el lienzo lo incluye en la atención fuera de pantalla.
+- **La fuente real es una vertical acotada**, descrita en [sesiones-host.md](sesiones-host.md); la demo permanece solo para Storybook y no acredita capacidades del host.
 
 ## Cómo verificarlo
 

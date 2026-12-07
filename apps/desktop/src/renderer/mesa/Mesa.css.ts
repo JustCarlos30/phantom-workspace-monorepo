@@ -88,3 +88,4 @@ export const rail = style({
 
 /** La barra recupera el puntero; el contenedor (toda la altura) no tapa el lienzo. */
 export const railInner = style({ pointerEvents: 'auto' });
+export const connection = style({ position: 'absolute', top: `calc(${vars.insetFloat} + ${vars.sizeControlLg})`, right: vars.insetFloat, zIndex: vars.zFloat, maxWidth: vars.widthMenu });

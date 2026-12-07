@@ -1,8 +1,14 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
 import { connectHarness } from './harness';
 import { createHarnessState, type HarnessUpdate } from '../shared/harness';
+import { WorkspaceController, sessionCommandSchema } from './workspace';
+import { taskReview } from './task-review';
+import { toTaskRecord } from './task-record';
+import type { WorkspaceSnapshot } from '../shared/workspace';
+
+if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
 // Fondo del lienzo por esquema (--ph-canvas): la ventana nace con él para que no haya destello.
 const CANVAS = { dark: '#0b0c0e', light: '#eef0f2' } as const;
@@ -46,6 +52,48 @@ const ownSender = (event: IpcMainInvokeEvent) => {
 ipcMain.handle('harness:snapshot', (event) =>
   ownSender(event) ? harnessState.snapshot() : null,
 );
+let workspace: WorkspaceController;
+let connection: ReturnType<typeof connectHarness> | undefined;
+let connectionEpoch = 0;
+const requireSender = (event: IpcMainInvokeEvent) => { if (!ownSender(event)) throw new Error('Remitente IPC ajeno'); };
+const identifier = (id: unknown): string => { if (typeof id !== 'string' || !/^[\w:-]{1,200}$/.test(id)) throw new Error('Identificador inválido'); return id; };
+const currentTask = (id: unknown) => {
+  const snapshot = harnessState.snapshot();
+  if (snapshot.status.state !== 'connected' || snapshot.status.workspace !== workspace.snapshot().project?.path) throw new Error('Las tareas del proyecto aún se están sincronizando');
+  const task = snapshot.tasks.find(task => task.id === identifier(id));
+  if (!task) throw new Error('La tarea no pertenece al proyecto abierto');
+  return task;
+};
+ipcMain.handle('workspace:snapshot', event => { requireSender(event); return workspace.snapshot(); });
+ipcMain.handle('workspace:open', async event => {
+  requireSender(event);
+  const win = BrowserWindow.fromWebContents(event.sender)!;
+  const chosen = await dialog.showOpenDialog(win, { title: 'Abrir proyecto', properties: ['openDirectory'] });
+  if (!chosen.canceled && chosen.filePaths[0]) await workspace.open(chosen.filePaths[0]);
+});
+ipcMain.handle('workspace:create-session', async (event, title: unknown) => {
+  requireSender(event);
+  if (typeof title !== 'string' || !title.trim() || title.length > 120) throw new Error('Título de sesión inválido');
+  return workspace.createSession(title.trim());
+});
+ipcMain.handle('workspace:session-command', async (event, id: unknown, command: unknown) => {
+  requireSender(event); await workspace.command(identifier(id), sessionCommandSchema.parse(command));
+});
+ipcMain.handle('workspace:task', (event, id: unknown) => { requireSender(event); return toTaskRecord(currentTask(id)); });
+ipcMain.handle('workspace:run-task', async (event, id: unknown) => {
+  requireSender(event);
+  const task = currentTask(id);
+  if (!['ready', 'blocked'].includes(task.status) || task.contract.lane === 'live') throw new Error('La tarea no admite una ejecución nueva');
+  await workspace.runTask(task.id);
+});
+ipcMain.handle('workspace:review', async (event, id: unknown) => {
+  requireSender(event);
+  const project = workspace.snapshot().project;
+  if (!project) throw new Error('No hay proyecto abierto');
+  const review = await taskReview(currentTask(id), project);
+  if (workspace.snapshot().project?.id !== project.id) throw new Error('El proyecto cambió mientras se leía la evidencia');
+  return review;
+});
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -100,7 +148,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  const connection = connectHarness({
+  const harnessListener = {
     status(status) {
       broadcast(harnessState.update({ status }));
     },
@@ -110,8 +158,24 @@ app.whenReady().then(() => {
     tasks(tasks) {
       broadcast(harnessState.update({ tasks }));
     },
+  } satisfies Parameters<typeof connectHarness>[0];
+  workspace = new WorkspaceController((state: WorkspaceSnapshot) => {
+    for (const win of windows) if (!win.isDestroyed()) win.webContents.send('workspace:update', state);
+  }, async project => {
+    const epoch = ++connectionEpoch, previous = connection; connection = undefined;
+    await previous?.stop();
+    if (epoch !== connectionEpoch) return;
+    broadcast(harnessState.update({ tasks: [], replace: true, status: { state: 'connecting' } }));
+    connection = connectHarness({
+      status: status => { if (epoch === connectionEpoch) harnessListener.status(status); },
+      replace: (tasks, status) => { if (epoch === connectionEpoch) harnessListener.replace(tasks, status); },
+      tasks: tasks => { if (epoch === connectionEpoch) harnessListener.tasks(tasks); },
+    }, { workspace: project.path });
   });
-  app.on('before-quit', () => { void connection.stop(); });
+  void workspace.open(process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
+    broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
+  });
+  app.on('before-quit', () => { workspace.close(); void connection?.stop(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

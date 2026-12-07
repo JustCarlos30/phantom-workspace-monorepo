@@ -107,6 +107,7 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   nodes?: readonly CanvasFreeNode[];
   /** Pinta los nodos libres por id. Estable entre renders (`useCallback`). */
   renderNode?: CanvasRenderNode;
+  onTaskOpen?: (id: string) => void;
   /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
   defaultCamera?: Camera | 'fit' | 'fit-width' | CanvasFocus;
   /** Zoom inicial anclado al origen del plano. */
@@ -211,10 +212,10 @@ const FreeSlot = memo(
 );
 
 /** Hueco de una tarea: la caja sale del layout de la banda; `TaskNode` también es `memo`. */
-const TaskSlot = memo(function TaskSlot({ node, task, band }: { node: LayoutNode; task: CanvasTask; band: CanvasDetail }) {
+const TaskSlot = memo(function TaskSlot({ node, task, band, onOpen }: { node: LayoutNode; task: CanvasTask; band: CanvasDetail; onOpen?: (id: string) => void }) {
   return (
     <div className={styles.item} style={{ left: node.x, top: node.y, width: node.width, height: node.height }}>
-      <TaskNode task={task} detail={band} />
+      <TaskNode task={task} detail={band} onOpen={onOpen ? () => onOpen(task.id) : undefined} />
     </div>
   );
 });
@@ -250,6 +251,7 @@ export function Canvas({
   workspace,
   nodes: freeNodes,
   renderNode,
+  onTaskOpen,
   defaultCamera,
   defaultZoom,
   showCancelled = false,
@@ -747,7 +749,7 @@ export function Canvas({
           <div className={styles.nodes}>
             {visible.nodes.map((node) => {
               const task = taskById.get(node.id);
-              return task ? <TaskSlot key={node.id} node={node} task={task} band={band} /> : null;
+              return task ? <TaskSlot key={node.id} node={node} task={task} band={band} onOpen={onTaskOpen} /> : null;
             })}
           </div>
         </div>

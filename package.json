@@ -17,6 +17,7 @@
     "typecheck": "npm run typecheck -w phantom-ui -w phantom-desktop",
     "verify": "npm run verify -w phantom-ui && npm run typecheck -w phantom-desktop && npm run test:desktop",
     "test:desktop": "npm test -w phantom-desktop",
+    "test:e2e": "npm run test:e2e -w phantom-desktop",
     "test:harness": "npm test -w phantom-harness",
     "phantom": "node packages/harness/bin/phantom.mjs"
   }

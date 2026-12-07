@@ -99,13 +99,13 @@ export function createDemoSource(): MesaSource {
       };
     },
 
-    createSession: (id, title) => ({ ...sessions.fresh, id, title }),
-    send,
-    stop,
-    configure,
-    removeQueued,
-    answerPermission,
-    answerQuestion,
+    createSession: async (title) => ({ ...sessions.fresh, id: uid('n'), title }),
+    send: async (id, text) => patch(id, session => send(session, text)),
+    stop: async (id) => patch(id, stop),
+    configure: async (id, change) => patch(id, session => configure(session, change)),
+    removeQueued: async (id, queuedId) => patch(id, session => removeQueued(session, queuedId)),
+    answerPermission: async (id, requestId, decision) => patch(id, session => answerPermission(session, requestId, decision)),
+    answerQuestion: async (id, requestId, answers) => patch(id, session => answerQuestion(session, requestId, answers)),
 
     requestChanges(id, comments, message) {
       patch(id, (session) => send(session, message));

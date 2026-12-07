@@ -1,7 +1,6 @@
 /**
  * El contrato entre la mesa y de donde salen sus datos. La mesa (`../mesa/Mesa.tsx`) solo habla con un
- * `MesaSource`: hoy lo implementa la demo (`./demo.ts`); al conectar el harness lo implementará un adaptador
- * sobre el preload, y la mesa no cambia.
+ * `MesaSource`: la demo y la fuente real sobre el preload implementan el mismo contrato.
  *
  * Qué viene del harness y qué no: las tareas del lienzo (`workspace.tasks`) y el uso de los proveedores
  * (`providers`) copian sus tipos (`@ds/patterns/task`, `phantom show`, `phantom board`). Proyectos, espacios,
@@ -15,6 +14,8 @@ import type { PermissionDecision, Session, SessionConfig } from '@ds/patterns/se
 import type { SettingsFacts, SettingsValues } from '@ds/patterns/settings';
 import type { CanvasTask } from '@ds/patterns/canvas';
 import type { HarnessStatus } from '../../preload/index';
+import type { HostStatus, ProjectDocument } from '../../shared/workspace';
+import type { TaskRecord } from '@ds/patterns/task';
 
 export type { HarnessStatus };
 
@@ -47,6 +48,7 @@ export interface MesaSink {
   tasks(tasks: CanvasTask[]): void;
   /** Cambió la conexión con el harness. */
   harness(status: HarnessStatus): void;
+  workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus): void;
 }
 
 /** Cómo llega la respuesta de Phantom a un pedido, paso a paso. Lo implementa la mesa. */
@@ -62,6 +64,7 @@ export interface PhantomReplySink {
 }
 
 export interface MesaSource {
+  mode?: 'demo' | 'host';
   /* ---------- Lectura ---------- */
 
   projects: SidebarProject[];
@@ -84,15 +87,20 @@ export interface MesaSource {
   connect(sink: MesaSink): () => void;
 
   /* ---------- Órdenes a una sesión ---------- */
-  /* Devuelven el cambio inmediato; lo que pase después entra por `MesaSink.patchSession`. */
+  /* La creación devuelve identidad canónica; las órdenes se confirman por promesa y el estado llega por el sink. */
 
-  createSession(id: string, title: string): Session;
-  send(session: Session, text: string): Session;
-  stop(session: Session): Session;
-  configure(session: Session, change: SessionConfig): Session;
-  removeQueued(session: Session, queuedId: string): Session;
-  answerPermission(session: Session, requestId: string, decision: PermissionDecision): Session;
-  answerQuestion(session: Session, requestId: string, answers: Record<string, string> | null): Session;
+  createSession(title: string): Promise<Session>;
+  send(id: string, text: string): Promise<void>;
+  stop(id: string): Promise<void>;
+  closeSession?(id: string): Promise<void>;
+  configure(id: string, change: SessionConfig): Promise<void>;
+  removeQueued(id: string, queuedId: string): Promise<void>;
+  answerPermission(id: string, requestId: string, decision: PermissionDecision): Promise<void>;
+  answerQuestion(id: string, requestId: string, answers: Record<string, string> | null): Promise<void>;
+  openFolder?(): Promise<void>;
+  task?(id: string): Promise<TaskRecord>;
+  runTask?(id: string): Promise<void>;
+  reviewTask?(id: string): Promise<Review>;
 
   /* ---------- Revisión ---------- */
 

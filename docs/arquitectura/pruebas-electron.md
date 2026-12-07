@@ -1,0 +1,63 @@
+---
+sources: [apps/desktop/playwright.config.ts, apps/desktop/package.json, apps/desktop/e2e, apps/desktop/test/host-rpc.test.mjs, apps/desktop/test/task-review.test.mjs, apps/desktop/test/workspace-source.test.mjs, package.json]
+---
+# Pruebas aisladas de Electron
+
+## Qué es
+
+Hay dos carriles: pruebas rápidas de contratos/integración con Node, y una E2E de la aplicación Electron compilada. La E2E usa el host actual y el harness reales en un entorno temporal; sustituye la frontera de IA para que el resultado sea determinista y no requiera credenciales de proveedor.
+
+## Diagrama
+
+```mermaid
+flowchart LR
+  Test[Playwright: un worker, cero retries] --> App[Electron real compilado]
+  App -- "socket privado" --> Host[host real con datos temporales]
+  App -- "HTTP puerto libre" --> MCP[MCP real]
+  Host --> Provider[proveedor determinista]
+  Provider -- "registro y ejecución nativos" --> Controller[harness y gate reales]
+  Controller --> Repo[Git temporal y archivos reales]
+  MCP --> DB[SQLite temporal]
+```
+
+## Piezas
+
+| Pieza | Archivo | Qué verifica |
+| --- | --- | --- |
+| Configuración | `apps/desktop/playwright.config.ts` | Un smoke serial, timeout acotado, cero reintentos que puedan esconder fallos. |
+| Entorno | `e2e/fixture.mjs` | Repositorios Git, HOME/XDG, perfil de Electron, socket, estado y ejecutables temporales; lista explícita de variables sin claves de proveedores. |
+| Servicios | `e2e/fixture-service.mjs` | Arranca la implementación real del host y `serveToolkitHttp`, permite reiniciarlos y espera su cierre. |
+| Frontera de IA | `e2e/provider.mjs` | Registra una tarea nativa y ejecuta el doble de Claude que pasa por el gate y realiza la edición real. No reemplaza Store, checks ni el veredicto de aceptación del controlador. |
+| Recorrido | `e2e/workflow.spec.mjs` | Proyecto, sesión, pedido, tarea, ejecución, evidencia, revisión, reinicios y cierre persistente de sesión y app. |
+| Pruebas rápidas | `test/*.test.mjs` | RPC, promesas, orden de fotos, parámetros, parser y acceso a evidencia sin abrir Electron. |
+
+## Flujos
+
+1. El fixture crea dos repositorios y una suma incorrecta, más un check protegido que exige el resultado correcto.
+2. Arranca el host externo con su `createHost` real, datos privados y los sondeos ajenos al caso deshabilitados. El MCP usa un puerto libre y su propio token/directorio de descubrimiento.
+3. Playwright abre Electron con perfil independiente. Sustituye la respuesta del selector de carpeta del SO; los manejadores IPC y los RPC no se simulan.
+4. El usuario de prueba abre el proyecto, crea una sesión y envía el pedido. El proveedor determinista registra la tarea mediante la CLI; la UI la descubre por el feed real.
+5. Desde la ficha se pide ejecutar. El controlador corre el baseline, autoriza la edición, comprueba el resultado y persiste la aceptación. La prueba exige `completed` y comprueba los bytes del archivo.
+6. Abre ReviewSheet con el parche real. Reinicia host y MCP, observa desconexión y reconexión, y exige recuperar también una tarea creada durante el corte.
+7. Cierra la conversación desde su fila y reinicia el host para comprobar que no reaparece. Cierra Electron y exige exit code 0; el teardown cierra los servicios y elimina el entorno temporal.
+
+## Límites y trampas
+
+- Requiere Linux, Node del monorepo, Electron y una sesión gráfica o Xvfb. En CI debe proporcionarse el checkout compatible del host mediante `PHANTOM_E2E_HOST_ROOT`; si falta, el test falla explícitamente, no se omite.
+- El smoke lanza Electron con `--no-sandbox` para el entorno de automatización. No acredita el sandbox del SO. La configuración de producción del renderer conserva `sandbox`, `contextIsolation` y `nodeIntegration: false`.
+- La IA es un doble y el diálogo del SO devuelve una selección determinista. No se acredita calidad de respuesta de un modelo real ni automatización del diálogo nativo de cada escritorio.
+- El zoom semántico cambia los controles disponibles: se acerca a una tarea antes de abrirla y se usa el menú de la fila para cerrar una sesión. La prueba no usa clicks forzados ni llama a métodos privados para saltarse la UI.
+- Esta E2E no se ejecuta en cada `verify`: es una prueba dirigida de la vertical del escritorio. Tampoco certifica una selección automática completa de pruebas por cambio.
+
+## Cómo verificarlo
+
+```sh
+npm run verify
+PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm run test:e2e
+```
+
+`test:e2e` construye primero la app y ejecuta el smoke. Para depurar solo el test sobre un build vigente:
+
+```sh
+PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm exec -w phantom-desktop -- playwright test
+```
