@@ -147,8 +147,14 @@ export const lineText = style({
 });
 
 export const lineStrong = style({
+  minWidth: 0,
+  overflow: 'hidden',
   color: vars.ink,
+  textOverflow: 'ellipsis',
 });
+
+/* Los botones de la línea no ceden: el texto es lo que se recorta, nunca «Siempre», «No» o la acción. */
+globalStyle(`${line} > button:not(${lineText}), ${line} > [role="button"]`, { flex: 'none' });
 
 export const lineQuiet = style({
   color: vars.ink2,
