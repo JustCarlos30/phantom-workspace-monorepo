@@ -5,24 +5,94 @@
  * procesos, rutas ni salidas de los checks) más `baseline-checks.json` del run y, en una card, la ficha de
  * cada hijo con `phantom show` de su `taskId`. Todo lo demás se deriva aquí, sin estado ni React, para que la
  * hoja de la mesa y el `.html` exportado digan lo mismo.
+ *
+ * Ojo al conectar: es la salida de la CLI (`bin/phantom.mjs`, `show`: el documento de la tarea más el run
+ * completo). La operación `show` del MCP (`toolkit-mcp.mjs`, herramienta `tasks`) es una proyección más corta:
+ * su `run` no trae `evidence`, `judge`, `timings`, `tokensSpent` ni `childTokens`, y la tarea no trae
+ * `cause`, `next` ni `waiting`. Con solo el MCP, la ficha se queda sin checks, juez ni presupuesto.
  */
 import type { StatusKey } from '../../components/Status/Status';
 
-/* ---------- Forma real (phantom show) ---------- */
+/* ---------- Vocabulario del harness ---------- */
+/*
+ * Espejo de `packages/harness`, que es la fuente de verdad: si allí cambia un valor, cambia aquí. Lo demás de
+ * la UI (canvas, sesión, revisión) importa estos tipos en vez de declarar los suyos.
+ */
 
+/** `task.status` (`store.mjs`). `verifying` es la fase de verificación de un intento (`store.phase`). */
 export type TaskStatus =
-  | 'draft'
   | 'ready'
   | 'running'
+  | 'verifying'
   | 'recovering'
   | 'blocked'
   | 'completed'
-  | 'failed'
   | 'cancelled'
-  | 'superseded'
-  | 'expired';
+  | 'expired'
+  | 'superseded';
 
+/** Orden de ciclo de vida: lo que espera, lo que corre, lo parado y lo cerrado. */
+export const TASK_STATUSES: readonly TaskStatus[] = [
+  'ready',
+  'running',
+  'verifying',
+  'recovering',
+  'blocked',
+  'completed',
+  'cancelled',
+  'expired',
+  'superseded',
+];
+
+/** Cerrada sin completar: no vuelve a correr (`retention.mjs`, `TERMINAL_TASK` menos `completed`). */
+export const isDiscarded = (status: TaskStatus) => status === 'cancelled' || status === 'expired' || status === 'superseded';
+
+/** Un intento vivo: corre, verifica o se está recuperando (`process-sweep.mjs`). */
+export const isLive = (status: TaskStatus) => status === 'running' || status === 'verifying' || status === 'recovering';
+
+/**
+ * `run.status` (`store.mjs`). Un intento que acaba con la tarea `blocked` queda `failed`; uno que la
+ * recuperación cierra sin evidencia queda `interrupted`. `failed` es de los intentos, nunca de la tarea.
+ */
+export type RunStatus = 'running' | 'recovering' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+
+/** `contract.lane` (`contract.mjs`). */
 export type TaskLane = 'live' | 'direct' | 'coordinated' | 'inspect';
+
+/** `task.cause`: `classifyBlock` de `board.mjs`. Solo existe mientras la tarea está `blocked`. */
+export type BlockCause = 'judge' | 'provider' | 'budget' | 'harness' | 'contract' | 'work' | 'interrupted' | 'unknown';
+
+export const BLOCK_CAUSES: readonly BlockCause[] = ['judge', 'provider', 'budget', 'harness', 'contract', 'work', 'interrupted', 'unknown'];
+
+/** `task.waiting`: aviso de límite del proveedor leído del motivo (`waiting.mjs`, `parseLimitWait`). */
+export interface TaskWaiting {
+  kind: '5-hour' | 'weekly' | 'session' | 'other';
+  /** El texto literal del aviso («resets 3pm (Europe/Madrid)»). */
+  resetsText: string | null;
+  /** ISO 8601; null si no se pudo leer la hora. */
+  resetsAt: string | null;
+  since: string;
+}
+
+/** Veredicto del judge por ítem (`judge.mjs`, `parseVerdict`). */
+export type JudgeVerdictStatus = 'met' | 'unmet' | 'unverifiable';
+
+/**
+ * `run.result.childStates[].status` (`coordination.mjs`): el estado del hijo o, si no llegó a cerrarse, por qué.
+ * `failed` y `skipped` son del plan de la card, no estados de tarea.
+ */
+export type ChildState = TaskStatus | 'pending' | 'failed' | 'skipped';
+
+/** `payload.closure.acceptance` de los eventos de cierre (`task-events.mjs`). */
+export type TaskAcceptance = 'accepted' | 'rejected' | 'not_applicable';
+
+/**
+ * `payload.closure.integration`: el harness no registra integración y nunca la infiere, así que hoy es siempre
+ * `not_recorded` (`EVENTS.md`). «Pendiente de integrar» no es un estado de tarea.
+ */
+export type TaskIntegration = 'not_recorded';
+
+/* ---------- Forma real (phantom show) ---------- */
 
 export interface ContractCheck {
   name: string;
@@ -101,13 +171,13 @@ export interface RunPhase {
 
 export interface JudgeVerdict {
   id: string;
-  status: 'met' | 'unmet' | 'partial' | string;
+  status: JudgeVerdictStatus;
   evidence: string;
 }
 
 export interface TaskRun {
   id: string;
-  status: string;
+  status: RunStatus;
   startedAt: string;
   endedAt?: string;
   turns: number;
@@ -120,6 +190,7 @@ export interface TaskRun {
   /** Una entrada por verificación: en orden, la última manda. */
   evidence: { stage?: string; passed: boolean; checks: CheckResult[] }[];
   reason?: string;
+  /** `run.judge` (`coordination.mjs`, `live.mjs`): `passed` es que todos los veredictos son `met`. */
   judge?: {
     passed: boolean;
     model: string;
@@ -131,7 +202,7 @@ export interface TaskRun {
   result?: {
     changed?: string[];
     summary?: string;
-    childStates?: { key: string; taskId: string; status: TaskStatus; reason: string; runId: string }[];
+    childStates?: { key: string; taskId: string | null; status: ChildState; reason: string | null; runId: string | null }[];
     children?: { key: string; taskId: string; runId: string }[];
   };
 }
@@ -143,6 +214,8 @@ export interface TaskRecord {
   /** Solo en los hijos de una card. */
   childKey?: string;
   parentTaskId?: string;
+  /** Id del último intento (`run_<uuid>`); null si nunca corrió. */
+  latestRun?: string | null;
   contract: TaskContract;
   contractRevision: number;
   createdAt: string;
@@ -150,10 +223,16 @@ export interface TaskRecord {
   admissionWarnings?: string[];
   budgetHistory?: { at: string; changes: { field: string; from: number; to: number }[]; reason: string }[];
   reason?: string;
-  /** Por qué se paró: `work`, `admission`, `budget`… */
-  cause?: string;
-  /** Cómo destrabarla: texto con comandos entre comillas invertidas. */
+  /** Por qué se paró (`classifyBlock`). Solo mientras está `blocked`. */
+  cause?: BlockCause;
+  /** Cómo destrabarla (`nextStep`): texto con comandos entre comillas invertidas. */
   next?: string;
+  /** Bloqueada por un límite del proveedor: cuándo se libera. */
+  waiting?: TaskWaiting;
+  /** La tarea `blocked` o `cancelled` que esta sustituye al completarse (`--supersedes`). */
+  supersedes?: string;
+  /** La que la sustituyó, si está `superseded`. */
+  supersededBy?: string;
   /** `baseline-checks.json`: los checks sobre la base, antes de tocar nada. */
   baseline?: CheckResult[];
   run: TaskRun | null;
@@ -164,30 +243,37 @@ export interface TaskRecord {
 /* ---------- Palabras ---------- */
 
 export const STATUS_WORD: Record<TaskStatus, string> = {
-  draft: 'Borrador',
   ready: 'Lista',
   running: 'Trabajando',
+  verifying: 'Verificando',
   recovering: 'Recuperando',
   blocked: 'Bloqueada',
   completed: 'Completada',
-  failed: 'Falló',
   cancelled: 'Cancelada',
-  superseded: 'Sustituida',
   expired: 'Caducada',
+  superseded: 'Sustituida',
 };
 
 /** El color solo si te toca: rojo lo que se paró, amarillo lo que espera; lo cerrado va en neutro. */
 export const STATUS_TONE: Record<TaskStatus, StatusKey> = {
-  draft: 'paused',
   ready: 'attention',
   running: 'working',
+  verifying: 'working',
   recovering: 'working',
   blocked: 'error',
   completed: 'done',
-  failed: 'error',
   cancelled: 'paused',
-  superseded: 'paused',
   expired: 'paused',
+  superseded: 'paused',
+};
+
+export const RUN_STATUS_WORD: Record<RunStatus, string> = {
+  running: 'En curso',
+  recovering: 'Recuperando',
+  completed: 'Completado',
+  failed: 'Falló',
+  cancelled: 'Cancelado',
+  interrupted: 'Interrumpido',
 };
 
 export const LANE_WORD: Record<TaskLane, string> = {
@@ -204,14 +290,31 @@ export const LANE_HINT: Record<TaskLane, string> = {
   inspect: 'solo lectura',
 };
 
-const CAUSE_WORD: Record<string, string> = {
-  work: 'El trabajo no pasó la verificación',
-  admission: 'El contrato no se admitió',
+/** Una frase por causa de `classifyBlock`; el paso siguiente lo trae `next`. */
+export const CAUSE_WORD: Record<BlockCause, string> = {
+  judge: 'El juez no dio por cumplido el artefacto',
+  provider: 'Límite o fallo del proveedor',
   budget: 'Se acabó el presupuesto',
-  controller: 'El controlador se perdió',
+  harness: 'Fallo interno del harness',
+  contract: 'El contrato no se admitió',
+  work: 'El trabajo no pasó la verificación',
+  interrupted: 'La ejecución se interrumpió',
+  unknown: 'Causa desconocida',
 };
 
-export const causeWord = (cause?: string) => (cause ? (CAUSE_WORD[cause] ?? cause) : undefined);
+/** Nombre corto de la causa, para chips y etiquetas. */
+export const CAUSE_LABEL: Record<BlockCause, string> = {
+  judge: 'Juez',
+  provider: 'Proveedor',
+  budget: 'Presupuesto',
+  harness: 'Harness',
+  contract: 'Contrato',
+  work: 'Verificación',
+  interrupted: 'Interrumpida',
+  unknown: 'Bloqueo',
+};
+
+export const causeWord = (cause?: BlockCause) => (cause ? CAUSE_WORD[cause] : undefined);
 
 const PHASE_WORD: Record<string, string> = {
   reuse_validation: 'Reutilización',
@@ -465,7 +568,7 @@ export interface JudgeRow {
   /** «Objetivo», «Hijo hooks», «Requisito 2». */
   label: string;
   text?: string;
-  status: 'met' | 'unmet' | 'partial';
+  status: JudgeVerdictStatus;
   evidence: string;
 }
 
@@ -484,7 +587,7 @@ export function judgeRows(task: TaskRecord): JudgeRow[] {
     id: verdict.id,
     label: judgeLabel(verdict.id),
     text: judge.items.find((item) => item.id === verdict.id)?.text,
-    status: verdict.status === 'met' ? 'met' : verdict.status === 'partial' ? 'partial' : 'unmet',
+    status: verdict.status,
     evidence: verdict.evidence,
   }));
 }
@@ -531,7 +634,7 @@ export interface Blocker {
 }
 
 export function blockerOf(task: TaskRecord): Blocker | undefined {
-  if (!['blocked', 'failed'].includes(task.status)) return undefined;
+  if (task.status !== 'blocked') return undefined;
   const rows = checkRows(task).filter((row) => row.state === 'failed');
   const lead = task.next && /^[^:`]+:\s/.test(task.next) ? task.next.slice(0, task.next.indexOf(':')) : undefined;
   return {

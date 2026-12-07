@@ -1,16 +1,16 @@
 import type { CanvasCheck, CanvasStatus, CanvasTask, CanvasWorkspace } from '../types';
 
-export const BLOCKED_TASK_ID = 'tema-claro';
+export const BLOCKED_TASK_ID = 'task_tema-claro';
 
-const passed = (...names: string[]): CanvasCheck[] => names.map((name) => ({ name, state: 'passed' }));
+const passed = (...names: string[]): CanvasCheck[] => names.map((name) => ({ name, passed: true }));
 
-const task = (base: Partial<CanvasTask> & Pick<CanvasTask, 'id' | 'title' | 'status'>): CanvasTask => ({
+const task = (base: Partial<CanvasTask> & Pick<CanvasTask, 'id' | 'goal' | 'status'>): CanvasTask => ({
   kind: 'task',
   lane: 'direct',
   model: 'claude-code/sonnet',
   scope: [],
   checks: [],
-  budget: { usedTokens: 0, maxTokens: 200000 },
+  budget: { tokensSpent: 0, maxTokens: 200000 },
   dependencies: [],
   updatedAt: '2026-12-02T09:00:00Z',
   ...base,
@@ -18,118 +18,118 @@ const task = (base: Partial<CanvasTask> & Pick<CanvasTask, 'id' | 'title' | 'sta
 
 const defaultTasks: CanvasTask[] = [
   task({
-    id: 'canvas-v0',
-    title: 'Canvas v0',
+    id: 'task_canvas-v0',
+    goal: 'Canvas v0',
     kind: 'card',
     lane: 'coordinated',
     status: 'running',
     model: 'claude-code/opus',
-    budget: { usedTokens: 210000, maxTokens: 600000 },
-    phase: 'Ejecución',
+    budget: { tokensSpent: 210000, maxTokens: 600000 },
     updatedAt: '2026-12-02T10:40:00Z',
   }),
   task({
-    id: 'canvas-modelo',
-    parentId: 'canvas-v0',
-    title: 'Modelo y layout derivado',
+    id: 'task_canvas-modelo',
+    parentTaskId: 'task_canvas-v0',
+    goal: 'Modelo y layout derivado',
     lane: 'coordinated',
     status: 'completed',
     scope: ['src/patterns/canvas/types.ts', 'src/patterns/canvas/layout.ts'],
     checks: passed('typecheck', 'lint:css'),
-    budget: { usedTokens: 64000, maxTokens: 150000 },
+    budget: { tokensSpent: 64000, maxTokens: 150000 },
     updatedAt: '2026-12-02T09:50:00Z',
   }),
   task({
-    id: 'canvas-nodo',
-    parentId: 'canvas-v0',
-    title: 'TaskNode con zoom semántico',
+    id: 'task_canvas-nodo',
+    parentTaskId: 'task_canvas-v0',
+    goal: 'TaskNode con zoom semántico',
     lane: 'coordinated',
     status: 'running',
     scope: ['src/patterns/canvas/TaskNode.tsx', 'src/patterns/canvas/TaskNode.module.css'],
     checks: [
-      { name: 'typecheck', state: 'passed' },
-      { name: 'lint:css', state: 'running' },
+      { name: 'typecheck', passed: true },
+      { name: 'lint:css' },
     ],
-    budget: { usedTokens: 92000, maxTokens: 150000 },
-    dependencies: ['canvas-modelo'],
-    phase: 'Implementación',
+    budget: { tokensSpent: 92000, maxTokens: 150000 },
+    dependencies: ['task_canvas-modelo'],
     updatedAt: '2026-12-02T10:35:00Z',
   }),
   task({
-    id: 'canvas-viewport',
-    parentId: 'canvas-v0',
-    title: 'Viewport con pan y zoom',
+    id: 'task_canvas-viewport',
+    parentTaskId: 'task_canvas-v0',
+    goal: 'Viewport con pan y zoom',
     lane: 'coordinated',
     status: 'ready',
     scope: ['src/patterns/canvas/Canvas.tsx', 'src/patterns/canvas/Canvas.module.css'],
     checks: [
-      { name: 'typecheck', state: 'pending' },
-      { name: 'lint:css', state: 'pending' },
+      { name: 'typecheck' },
+      { name: 'lint:css' },
     ],
-    budget: { usedTokens: 0, maxTokens: 150000 },
-    dependencies: ['canvas-nodo'],
+    budget: { tokensSpent: 0, maxTokens: 150000 },
+    dependencies: ['task_canvas-nodo'],
     updatedAt: '2026-12-02T09:55:00Z',
   }),
   task({
-    id: 'foco-controles',
-    title: 'Anillo de foco en controles de formulario',
-    status: 'review',
+    id: 'task_foco-controles',
+    goal: 'Anillo de foco en controles de formulario',
+    status: 'completed',
     scope: ['src/components/Field/Field.module.css', 'src/components/Field/Field.tsx', 'src/components/Field/Field.mdx'],
     checks: passed('typecheck', 'lint:css', 'build-storybook'),
-    budget: { usedTokens: 71000, maxTokens: 120000 },
+    budget: { tokensSpent: 71000, maxTokens: 120000 },
     updatedAt: '2026-12-02T10:10:00Z',
   }),
   task({
     id: BLOCKED_TASK_ID,
-    title: 'Migrar tokens de color a tema claro',
+    goal: 'Migrar tokens de color a tema claro',
     status: 'blocked',
     scope: ['tokens/semantic.tokens.json', 'tokens/light.tokens.json', 'src/styles/global.css'],
     checks: [
-      { name: 'tokens:build', state: 'passed' },
-      { name: 'typecheck', state: 'failed' },
-      { name: 'lint:css', state: 'pending' },
+      { name: 'tokens:build', passed: true },
+      { name: 'typecheck', passed: false },
+      { name: 'lint:css' },
     ],
-    budget: { usedTokens: 200000, maxTokens: 200000 },
-    reason: 'budget agotado en la primera ronda',
+    budget: { tokensSpent: 200000, maxTokens: 200000 },
+    reason: 'Presupuesto de tokens agotado en la primera ronda',
+    cause: 'budget',
+    next: `Presupuesto agotado: amplíalo con \`phantom amend ${BLOCKED_TASK_ID} --max-tokens N --reason "..."\` y reanuda con \`phantom run ${BLOCKED_TASK_ID}\`.`,
     updatedAt: '2026-12-02T08:20:00Z',
   }),
   task({
-    id: 'movimiento-docs',
-    title: 'Documentar foundations de movimiento',
-    status: 'running',
+    id: 'task_movimiento-docs',
+    goal: 'Documentar foundations de movimiento',
+    status: 'verifying',
     scope: ['src/foundations/Motion.mdx'],
     checks: [
-      { name: 'typecheck', state: 'passed' },
-      { name: 'build-storybook', state: 'running' },
+      { name: 'typecheck', passed: true },
+      { name: 'build-storybook' },
     ],
-    budget: { usedTokens: 38000, maxTokens: 120000 },
+    budget: { tokensSpent: 38000, maxTokens: 120000 },
     updatedAt: '2026-12-02T10:30:00Z',
   }),
   task({
-    id: 'docker-base',
-    title: 'Base Docker y Storybook',
+    id: 'task_docker-base',
+    goal: 'Base Docker y Storybook',
     status: 'completed',
     scope: ['Dockerfile', 'compose.yaml', '.storybook/main.ts'],
     checks: passed('verify-in-docker', 'storybook-builds-in-docker'),
-    budget: { usedTokens: 95000, maxTokens: 200000 },
+    budget: { tokensSpent: 95000, maxTokens: 200000 },
     updatedAt: '2026-12-01T17:00:00Z',
   }),
   task({
-    id: 'tabla-tokens',
-    title: 'Tabla de tokens en docs-kit',
+    id: 'task_tabla-tokens',
+    goal: 'Tabla de tokens en docs-kit',
     status: 'ready',
     scope: ['src/docs-kit/TokenTable.tsx', 'src/docs-kit/TokenTable.module.css'],
     checks: [
-      { name: 'typecheck', state: 'pending' },
-      { name: 'lint:css', state: 'pending' },
+      { name: 'typecheck' },
+      { name: 'lint:css' },
     ],
     updatedAt: '2026-12-02T09:30:00Z',
   }),
   task({
-    id: 'prueba-cancelada',
-    title: 'Prototipo de lienzo con ventanas flotantes',
+    id: 'task_prueba-cancelada',
+    goal: 'Prototipo de lienzo con ventanas flotantes',
     status: 'cancelled',
-    budget: { usedTokens: 12000, maxTokens: 100000 },
+    budget: { tokensSpent: 12000, maxTokens: 100000 },
     reason: 'descartado: el canvas muestra trabajo, no ventanas',
     updatedAt: '2026-12-01T12:00:00Z',
   }),
@@ -147,48 +147,50 @@ export const emptyWorkspace: CanvasWorkspace = {
   tasks: [],
 };
 
-const busyStatuses: CanvasStatus[] = ['ready', 'running', 'review', 'blocked', 'completed', 'completed', 'running', 'ready'];
+const busyStatuses: CanvasStatus[] = ['ready', 'running', 'verifying', 'blocked', 'completed', 'completed', 'running', 'ready'];
 
 const busyTasks: CanvasTask[] = Array.from({ length: 22 }, (_, i) => {
   const status = busyStatuses[i % busyStatuses.length] ?? 'ready';
   const number = String(i + 1).padStart(2, '0');
   const used = status === 'ready' ? 0 : 20000 + ((i * 13000) % 150000);
   return task({
-    id: `tarea-${number}`,
-    title: `Tarea ${number}: ${['componente', 'documentación', 'tokens', 'accesibilidad'][i % 4]}`,
+    id: `task_tarea-${number}`,
+    goal: `Tarea ${number}: ${['componente', 'documentación', 'tokens', 'accesibilidad'][i % 4]}`,
     status,
     model: i % 3 === 0 ? 'claude-code/opus' : 'claude-code/sonnet',
     lane: i % 5 === 0 ? 'live' : 'direct',
     scope: Array.from({ length: (i % 3) + 1 }, (_, j) => `src/components/Item${number}/Parte${j + 1}.tsx`),
     checks:
       status === 'ready'
-        ? [{ name: 'typecheck', state: 'pending' }]
+        ? [{ name: 'typecheck' }]
         : [
-            { name: 'typecheck', state: 'passed' },
-            { name: 'lint:css', state: status === 'running' ? 'running' : status === 'blocked' ? 'failed' : 'passed' },
+            { name: 'typecheck', passed: true },
+            { name: 'lint:css', passed: status === 'blocked' ? false : status === 'completed' ? true : undefined },
           ],
-    budget: { usedTokens: used, maxTokens: 200000 },
-    dependencies: i >= 3 && i % 2 === 1 ? [`tarea-${String(i - 2).padStart(2, '0')}`] : [],
-    reason: status === 'blocked' ? 'lint:css falla y la tarea no puede continuar' : undefined,
+    budget: { tokensSpent: used, maxTokens: 200000 },
+    dependencies: i >= 3 && i % 2 === 1 ? [`task_tarea-${String(i - 2).padStart(2, '0')}`] : [],
+    reason: status === 'blocked' ? 'Verificación fallida: lint:css' : undefined,
+    cause: status === 'blocked' ? 'work' : undefined,
     updatedAt: `2026-12-02T${String(8 + (i % 10)).padStart(2, '0')}:00:00Z`,
   });
 });
 
 busyTasks.push(
   task({
-    id: 'tarea-23',
-    title: 'Tarea descartada',
+    id: 'task_tarea-23',
+    goal: 'Tarea descartada',
     status: 'cancelled',
-    budget: { usedTokens: 5000, maxTokens: 100000 },
+    budget: { tokensSpent: 5000, maxTokens: 100000 },
   }),
   task({
-    id: 'tarea-24',
-    title: 'Tarea 24: reemplazo con dependencias',
-    status: 'running',
-    dependencies: ['tarea-01', 'tarea-02'],
+    id: 'task_tarea-24',
+    goal: 'Tarea 24: reemplazo con dependencias',
+    status: 'verifying',
+    supersedes: 'task_tarea-23',
+    dependencies: ['task_tarea-01', 'task_tarea-02'],
     scope: ['src/components/Item24/Item24.tsx'],
-    checks: [{ name: 'typecheck', state: 'running' }],
-    budget: { usedTokens: 30000, maxTokens: 200000 },
+    checks: [{ name: 'typecheck' }],
+    budget: { tokensSpent: 30000, maxTokens: 200000 },
   }),
 );
 
@@ -210,7 +212,7 @@ function random(seed: number) {
   };
 }
 
-const GEN_STATUSES: CanvasStatus[] = ['ready', 'running', 'running', 'review', 'blocked', 'completed', 'completed', 'completed'];
+const GEN_STATUSES: CanvasStatus[] = ['ready', 'running', 'verifying', 'blocked', 'completed', 'completed', 'completed', 'expired'];
 const GEN_AREAS = ['components', 'patterns', 'tokens', 'docs', 'api', 'cli', 'infra', 'tests'];
 const GEN_SUBJECTS = ['Botón', 'Tabla', 'Diálogo', 'Menú', 'Sesión', 'Caché', 'Índice', 'Exportador', 'Webhook', 'Migración'];
 const GEN_VERBS = ['Implementar', 'Refactorizar', 'Documentar', 'Probar', 'Optimizar', 'Revisar'];
@@ -248,17 +250,17 @@ export function generateWorkspace({
     const number = String(i + 1).padStart(4, '0');
     if (cardSize > 0 && cardLeft === 0 && rand() < 0.3) {
       cardNumber += 1;
-      card = `${seed}-card-${cardNumber}`;
+      card = `task_${seed}-card-${cardNumber}`;
       cardLeft = 2 + Math.floor(rand() * cardSize);
       tasks.push(
         task({
           id: card,
-          title: `Card ${cardNumber}: ${pick(GEN_SUBJECTS)}`,
+          goal: `Card ${cardNumber}: ${pick(GEN_SUBJECTS)}`,
           kind: 'card',
           lane: 'coordinated',
           status: 'running',
           model: 'claude-code/opus',
-          budget: { usedTokens: Math.floor(rand() * 400000), maxTokens: 600000 },
+          budget: { tokensSpent: Math.floor(rand() * 400000), maxTokens: 600000 },
         }),
       );
     }
@@ -281,29 +283,35 @@ export function generateWorkspace({
     const max = 100000 + Math.floor(rand() * 4) * 50000;
     tasks.push(
       task({
-        id: `${seed}-t${number}`,
-        title: `${pick(GEN_VERBS)} ${subject.toLowerCase()} de ${area}`,
+        id: `task_${seed}-t${number}`,
+        goal: `${pick(GEN_VERBS)} ${subject.toLowerCase()} de ${area}`,
         status,
-        parentId: cardLeft > 0 ? card : undefined,
+        parentTaskId: cardLeft > 0 ? card : undefined,
         lane: cardLeft > 0 ? 'coordinated' : rand() < 0.2 ? 'live' : 'direct',
         model: rand() < 0.3 ? 'claude-code/opus' : 'claude-code/sonnet',
         scope,
         checks: checkNames.map((checkName, k): CanvasCheck => ({
           name: checkName,
-          state:
-            status === 'completed' || status === 'review'
-              ? 'passed'
+          passed:
+            status === 'completed'
+              ? true
               : status === 'ready'
-                ? 'pending'
+                ? undefined
                 : status === 'blocked' && k === checkNames.length - 1
-                  ? 'failed'
+                  ? false
                   : k === 0
-                    ? 'passed'
-                    : 'running',
+                    ? true
+                    : undefined,
         })),
-        budget: { usedTokens: status === 'ready' ? 0 : Math.floor(rand() * max), maxTokens: max },
+        budget: { tokensSpent: status === 'ready' ? 0 : Math.floor(rand() * max), maxTokens: max },
         dependencies,
-        reason: status === 'blocked' ? pick(['check fallido en la ronda 2', 'scope solapado con otra tarea', 'budget agotado']) : undefined,
+        ...(status === 'blocked'
+          ? pick([
+              { reason: 'Verificación fallida en la ronda 2', cause: 'work' as const },
+              { reason: 'PHANTOM_GATE_REFUSED: scope solapado con otra tarea', cause: 'contract' as const },
+              { reason: 'Presupuesto de tokens agotado', cause: 'budget' as const },
+            ])
+          : {}),
         updatedAt: `2026-12-0${1 + Math.floor(rand() * 2)}T${String(8 + Math.floor(rand() * 10)).padStart(2, '0')}:00:00Z`,
       }),
     );

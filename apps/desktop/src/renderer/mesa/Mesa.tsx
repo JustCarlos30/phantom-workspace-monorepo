@@ -3,8 +3,9 @@
  * (¿dónde estoy?); abajo a la derecha, la barra del lienzo con el minimapa; abajo en el centro, Phantom y el
  * dock. Ajustes y Contexto se abren como ventanas sobre la mesa.
  *
- * Sin harness todavía: los datos salen de `../data` y las acciones de las sesiones las simula la demo
- * (`sessionDemo`, `reviewDemo`). Al conectar el harness, esas llamadas pasan a ser órdenes reales.
+ * Los datos y las órdenes pasan por un `MesaSource` (`../data`). Hoy es la demo; al conectar el harness
+ * cambia la fuente y esta mesa no. Aquí solo vive el estado de la vista: selección, hojas abiertas, turnos de
+ * Phantom, lo que llevas visto en cada revisión.
  */
 import { Button } from '@ds/components/Button';
 import { IconButton } from '@ds/components/IconButton';
@@ -21,6 +22,7 @@ import {
   Minimap,
   needsYou,
   Phantom,
+  providerLine,
   PHANTOM_TARGET,
   SessionRail,
   sessionRailOcclusion,
@@ -41,7 +43,7 @@ import {
   type SidebarSession,
   type TranscriptSource,
 } from '@ds/patterns/mesa';
-import { fileName, ReviewSheet, reviewTotals, type Review, type ReviewComment } from '@ds/patterns/review';
+import { ReviewSheet, type Review, type ReviewComment } from '@ds/patterns/review';
 import {
   pendingDecisions,
   railSession,
@@ -50,71 +52,38 @@ import {
   sessionSlot,
   SessionNode,
   sessionState,
-  type PermissionPart,
   type Session,
-  type SessionPart,
   type SessionPresence,
 } from '@ds/patterns/session';
 import { SettingsWindow, type SettingsFacts, type SettingsValues } from '@ds/patterns/settings';
 import { themeStore } from '@ds/theme';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import {
-  context,
-  defaultWorkspace,
-  demoReply,
-  mapItems,
-  projects,
-  providers,
-  pushConflictReview,
-  reviewDemo,
-  sessionDemo,
-  sessions,
-  settingsDemo,
-  spacesOf,
-  typographyReview,
-  type DemoStep,
-} from '../data';
+import { createMesaSource, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
 
-const { answerPermission, answerQuestion, configure, finish, removeQueued, send: sendTo, stop } = sessionDemo;
-const { afterChanges, afterResolving, remainingChanges } = reviewDemo;
+/** La fuente de datos de la app: una sola, viva mientras la ventana. */
+const data = createMesaSource();
 
 /** Lo que tapan la barra superior y el centro de mandos: «Ajustar» deja ese aire. */
 const FIT_PADDING = 112;
-const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku'];
-/** Ritmo de la demo: cuánto tarda Phantom en pensar y en cada paso, y una sesión en volver o integrarse. */
-const THINK_MS = 700;
-const STEP_MS = 550;
-const FIX_MS = 6000;
-const MERGE_MS = 4000;
-/** Cuándo se bloquea algo nuevo, para ver el aviso llegar sin preguntar. */
-const LIVE_BLOCK_MS = 8000;
-const LIVE_PERMISSION: PermissionPart = { type: 'permission', id: 'live-perm', tool: 'Bash', detail: 'npm install react-markdown', reason: 'Instala una dependencia nueva', status: 'pending' };
 
 /** Al abrir, la vista va a lo que te necesita (las sesiones con aviso), a un zoom que se lea. */
-const FOCUS = { nodes: sessions.allSessions.filter((session) => sessionAlert(session)).map((session) => session.id) };
-
-/** Las revisiones por sesión: la de Claude con su historia y la de Codex que choca con main. */
-const REVIEWS: Record<string, Review> = { review: typographyReview, push: pushConflictReview };
+const FOCUS = { nodes: data.sessions.filter((session) => sessionAlert(session)).map((session) => session.id) };
 
 const SETTINGS_FACTS: SettingsFacts = {
-  providers: settingsDemo.providerInfo,
-  engines: settingsDemo.engineOptions,
-  skills: settingsDemo.skills,
-  verifyJob: null,
-  phoneCode: { code: '482 913', url: 'http://phantom.local:7420/emparejar', expiresIn: '4:32' },
-  voiceInstalled: true,
-  version: { ...settingsDemo.appVersion, electron: window.phantom?.versions.electron ?? settingsDemo.appVersion.electron },
+  ...data.settings.facts,
+  version: { ...data.settings.facts.version, electron: window.phantom?.versions.electron ?? data.settings.facts.version.electron },
 };
 
 /** Ajustes guardados: la apariencia sale del tema actual, que es quien manda. */
 function initialSettings(): SettingsValues {
   const { theme, density } = themeStore.get();
   const choice = theme === 'light' || theme === 'dark' ? theme : 'system';
-  return { ...settingsDemo.savedSettings, appearance: { ...settingsDemo.savedSettings.appearance, theme: choice, density } };
+  const saved = data.settings.saved;
+  return { ...saved, appearance: { ...saved.appearance, theme: choice, density } };
 }
 
-interface ReviewRound extends reviewDemo.ReviewPass {
+interface ReviewRound extends ReviewPass {
   review: Review;
   /** Sube con cada vuelta: la hoja empieza de cero con lo que trae la nueva. */
   round: number;
@@ -133,7 +102,7 @@ function Heard({ source, children }: { source: TranscriptSource | undefined; chi
 }
 
 export function Mesa() {
-  const [activeProjectId, setActiveProjectId] = useState(projects[0]!.id);
+  const [activeProjectId, setActiveProjectId] = useState(data.projects[0]!.id);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
   const [tool, setTool] = useState<CanvasTool>('select');
@@ -144,10 +113,10 @@ export function Mesa() {
   const [contextOpen, setContextOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [spaceByProject, setSpaceByProject] = useState<Record<string, string>>({});
-  const projectSpaces = spacesOf(activeProjectId);
+  const projectSpaces = data.spacesOf(activeProjectId);
   const activeSpaceId = spaceByProject[activeProjectId] ?? projectSpaces[0]?.id;
   const goToSpace = useCallback((id: string) => setSpaceByProject((all) => ({ ...all, [activeProjectId]: id })), [activeProjectId]);
-  const [live, setLive] = useState<Session[]>(() => sessions.allSessions);
+  const [live, setLive] = useState<Session[]>(() => data.sessions);
   const [presence, setPresence] = useState<Record<string, SessionPresence>>({});
   const [created, setCreated] = useState<MapItem[]>([]);
   const [snoozed, setSnoozed] = useState<string[]>([]);
@@ -164,10 +133,9 @@ export function Mesa() {
   const [doing, setDoing] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
   const composer = useRef<HTMLInputElement>(null);
-  const timers = useRef<number[]>([]);
   const mesa = useRef<HTMLDivElement>(null);
   const voice = useVoice(mesa);
-  const [rounds, setRounds] = useState<Record<string, ReviewRound>>(() => Object.fromEntries(Object.entries(REVIEWS).map(([id, review]) => [id, roundOf(review)])));
+  const [rounds, setRounds] = useState<Record<string, ReviewRound>>(() => Object.fromEntries(Object.entries(data.reviews).map(([id, review]) => [id, roundOf(review)])));
   const [reviewing, setReviewing] = useState<{ id: string; origin: DOMRect | null; openAt?: string; readOnly?: { tone: StatusKey; word: string; reason?: string } } | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -177,8 +145,6 @@ export function Mesa() {
   reviewingRef.current = reviewing;
   const pendingActions = useRef(new Map<string, () => void>());
 
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
-  const later = (ms: number, run: () => void) => timers.current.push(window.setTimeout(run, ms));
 
   /* El vórtice cae hacia Titi: al empezar a escuchar se anota dónde está. */
   useEffect(() => {
@@ -191,28 +157,25 @@ export function Mesa() {
     root.style.setProperty('--voice-y', `${at.top + at.height / 2 - box.top}px`);
   }, [voice.listening]);
 
-  /* Algo se bloquea mientras trabajas: Phantom lo cuenta sin que preguntes. */
+  /* La fuente cuenta lo que pasa (eventos del host o de la demo) y pregunta por la revisión vigente. */
   useEffect(() => {
-    const t = window.setTimeout(
-      () =>
-        patch('working', (session) => ({
-          ...session,
-          updated: 'ahora',
-          messages: session.messages.map((message, index) =>
-            index === session.messages.length - 1 && !message.parts.includes(LIVE_PERMISSION) ? { ...message, parts: [...message.parts, LIVE_PERMISSION] } : message,
-          ),
-        })),
-      LIVE_BLOCK_MS,
-    );
-    return () => window.clearTimeout(t);
+    const sink: MesaSink = {
+      patchSession: patch,
+      deliverReview: (id, next) => deliver(id, next),
+      reviewOf: (id) => {
+        const round = roundsRef.current[id];
+        return round ? { review: round.review, pass: round } : undefined;
+      },
+    };
+    return data.connect(sink);
   }, [patch]);
 
-  const project = projects.find((item) => item.id === activeProjectId) ?? projects[0]!;
+  const project = data.projects.find((item) => item.id === activeProjectId) ?? data.projects[0]!;
   const pending = useMemo(() => list.filter(needsYou), [list]);
   const selected = list.find((session) => session.id === selectedId);
   const hearsPhantom = voice.listening && !selected;
 
-  const stopSession = (id: string) => patch(id, stop);
+  const stopSession = (id: string) => patch(id, data.stop);
 
   const create = useCallback(
     (kind: MapItem['kind'], title: string) => setCreated((items) => [...items, { id: uid('c'), kind, title, projectId: activeProjectId }]),
@@ -220,7 +183,7 @@ export function Mesa() {
   );
   const newSession = useCallback((title = 'Nueva sesión') => {
     const id = uid('n');
-    setLive((all) => [...all, { ...sessions.fresh, id, title }]);
+    setLive((all) => [...all, data.createSession(id, title)]);
     setPresence((all) => ({ ...all, [id]: 'entering' }));
     setSelectedId(id);
     window.requestAnimationFrame(() => canvas.current?.flyToTask(id));
@@ -257,7 +220,7 @@ export function Mesa() {
     [pending, selectedId, newSession, create, voice.toggle, projectSpaces, goToSpace],
   );
 
-  const perform = (step: DemoStep) => {
+  const perform = (step: PhantomPlanStep) => {
     if (step.flyTo) canvas.current?.flyToTask(step.flyTo);
     else if (step.command === 'canvas.terminal') create('terminal', step.label);
     else if (step.command === 'canvas.browser') create('browser', step.label);
@@ -303,50 +266,16 @@ export function Mesa() {
     if (id) setRounds((all) => (all[id]?.next ? { ...all, [id]: roundOf(all[id]!.next!, all[id]!.round + 1) } : all));
   };
 
-  const edits = (review: Review, ids: Iterable<string>): SessionPart[] =>
-    [...new Set(ids)].flatMap((id) => {
-      const file = review.files.find((item) => item.id === id);
-      return file ? [{ type: 'tool', id: uid('t'), name: 'Edit', detail: file.path, status: 'done' } satisfies SessionPart] : [];
-    });
-
-  const requestChanges = (id: string, comments: ReviewComment[], message: string) => {
-    patch(id, (session) => sendTo(session, message));
-    later(FIX_MS, () => {
-      const round = roundsRef.current[id];
-      if (!round) return;
-      const next = afterChanges(round.review, round, comments);
-      const files = [...new Set(comments.map((comment) => comment.fileId))].map((fileId) => fileName(next.files.find((file) => file.id === fileId)?.path ?? fileId));
-      const said = `Listo: ${comments.length === 1 ? 'atendí tu comentario' : `atendí tus ${comments.length} comentarios`} en ${files.join(', ')}. Te lo dejo para revisar.`;
-      patch(id, (session) => ({ ...finish(session, said, edits(next, comments.map((comment) => comment.fileId))), changes: reviewTotals(next) }));
-      deliver(id, next);
-    });
-  };
-
-  const askToResolve = (id: string) => {
-    const base = roundsRef.current[id]?.review.base ?? 'main';
-    patch(id, (session) => ({ ...sendTo(session, `Resuelve el conflicto con ${base} y vuelve a pasar las pruebas.`), integration: undefined }));
-    later(FIX_MS, () => {
-      const round = roundsRef.current[id];
-      if (!round) return;
-      const clashing = round.review.files.filter((file) => file.conflict);
-      const next = afterResolving(round.review, round);
-      const said = `Resuelto: ${clashing.map((file) => fileName(file.path)).join(', ') || 'la rama'} ya no choca con ${base}. Las pruebas pasan.`;
-      patch(id, (session) => ({ ...finish(session, said, edits(round.review, clashing.map((file) => file.id))), integration: 'ready', changes: reviewTotals(next) }));
-      deliver(id, next);
-    });
-  };
-
-  const integrate = (id: string) => {
-    patch(id, (session) => ({ ...session, declared: undefined, unseen: false, integration: 'queued', updated: 'ahora' }));
-    later(MERGE_MS, () => patch(id, (session) => (session.integration === 'queued' ? { ...session, integration: 'integrated', updated: 'ahora' } : session)));
-  };
+  const requestChanges = (id: string, comments: ReviewComment[], message: string) => data.requestChanges(id, comments, message);
+  const askToResolve = (id: string) => data.askToResolve(id);
+  const integrate = (id: string) => data.integrate(id);
 
   const discard = (id: string, target: { fileId: string; hunkId?: string }) => {
     const round = rounds[id];
     if (!round) return;
     const pass: ReviewRound = target.hunkId ? { ...round, discardedHunks: [...round.discardedHunks, target.hunkId] } : { ...round, discardedFiles: [...round.discardedFiles, target.fileId] };
     setRounds((all) => ({ ...all, [id]: pass }));
-    patch(id, (session) => ({ ...session, changes: remainingChanges(round.review, pass) }));
+    data.discard(id, round.review, pass);
   };
 
   /* ---------- Phantom ---------- */
@@ -357,49 +286,55 @@ export function Mesa() {
     setBusy(true);
     setTurns((all) => [...all, { id: userId, role: 'user', text }]);
     const working = list.find((session) => session.status === 'working' && session.agent !== 'terminal');
-    const reply = demoReply(text, working);
     const turnId = uid('p');
-    const steps: PhantomStep[] = reply.steps.map((step) => ({
-      id: uid('s'),
-      command: step.command,
-      icon: step.flyTo ? 'eye' : undefined,
-      label: step.label,
-      status: 'running',
-      revealable: step.flyTo != null,
-    }));
+    const views: PhantomStep[] = [];
+    const plan: PhantomPlanStep[] = [];
 
-    later(THINK_MS, () => setTurns((all) => [...all, { id: turnId, role: 'phantom', steps: [] }]));
-    reply.steps.forEach((step, i) => {
-      const view = steps[i]!;
-      if (step.flyTo) pendingActions.current.set(`reveal:${view.id}`, () => canvas.current?.flyToTask(step.flyTo!));
-      later(THINK_MS + i * STEP_MS, () => {
+    const reply: PhantomReplySink = {
+      open: () => setTurns((all) => [...all, { id: turnId, role: 'phantom', steps: [] }]),
+      step: (index, step) => {
+        const view: PhantomStep = {
+          id: uid('s'),
+          command: step.command,
+          icon: step.flyTo ? 'eye' : undefined,
+          label: step.label,
+          status: 'running',
+          revealable: step.flyTo != null,
+        };
+        views[index] = view;
+        plan[index] = step;
+        if (step.flyTo) pendingActions.current.set(`reveal:${view.id}`, () => canvas.current?.flyToTask(step.flyTo!));
         setDoing(`${step.command ? commandOf(step.command).label : 'Yendo a'} · ${step.label}`);
         setTurns((all) => all.map((turn) => (turn.id === turnId ? { ...turn, steps: [...(turn.steps ?? []), view] } : turn)));
-      });
-      later(THINK_MS + i * STEP_MS + STEP_MS * 0.8, () => {
-        if (step.confirm) {
+      },
+      settle: (index, outcome) => {
+        const view = views[index];
+        const step = plan[index];
+        if (!view || !step) return;
+        if (outcome === 'approval') {
           pendingActions.current.set(view.id, () => working && stopSession(working.id));
           patchStep(view.id, 'approval');
         } else {
           perform(step);
           patchStep(view.id, 'done');
         }
-      });
-    });
-    later(THINK_MS + Math.max(reply.steps.length, 1) * STEP_MS, () => {
-      setTurns((all) =>
-        all.some((turn) => turn.id === turnId) ? all.map((turn) => (turn.id === turnId ? { ...turn, text: reply.text } : turn)) : [...all, { id: turnId, role: 'phantom', text: reply.text }],
-      );
-      setBusy(false);
-      setDoing(null);
-    });
+      },
+      close: (said) => {
+        setTurns((all) =>
+          all.some((turn) => turn.id === turnId) ? all.map((turn) => (turn.id === turnId ? { ...turn, text: said } : turn)) : [...all, { id: turnId, role: 'phantom', text: said }],
+        );
+        setBusy(false);
+        setDoing(null);
+      },
+    };
+    data.ask(text, working, reply);
   };
 
   const tell = (id: string, text: string) =>
     patch(id, (session) => {
       const [first] = pendingDecisions(session);
       const question = first?.type === 'question' ? first.questions[0] : undefined;
-      return first && question ? answerQuestion(session, first.id, { [question.question]: text }) : sendTo(session, text);
+      return first && question ? data.answerQuestion(session, first.id, { [question.question]: text }) : data.send(session, text);
     });
 
   const send = (text: string) => (selected ? tell(selected.id, text) : ask(text));
@@ -409,14 +344,14 @@ export function Mesa() {
     const session = live.find((item) => item.id === alert?.sessionId);
     if (!alert || !session) return;
     const [first] = pendingDecisions(session);
-    if (first?.type === 'permission' && !first.danger) return patch(session.id, (current) => answerPermission(current, first.id, 'allow'));
-    if (REVIEWS[session.id] && sessionState(session).action?.id === 'review') return flyToReview(session.id);
+    if (first?.type === 'permission' && !first.danger) return patch(session.id, (current) => data.answerPermission(current, first.id, 'allow'));
+    if (data.reviews[session.id] && sessionState(session).action?.id === 'review') return flyToReview(session.id);
     goTo(session.id);
   };
 
   const approve = (stepId: string) => {
     patchStep(stepId, 'running');
-    later(STEP_MS, () => {
+    data.approveStep(() => {
       pendingActions.current.get(stepId)?.();
       pendingActions.current.delete(stepId);
       patchStep(stepId, 'done');
@@ -452,23 +387,23 @@ export function Mesa() {
               transcript={transcript}
               presence={presence[session.id]}
               onExited={() => removeSession(session.id)}
-              models={session.provider === 'claude' ? CLAUDE_MODELS : undefined}
+              models={session.provider === 'claude' ? data.claudeModels : undefined}
               providers={['claude', 'codex', 'opencode']}
               onClick={() => setSelectedId(session.id)}
-              onPermission={(permissionId, decision) => patch(session.id, (current) => answerPermission(current, permissionId, decision))}
-              onQuestion={(questionId, answers) => patch(session.id, (current) => answerQuestion(current, questionId, answers))}
+              onPermission={(permissionId, decision) => patch(session.id, (current) => data.answerPermission(current, permissionId, decision))}
+              onQuestion={(questionId, answers) => patch(session.id, (current) => data.answerQuestion(current, questionId, answers))}
               onAction={(action) => {
                 if (action === 'allow' || action === 'deny') return patch(session.id, (current) => ({ ...current, terminal: current.terminal && { ...current.terminal, screen: 'working' } }));
-                if (action === 'review' && REVIEWS[session.id]) return openReview(session.id);
-                if (action === 'resolve' && REVIEWS[session.id] && sessionState(session).kind === 'review') return integrate(session.id);
+                if (action === 'review' && data.reviews[session.id]) return openReview(session.id);
+                if (action === 'resolve' && data.reviews[session.id] && sessionState(session).kind === 'review') return integrate(session.id);
                 if (action === 'close') return patch(session.id, (current) => ({ ...current, chores: undefined }));
                 goTo(session.id);
               }}
-              onSend={(text) => patch(session.id, (current) => sendTo(current, text))}
+              onSend={(text) => patch(session.id, (current) => data.send(current, text))}
               onStop={() => stopSession(session.id)}
-              onConfigure={(change) => patch(session.id, (current) => configure(current, change))}
-              onQueueRemove={(queuedId) => patch(session.id, (current) => removeQueued(current, queuedId))}
-              onOpenChanges={REVIEWS[session.id] ? (path) => openReview(session.id, path) : undefined}
+              onConfigure={(change) => patch(session.id, (current) => data.configure(current, change))}
+              onQueueRemove={(queuedId) => patch(session.id, (current) => data.removeQueued(current, queuedId))}
+              onOpenChanges={data.reviews[session.id] ? (path) => openReview(session.id, path) : undefined}
               actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
             />
           )}
@@ -495,13 +430,14 @@ export function Mesa() {
   );
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
-  const items = [...mapItems, ...created];
-  const usage = providers.map((provider) => (provider.connected && provider.percent != null ? `${provider.label} ${provider.percent} %` : `${provider.label} sin conectar`)).join(' · ');
+  const items = [...data.mapItems, ...created];
+  const usage = data.providers.map(providerLine).join(' · ');
 
-  /* Guardar la apariencia cambia el tema de verdad: el resto de ajustes vive solo en la demo. */
+  /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
   const saveSettings = (values: SettingsValues) => {
     setSettings(values);
     themeStore.set({ theme: values.appearance.theme, density: values.appearance.density });
+    data.saveSettings(values);
   };
 
   return (
@@ -512,7 +448,7 @@ export function Mesa() {
           chrome="none"
           handleRef={canvas}
           onZoomChange={setZoom}
-          workspace={{ ...defaultWorkspace, name: project.name, branch: project.branch }}
+          workspace={{ ...data.workspace, name: project.name, branch: project.branch }}
           nodes={nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
@@ -524,10 +460,10 @@ export function Mesa() {
         <div className={styles.rail}>
         <SessionRail
           className={styles.railInner}
-          projects={projects}
+          projects={data.projects}
           sessions={list}
           mapItems={items}
-          providers={providers}
+          providers={data.providers}
           collapsed={railCollapsed}
           onCollapsedChange={setRailCollapsed}
           selectedId={selectedId}
@@ -537,7 +473,7 @@ export function Mesa() {
         <VoiceAura variant="border" active={voice.listening && !selected} />
         <TopBar
           className={styles.top}
-          projects={projects}
+          projects={data.projects}
           activeProjectId={activeProjectId}
           onProjectChange={setActiveProjectId}
           onOpenFolder={() => {}}
@@ -614,7 +550,7 @@ export function Mesa() {
         })}
         <SettingsWindow isOpen={settingsOpen} onOpenChange={setSettingsOpen} values={settings} facts={SETTINGS_FACTS} onSave={saveSettings} />
         <ContextSheet
-          data={context}
+          data={data.context}
           isOpen={contextOpen}
           onClose={() => setContextOpen(false)}
           onOpenAgentSettings={() => {

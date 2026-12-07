@@ -1,7 +1,7 @@
 /**
  * El grupo del lienzo: la misión dibujada (DESIGN.md, «Tres decisiones», 2). Un marco con título que se
  * pliega a un chip. Pertenecer es estar dentro: lo que el marco encierra es de esa misión.
- * Estado: alpha.
+ * Estado: alpha. Estado local de la UI: el harness no agrupa (una card coordinada es otra cosa).
  */
 import type { StatusKey } from '../../components/Status/Status';
 

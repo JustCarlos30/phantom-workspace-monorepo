@@ -20,6 +20,7 @@ import {
   lastSaid,
   pendingDecisions,
   permissionModeLabel,
+  runCheckState,
   runningStep,
   SESSION_EFFORTS,
   SESSION_PROVIDER_ICON,
@@ -451,12 +452,15 @@ export const SessionNode = memo(function SessionNode({
         ) : session.run && !state.needsYou ? (
           <section className={styles.nowplan}>
             <p className={styles.label}>Checks</p>
-            {session.run.checks.map((check) => (
-              <p key={check.name} className={styles.nowcheck} data-state={check.state}>
-                <span className={styles.mono}>{check.name}</span>
-                <span>{check.tests ? `${check.tests.passed}/${check.tests.total}` : CHECK_WORD[check.state]}</span>
-              </p>
-            ))}
+            {session.run.checks.map((check) => {
+              const checkState = runCheckState(check, session.run?.phase);
+              return (
+                <p key={check.name} className={styles.nowcheck} data-state={checkState}>
+                  <span className={styles.mono}>{check.name}</span>
+                  <span>{check.tests ? `${check.tests.passed}/${check.tests.total}` : CHECK_WORD[checkState]}</span>
+                </p>
+              );
+            })}
           </section>
         ) : said && pending.length === 0 ? (
           <section>

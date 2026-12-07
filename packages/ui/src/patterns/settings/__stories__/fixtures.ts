@@ -12,14 +12,14 @@ export const providerInfo: ProviderInfo[] = [
     label: 'Claude',
     detected: { ok: true, path: '~/.local/bin/claude', version: '2.4.1' },
     plan: 'Max',
-    usage: { percent: 62, window: '5 h', resetsAt: '17:40' },
+    usage: { notices: [{ kind: '5-hour', count: 1, resetsAt: '2026-12-07T16:40:00Z', active: true }] },
   },
   {
     id: 'codex',
     label: 'Codex',
     detected: { ok: true, path: '/usr/bin/codex', version: '0.71.0' },
     plan: 'Plus',
-    usage: { percent: 88, window: 'semana', resetsAt: 'lunes' },
+    usage: { usedPercent: 88, windowMinutes: 10080, resetsAt: '2026-12-14T08:00:00Z' },
   },
   {
     id: 'opencode',

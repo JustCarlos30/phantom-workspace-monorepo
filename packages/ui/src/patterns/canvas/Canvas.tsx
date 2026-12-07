@@ -40,11 +40,13 @@ import {
   type LayoutNode,
   type LayoutRegion,
 } from './layout';
+import { isDiscarded } from '../task/model';
 import { PerfOverlay, type PerfStats } from './PerfOverlay';
 import { CANVAS_STATUS_KEY, TaskMark, TaskNode } from './TaskNode';
 import {
   CANVAS_STATUS_LABEL,
   CANVAS_STATUS_ORDER,
+  type CanvasAttention,
   type CanvasBackgroundVariant,
   type CanvasDetail,
   type CanvasPointerTool,
@@ -89,7 +91,7 @@ export interface CanvasFreeNode {
   width: number;
   height: number;
   /** Te necesita: sale en el borde del lienzo cuando queda fuera de vista. */
-  attention?: 'blocked' | 'review';
+  attention?: CanvasAttention;
   /** Mantiene su banda aunque cambie el zoom (está dictando, por ejemplo). */
   hold?: boolean;
   /**
@@ -109,7 +111,7 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   defaultCamera?: Camera | 'fit' | 'fit-width' | CanvasFocus;
   /** Zoom inicial anclado al origen del plano. */
   defaultZoom?: number;
-  /** Muestra las tareas canceladas. */
+  /** Muestra las tareas descartadas (canceladas, caducadas o sustituidas). */
   showCancelled?: boolean;
   /** Fondo del viewport. */
   background?: CanvasBackgroundVariant;
@@ -424,21 +426,22 @@ export function Canvas({
   const attention = useMemo<AttentionTarget[]>(
     () =>
       layout.nodes.flatMap((node) => {
-        const status = taskById.get(node.id)?.status ?? freeById.get(node.id)?.attention;
-        return status === 'blocked' || status === 'review' ? [{ ...node, status }] : [];
+        const task = taskById.get(node.id);
+        const status: CanvasAttention | undefined = task ? (task.status === 'blocked' ? 'blocked' : undefined) : freeById.get(node.id)?.attention;
+        return status ? [{ ...node, status }] : [];
       }),
     [layout, taskById, freeById],
   );
   const counts = useMemo(() => {
     const result = new Map<string, number>();
     for (const task of workspace.tasks) {
-      if (task.status === 'cancelled' && !showCancelled) continue;
+      if (isDiscarded(task.status) && !showCancelled) continue;
       result.set(task.status, (result.get(task.status) ?? 0) + 1);
     }
     return result;
   }, [workspace.tasks, showCancelled]);
 
-  const needsYou = (counts.get('blocked') ?? 0) + (counts.get('review') ?? 0);
+  const needsYou = counts.get('blocked') ?? 0;
 
   const fit = useCallback(() => controller.fitWith(fitCamera), [controller, fitCamera]);
   /*
@@ -727,7 +730,7 @@ export function Canvas({
           {visible.regions.map((region) => (
             <div key={region.id} className={styles.regionlabel} style={{ left: region.x, top: region.y }}>
               <TaskMark status={region.task.status} size={band === 'far' ? 'lg' : 'md'} />
-              <span className={styles.regiontitle}>{region.task.title}</span>
+              <span className={styles.regiontitle}>{region.task.goal}</span>
               <span className={styles.regionstatus}>{CANVAS_STATUS_LABEL[region.task.status]}</span>
             </div>
           ))}

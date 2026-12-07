@@ -8,11 +8,16 @@
  * - ejecución del harness: fase, ronda, hijos, checks y bloqueo;
  * - terminal: estado leído de la pantalla del PTY.
  *
+ * Solo `SessionRun` (y lo que cuelga de él) sale del harness, con su vocabulario (`../task/model`). La sesión,
+ * el chat, la terminal, la integración y la revisión son estado local de la UI y del host: el harness no los
+ * conoce, y sus estados (`review`, `failed`…) no son estados de tarea.
+ *
  * Regla del patrón: el estado visible se deriva en UN solo sitio, `sessionState`. El nodo, la línea de
  * Phantom, el indicador del borde y los avisos leen de ahí; nadie vuelve a deducirlo.
  */
 import type { IconName } from '../../components/Icon/icons';
 import type { StatusKey } from '../../components/Status/Status';
+import { CAUSE_LABEL, type BlockCause, type TaskAcceptance, type TaskLane, type TaskStatus } from '../task/model';
 
 /* ---------- Quién y cómo ---------- */
 
@@ -206,18 +211,25 @@ export interface SessionPhase {
   status: 'pending' | 'running' | 'done' | 'blocked';
 }
 
-/** Fase de una ejecución del harness (`node.data.agent.run.phase`). */
+/**
+ * Fase de una ejecución del harness, derivada para la vista: `task.status` (`ready` → `waiting`, `running`,
+ * `verifying` → `checks`, `blocked`, `completed`, `cancelled`) y la fase en curso de `run.timings`
+ * (`agent_round_0` → `agent`, `agent_round_N` → `repair`, `children`, `judge`). El harness no la guarda.
+ */
 export type RunPhase = 'waiting' | 'agent' | 'checks' | 'repair' | 'judge' | 'children' | 'completed' | 'blocked' | 'cancelled';
 
-export type BlockerCategory = 'budget' | 'rate_limit' | 'contract' | 'verification' | 'no_change' | 'engine' | 'policy' | 'judge' | 'unknown';
+/** `task.cause` (`classifyBlock` del harness). */
+export type BlockerCategory = BlockCause;
 
 /**
  * Quién puede resolver el bloqueo. Es lo que separa «te necesita» de «falló» y de «se arregla solo»: el
- * estado `blocked` de una terminal los mezcla.
+ * estado `blocked` de una terminal los mezcla. Estado local de la UI: el harness no lo publica; se deduce de
+ * la causa (`provider` con `task.waiting` se reintenta sola) y de quién lanzó la tarea.
  */
 export type BlockerAutonomy = 'auto' | 'orchestrator' | 'ask_user' | 'human';
 
 export interface SessionBlocker {
+  /** `task.cause`. */
   category: BlockerCategory;
   autonomy: BlockerAutonomy;
   /** Qué pasó, en una frase. */
@@ -235,29 +247,29 @@ export interface SessionBlocker {
   minutes?: number;
 }
 
-export const BLOCKER_CATEGORY_LABEL: Record<BlockerCategory, string> = {
-  budget: 'Presupuesto',
-  rate_limit: 'Cuota',
-  contract: 'Contrato',
-  verification: 'Verificación',
-  no_change: 'Sin cambios',
-  engine: 'Motor',
-  policy: 'Política',
-  judge: 'Juez',
-  unknown: 'Bloqueo',
-};
+export const BLOCKER_CATEGORY_LABEL: Record<BlockerCategory, string> = CAUSE_LABEL;
 
+/**
+ * Un check del contrato con su resultado en la última verificación (`run.evidence.at(-1).checks[].passed`).
+ * Sin resultado, `passed` falta.
+ */
 export interface RunCheck {
   name: string;
-  /** No hay evento de inicio de check: `running` solo se sabe por la fase. */
-  state: 'pending' | 'running' | 'passed' | 'failed';
-  /** Pruebas pasadas y totales, si el check las informa. */
+  passed?: boolean;
+  /** Pruebas pasadas y totales, si el check las informa (`tests.counts`). */
   tests?: { passed: number; total: number };
 }
 
+/** Lo que pinta un check. No hay evento de inicio de check: «en curso» se deduce de la fase `checks`. */
+export type RunCheckState = 'pending' | 'running' | 'passed' | 'failed';
+
+export const runCheckState = (check: RunCheck, phase?: RunPhase): RunCheckState =>
+  check.passed === true ? 'passed' : check.passed === false ? 'failed' : phase === 'checks' ? 'running' : 'pending';
+
 export interface RunChild {
   key: string;
-  status: 'pending' | 'running' | 'completed' | 'blocked' | 'failed' | 'skipped' | 'cancelled';
+  /** Estado de la tarea hija: `run.children[].status` de `phantom show`, o `child.settled.status` al cerrarse. */
+  status: TaskStatus;
   activity?: string;
 }
 
@@ -266,7 +278,7 @@ export interface SessionRun {
   taskId: string;
   /** Qué se pidió. */
   goal: string;
-  lane: 'direct' | 'coordinated' | 'live';
+  lane: TaskLane;
   phase: RunPhase;
   /** Ronda del agente (1 = primera; las siguientes son reparaciones). */
   round: number;
@@ -274,13 +286,13 @@ export interface SessionRun {
   activity?: string;
   checks: RunCheck[];
   children?: RunChild[];
-  /** El gasto no llega como evento: se consulta. */
-  budget?: { usedTokens: number; maxTokens: number };
+  /** `run.tokensSpent` frente a `contract.budget.maxTokens`. El gasto no llega como evento: se consulta. */
+  budget?: { tokensSpent: number; maxTokens: number };
   blocker?: SessionBlocker;
   /** Lleva demasiado sin avanzar. */
   stalled?: boolean;
-  /** Aceptada no es integrada. */
-  acceptance?: 'accepted' | 'rejected';
+  /** `closure.acceptance` del cierre. Aceptada no es integrada: la integración el harness no la registra. */
+  acceptance?: TaskAcceptance;
   /** El harness sospecha un bucle (`run.loop_suspected`): repite la misma llamada. */
   loop?: { call: string; repeats: number };
 }

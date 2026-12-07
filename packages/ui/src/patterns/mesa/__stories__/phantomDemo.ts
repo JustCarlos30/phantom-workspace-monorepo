@@ -24,9 +24,9 @@ const has = (text: string, pattern: RegExp) => pattern.test(text.toLowerCase());
 
 /** Tareas del lienzo a las que Phantom sabe llevarte, por palabra. */
 const PLACES: { match: RegExp; id: string; label: string }[] = [
-  { match: /canvas|lienzo|viewport/, id: 'canvas-v0', label: 'Canvas v0' },
-  { match: /foco/, id: 'foco-controles', label: 'Anillo de foco en controles' },
-  { match: /movimiento|motion/, id: 'movimiento-docs', label: 'Movimiento' },
+  { match: /canvas|lienzo|viewport/, id: 'task_canvas-v0', label: 'Canvas v0' },
+  { match: /foco/, id: 'task_foco-controles', label: 'Anillo de foco en controles' },
+  { match: /movimiento|motion/, id: 'task_movimiento-docs', label: 'Movimiento' },
 ];
 
 export function demoReply(prompt: string, working?: { id: string; title: string }): DemoReply {

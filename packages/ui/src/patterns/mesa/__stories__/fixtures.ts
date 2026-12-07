@@ -9,8 +9,9 @@ export const mapItems: MapItem[] = [
 ];
 
 export const providers: Provider[] = [
-  { id: 'claude', label: 'Claude', connected: true, percent: 62, window: '5 h' },
-  { id: 'codex', label: 'Codex', connected: true, percent: 88, window: 'semana' },
+  /* Claude no publica porcentaje: solo el aviso de límite que dejó en la transcripción. */
+  { id: 'claude', label: 'Claude', connected: true, notices: [{ kind: '5-hour', count: 1, resetsAt: '2026-12-07T16:40:00Z', active: true }] },
+  { id: 'codex', label: 'Codex', connected: true, usedPercent: 88, windowMinutes: 10080, resetsAt: '2026-12-14T08:00:00Z' },
   { id: 'opencode', label: 'OpenCode', connected: false },
 ];
 

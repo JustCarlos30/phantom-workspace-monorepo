@@ -1,0 +1,107 @@
+/**
+ * El contrato entre la mesa y de donde salen sus datos. La mesa (`../mesa/Mesa.tsx`) solo habla con un
+ * `MesaSource`: hoy lo implementa la demo (`./demo.ts`); al conectar el harness lo implementará un adaptador
+ * sobre el preload, y la mesa no cambia.
+ *
+ * Qué viene del harness y qué no: las tareas del lienzo (`workspace.tasks`) y el uso de los proveedores
+ * (`providers`) copian sus tipos (`@ds/patterns/task`, `phantom show`, `phantom board`). Proyectos, espacios,
+ * sesiones, revisión, objetos del mapa y ajustes son estado del host y de la UI: el harness no los conoce.
+ */
+import type { CanvasWorkspace } from '@ds/patterns/canvas';
+import type { ContextData } from '@ds/patterns/context';
+import type { CommandId, MapItem, MesaSpace, Provider, SidebarProject } from '@ds/patterns/mesa';
+import type { Review, ReviewComment } from '@ds/patterns/review';
+import type { PermissionDecision, Session, SessionConfig } from '@ds/patterns/session';
+import type { SettingsFacts, SettingsValues } from '@ds/patterns/settings';
+
+/** Lo que llevas decidido en la revisión de una sesión: archivos vistos y lo descartado. Estado local de la UI. */
+export interface ReviewPass {
+  viewed: readonly string[];
+  discardedFiles: readonly string[];
+  discardedHunks: readonly string[];
+}
+
+/** Un paso que Phantom propone al responder: un comando del registro o llevar la vista a un nodo. */
+export interface PhantomPlanStep {
+  command?: CommandId;
+  label: string;
+  /** Llevar la vista a un nodo del lienzo (sesión o tarea). */
+  flyTo?: string;
+  /** Espera tu sí: el nivel del comando en el registro no es `auto` (ADR 0008). */
+  confirm?: boolean;
+}
+
+/** Lo que la fuente le cuenta a la mesa mientras está conectada. Lo implementa la mesa. */
+export interface MesaSink {
+  /** Cambia una sesión (llega un evento del host). */
+  patchSession(id: string, change: (session: Session) => Session): void;
+  /** Llega otra vuelta de la revisión de una sesión. */
+  deliverReview(id: string, review: Review): void;
+  /** La revisión vigente de una sesión y lo que llevas decidido en ella. */
+  reviewOf(id: string): { review: Review; pass: ReviewPass } | undefined;
+}
+
+/** Cómo llega la respuesta de Phantom a un pedido, paso a paso. Lo implementa la mesa. */
+export interface PhantomReplySink {
+  /** Phantom empieza a responder: aparece su turno. */
+  open(): void;
+  /** Aparece el paso `index`, en curso. */
+  step(index: number, step: PhantomPlanStep): void;
+  /** El paso `index` se hizo (`done`: la mesa lo ejecuta) o espera tu sí (`approval`). */
+  settle(index: number, outcome: 'done' | 'approval'): void;
+  /** Texto final del turno. */
+  close(text: string): void;
+}
+
+export interface MesaSource {
+  /* ---------- Lectura ---------- */
+
+  projects: SidebarProject[];
+  spacesOf(projectId: string): MesaSpace[];
+  /** Tareas del harness en el plano (sin proyecto ni rama: los pone la mesa). */
+  workspace: CanvasWorkspace;
+  sessions: Session[];
+  mapItems: MapItem[];
+  providers: Provider[];
+  /** Revisiones por id de sesión: solo las sesiones con cambios que revisar. */
+  reviews: Record<string, Review>;
+  context: ContextData;
+  settings: { facts: SettingsFacts; saved: SettingsValues };
+  /** Modelos que se ofrecen a una sesión de Claude. */
+  claudeModels: readonly string[];
+
+  /** Conecta la mesa a los eventos vivos. Devuelve la desconexión. */
+  connect(sink: MesaSink): () => void;
+
+  /* ---------- Órdenes a una sesión ---------- */
+  /* Devuelven el cambio inmediato; lo que pase después entra por `MesaSink.patchSession`. */
+
+  createSession(id: string, title: string): Session;
+  send(session: Session, text: string): Session;
+  stop(session: Session): Session;
+  configure(session: Session, change: SessionConfig): Session;
+  removeQueued(session: Session, queuedId: string): Session;
+  answerPermission(session: Session, requestId: string, decision: PermissionDecision): Session;
+  answerQuestion(session: Session, requestId: string, answers: Record<string, string> | null): Session;
+
+  /* ---------- Revisión ---------- */
+
+  /** Pide cambios con tus comentarios: la sesión trabaja y devuelve otra vuelta. */
+  requestChanges(sessionId: string, comments: readonly ReviewComment[], message: string): void;
+  /** Pide resolver el conflicto con la rama base. */
+  askToResolve(sessionId: string): void;
+  /** Incorpora la rama: entra en cola y, si sale bien, queda integrada. */
+  integrate(sessionId: string): void;
+  /** Descarta archivos o trozos: lo que quede se cuenta en la sesión. */
+  discard(sessionId: string, review: Review, pass: ReviewPass): void;
+
+  /* ---------- Phantom ---------- */
+
+  /** Un pedido a Phantom. `working`: la sesión que trabaja ahora, por si el pedido la nombra. */
+  ask(text: string, working: { id: string; title: string } | undefined, reply: PhantomReplySink): void;
+  /** Diste el sí a un paso que lo esperaba: Phantom lo ejecuta y avisa con `done`. */
+  approveStep(done: () => void): void;
+
+  /** Guarda los ajustes (la apariencia la aplica la mesa con el tema). */
+  saveSettings(values: SettingsValues): void;
+}

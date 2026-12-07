@@ -321,7 +321,7 @@ const cadena = (summary: string, remedy: string): Session => ({
     round: 1,
     checks: CADENA_RUN.integration.map((check) => ({ name: CADENA_RUN.checks.find((item) => item.name === check.name)!.argv, state: check.passed ? 'passed' : 'failed' })),
     children: CADENA_RUN.children.map((key) => ({ key, status: 'completed' })),
-    blocker: { category: 'verification', autonomy: 'human', summary, remedy },
+    blocker: { category: 'work', autonomy: 'human', summary, remedy },
   },
 });
 

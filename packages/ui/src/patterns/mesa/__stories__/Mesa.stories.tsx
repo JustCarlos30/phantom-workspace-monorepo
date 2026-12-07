@@ -24,7 +24,7 @@ import { mapItems as someMapItems, projects, providers, spacesOf } from './fixtu
 import { Minimap, useCanvasMinimap, type MinimapMeta } from '../Minimap';
 import type { Material, Tone } from './Mesa.decorators';
 import * as styles from './Mesa.stories.css';
-import { MAP_KIND, needsYou, SIDEBAR_AGENT_ICON, type MapItem, type SidebarSession } from '../model';
+import { MAP_KIND, needsYou, providerLine, SIDEBAR_AGENT_ICON, type MapItem, type SidebarSession } from '../model';
 import { SessionRail, sessionRailOcclusion } from '../SessionRail';
 import { Phantom, type PhantomAlert, type PhantomGroup, type PhantomStep, type PhantomTurn } from '../Phantom';
 import { demoHistory, demoReply, type DemoStep } from './phantomDemo';
@@ -530,7 +530,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
     { id: 'rest', label: 'En reposo', rows: list.filter((session) => !needsYou(session) && session.status !== 'working').slice(0, 6).map(sessionRow) },
     { id: 'map', label: 'En el lienzo', rows: items.map((item) => ({ id: item.id, title: item.title, icon: MAP_KIND[item.kind].icon })) },
   ];
-  const usage = providers.map((provider) => (provider.connected && provider.percent != null ? `${provider.label} ${provider.percent} %` : `${provider.label} sin conectar`)).join(' · ');
+  const usage = providers.map(providerLine).join(' · ');
 
   return (
     <CommandProvider handlers={handlers}>

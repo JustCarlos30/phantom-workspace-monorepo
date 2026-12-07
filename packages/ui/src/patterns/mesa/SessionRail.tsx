@@ -17,6 +17,8 @@ import {
   SIDEBAR_AGENT_ICON,
   SIDEBAR_AGENT_LABEL,
   MAP_KIND,
+  activeNotice,
+  windowLabel,
   type MapItem,
   type Provider,
   type SidebarProject,
@@ -434,12 +436,17 @@ export function SessionRail({
       {providers.length > 0 ? (
         <section className={styles.usage} aria-label="Uso de proveedores">
           {providers.map((provider) =>
-            provider.connected && provider.percent != null ? (
-              <Meter key={provider.id} size="sm" label={`${provider.label} · ${provider.window}`} value={provider.percent} />
+            provider.connected && provider.usedPercent != null ? (
+              <Meter
+                key={provider.id}
+                size="sm"
+                label={provider.windowMinutes != null ? `${provider.label} · ${windowLabel(provider.windowMinutes)}` : provider.label}
+                value={provider.usedPercent}
+              />
             ) : (
               <p key={provider.id} className={styles.offline}>
                 <span>{provider.label}</span>
-                <span>{provider.connected ? 'Conectado' : 'Sin conectar'}</span>
+                <span>{provider.connected ? (activeNotice(provider) ?? 'Conectado') : 'Sin conectar'}</span>
               </p>
             ),
           )}

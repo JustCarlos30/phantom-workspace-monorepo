@@ -508,8 +508,8 @@ export function ReviewSheet({
           <footer className={styles.dock}>
             <div className={styles.proof}>
               {review.checks?.map((check) => (
-                <span key={check.name} className={styles.check} data-state={check.state}>
-                  <Icon name={check.state === 'passed' ? 'check' : check.state === 'failed' ? 'error' : 'clock'} size="sm" label={check.state === 'passed' ? 'Pasó' : check.state === 'failed' ? 'Falló' : 'Pendiente'} />
+                <span key={check.name} className={styles.check} data-state={check.passed === true ? 'passed' : check.passed === false ? 'failed' : 'pending'}>
+                  <Icon name={check.passed === true ? 'check' : check.passed === false ? 'error' : 'clock'} size="sm" label={check.passed === true ? 'Pasó' : check.passed === false ? 'Falló' : 'Pendiente'} />
                   {check.name}
                 </span>
               ))}

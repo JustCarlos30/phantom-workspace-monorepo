@@ -169,7 +169,7 @@ export const Lines: Story = { args: { background: 'lines' } };
 
 export const NoBackground: Story = { args: { background: 'none' } };
 
-/** Cámara lejos de lo bloqueado y en revisión: aparecen indicadores en el borde. */
+/** Cámara lejos de lo bloqueado: aparecen indicadores en el borde. */
 export const Attention: Story = {
   args: { defaultCamera: { x: -1700, y: 0, z: 1 } },
   play: async ({ canvasElement }) => {

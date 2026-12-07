@@ -6,7 +6,9 @@
  *   proveedor, también Codex y la terminal;
  * - paso que lo hizo: las ediciones de Claude y OpenCode. Codex y la terminal no lo dan: no se pinta;
  * - alcance: el `scope` del contrato de la tarea, si la sesión delegó en Phantom;
- * - checks, juez e integración: la ejecución del harness y el controlador de integración.
+ * - checks y juez: la ejecución del harness (`run.evidence`, `run.judge`), con sus nombres de campo;
+ * - integración: el controlador de integración del host. El harness no la registra (`closure.integration` es
+ *   siempre `not_recorded`): es estado local de la UI, igual que lo visto y lo descartado.
  */
 import type { SessionProvider } from '../session/model';
 
@@ -66,11 +68,19 @@ export interface ReviewFile {
   size?: string;
 }
 
+/** Un check del contrato con su resultado en la última verificación; sin resultado, `passed` falta. */
 export interface ReviewCheck {
   name: string;
-  state: 'passed' | 'failed' | 'pending';
+  passed?: boolean;
 }
 
+/** `run.judge`: `passed` es que todos los veredictos son `met` (`judge.mjs`). */
+export interface ReviewJudge {
+  passed: boolean;
+  summary?: string;
+}
+
+/** Estado local de la UI (controlador de integración del host), no del harness. */
 export type ReviewIntegration = 'ready' | 'queued' | 'conflict';
 
 export interface Review {
@@ -85,7 +95,7 @@ export interface Review {
   phases?: { id: string; title: string; status: 'done' | 'running' | 'pending' | 'blocked' }[];
   files: ReviewFile[];
   checks?: ReviewCheck[];
-  judge?: 'approved' | 'rejected';
+  judge?: ReviewJudge;
   integration?: ReviewIntegration;
   /** Ids de los archivos que ya marcaste como vistos. */
   viewed?: string[];

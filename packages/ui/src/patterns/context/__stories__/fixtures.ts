@@ -83,7 +83,7 @@ const phantomWorkspace: ContextProject = {
     {
       id: 'prop-aviso-enter',
       op: 'add',
-      kind: 'bug',
+      kind: 'fact',
       key: 'host-aviso-y-enter-en-un-write',
       title: 'El aviso y el Enter van en un solo write: Claude Code lo toma como texto pegado',
       scope: 'host/server.mjs',
@@ -122,7 +122,7 @@ const harness: ContextProject = {
     {
       id: 'prop-check-base',
       op: 'add',
-      kind: 'incident',
+      kind: 'fact',
       key: 'cards-bloqueadas-sin-retomar-2026-12-04',
       title: 'Dos cards bloqueadas que nadie retomó: el check ya fallaba en la base',
       scope: '.',
@@ -135,7 +135,7 @@ const harness: ContextProject = {
     {
       id: 'prop-fuente-perdida',
       op: 'add',
-      kind: 'bug',
+      kind: 'fact',
       key: 'memory-list-current-sin-fuente',
       title: 'memory-list da por vigente una memoria cuya fuente ya no existe',
       scope: '.',
@@ -266,7 +266,7 @@ export const refactorDocuments: ContextProject['documents'] = [
     lines: 32,
     updated: '2026-12-04',
     readBy: [],
-    proposal: { to: 'memory', kind: 'incident', what: 'El incidente de las dos cards bloqueadas y sus tres reglas; la decisión, como decisión aparte.' },
+    proposal: { to: 'memory', kind: 'fact', what: 'El incidente de las dos cards bloqueadas y sus tres reglas; la decisión, como decisión aparte.' },
   },
   {
     path: 'docs/adr/0008-titi-organiza.md',
@@ -298,7 +298,7 @@ export const refactorDocuments: ContextProject['documents'] = [
     lines: 23,
     updated: '2026-12-04',
     readBy: [],
-    proposal: { to: 'memory', kind: 'process', what: 'Cómo ver el trabajo: env up vista, verify dentro del contenedor y env down al terminar.' },
+    proposal: { to: 'memory', kind: 'rule', what: 'Cómo ver el trabajo: env up vista, verify dentro del contenedor y env down al terminar.' },
   },
 ];
 
@@ -373,7 +373,7 @@ export const withProposals: ContextData = {
             {
               id: 'prop-vista',
               op: 'add',
-              kind: 'process',
+              kind: 'rule',
               key: 'ver-el-trabajo-con-vista',
               title: 'Ver el trabajo: env up vista, verify dentro del contenedor y env down al terminar',
               scope: '.',

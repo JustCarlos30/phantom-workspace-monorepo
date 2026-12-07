@@ -13,36 +13,28 @@
 
 /* ---------- Memoria ---------- */
 
-/** Tipos que Phantom ya admite (`kind`). `hypothesis` existe en la skill `phantom-memory`, aunque hoy no hay ninguna. */
-export type PhantomMemoryKind = 'decision' | 'fact' | 'rule' | 'hypothesis';
-/** PROPUESTA: los que pide Carlos para documentar lo que hoy no se documenta. Phantom no los acepta todavía. */
-export type ProposedMemoryKind = 'bug' | 'incident' | 'process' | 'flow';
-export type MemoryKind = PhantomMemoryKind | ProposedMemoryKind;
+/**
+ * Los tipos que admite Phantom (`kind`, `knowledge.mjs`, `normalize`): ni más ni menos. Un bug, un incidente o
+ * una medición se guardan como `fact` con evidencia; un procedimiento que se repite es una skill o, si es una
+ * norma, una `rule`; la arquitectura de punta a punta va en `docs/arquitectura/`.
+ */
+export type MemoryKind = 'rule' | 'decision' | 'fact' | 'hypothesis';
 
-export const MEMORY_KINDS: readonly MemoryKind[] = ['decision', 'rule', 'fact', 'hypothesis', 'bug', 'incident', 'process', 'flow'];
-export const PROPOSED_KINDS: ReadonlySet<MemoryKind> = new Set<MemoryKind>(['bug', 'incident', 'process', 'flow']);
+export const MEMORY_KINDS: readonly MemoryKind[] = ['decision', 'rule', 'fact', 'hypothesis'];
 
 export const MEMORY_KIND_LABEL: Record<MemoryKind, string> = {
   decision: 'Decisión',
   rule: 'Regla',
   fact: 'Hecho',
   hypothesis: 'Hipótesis',
-  bug: 'Bug',
-  incident: 'Incidente',
-  process: 'Proceso',
-  flow: 'Flujo',
 };
 
 /** Lo que significa cada tipo, en una línea: va en la ayuda del filtro y en el estado vacío. */
 export const MEMORY_KIND_HINT: Record<MemoryKind, string> = {
   decision: 'Lo que Carlos decidió, con su motivo y alcance.',
   rule: 'Cómo se trabaja aquí, dicho por Carlos.',
-  fact: 'Lo observado en el repositorio, con sus fuentes.',
+  fact: 'Lo observado (un bug, una trampa, una medición), con sus fuentes.',
   hypothesis: 'Una sospecha y cómo comprobarla.',
-  bug: 'Un fallo, cómo se reproduce y si sigue abierto.',
-  incident: 'Lo que salió mal, por qué y qué regla dejó.',
-  process: 'Los pasos para hacer algo que se repite.',
-  flow: 'Por dónde pasa algo de punta a punta.',
 };
 
 /** `validity.status`. `current` puede traer `changedEvidence` (ver `freshness`). */

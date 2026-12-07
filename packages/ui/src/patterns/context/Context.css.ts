@@ -219,14 +219,6 @@ export const filters = style({
 
 globalStyle(`${filters} ${count}`, { marginInlineStart: vars.space4 });
 
-/** Marca «nuevo» junto a un filtro. */
-export const newTag = style({
-  marginInlineStart: vars.space4,
-  color: vars.ink2,
-  font: vars.typeMicro,
-  letterSpacing: vars.trackingMicro,
-});
-
 /* ---------- Tarjetas: propuestas y documentos ---------- */
 
 export const cards = style({

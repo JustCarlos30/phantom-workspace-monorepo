@@ -10,6 +10,7 @@ import {
   CANVAS_CHECK_LABEL,
   CANVAS_LANE_LABEL,
   CANVAS_STATUS_LABEL,
+  checkState,
   type CanvasCheckState,
   type CanvasDetail,
   type CanvasStatus,
@@ -26,10 +27,13 @@ export interface TaskNodeProps extends Omit<ComponentProps<'div'>, 'children'> {
 export const CANVAS_STATUS_KEY: Record<CanvasStatus, StatusKey> = {
   ready: 'paused',
   running: 'working',
-  review: 'attention',
+  verifying: 'working',
+  recovering: 'working',
   blocked: 'error',
   completed: 'done',
   cancelled: 'paused',
+  expired: 'paused',
+  superseded: 'paused',
 };
 
 const CHECK_ICON: Record<Exclude<CanvasCheckState, 'running'>, IconName> = {
@@ -72,16 +76,16 @@ export function shortenPath(path: string, max = PATH_CHARS): string {
  */
 export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeProps) {
   const total = task.checks.length;
-  const passedCount = task.checks.filter((check) => check.state === 'passed').length;
-  const hasFailed = task.checks.some((check) => check.state === 'failed');
+  const passedCount = task.checks.filter((check) => check.passed === true).length;
+  const hasFailed = task.checks.some((check) => check.passed === false);
   const statusLabel = CANVAS_STATUS_LABEL[task.status];
-  const showWord = detail !== 'far' || task.status === 'blocked' || task.status === 'review';
-  const { usedTokens, maxTokens } = task.budget;
-  const percent = maxTokens > 0 ? Math.min(100, Math.round((usedTokens / maxTokens) * 100)) : 0;
+  const showWord = detail !== 'far' || task.status === 'blocked';
+  const { tokensSpent, maxTokens } = task.budget;
+  const percent = maxTokens > 0 ? Math.min(100, Math.round((tokensSpent / maxTokens) * 100)) : 0;
   const label =
     total === 0
-      ? `${task.title}, ${statusLabel}`
-      : `${task.title}, ${statusLabel}, ${passedCount} de ${total} checks pasados`;
+      ? `${task.goal}, ${statusLabel}`
+      : `${task.goal}, ${statusLabel}, ${passedCount} de ${total} checks pasados`;
 
   return (
     <div
@@ -97,7 +101,7 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
     >
       <div className={styles.head}>
         <TaskMark status={task.status} size={detail === 'far' ? 'lg' : 'md'} />
-        <span className={styles.title}>{task.title}</span>
+        <span className={styles.title}>{task.goal}</span>
       </div>
       <div className={styles.line}>
         {showWord ? (
@@ -130,13 +134,13 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
               aria-label="Presupuesto de tokens"
               aria-valuemin={0}
               aria-valuemax={maxTokens}
-              aria-valuenow={Math.min(usedTokens, maxTokens)}
-              aria-valuetext={`${formatTokens(usedTokens)} de ${formatTokens(maxTokens)} tokens`}
+              aria-valuenow={Math.min(tokensSpent, maxTokens)}
+              aria-valuetext={`${formatTokens(tokensSpent)} de ${formatTokens(maxTokens)} tokens`}
             >
               <div className={styles.fill} style={{ width: `${percent}%` }} />
             </div>
             <span className={styles.meta}>
-              {formatTokens(usedTokens)} / {formatTokens(maxTokens)}
+              {formatTokens(tokensSpent)} / {formatTokens(maxTokens)}
             </span>
           </div>
         </>
@@ -165,19 +169,18 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
             <section>
               <div className={styles.label}>Checks</div>
               <ul className={styles.list}>
-                {task.checks.map((check) => (
-                  <li key={check.name} className={styles.check}>
-                    <span className={styles.glyph} data-state={check.state}>
-                      {check.state === 'running' ? (
-                        <Spinner size="sm" />
-                      ) : (
-                        <Icon name={CHECK_ICON[check.state]} size="sm" />
-                      )}
-                    </span>
-                    <span>{check.name}</span>
-                    <span className={styles.meta}>{CANVAS_CHECK_LABEL[check.state]}</span>
-                  </li>
-                ))}
+                {task.checks.map((check) => {
+                  const state = checkState(check, task.status);
+                  return (
+                    <li key={check.name} className={styles.check}>
+                      <span className={styles.glyph} data-state={state}>
+                        {state === 'running' ? <Spinner size="sm" /> : <Icon name={CHECK_ICON[state]} size="sm" />}
+                      </span>
+                      <span>{check.name}</span>
+                      <span className={styles.meta}>{CANVAS_CHECK_LABEL[state]}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ) : null}

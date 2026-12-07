@@ -7,11 +7,11 @@ import { cx } from '../../internal/cx';
 import * as styles from './AttentionIndicators.css';
 import type { Camera, Rect } from './engine/camera';
 import type { CameraController } from './engine/useCamera';
-import type { CanvasStatus } from './types';
+import type { CanvasAttention } from './types';
 
 export interface AttentionTarget extends Rect {
   id: string;
-  status: CanvasStatus;
+  status: CanvasAttention;
 }
 
 export interface AttentionIndicatorsProps {

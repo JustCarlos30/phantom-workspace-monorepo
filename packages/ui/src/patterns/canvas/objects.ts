@@ -2,6 +2,8 @@
  * Objetos del lienzo que no son sesiones: navegador, nota e imagen.
  * Comparten anatomía con `SessionNode` (cabecera, tres bandas, menú y comentarios) y un dueño opcional:
  * la sesión que los lanzó o de la que cuelgan. Estado: alpha.
+ *
+ * Estado local de la UI y del host: el harness no conoce estos objetos.
  */
 import type { StatusKey } from '../../components/Status/Status';
 import { sessionState, type Session } from '../session/model';

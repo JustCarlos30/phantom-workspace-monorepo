@@ -1,3 +1,4 @@
+import { isDiscarded } from '../task/model';
 import { CANVAS_COLUMN_LABEL, type CanvasDetail, type CanvasStatus, type CanvasTask } from './types';
 
 /** Debe coincidir con `--ph-canvas-node-width`. */
@@ -12,14 +13,17 @@ const REGION_HEADER = 48;
 const REGION_GAP = 48;
 const LOOP_OFFSET = 40;
 
-/** Columna por ciclo de vida: Ready → Running → Review/Blocked → Completed. */
+/** Columna por ciclo de vida: lista → en curso (corre, verifica o se recupera) → bloqueada → completada → descartada. */
 export const LIFECYCLE_COLUMN: Record<CanvasStatus, number> = {
   ready: 0,
   running: 1,
-  review: 2,
+  verifying: 1,
+  recovering: 1,
   blocked: 2,
   completed: 3,
   cancelled: 4,
+  expired: 4,
+  superseded: 4,
 };
 
 export interface LayoutNode {
@@ -98,7 +102,7 @@ export function nodeHeight(task: CanvasTask, detail: CanvasDetail = 'near'): num
   if (detail === 'far') return NODE_CHROME + 36 + NODE_GAP + 28;
   const mid = NODE_CHROME + 22 + NODE_GAP + 20 + NODE_GAP + 18 + NODE_GAP + 18;
   if (detail === 'mid') return mid;
-  let height = mid + (wrapLines(task.title, 28) - 1) * 22;
+  let height = mid + (wrapLines(task.goal, 28) - 1) * 22;
   if (task.status === 'blocked' && task.reason) height += NODE_GAP + wrapLines(`Motivo ${task.reason}`, 34) * 18;
   if (task.scope.length > 0) height += NODE_GAP + 16 + 20 * task.scope.length;
   if (task.checks.length > 0) height += NODE_GAP + 16 + 20 * task.checks.length;
@@ -109,13 +113,13 @@ const columnX = (column: number) => MARGIN + column * (NODE_WIDTH + COLUMN_GAP);
 
 /** Deriva posiciones a partir del estado. Función pura: mismo estado, mismo layout. */
 export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOptions = {}): CanvasLayout {
-  const visible = tasks.filter((task) => options.showCancelled === true || task.status !== 'cancelled');
+  const visible = tasks.filter((task) => options.showCancelled === true || !isDiscarded(task.status));
   const byId = new Map(visible.map((task) => [task.id, task]));
 
   const childCount = new Map<string, number>();
   for (const task of visible) {
-    if (task.parentId !== undefined && byId.has(task.parentId)) {
-      childCount.set(task.parentId, (childCount.get(task.parentId) ?? 0) + 1);
+    if (task.parentTaskId !== undefined && byId.has(task.parentTaskId)) {
+      childCount.set(task.parentTaskId, (childCount.get(task.parentTaskId) ?? 0) + 1);
     }
   }
   const regionCards = visible.filter((task) => task.kind === 'card' && (childCount.get(task.id) ?? 0) > 0);
@@ -138,7 +142,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
   };
 
   const compare = (a: CanvasTask, b: CanvasTask) =>
-    depthOf(a.id) - depthOf(b.id) || a.title.localeCompare(b.title, 'es') || a.id.localeCompare(b.id);
+    depthOf(a.id) - depthOf(b.id) || a.goal.localeCompare(b.goal, 'es') || a.id.localeCompare(b.id);
 
   /** Apila las tareas por columna desde `originY`. */
   const detail = options.detail ?? 'near';
@@ -169,7 +173,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
   };
 
   const standalone = visible.filter(
-    (task) => !regionIds.has(task.id) && !(task.parentId !== undefined && regionIds.has(task.parentId)),
+    (task) => !regionIds.has(task.id) && !(task.parentTaskId !== undefined && regionIds.has(task.parentTaskId)),
   );
 
   const nodes: LayoutNode[] = [];
@@ -183,7 +187,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
   }
 
   for (const card of [...regionCards].sort(compare)) {
-    const kids = visible.filter((task) => task.parentId === card.id);
+    const kids = visible.filter((task) => task.parentTaskId === card.id);
     const placed = place(kids, cursor + REGION_HEADER);
     nodes.push(...placed.nodes);
     const height = placed.bottom + REGION_PAD - cursor;
@@ -236,7 +240,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
   }
 
   const columnIndexes = new Set([0, 1, 2, 3]);
-  if (visible.some((task) => task.status === 'cancelled')) columnIndexes.add(LIFECYCLE_COLUMN.cancelled);
+  if (visible.some((task) => isDiscarded(task.status))) columnIndexes.add(LIFECYCLE_COLUMN.cancelled);
   const columns: LayoutColumn[] =
     nodes.length === 0
       ? []

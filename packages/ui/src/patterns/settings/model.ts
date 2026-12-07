@@ -14,6 +14,7 @@ import {
   type CommandId,
   type CommandSpec,
 } from '../mesa/commands';
+import type { ProviderUsage } from '../mesa/model';
 
 /* ---------- Secciones ---------- */
 
@@ -83,8 +84,8 @@ export interface ProviderInfo {
   detected: { ok: true; path: string; version: string } | { ok: false; reason: string };
   /** Plan de la cuenta, si lo dice el proveedor. */
   plan?: string;
-  /** Uso de la ventana más cargada, 0–100. */
-  usage?: { percent: number; window: string; resetsAt?: string };
+  /** Uso con los nombres de `phantom board` (`limits`): Codex trae porcentaje; Claude, solo avisos. */
+  usage?: ProviderUsage;
 }
 
 /** Las cuatro áreas que eligen motor (INVENTARIO §7). */

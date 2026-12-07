@@ -19,7 +19,6 @@ import {
   MEMORY_KIND_HINT,
   MEMORY_KIND_LABEL,
   MEMORY_KINDS,
-  PROPOSED_KINDS,
   SKILL_CONFLICT_LABEL,
   SKILL_ORIGIN_HINT,
   SKILL_ORIGIN_LABEL,
@@ -249,11 +248,10 @@ function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, on
       {(memories.length > 0 || proposals.length > 0) && (
         <div className={styles.filters} role="group" aria-label="Filtrar por tipo">
           {MEMORY_KINDS.map((kind) => (
-            <Tooltip key={kind} content={`${MEMORY_KIND_HINT[kind]}${PROPOSED_KINDS.has(kind) ? ' Tipo nuevo: Phantom aún no lo admite.' : ''}`}>
+            <Tooltip key={kind} content={MEMORY_KIND_HINT[kind]}>
               <ToggleButton size="sm" variant="ghost" isSelected={kinds.has(kind)} onChange={(on) => toggle(kind, on)}>
                 {MEMORY_KIND_LABEL[kind]}
                 <span className={styles.count}>{counts[kind]}</span>
-                {PROPOSED_KINDS.has(kind) && <span className={styles.newTag}>nuevo</span>}
               </ToggleButton>
             </Tooltip>
           ))}

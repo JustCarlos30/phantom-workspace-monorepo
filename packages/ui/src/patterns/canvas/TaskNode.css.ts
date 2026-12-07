@@ -71,10 +71,6 @@ export const word = style({
 });
 
 /* El color de estado va solo en el punto y en la palabra, con el tono de texto accesible. */
-globalStyle(`${word}[data-status="review"]`, {
-  color: vars.sysYellowText,
-});
-
 globalStyle(`${word}[data-status="blocked"]`, {
   color: vars.danger,
 });
@@ -200,6 +196,5 @@ globalStyle(`${mark}[data-size="lg"]`, {
   height: vars.space16,
 });
 
-/* En revisión o bloqueada: el mismo acento y halo que una sesión que te necesita. */
-globalStyle(`${node}[data-status="review"]`, { boxShadow: vars.nodeNeeds });
+/* Bloqueada: el mismo acento y halo que una sesión que falló. */
 globalStyle(`${node}[data-status="blocked"]`, { boxShadow: vars.nodeFailed });

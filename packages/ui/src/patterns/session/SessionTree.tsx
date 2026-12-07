@@ -20,7 +20,7 @@ import { Menu, type MenuEntry } from '../../components/Menu/Menu';
 import { Meter } from '../../components/ProgressBar/ProgressBar';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
 import { cx } from '../../internal/cx';
-import { BLOCKER_CATEGORY_LABEL, type RunCheck } from './model';
+import { BLOCKER_CATEGORY_LABEL, runCheckState, type RunCheckState } from './model';
 import { PreviewRow } from '../canvas/BrowserNode';
 import { PlanTicks } from './SessionParts';
 import {
@@ -123,14 +123,14 @@ function StateWord({ state }: { state: Pick<LaunchState, 'tone' | 'word' | 'need
   );
 }
 
-function CheckMark({ state }: { state: RunCheck['state'] }) {
+function CheckMark({ state }: { state: RunCheckState }) {
   if (state === 'passed') return <Icon name="check" size="sm" className={styles.check} />;
   if (state === 'failed') return <Icon name="x" size="sm" className={styles.bad} />;
   if (state === 'running') return <StatusDot status="working" live className={styles.dot} />;
   return <Icon name="clock" size="sm" className={styles.icon} />;
 }
 
-const CHECK_WORD: Record<RunCheck['state'], string> = { pending: 'Pendiente', running: 'En curso', passed: 'Pasó', failed: 'Falló' };
+const CHECK_WORD: Record<RunCheckState, string> = { pending: 'Pendiente', running: 'En curso', passed: 'Pasó', failed: 'Falló' };
 
 /** Una línea de detalle dentro de una rama: no se elige ni se abre, se lee. */
 function Leaf({ id, textValue, children }: { id: string; textValue: string; children: ReactNode }) {
@@ -149,12 +149,12 @@ function Leaf({ id, textValue, children }: { id: string; textValue: string; chil
 }
 
 function ChildRow({ child, parent }: { child: TreeChild; parent: TaskLaunch }) {
-  const waitsFor = child.status === 'pending' && child.dependsOn?.length ? child.dependsOn : undefined;
+  const waitsFor = child.status === 'ready' && child.dependsOn?.length ? child.dependsOn : undefined;
   const word = waitsFor ? `Espera a ${waitsFor.join(' y ')}` : CHILD_WORD[child.status];
   const tone = CHILD_TONE[child.status];
   /* En la fila, lo gastado; el tope, en el nombre accesible y al pasar. */
-  const meta = [child.duration, child.tokens ? tokensLine(child.tokens.used) : null].filter(Boolean).join(' · ');
-  const spent = child.tokens ? `${tokensLine(child.tokens.used, child.tokens.max)} tokens` : undefined;
+  const meta = [child.duration, child.tokens ? tokensLine(child.tokens.tokensSpent) : null].filter(Boolean).join(' · ');
+  const spent = child.tokens ? `${tokensLine(child.tokens.tokensSpent, child.tokens.maxTokens)} tokens` : undefined;
   const detail = child.activity ?? (child.status === 'completed' ? undefined : child.reason);
   return (
     <TreeItem id={`${parent.id}/${child.key}`} textValue={[child.key, word, detail, child.duration, spent].filter(Boolean).join(', ')} className={styles.item}>
@@ -211,35 +211,36 @@ function branchesOf(launch: Launch, state: LaunchState): ReactNode[] {
     }
     for (const child of launch.children ?? []) leaves.push(<ChildRow key={child.key} child={child} parent={launch} />);
     for (const check of launch.checks) {
+      const checkState = runCheckState(check, launch.phase);
       const tests = check.tests ? `${check.tests.passed}/${check.tests.total}` : undefined;
       line(
         `check:${check.name}`,
-        `Check ${check.name}: ${CHECK_WORD[check.state]}${tests ? `, ${tests} pruebas` : ''}`,
+        `Check ${check.name}: ${CHECK_WORD[checkState]}${tests ? `, ${tests} pruebas` : ''}`,
         <>
-          <CheckMark state={check.state} />
+          <CheckMark state={checkState} />
           <span className={styles.mono}>{check.name}</span>
           <span className={styles.fill} />
           {tests ? <span className={styles.meta}>{tests}</span> : null}
-          <span className={styles.quiet} data-tone={check.state === 'failed' ? 'error' : undefined}>
-            {CHECK_WORD[check.state]}
+          <span className={styles.quiet} data-tone={checkState === 'failed' ? 'error' : undefined}>
+            {CHECK_WORD[checkState]}
           </span>
         </>,
       );
     }
     if (budget) {
-      const share = Math.min(100, Math.round((budget.usedTokens / budget.maxTokens) * 100));
+      const share = Math.min(100, Math.round((budget.tokensSpent / budget.maxTokens) * 100));
       line(
         'budget',
-        `Presupuesto: ${tokensLine(budget.usedTokens, budget.maxTokens)} tokens, ${share} %`,
+        `Presupuesto: ${tokensLine(budget.tokensSpent, budget.maxTokens)} tokens, ${share} %`,
         <>
           <Icon name="gauge" size="sm" className={styles.icon} />
           <span className={styles.quiet}>Presupuesto</span>
-          <Meter aria-label="Presupuesto de tokens" value={budget.usedTokens} maxValue={budget.maxTokens} showValue={false} size="sm" className={styles.meter} />
-          <span className={styles.meta}>{tokensLine(budget.usedTokens, budget.maxTokens)}</span>
+          <Meter aria-label="Presupuesto de tokens" value={budget.tokensSpent} maxValue={budget.maxTokens} showValue={false} size="sm" className={styles.meter} />
+          <span className={styles.meta}>{tokensLine(budget.tokensSpent, budget.maxTokens)}</span>
         </>,
       );
     }
-    const facts = [launch.lane === 'coordinated' ? 'Card coordinada' : launch.lane === 'live' ? 'En vivo' : 'Tarea directa', launch.taskId, launch.model, launch.round > 1 ? `ronda ${launch.round}` : null, launch.concurrency ? `${launch.concurrency} a la vez` : null, launch.duration].filter(Boolean).join(' · ');
+    const facts = [launch.lane === 'coordinated' ? 'Card coordinada' : launch.lane === 'live' ? 'En vivo' : launch.lane === 'inspect' ? 'Inspección' : 'Tarea directa', launch.taskId, launch.model, launch.round > 1 ? `ronda ${launch.round}` : null, launch.concurrency ? `${launch.concurrency} a la vez` : null, launch.duration].filter(Boolean).join(' · ');
     line('facts', facts, <span className={styles.facts}>{facts}</span>);
   }
 

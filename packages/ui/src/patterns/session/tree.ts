@@ -1,6 +1,9 @@
 /**
  * El árbol de una sesión: lo que puso en marcha y de dónde le vino el encargo. Solo datos que el host y el
  * harness dan hoy (`docs/INVENTARIO.md` §1, §3, §7 y §11; ADR 0008). Lo pinta `SessionTree`.
+ *
+ * Solo la tarea y la card (`TaskLaunch`) salen del harness, con su vocabulario (`../task/model`); subagentes,
+ * procesos, servicios y encargos son estado del host.
  */
 import type { IconName } from '../../components/Icon/icons';
 import type { StatusKey } from '../../components/Status/Status';
@@ -69,8 +72,8 @@ export interface TreeChild extends RunChild {
   taskId?: string;
   /** Hijos que tienen que entregar antes (`dependencies`): arranca sobre su entrega. */
   dependsOn?: string[];
-  /** Gasto del hijo (`tokensSpent`) frente a su tope (`budget.maxTokens`). */
-  tokens?: { used: number; max?: number };
+  /** Gasto del hijo (`run.tokensSpent`) frente a su tope (`contract.budget.maxTokens`). */
+  tokens?: { tokensSpent: number; maxTokens?: number };
   /** Rondas, si hubo reparación. */
   round?: number;
   /** Cuánto tardó o lleva, ya formateado («2 min»). */
@@ -154,7 +157,7 @@ export const sessionPreview = (data: { launches: readonly Launch[] }): ServiceLa
 export interface HandoffLaunch extends LaunchBase {
   kind: 'handoff';
   to: { project: string; session: string; branch?: string };
-  /** `terminal.agent.status` de la sesión que lo recibió; `integrated` si su rama ya entró. */
+  /** `terminal.agent.status` de la sesión que lo recibió (estado del host, no del harness); `integrated` si su rama ya entró. */
   status: 'idle' | 'working' | 'review' | 'blocked' | 'integrated';
   /** Su último paso declarado (`agent.step`). */
   step?: string;
@@ -216,23 +219,27 @@ const RUN_WORD: Partial<Record<SessionRun['phase'], string>> = {
 };
 
 export const CHILD_WORD: Record<RunChild['status'], string> = {
-  pending: 'En cola',
+  ready: 'En cola',
   running: 'Trabajando',
+  verifying: 'Verificando',
+  recovering: 'Recuperando',
   completed: 'Aceptado',
   blocked: 'Bloqueado',
-  failed: 'Falló',
-  skipped: 'Omitido',
   cancelled: 'Cancelado',
+  expired: 'Caducado',
+  superseded: 'Sustituido',
 };
 
 export const CHILD_TONE: Record<RunChild['status'], StatusKey> = {
-  pending: 'paused',
+  ready: 'paused',
   running: 'working',
+  verifying: 'working',
+  recovering: 'working',
   completed: 'done',
   blocked: 'error',
-  failed: 'error',
-  skipped: 'paused',
   cancelled: 'paused',
+  expired: 'paused',
+  superseded: 'paused',
 };
 
 const childrenLine = (children: readonly TreeChild[]) => `${children.filter((child) => child.status === 'completed').length} de ${children.length} hijos`;
@@ -329,7 +336,7 @@ export function launchMeta(launch: Launch): string | undefined {
     case 'task':
     case 'card': {
       if (launch.children?.length) return childrenLine(launch.children).replace(' hijos', '');
-      const passed = launch.checks.filter((check) => check.state === 'passed').length;
+      const passed = launch.checks.filter((check) => check.passed === true).length;
       return launch.checks.length ? `${passed}/${launch.checks.length} checks` : undefined;
     }
     case 'process':

@@ -304,8 +304,8 @@ export const typographyReview: Review = {
   ],
   files: [packageJson, geist, fonts, tokens, specimen, typography, specimenCss, lockfile],
   checks: [
-    { name: 'npm run typecheck', state: 'passed' },
-    { name: 'npm run lint:css', state: 'passed' },
+    { name: 'npm run typecheck', passed: true },
+    { name: 'npm run lint:css', passed: true },
   ],
   integration: 'ready',
   viewed: ['fonts'],

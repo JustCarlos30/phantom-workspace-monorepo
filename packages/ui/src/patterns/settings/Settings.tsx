@@ -35,6 +35,7 @@ import { Switch } from '../../components/Switch/Switch';
 import { TextArea } from '../../components/TextArea/TextArea';
 import { TextField } from '../../components/TextField/TextField';
 import type { CommandAutonomy, CommandId } from '../mesa/commands';
+import { activeNotice, windowLabel } from '../mesa/model';
 import {
   AUTONOMY_HINT,
   AUTONOMY_LABEL,
@@ -228,18 +229,20 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
             >
               {({ labelId, labelText }) => (
                 <>
-                  {provider.usage && agents.enabled[provider.id] && (
+                  {provider.usage?.usedPercent != null && agents.enabled[provider.id] && (
                     <Meter
                       className={styles.usage}
                       size="sm"
-                      value={provider.usage.percent}
-                      aria-label={`Uso de ${provider.label} en la ventana de ${provider.usage.window}`}
+                      value={provider.usage.usedPercent}
+                      aria-label={`Uso de ${provider.label}${provider.usage.windowMinutes != null ? ` en la ventana de ${windowLabel(provider.usage.windowMinutes)}` : ''}`}
                       showValue={false}
                     />
                   )}
                   {provider.usage && agents.enabled[provider.id] && (
                     <span className={styles.meta}>
-                      {provider.usage.percent} % · {provider.usage.window}
+                      {provider.usage.usedPercent != null
+                        ? `${provider.usage.usedPercent} %${provider.usage.windowMinutes != null ? ` · ${windowLabel(provider.usage.windowMinutes)}` : ''}`
+                        : (activeNotice(provider.usage) ?? 'Sin porcentaje publicado')}
                     </span>
                   )}
                   {found ? (

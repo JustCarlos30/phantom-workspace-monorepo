@@ -1,6 +1,9 @@
 /**
  * Modelo de datos de la mesa: proyectos y sesiones de agentes. Estado: alpha.
  * Agrupa por estado con el orden «lo que te necesita primero», heredado de V3.
+ *
+ * Proyectos, espacios, sesiones de la barra, objetos del mapa y su color de ambiente son estado local de la
+ * UI y del host: el harness no los conoce. Solo el uso de los proveedores (`Provider`) copia al harness.
  */
 import type { IconName } from '../../components/Icon/icons';
 import { STATUS_LABEL, type StatusKey } from '../../components/Status/Status';
@@ -118,13 +121,68 @@ export interface MapItem {
   projectId: string;
 }
 
-export interface Provider {
+/** Clase de límite del proveedor que reconoce el harness (`waiting.mjs`, `board.mjs`). */
+export type LimitKind = '5-hour' | 'weekly' | 'session' | 'other';
+
+export const LIMIT_KIND_WORD: Record<LimitKind, string> = {
+  '5-hour': 'de 5 h',
+  weekly: 'semanal',
+  session: 'de sesión',
+  other: 'del proveedor',
+};
+
+/** Un aviso de límite observado (`limits.claude.classes[kind]` de `phantom board`). */
+export interface ProviderNotice {
+  kind: LimitKind;
+  count: number;
+  /** ISO 8601; null si el aviso no trae hora. */
+  resetsAt: string | null;
+  /** Sigue en vigor; null si no se sabe (sin hora de reinicio). */
+  active: boolean | null;
+}
+
+/**
+ * Uso de un proveedor, con los nombres de `phantom board` (`limits`). Codex publica el porcentaje de su ventana
+ * (`limits.codex`: `usedPercent`, `windowMinutes`, `resetsAt`); Claude no publica porcentaje, solo los avisos
+ * de límite que se ven en sus transcripciones (`notices`). Sin dato, el campo falta: nunca un porcentaje inventado.
+ */
+export interface ProviderUsage {
+  /** 0–100. */
+  usedPercent?: number;
+  windowMinutes?: number;
+  /** ISO 8601. */
+  resetsAt?: string | null;
+  notices?: ProviderNotice[];
+}
+
+export interface Provider extends ProviderUsage {
   id: string;
   label: string;
-  /** Conectado y con sesión iniciada. */
+  /** Conectado y con sesión iniciada (lo detecta el host). */
   connected: boolean;
-  /** Uso de la ventana más cargada, 0–100. Sin dato si no está conectado. */
-  percent?: number;
-  /** Nombre de esa ventana («5 h», «semana»). */
-  window?: string;
+}
+
+/** `300` → «5 h»; `10080` → «semana». */
+export function windowLabel(minutes: number): string {
+  if (minutes === 10080) return 'semana';
+  if (minutes % 1440 === 0) return minutes === 1440 ? 'día' : `${minutes / 1440} días`;
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  return `${minutes} min`;
+}
+
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+/** El aviso vigente, si hay: «Límite de 5 h hasta 17:40». */
+export function activeNotice(usage: ProviderUsage): string | undefined {
+  const notice = usage.notices?.find((item) => item.active === true);
+  if (!notice) return undefined;
+  return `Límite ${LIMIT_KIND_WORD[notice.kind]}${notice.resetsAt ? ` hasta ${hhmm(notice.resetsAt)}` : ''}`;
+}
+
+/** Una línea por proveedor: «Codex 88 %», «Claude · Límite de 5 h hasta 17:40», «OpenCode sin conectar». */
+export function providerLine(provider: Provider): string {
+  if (!provider.connected) return `${provider.label} sin conectar`;
+  if (provider.usedPercent != null) return `${provider.label} ${provider.usedPercent} %`;
+  const notice = activeNotice(provider);
+  return notice ? `${provider.label} · ${notice}` : `${provider.label} conectado`;
 }

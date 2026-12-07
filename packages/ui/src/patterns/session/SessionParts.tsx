@@ -27,7 +27,8 @@ import {
   type DelegationPart,
   type PermissionPart,
   type QuestionPart,
-  type RunCheck,
+  runCheckState,
+  type RunCheckState,
   type Session,
   type SessionActionId,
   type SessionMessage,
@@ -245,7 +246,7 @@ function runStep(step: (typeof RUN_STEPS)[number], run: SessionRun | undefined, 
   const index = RUN_STEPS.indexOf(step);
   if (at === -2) {
     /* Bloqueada: lo que falló es el tramo de su categoría. */
-    const failed = run?.blocker?.category === 'judge' ? 2 : run?.blocker?.category === 'verification' ? 1 : 0;
+    const failed = run?.blocker?.category === 'judge' ? 2 : run?.blocker?.category === 'work' ? 1 : 0;
     return index < failed ? 'done' : index === failed ? 'blocked' : 'pending';
   }
   return index < at ? 'done' : index === at ? 'running' : 'pending';
@@ -258,7 +259,7 @@ function runStep(step: (typeof RUN_STEPS)[number], run: SessionRun | undefined, 
 function Delegation({ part, run }: { part: DelegationPart; run?: SessionRun }) {
   const live = run?.taskId === part.taskId ? run : undefined;
   const blocked = part.outcome === 'blocked' || live?.phase === 'blocked';
-  const passed = live?.checks.filter((check) => check.state === 'passed').length ?? 0;
+  const passed = live?.checks.filter((check) => check.passed === true).length ?? 0;
   return (
     <div className={styles.delegation} data-blocked={blocked || undefined}>
       <div className={styles.delegationhead}>
@@ -407,26 +408,30 @@ export function PlanTicks({ phases }: { phases: readonly { id: string; status: S
 }
 
 const CHILD_PHASE: Record<NonNullable<SessionRun['children']>[number]['status'], SessionPhase['status']> = {
-  pending: 'pending',
+  ready: 'pending',
   running: 'running',
+  verifying: 'running',
+  recovering: 'running',
   completed: 'done',
   blocked: 'blocked',
-  failed: 'blocked',
-  skipped: 'pending',
   cancelled: 'pending',
+  expired: 'pending',
+  superseded: 'pending',
 };
 
 const CHILD_WORD: Record<NonNullable<SessionRun['children']>[number]['status'], string> = {
-  pending: 'En cola',
+  ready: 'En cola',
   running: 'En curso',
+  verifying: 'Verificando',
+  recovering: 'Recuperando',
   completed: 'Aceptado',
   blocked: 'Bloqueado',
-  failed: 'Falló',
-  skipped: 'Omitido',
   cancelled: 'Cancelado',
+  expired: 'Caducado',
+  superseded: 'Sustituido',
 };
 
-function CheckGlyph({ state }: { state: RunCheck['state'] }) {
+function CheckGlyph({ state }: { state: RunCheckState }) {
   if (state === 'running') return <Spinner size="sm" className={styles.spin} />;
   return <Icon name={state === 'passed' ? 'check' : state === 'failed' ? 'x' : 'clock'} size="sm" className={state === 'failed' ? styles.bad : styles.stepicon} />;
 }
@@ -441,7 +446,7 @@ export function ticksOf(session: Session): { id: string; status: SessionPhase['s
 export function progressLine(session: Session): string | undefined {
   const { run, plan } = session;
   if (run) {
-    const passed = run.checks.filter((check) => check.state === 'passed').length;
+    const passed = run.checks.filter((check) => check.passed === true).length;
     const checks = run.checks.length > 0 ? `${passed}/${run.checks.length} checks` : null;
     const round = run.round > 1 ? `Ronda ${run.round}` : null;
     const children = run.children ? `${run.children.filter((child) => child.status === 'completed').length} de ${run.children.length} hijos` : null;
@@ -459,7 +464,7 @@ export function SessionProgress({ session }: { session: Session }) {
   const line = progressLine(session);
   const ticks = ticksOf(session);
   if (!line && !run) return null;
-  const used = run?.budget ? Math.min(100, Math.round((run.budget.usedTokens / run.budget.maxTokens) * 100)) : null;
+  const used = run?.budget ? Math.min(100, Math.round((run.budget.tokensSpent / run.budget.maxTokens) * 100)) : null;
 
   return (
     <Disclosure className={styles.progress}>
@@ -468,7 +473,7 @@ export function SessionProgress({ session }: { session: Session }) {
         <span className={styles.progressline}>{line ?? run?.goal}</span>
         {run?.budget ? (
           <span className={styles.dim} data-over={used != null && used >= 100 ? '' : undefined}>
-            {formatTokens(run.budget.usedTokens)} / {formatTokens(run.budget.maxTokens)}
+            {formatTokens(run.budget.tokensSpent)} / {formatTokens(run.budget.maxTokens)}
           </span>
         ) : null}
         <Icon name="chevron-right" size="sm" className={styles.chevron} />
@@ -477,7 +482,7 @@ export function SessionProgress({ session }: { session: Session }) {
         {run ? (
           <>
             <p className={styles.label}>
-              {run.lane === 'coordinated' ? 'Card coordinada' : run.lane === 'live' ? 'En vivo' : 'Tarea directa'} · <span className={styles.mono}>{run.taskId}</span>
+              {run.lane === 'coordinated' ? 'Card coordinada' : run.lane === 'live' ? 'En vivo' : run.lane === 'inspect' ? 'Inspección' : 'Tarea directa'} · <span className={styles.mono}>{run.taskId}</span>
             </p>
             {run.children?.map((child) => (
               <div key={child.key} className={styles.step}>
@@ -490,7 +495,7 @@ export function SessionProgress({ session }: { session: Session }) {
             ))}
             {run.checks.map((check) => (
               <div key={check.name} className={styles.step}>
-                <CheckGlyph state={check.state} />
+                <CheckGlyph state={runCheckState(check, run.phase)} />
                 <span className={styles.object}>{check.name}</span>
                 {check.tests ? (
                   <span className={styles.dim}>
