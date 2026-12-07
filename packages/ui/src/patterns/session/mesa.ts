@@ -5,7 +5,7 @@
 import type { CanvasFreeNode } from '../canvas/Canvas';
 import type { SidebarSession } from '../mesa/model';
 import type { PhantomAlert } from '../mesa/Phantom';
-import { edgeAttention, SESSION_PROVIDER_ICON, SESSION_PROVIDER_LABEL, sessionState, type Session } from './model';
+import { edgeAttention, pendingDecisions, SESSION_PROVIDER_ICON, SESSION_PROVIDER_LABEL, sessionState, type Session } from './model';
 import { SESSION_NODE_SIZE } from './SessionNode';
 
 /** La fila de la sesión en la barra o en la conversación de Phantom. */
@@ -23,6 +23,11 @@ export function railSession(session: Session, projectId: string): SidebarSession
 export function sessionAlert(session: Session): PhantomAlert | undefined {
   const state = sessionState(session);
   if (state.notice !== 'interrupt' && state.notice !== 'waits') return undefined;
+  /* Un permiso se contesta desde el aviso: «Siempre» solo si no puede romper algo; «No» siempre. */
+  const [decision] = pendingDecisions(session);
+  const choices = decision?.type === 'permission'
+    ? [...(decision.danger ? [] : [{ id: 'always', label: 'Siempre', aria: 'Permitir siempre en esta conversación' }]), { id: 'deny', label: 'No', aria: 'No permitir' }]
+    : undefined;
   return {
     id: `a-${session.id}`,
     notice: state.notice,
@@ -32,6 +37,7 @@ export function sessionAlert(session: Session): PhantomAlert | undefined {
     word: state.word,
     ask: state.reason,
     action: state.action?.label ?? 'Ver',
+    ...(choices ? { choices } : {}),
     icon: SESSION_PROVIDER_ICON[session.provider],
     agent: SESSION_PROVIDER_LABEL[session.provider],
     at: session.updated,

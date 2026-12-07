@@ -381,6 +381,15 @@ export function Mesa() {
     goTo(session.id);
   };
 
+  const onAlertChoice = (alertId: string, choice: string) => {
+    const alert = alerts.find((item) => item.id === alertId);
+    const session = live.find((item) => item.id === alert?.sessionId);
+    const [first] = session ? pendingDecisions(session) : [];
+    if (!session || first?.type !== 'permission' || (choice !== 'always' && choice !== 'deny')) return;
+    if (choice === 'always' && first.danger) return;
+    act(data.answerPermission(session.id, first.id, choice));
+  };
+
   const approve = (stepId: string) => {
     patchStep(stepId, 'running');
     data.approveStep(() => {
@@ -543,6 +552,7 @@ export function Mesa() {
             onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
             footer={usage}
             onAlert={onAlert}
+            onAlertChoice={onAlertChoice}
             onSnooze={(id) => setSnoozed((all) => [...all.filter((item) => item !== id), id])}
             onDismiss={() => setFocusId(null)}
             onApprove={approve}

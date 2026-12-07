@@ -49,6 +49,8 @@ export interface PhantomAlert {
   ask?: string;
   /** Verbo de la acción que lo desbloquea («Permitir», «Responder», «Ver»). */
   action: string;
+  /** Otras respuestas del aviso junto a la principal («Siempre», «No»). */
+  choices?: { id: string; label: string; aria?: string }[];
   /** Marca del agente y su nombre. */
   icon?: IconName;
   agent?: string;
@@ -120,6 +122,8 @@ export interface PhantomProps extends Omit<HTMLAttributes<HTMLElement>, 'childre
   listening?: boolean;
   /** La acción de un aviso (permitir, responder, ver). */
   onAlert?: (alertId: string) => void;
+  /** Una respuesta alterna del aviso (`choices`): permitir siempre, rechazar. */
+  onAlertChoice?: (alertId: string, choiceId: string) => void;
   /** «Luego»: el aviso pasa al fondo de la pila. */
   onSnooze?: (alertId: string) => void;
   /** Cierra el intercambio en curso. */
@@ -208,7 +212,7 @@ function Turns({ turns, ...handlers }: { turns: readonly PhantomTurn[] } & StepH
   );
 }
 
-function Alert({ alert, onAlert, onSnooze }: { alert: PhantomAlert } & Pick<PhantomProps, 'onAlert' | 'onSnooze'>) {
+function Alert({ alert, onAlert, onAlertChoice, onSnooze }: { alert: PhantomAlert } & Pick<PhantomProps, 'onAlert' | 'onAlertChoice' | 'onSnooze'>) {
   return (
     <article className={styles.alert} data-status={alert.status} aria-label={`${alert.word}: ${alert.title}`}>
       <header className={styles.alertHead}>
@@ -230,6 +234,11 @@ function Alert({ alert, onAlert, onSnooze }: { alert: PhantomAlert } & Pick<Phan
               Luego
             </Button>
           )}
+          {alert.choices?.map((choice) => (
+            <Button key={choice.id} size="sm" shape="pill" variant="ghost" aria-label={choice.aria} onPress={() => onAlertChoice?.(alert.id, choice.id)}>
+              {choice.label}
+            </Button>
+          ))}
           <Button size="sm" shape="pill" variant="secondary" onPress={() => onAlert?.(alert.id)}>
             {alert.action}
           </Button>
@@ -246,6 +255,7 @@ function Line({
   exchange,
   busy,
   onAlert,
+  onAlertChoice,
   onOpen,
   onDismiss,
   onApprove,
@@ -256,7 +266,7 @@ function Line({
   exchange: readonly PhantomTurn[] | null;
   busy: boolean;
   onOpen: () => void;
-} & Pick<PhantomProps, 'onAlert' | 'onDismiss' | 'onApprove' | 'onReject'>) {
+} & Pick<PhantomProps, 'onAlert' | 'onAlertChoice' | 'onDismiss' | 'onApprove' | 'onReject'>) {
   if (exchange) {
     const reply = exchange.filter((turn) => turn.role === 'phantom').at(-1);
     const stepsDone = reply?.steps ?? [];
@@ -309,6 +319,11 @@ function Line({
           {`+${more}`}
         </Button>
       )}
+      {alert.choices?.map((choice) => (
+        <Button key={choice.id} size="sm" shape="pill" variant="ghost" aria-label={choice.aria} onPress={() => onAlertChoice?.(alert.id, choice.id)}>
+          {choice.label}
+        </Button>
+      ))}
       <Button size="sm" shape="pill" variant="secondary" onPress={() => onAlert?.(alert.id)}>
         {alert.action}
       </Button>
@@ -341,6 +356,7 @@ export function Phantom({
   onVoice,
   listening = false,
   onAlert,
+  onAlertChoice,
   onSnooze,
   onDismiss,
   onApprove,
@@ -384,7 +400,7 @@ export function Phantom({
                     <section className={styles.group} aria-label="Te esperan">
                       <h3 className={styles.caption}>Te esperan</h3>
                       {alerts.map((alert) => (
-                        <Alert key={alert.id} alert={alert} onAlert={onAlert} onSnooze={alerts.length > 1 ? onSnooze : undefined} />
+                        <Alert key={alert.id} alert={alert} onAlert={onAlert} onAlertChoice={onAlertChoice} onSnooze={alerts.length > 1 ? onSnooze : undefined} />
                       ))}
                     </section>
                   )}
@@ -435,6 +451,7 @@ export function Phantom({
                   exchange={exchange}
                   busy={busy}
                   onAlert={onAlert}
+                  onAlertChoice={onAlertChoice}
                   onOpen={() => setOpen(true)}
                   onDismiss={onDismiss}
                   onApprove={onApprove}
