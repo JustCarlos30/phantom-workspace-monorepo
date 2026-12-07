@@ -3,6 +3,7 @@ import { type ComponentProps, memo } from 'react';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { Spinner } from '../../components/Spinner/Spinner';
+import { IconButton } from '../../components/IconButton/IconButton';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
 import { formatTokens } from '../session/model';
 import * as styles from './TaskNode.css';
@@ -21,6 +22,7 @@ export interface TaskNodeProps extends Omit<ComponentProps<'div'>, 'children'> {
   task: CanvasTask;
   /** Nivel de detalle (zoom semántico). */
   detail?: CanvasDetail;
+  onOpen?: () => void;
 }
 
 /** Estado del canvas → estado del sistema (punto de `Status`). */
@@ -74,7 +76,7 @@ export function shortenPath(path: string, max = PATH_CHARS): string {
  *
  * Estado: alpha.
  */
-export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className, ...rest }: TaskNodeProps) {
+export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className, onOpen, ...rest }: TaskNodeProps) {
   const total = task.checks.length;
   const passedCount = task.checks.filter((check) => check.passed === true).length;
   const hasFailed = task.checks.some((check) => check.passed === false);
@@ -105,6 +107,7 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
       <div className={styles.head}>
         <TaskMark status={task.status} size={detail === 'far' ? 'lg' : 'md'} />
         <span className={styles.title}>{task.goal}</span>
+        {onOpen && detail !== 'far' ? <IconButton icon="external" size="xs" aria-label={`Ver tarea: ${task.goal}`} onPress={onOpen} /> : null}
       </div>
       <div className={styles.line}>
         {showWord ? (

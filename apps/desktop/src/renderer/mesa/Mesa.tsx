@@ -3,12 +3,13 @@
  * (¿dónde estoy?); abajo a la derecha, la barra del lienzo con el minimapa; abajo en el centro, Phantom y el
  * dock. Ajustes y Contexto se abren como ventanas sobre la mesa.
  *
- * Los datos y las órdenes pasan por un `MesaSource` (`../data`). Hoy es la demo; al conectar el harness
- * cambia la fuente y esta mesa no. Aquí solo vive el estado de la vista: selección, hojas abiertas, turnos de
+ * Los datos y las órdenes pasan por un `MesaSource` (`../data`), real en Electron y demo en Storybook.
+ * Aquí vive el estado de la vista: selección, hojas abiertas, turnos de
  * Phantom, lo que llevas visto en cada revisión.
  */
 import { Button } from '@ds/components/Button';
 import { IconButton } from '@ds/components/IconButton';
+import { Notice } from '@ds/components/Notice';
 import type { StatusKey } from '@ds/components/Status';
 import { Canvas, type CanvasDetail, type CanvasFreeNode, type CanvasHandle, type CanvasTask } from '@ds/patterns/canvas';
 import { ContextSheet } from '@ds/patterns/context';
@@ -41,6 +42,7 @@ import {
   type PhantomStep,
   type PhantomTurn,
   type SidebarSession,
+  type SidebarProject,
   type TranscriptSource,
 } from '@ds/patterns/mesa';
 import { ReviewSheet, type Review, type ReviewComment } from '@ds/patterns/review';
@@ -57,9 +59,11 @@ import {
 } from '@ds/patterns/session';
 import { SettingsWindow, type SettingsFacts, type SettingsValues } from '@ds/patterns/settings';
 import { themeStore } from '@ds/theme';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createMesaSource, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
+import type { HostStatus } from '../../shared/workspace';
+import { TaskInspector } from './TaskInspector';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
@@ -102,8 +106,18 @@ function Heard({ source, children }: { source: TranscriptSource | undefined; chi
 }
 
 export function Mesa() {
-  const [activeProjectId, setActiveProjectId] = useState(data.projects[0]!.id);
+  const [projects, setProjects] = useState(data.projects);
+  const [activeProjectId, setActiveProjectId] = useState(data.projects[0]?.id ?? '');
+  const [host, setHost] = useState<HostStatus>();
+  const [error, setError] = useState<string>();
+  const fail = useCallback((error: unknown) => setError(error instanceof Error ? error.message : String(error)), []);
+  const act = useCallback((work: Promise<unknown>) => { void work.catch(fail); }, [fail]);
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const closeTask = useCallback(() => setTaskId(null), []);
+  const [taskReview, setTaskReview] = useState<Review>();
+  const projectIdRef = useRef('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingSessionFocus, setPendingSessionFocus] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>();
   const [tool, setTool] = useState<CanvasTool>('select');
   const [minimapOpen, setMinimapOpen] = useState(true);
@@ -171,29 +185,36 @@ export function Mesa() {
       },
       tasks: setTasks,
       harness: setHarness,
+      workspace: (project, sessions, status) => {
+        setHost(status); setLive(sessions);
+        setProjects(project ? [{ id: project.id, name: project.name, branch: project.branch, ambient: 'blue' }] : []);
+        if (projectIdRef.current !== (project?.id ?? '')) {
+          projectIdRef.current = project?.id ?? ''; setActiveProjectId(project?.id ?? ''); setSelectedId(null); setPendingSessionFocus(null); setTaskId(null); setTaskReview(undefined);
+        }
+      },
     };
     return data.connect(sink);
   }, [patch]);
 
-  const project = data.projects.find((item) => item.id === activeProjectId) ?? data.projects[0]!;
+  const project: SidebarProject = projects.find((item) => item.id === activeProjectId) ?? projects[0] ?? { id: '', name: 'Sin proyecto', branch: '', ambient: 'blue' };
   const pending = useMemo(() => list.filter(needsYou), [list]);
   const selected = list.find((session) => session.id === selectedId);
   const hearsPhantom = voice.listening && !selected;
 
-  const stopSession = (id: string) => patch(id, data.stop);
+  const stopSession = (id: string) => act(data.stop(id));
 
   const create = useCallback(
     (kind: MapItem['kind'], title: string) => setCreated((items) => [...items, { id: uid('c'), kind, title, projectId: activeProjectId }]),
     [activeProjectId],
   );
   const newSession = useCallback((title = 'Nueva sesión') => {
-    const id = uid('n');
-    setLive((all) => [...all, data.createSession(id, title)]);
-    setPresence((all) => ({ ...all, [id]: 'entering' }));
-    setSelectedId(id);
-    window.requestAnimationFrame(() => canvas.current?.flyToTask(id));
-  }, []);
-  const closeSession = (id: string) => setPresence((all) => ({ ...all, [id]: 'leaving' }));
+    act(data.createSession(title).then(session => {
+      setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
+      setPresence((all) => ({ ...all, [session.id]: 'entering' })); setSelectedId(session.id);
+      setPendingSessionFocus(session.id);
+    }));
+  }, [act]);
+  const closeSession = (id: string) => data.closeSession ? act(data.closeSession(id)) : setPresence((all) => ({ ...all, [id]: 'leaving' }));
   const removeSession = (id: string) => {
     setLive((all) => all.filter((session) => session.id !== id));
     setSelectedId((current) => (current === id ? null : current));
@@ -207,14 +228,17 @@ export function Mesa() {
         if (next) setSelectedId(next.id);
       },
       'palette.open': () => composer.current?.focus(),
-      'settings.open': () => setSettingsOpen(true),
-      'context.open': () => setContextOpen(true),
+      'settings.open': () => data.mode === 'host' ? fail(new Error('Los ajustes del host aún no están conectados a esta mesa')) : setSettingsOpen(true),
+      'context.open': () => data.mode === 'host' ? fail(new Error('El contexto del host aún no está conectado a esta mesa')) : setContextOpen(true),
       'voice.toggle': voice.toggle,
       'session.new': () => newSession(),
-      'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
-      'canvas.terminal': () => create('terminal', 'zsh'),
-      'canvas.browser': () => create('browser', 'Nueva pestaña'),
-      'canvas.note': () => create('note', 'Nota sin título'),
+       'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
+       'session.close': (ctx) => ctx.session && closeSession(ctx.session.id),
+      ...(data.mode === 'host' ? {} : {
+        'canvas.terminal': () => create('terminal', 'zsh'),
+        'canvas.browser': () => create('browser', 'Nueva pestaña'),
+        'canvas.note': () => create('note', 'Nota sin título'),
+      }),
       'tool.select': () => setTool('select'),
       'tool.hand': () => setTool('hand'),
       'tool.comment': () => setTool('comment'),
@@ -335,12 +359,13 @@ export function Mesa() {
     data.ask(text, working, reply);
   };
 
-  const tell = (id: string, text: string) =>
-    patch(id, (session) => {
+  const tell = (id: string, text: string) => {
+      const session = liveRef.current.find(item => item.id === id);
+      if (!session) return;
       const [first] = pendingDecisions(session);
       const question = first?.type === 'question' ? first.questions[0] : undefined;
-      return first && question ? data.answerQuestion(session, first.id, { [question.question]: text }) : data.send(session, text);
-    });
+      act(first && question ? data.answerQuestion(id, first.id, { [question.question]: text }) : data.send(id, text));
+    };
 
   const send = (text: string) => (selected ? tell(selected.id, text) : ask(text));
 
@@ -349,7 +374,7 @@ export function Mesa() {
     const session = live.find((item) => item.id === alert?.sessionId);
     if (!alert || !session) return;
     const [first] = pendingDecisions(session);
-    if (first?.type === 'permission' && !first.danger) return patch(session.id, (current) => data.answerPermission(current, first.id, 'allow'));
+    if (first?.type === 'permission' && !first.danger) return act(data.answerPermission(session.id, first.id, 'allow'));
     if (data.reviews[session.id] && sessionState(session).action?.id === 'review') return flyToReview(session.id);
     goTo(session.id);
   };
@@ -375,6 +400,12 @@ export function Mesa() {
       })),
     [live, selectedId, voice.listening],
   );
+  // La identidad llega por RPC: enfocar solo después de que el nodo exista en el layout del Canvas.
+  useLayoutEffect(() => {
+    if (pendingSessionFocus && nodes.some(node => node.id === pendingSessionFocus) && canvas.current) {
+      canvas.current.flyToTask(pendingSessionFocus); setPendingSessionFocus(null);
+    }
+  }, [pendingSessionFocus, nodes]);
   const renderNode = useCallback(
     (id: string, detail: CanvasDetail, onscreen: boolean) => {
       const session = live.find((item) => item.id === id);
@@ -393,10 +424,10 @@ export function Mesa() {
               presence={presence[session.id]}
               onExited={() => removeSession(session.id)}
               models={session.provider === 'claude' ? data.claudeModels : undefined}
-              providers={['claude', 'codex', 'opencode']}
+              providers={data.mode === 'host' ? undefined : ['claude', 'codex', 'opencode']}
               onClick={() => setSelectedId(session.id)}
-              onPermission={(permissionId, decision) => patch(session.id, (current) => data.answerPermission(current, permissionId, decision))}
-              onQuestion={(questionId, answers) => patch(session.id, (current) => data.answerQuestion(current, questionId, answers))}
+              onPermission={(permissionId, decision) => act(data.answerPermission(session.id, permissionId, decision))}
+              onQuestion={(questionId, answers) => act(data.answerQuestion(session.id, questionId, answers))}
               onAction={(action) => {
                 if (action === 'allow' || action === 'deny') return patch(session.id, (current) => ({ ...current, terminal: current.terminal && { ...current.terminal, screen: 'working' } }));
                 if (action === 'review' && data.reviews[session.id]) return openReview(session.id);
@@ -404,10 +435,10 @@ export function Mesa() {
                 if (action === 'close') return patch(session.id, (current) => ({ ...current, chores: undefined }));
                 goTo(session.id);
               }}
-              onSend={(text) => patch(session.id, (current) => data.send(current, text))}
+              onSend={(text) => act(data.send(session.id, text))}
               onStop={() => stopSession(session.id)}
-              onConfigure={(change) => patch(session.id, (current) => data.configure(current, change))}
-              onQueueRemove={(queuedId) => patch(session.id, (current) => data.removeQueued(current, queuedId))}
+              onConfigure={(change) => act(data.configure(session.id, change))}
+              onQueueRemove={(queuedId) => act(data.removeQueued(session.id, queuedId))}
               onOpenChanges={data.reviews[session.id] ? (path) => openReview(session.id, path) : undefined}
               actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
             />
@@ -436,7 +467,7 @@ export function Mesa() {
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
   const items = [...data.mapItems, ...created];
-  const usage = [...(harness ? [harnessLine(harness)] : []), ...data.providers.map(providerLine)].join(' · ');
+  const usage = [...(harness ? [harnessLine(harness)] : []), ...(host ? [host.state === 'connected' ? 'Host conectado' : host.state === 'off' ? 'Host sin conexión' : 'Conectando al host…'] : []), ...data.providers.map(providerLine)].join(' · ');
 
   /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
   const saveSettings = (values: SettingsValues) => {
@@ -453,6 +484,7 @@ export function Mesa() {
           chrome="none"
           handleRef={canvas}
           onZoomChange={setZoom}
+          onTaskOpen={data.task ? setTaskId : undefined}
           workspace={{ ...data.workspace, tasks, name: project.name, branch: project.branch }}
           nodes={nodes}
           renderNode={renderNode}
@@ -460,12 +492,12 @@ export function Mesa() {
           occludeLeft={sessionRailOcclusion(railCollapsed)}
           defaultCamera={FOCUS}
           tool={tool}
-          emptyActions={<Button variant="ghost" icon="folder">Abrir otra carpeta</Button>}
+          emptyActions={<Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(data.openFolder())}>Abrir otra carpeta</Button>}
         />
         <div className={styles.rail}>
         <SessionRail
           className={styles.railInner}
-          projects={data.projects}
+           projects={projects}
           sessions={list}
           mapItems={items}
           providers={data.providers}
@@ -478,10 +510,10 @@ export function Mesa() {
         <VoiceAura variant="border" active={voice.listening && !selected} />
         <TopBar
           className={styles.top}
-          projects={data.projects}
+           projects={projects}
           activeProjectId={activeProjectId}
           onProjectChange={setActiveProjectId}
-          onOpenFolder={() => {}}
+           onOpenFolder={data.openFolder ? () => act(data.openFolder!()) : undefined}
           zoom={zoom}
           onViewAction={bindCanvasView(canvas)}
           spaces={projectSpaces}
@@ -563,6 +595,11 @@ export function Mesa() {
             setSettingsOpen(true);
           }}
         />
+        {taskId && tasks.find(task => task.id === taskId) ? <TaskInspector task={tasks.find(task => task.id === taskId)!} source={data} close={closeTask} review={setTaskReview} fail={fail} /> : null}
+        {taskReview ? <ReviewSheet review={taskReview} isOpen onClose={() => setTaskReview(undefined)} readOnly={{ tone: 'done', word: 'Evidencia del intento', reason: 'Consulta del parche verificado; esta vista no integra ni descarta cambios.' }} /> : null}
+        {(error || host?.state === 'off') ? <div className={styles.connection}>
+          <Notice tone="danger" urgent title="La operación no pudo completarse" onDismiss={error ? () => setError(undefined) : undefined}>{error || (host?.state === 'off' ? host.message : '')}</Notice>
+        </div> : null}
       </div>
     </CommandProvider>
   );

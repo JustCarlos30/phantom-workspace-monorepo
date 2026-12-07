@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog as AriaDialog, Modal, ModalOverlay } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { IconButton } from '../../components/IconButton/IconButton';
@@ -17,6 +17,8 @@ export interface TaskSheetProps {
    * al botón (la hoja va en un portal: si ningún ancestro del portal lo fija, manda el de `<html>`).
    */
   onExport?: (task: TaskRecord) => void;
+  /** Acciones reales del controlador aportadas por la app. */
+  actions?: ReactNode;
 }
 
 /** Cuánto dura el «Copiado» antes de volver al icono de copiar. */
@@ -75,7 +77,7 @@ function useDefaultExport() {
  *
  * @status alpha
  */
-export function TaskSheet({ task, isOpen, onClose, onOpenReview, onExport }: TaskSheetProps) {
+export function TaskSheet({ task, isOpen, onClose, onOpenReview, onExport, actions }: TaskSheetProps) {
   const titleId = `task-${shortId(task.id)}`;
   const exportHtml = useDefaultExport();
   return (
@@ -92,6 +94,7 @@ export function TaskSheet({ task, isOpen, onClose, onOpenReview, onExport }: Tas
           <header className={styles.bar}>
             <span className={styles.bartitle}>{task.kind === 'card' ? 'Ficha de la card' : 'Ficha de la tarea'}</span>
             <div className={styles.tools}>
+              {actions}
               <Button size="sm" variant="ghost" icon="download" onPress={(event) => (onExport ? onExport(task) : exportHtml(task, event.target))}>
                 Exportar HTML
               </Button>
@@ -118,4 +121,3 @@ export function TaskSheet({ task, isOpen, onClose, onOpenReview, onExport }: Tas
     </ModalOverlay>
   );
 }
-

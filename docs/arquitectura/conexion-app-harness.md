@@ -38,7 +38,7 @@ flowchart LR
 
 **Arranque y reconexión**
 
-1. Resuelve `PHANTOM_HOME` o XDG y lee `mcp-http.json` y el token. El repo viene de `PHANTOM_WORKSPACE` o de la raíz Git del arranque.
+1. El proyecto seleccionado en el host inicia la conexión. Resuelve `PHANTOM_HOME` o XDG y lee `mcp-http.json` y el token. El repo es la carpeta seleccionada; el arranque usa `PHANTOM_WORKSPACE` o la raíz Git del cwd.
 2. Inicializa MCP `2026-07-28` y toma un cursor antes de cargar nada.
 3. Pagina `tasks list`, 100 por página, sin el antiguo tope de 100 tareas totales. Lee cada documento completo con concurrencia máxima de seis.
 4. Reproduce los eventos desde aquel cursor y relee sus tareas. El cursor solo avanza después de leer y validar el lote.
@@ -66,7 +66,7 @@ flowchart LR
 - `tokensSpent: null` es consumo desconocido. Ausencia de `maxTokens` es sin tope declarado. Ninguno se convierte en cero ni produce una barra ficticia.
 - Un controlador perdido no cambia el estado durable de la tarea: se conserva `running` hasta `recover`. Se muestra el aviso y la atención del lienzo.
 - La reconexión requiere leer toda la colección del proyecto. El backend todavía pagina `list()` en memoria; este cambio no acredita latencias constantes con historiales grandes.
-- Sesiones, revisión, Phantom y ajustes todavía vienen de la demo. Cancelar, ampliar o recuperar desde la app sigue pendiente.
+- Los chats ya vienen del host y la ficha puede ejecutar tareas y leer su parche real. La conversación principal de Phantom, PTY, ajustes y las acciones de cancelar/ampliar/recuperar todavía no están conectadas. Ver [sesiones-host.md](sesiones-host.md).
 
 ## Cómo verificarlo
 

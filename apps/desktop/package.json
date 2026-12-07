@@ -6,23 +6,26 @@
   "main": "out/main/index.js",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "test:e2e": "npm run build && playwright test",
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "zod": "4.6.7",
     "phantom-harness": "0.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "esbuild": "0.28.2",
+    "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "@vanilla-extract/vite-plugin": "5.2.6",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.6.1",
     "electron-vite": "6.0.0",
+    "esbuild": "0.28.2",
     "phantom-ui": "0.0.0",
     "typescript": "7.0.2"
   }

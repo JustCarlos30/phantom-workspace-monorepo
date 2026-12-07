@@ -1,0 +1,35 @@
+export interface ProjectDocument {
+  id: string;
+  name: string;
+  path: string;
+  branch: string;
+}
+export type HostStatus = { state: 'connecting' } | { state: 'connected' } | { state: 'off'; message: string };
+export interface ChatDocument {
+  provider: 'claude' | 'codex' | 'opencode';
+  running: boolean;
+  model?: string | null;
+  mode?: 'ask' | 'auto' | 'full';
+  meta?: { model?: string; contextTokens?: number; contextWindow?: number };
+  messages: { id: string; role: 'user' | 'assistant'; status?: 'streaming' | 'done' | 'error' | 'stopped'; parts: Record<string, unknown>[] }[];
+  queue: { id: string; text: string }[];
+}
+export interface SessionDocument {
+  id: string;
+  title: string;
+  chat: ChatDocument;
+}
+export interface WorkspaceSnapshot {
+  revision: number;
+  status: HostStatus;
+  project: ProjectDocument | null;
+  sessions: SessionDocument[];
+}
+export type SessionCommand =
+  | { type: 'send'; text: string }
+  | { type: 'stop' }
+  | { type: 'close' }
+  | { type: 'configure'; change: { provider?: string; model?: string; permissionMode?: string; effort?: string } }
+  | { type: 'removeQueued'; id: string }
+  | { type: 'permission'; requestId: string; decision: string }
+  | { type: 'question'; requestId: string; answers: Record<string, string> | null };

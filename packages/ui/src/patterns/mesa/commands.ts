@@ -101,6 +101,7 @@ export const COMMANDS = {
 
   'session.open': { label: 'Abrir', icon: 'external', surfaces: ['row-menu'], when: hasSession },
   'session.stop': { label: 'Detener', icon: 'stop', surfaces: ['row-menu'], when: running, autonomy: 'ask', tool: 'session.stop' },
+  'session.close': { label: 'Cerrar sesión', icon: 'x', surfaces: ['row-menu'], tone: 'danger', when: hasSession, autonomy: 'ask', tool: 'node.remove' },
   'session.resume': {
     label: 'Reanudar',
     icon: 'play',

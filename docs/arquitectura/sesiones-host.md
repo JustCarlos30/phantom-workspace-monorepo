@@ -1,0 +1,60 @@
+---
+sources: [apps/desktop/src/main/host-rpc.ts, apps/desktop/src/main/workspace.ts, apps/desktop/src/main/index.ts, apps/desktop/src/main/task-record.ts, apps/desktop/src/main/task-review.ts, apps/desktop/src/shared/workspace.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/renderer/data/workspace.ts, apps/desktop/src/renderer/data/source.ts, apps/desktop/src/renderer/mesa/Mesa.tsx, apps/desktop/src/renderer/mesa/TaskInspector.tsx, packages/ui/src/patterns/mesa/commands.ts]
+---
+# Sesiones del host y recorrido real de la mesa
+
+## Qué es
+
+La app nueva conecta el proyecto y las conversaciones del host actual por su socket local, conforme al ADR 0009. Las tareas siguen llegando del harness por MCP HTTP. Esta primera vertical permite abrir un proyecto Git, crear una conversación Claude, enviar un pedido, ejecutar una tarea registrada y leer su evidencia y parche desde Electron.
+
+## Diagrama
+
+```mermaid
+flowchart LR
+  Mesa[Mesa y TaskInspector] -- "órdenes async / fotos con revisión" --> P[preload]
+  P -- "IPC validado" --> W[WorkspaceController]
+  W -- "RPC JSON por host.sock" --> Host[host actual]
+  Host -- "chat y control de procesos" --> Agent[CLI del agente]
+  W -- "proyecto seleccionado" --> H[connectHarness]
+  H -- "MCP HTTP: tareas y replay" --> Harness[harness]
+  P -- "ficha / revisión" --> Evidence[proyección y lector acotado]
+  Evidence -- "recibo del run" --> Files[parche en artifacts]
+```
+
+## Piezas
+
+| Pieza | Archivo | Qué hace |
+| --- | --- | --- |
+| Transporte al host | `main/host-rpc.ts` | Correlaciona peticiones, limita mensajes y tiempos, reintenta conexiones y rechaza operaciones de resultado ambiguo sin repetirlas. |
+| Proyecto y sesiones | `main/workspace.ts` | Valida respuestas del host, abre la raíz Git, crea sesiones canónicas y traduce órdenes al RPC público del host. |
+| IPC | `main/index.ts`, `preload/index.ts` | Solo acepta frames propios. Expone operaciones concretas, no un `invoke` genérico, comandos de shell ni lectura arbitraria de archivos. |
+| Documentos | `shared/workspace.ts` | Foto con revisión, proyecto, estado del host y conversaciones. No contiene credenciales del host. |
+| Adaptador | `renderer/data/workspace.ts` | Convierte chat a Session, informa desconexiones y descarta fotos antiguas. Los estados desconocidos no se convierten en permisos pendientes. |
+| Ficha | `main/task-record.ts`, `mesa/TaskInspector.tsx` | Proyección validada de la tarea del cache MCP; muestra checks, consumo y resultado reales. |
+| Revisión | `main/task-review.ts` | Lee únicamente el parche del run dentro de artifacts y convierte el diff a líneas de ReviewSheet de solo lectura. |
+| Cierre accesible | `patterns/mesa/commands.ts` | `session.close` vive también en el menú de la fila, independientemente del zoom del lienzo. |
+
+## Flujos
+
+1. El main conecta el socket y abre `PHANTOM_WORKSPACE` o la raíz Git del arranque. El host devuelve la identidad del proyecto; la rama se consulta a Git.
+2. Al seleccionar otra carpeta, una época invalida lecturas anteriores y cambia la conexión MCP. Una conexión antigua no puede publicar tareas sobre el proyecto nuevo.
+3. `createSession` pide `node.create` al host y conserva su UUID real. Enviar, detener, configurar y contestar preguntas/permisos son promesas de RPC; los cambios de conversación llegan por fotos del host, no por mensajes inventados en React.
+4. Los eventos `chat.update`, `state.changed` y `tool.status` agrupan la relectura. El host puede enviar deltas de conversación; esta primera versión relee `chat.get` y aplica fotos completas ordenadas.
+5. La tarea registrada por el agente aparece por el feed del harness. «Ver tarea» abre la ficha; «Ejecutar tarea» envía `phantom.control` al host, que conserva política, presupuesto y ownership del controlador.
+6. `completed` viene del registro del harness. La ficha no lo deduce del fin del chat ni del proceso. «Ver los cambios» lee el parche guardado en el recibo y no incorpora ni descarta archivos.
+7. Cerrar una sesión llama a `node.remove`; el host detiene su turno y conserva la autoridad sobre sus procesos. Cerrar Electron solo cierra sus conexiones: no apaga el daemon compartido.
+
+## Límites y trampas
+
+- Se requiere un proyecto Git con commit inicial. El host es una contraparte externa existente, no se carga su implementación dentro de Electron.
+- Socket: `PHANTOM_HOST_SOCKET`; por defecto `<PHANTOM_WORKSPACE_HOME o XDG_STATE_HOME/phantom-workspace>/host.sock`. Si el host no está, se informa el error; el cliente no crea un daemon detached.
+- Harness: `PHANTOM_HOME`/XDG como antes. `PHANTOM_DESKTOP_DATA` permite separar el perfil de Electron.
+- El host usa `streaming` como estado de respuesta, mientras las tareas del harness usan `running`. El esfuerzo de la UI se envía al host como `reasoning`.
+- Esta vertical conecta chats y tareas directas. PTY/xterm, ficha completa de cards con entregas hijas, integración de ramas, contexto, ajustes y la conversación principal de Phantom siguen pendientes. Los controles de creación demo no se ofrecen en el modo real y los ajustes/contexto informan que no están conectados.
+- La revisión es histórica y de texto: hasta 512 KiB, sin symlinks ni salida del directorio del run. No vuelve a ejecutar los checks ni afirma que el workspace actual siga idéntico al snapshot. La cabecera identifica la rama del proyecto abierto, no una rama hija deducida.
+- Las conversaciones del proyecto se releen completas y de forma secuencial. El recorrido está acreditado funcionalmente; todavía no es un presupuesto de rendimiento con cientos de sesiones.
+
+## Cómo verificarlo
+
+- `npm run verify`: contratos de IPC, RPC con socket real, estados, proyección, parser de diff y lectura acotada.
+- `PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm run test:e2e`: recorrido real en Electron, con host y MCP aislados. Ver [pruebas-electron.md](pruebas-electron.md).

@@ -6,3 +6,5 @@ storybook-static/
 .env
 .env.*
 out/
+test-results/
+playwright-report/

@@ -47,14 +47,14 @@ export function createTaskReplica() {
   };
 }
 
-export function createHarnessSource(bridge: NonNullable<Window['phantom']>['harness']): MesaSource {
+export function createHarnessSource(bridge: NonNullable<Window['phantom']>['harness'], options: { demoEvents?: boolean } = {}): MesaSource {
   const demo = createDemoSource();
   return {
     ...demo,
     workspace: { ...demo.workspace, tasks: [] },
     harness: { state: 'connecting' },
     connect(sink) {
-      const leaveDemo = demo.connect(sink), replica = createTaskReplica();
+      const leaveDemo = options.demoEvents === false ? () => {} : demo.connect(sink), replica = createTaskReplica();
       const pending: HarnessUpdate[] = [];
       let live = true, ready = false;
       const publish = () => {

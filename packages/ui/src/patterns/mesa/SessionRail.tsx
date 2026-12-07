@@ -34,7 +34,7 @@ import * as styles from './SessionRail.css';
 export type RailBlock = 'attention' | 'working' | 'rest' | 'map';
 
 /** Lo que se puede hacer con una sesión desde su fila: los comandos `session.*` del registro, sin prefijo. */
-export type SessionAction = 'open' | 'stop' | 'resume' | 'rename' | 'archive';
+export type SessionAction = 'open' | 'stop' | 'close' | 'resume' | 'rename' | 'archive';
 
 export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onSelect'> {
   projects: SidebarProject[];

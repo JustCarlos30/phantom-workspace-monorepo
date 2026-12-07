@@ -14,12 +14,12 @@ export function harnessData(env = process.env): string {
   return env['PHANTOM_HOME'] || join(env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state'), 'phantom');
 }
 
-async function location(signal: AbortSignal) {
+async function location(signal: AbortSignal, workspace?: string) {
   const data = harnessData();
   const discovery = JSON.parse(await readFile(join(data, 'mcp-http.json'), 'utf8')) as { url?: string };
   const token = (await readFile(join(data, 'mcp-http.token'), 'utf8')).trim();
   if (!discovery.url) throw new Error('mcp-http.json sin url');
-  const { stdout } = await run('git', ['rev-parse', '--show-toplevel'], { cwd: process.env['PHANTOM_WORKSPACE'] || process.cwd(), signal, timeout: 5000 });
+  const { stdout } = await run('git', ['rev-parse', '--show-toplevel'], { cwd: workspace || process.env['PHANTOM_WORKSPACE'] || process.cwd(), signal, timeout: 5000 });
   return { url: discovery.url, token, workspace: stdout.trim() };
 }
 
@@ -29,6 +29,7 @@ export interface HarnessListener {
   tasks(tasks: HarnessTaskDocument[]): void;
 }
 interface ConnectionOptions {
+  workspace?: string;
   locate?: typeof location;
   fetch?: typeof fetch;
   retryMs?: number;
@@ -46,7 +47,7 @@ export function connectHarness(listener: HarnessListener, options: ConnectionOpt
       let session: McpSession | undefined;
       try {
         notify(() => listener.status({ state: 'connecting' }));
-        const { url, token, workspace } = await (options.locate ?? location)(signal);
+        const { url, token, workspace } = await (options.locate ?? location)(signal, options.workspace);
         signal.throwIfAborted();
         session = new McpSession(url, token, AbortSignal.any([signal, attempt.signal]), options.requestTimeoutMs, options.fetch);
         const { version } = await session.open();

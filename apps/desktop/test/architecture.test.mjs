@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { judgePolicy, judgeRequiredFiles } from '../../../packages/harness/src/policy.mjs';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 async function graph(entries) {
-  return (await build({ absWorkingDir: root, entryPoints: entries, outdir: 'unused-architecture-output', write: false, bundle: true, platform: 'node', format: 'esm', metafile: true })).metafile.inputs;
+  return (await build({ absWorkingDir: root, entryPoints: entries, outdir: 'unused-architecture-output', write: false, bundle: true, platform: 'node', format: 'esm', metafile: true, external: ['electron'] })).metafile.inputs;
 }
 
 test('los módulos extraídos conservan la protección de juez del proyecto', async () => {
@@ -14,7 +14,7 @@ test('los módulos extraídos conservan la protección de juez del proyecto', as
 });
 
 test('el main de Electron solo puede importar el contrato puro del harness', async () => {
-  const inputs = await graph(['apps/desktop/src/main/harness.ts', 'apps/desktop/src/shared/harness.ts']);
+  const inputs = await graph(['apps/desktop/src/main/index.ts', 'apps/desktop/src/shared/harness.ts']);
   const harness = Object.keys(inputs).filter(file => file.startsWith('packages/harness/'));
   assert.deepEqual(harness.sort(), ['packages/harness/src/task-protocol.mjs', 'packages/harness/src/task-vocabulary.mjs']);
   for (const file of harness) assert.ok(inputs[file].imports.every(item => !item.path.startsWith('node:')), 'el contrato no debe hacer I/O ni abrir bases/procesos');
