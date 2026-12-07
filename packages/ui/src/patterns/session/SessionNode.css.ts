@@ -410,6 +410,15 @@ globalStyle(`${markdown} pre`, {
 
 globalStyle(`${markdown} pre code`, { padding: '0', background: 'none' });
 
+globalStyle(`${markdown} [data-table]`, { overflowX: 'auto' });
+globalStyle(`${markdown} table`, { borderCollapse: 'collapse', width: '100%' });
+globalStyle(`${markdown} th, ${markdown} td`, {
+  padding: `${vars.space4} ${vars.space8}`,
+  borderBottom: `${vars.line} solid ${vars.borderStrong}`,
+  textAlign: 'left',
+});
+globalStyle(`${markdown} th`, { font: vars.typeHeadline, color: vars.ink2 });
+
 globalStyle(`${markdown} a`, {
   color: vars.link,
   textDecorationThickness: vars.line,

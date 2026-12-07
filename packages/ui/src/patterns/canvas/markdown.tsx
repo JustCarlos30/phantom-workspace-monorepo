@@ -39,7 +39,17 @@ type Block =
   | { type: 'paragraph'; text: string }
   | { type: 'list'; ordered: boolean; items: { text: string; task?: boolean; done?: boolean }[] }
   | { type: 'quote'; text: string }
-  | { type: 'code'; text: string };
+  | { type: 'code'; text: string }
+  | { type: 'table'; head: string[]; rows: string[][] };
+
+const cells = (line: string) =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+const isRule = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line);
 
 export function parseMarkdown(source: string): Block[] {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
@@ -57,6 +67,14 @@ export function parseMarkdown(source: string): Block[] {
       while (index < lines.length && !(lines[index] ?? '').startsWith('```')) body.push(lines[index++] ?? '');
       index += 1;
       blocks.push({ type: 'code', text: body.join('\n') });
+      continue;
+    }
+    if (line.includes('|') && isRule(lines[index + 1] ?? '')) {
+      const head = cells(line);
+      const rows: string[][] = [];
+      index += 2;
+      while (index < lines.length && (lines[index] ?? '').includes('|') && (lines[index] ?? '').trim()) rows.push(cells(lines[index++] ?? ''));
+      blocks.push({ type: 'table', head, rows });
       continue;
     }
     const heading = /^(#{1,3})\s+(.*)$/.exec(line);
@@ -108,6 +126,29 @@ export function Markdown({ source, limit, className }: { source: string; limit?:
             return <blockquote key={key}>{inline(block.text, key)}</blockquote>;
           case 'code':
             return <pre key={key}>{block.text}</pre>;
+          case 'table':
+            return (
+              <div key={key} data-table="">
+                <table>
+                  <thead>
+                    <tr>
+                      {block.head.map((cell, j) => (
+                        <th key={`${key}-h${j}`}>{inline(cell, `${key}-h${j}`)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, r) => (
+                      <tr key={`${key}-r${r}`}>
+                        {row.map((cell, j) => (
+                          <td key={`${key}-r${r}c${j}`}>{inline(cell, `${key}-r${r}c${j}`)}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
           case 'list': {
             const Tag = block.ordered ? 'ol' : 'ul';
             return (
