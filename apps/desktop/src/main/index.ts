@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
 import { connectHarness } from './harness';
+import { watchLimits } from './limits';
+import type { HarnessProviders } from '../shared/harness';
 import { createHarnessState, type HarnessUpdate } from '../shared/harness';
 import { WorkspaceController, sessionCommandSchema } from './workspace';
 import { taskReview } from './task-review';
@@ -52,6 +54,10 @@ const ownSender = (event: IpcMainInvokeEvent) => {
 ipcMain.handle('harness:snapshot', (event) =>
   ownSender(event) ? harnessState.snapshot() : null,
 );
+// Uso de proveedores: lo último que leyó el main; `null` mientras no hay dato.
+let providersNow: HarnessProviders | null = null;
+ipcMain.handle('limits:snapshot', (event) => (ownSender(event) ? providersNow : null));
+let limitsWatch: ReturnType<typeof watchLimits> | undefined;
 let workspace: WorkspaceController;
 let connection: ReturnType<typeof connectHarness> | undefined;
 let connectionEpoch = 0;
@@ -166,6 +172,15 @@ app.whenReady().then(() => {
     await previous?.stop();
     if (epoch !== connectionEpoch) return;
     broadcast(harnessState.update({ tasks: [], replace: true, status: { state: 'connecting' } }));
+    await limitsWatch?.stop(); providersNow = null;
+    if (epoch !== connectionEpoch) return;
+    limitsWatch = watchLimits({
+      providers: providers => {
+        if (epoch !== connectionEpoch) return;
+        providersNow = providers;
+        for (const win of windows) if (!win.isDestroyed()) win.webContents.send('limits:update', providers);
+      },
+    }, { workspace: project.path });
     connection = connectHarness({
       status: status => { if (epoch === connectionEpoch) harnessListener.status(status); },
       replace: (tasks, status) => { if (epoch === connectionEpoch) harnessListener.replace(tasks, status); },
@@ -175,7 +190,7 @@ app.whenReady().then(() => {
   void workspace.open(process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
     broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
   });
-  app.on('before-quit', () => { workspace.close(); void connection?.stop(); });
+  app.on('before-quit', () => { workspace.close(); void connection?.stop(); void limitsWatch?.stop(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

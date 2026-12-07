@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { HarnessUpdate } from '../shared/harness';
+import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
@@ -30,6 +30,11 @@ const phantom = {
     snapshot: () => ipcRenderer.invoke('harness:snapshot') as Promise<HarnessUpdate | null>,
     /** Lote atómico con revisión; replace retira lo que ya no está en la foto. */
     onUpdate: (listener: (update: HarnessUpdate) => void) => on('harness:update', listener),
+  },
+  limits: {
+    /** Uso de proveedores que el main leyó del harness; null si no hay dato. */
+    snapshot: () => ipcRenderer.invoke('limits:snapshot') as Promise<HarnessProviders | null>,
+    onUpdate: (listener: (providers: HarnessProviders | null) => void) => on('limits:update', listener),
   },
   workspace: {
     snapshot: () => ipcRenderer.invoke('workspace:snapshot') as Promise<WorkspaceSnapshot>,

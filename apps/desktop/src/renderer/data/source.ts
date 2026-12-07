@@ -48,6 +48,8 @@ export interface MesaSink {
   tasks(tasks: CanvasTask[]): void;
   /** Cambió la conexión con el harness. */
   harness(status: HarnessStatus): void;
+  /** Cambió el uso de proveedores (`null`: sin dato). Solo en modo host. */
+  providers?(providers: Provider[] | null): void;
   workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus): void;
 }
 

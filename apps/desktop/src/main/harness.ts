@@ -14,7 +14,7 @@ export function harnessData(env = process.env): string {
   return env['PHANTOM_HOME'] || join(env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state'), 'phantom');
 }
 
-async function location(signal: AbortSignal, workspace?: string) {
+export async function location(signal: AbortSignal, workspace?: string) {
   const data = harnessData();
   const discovery = JSON.parse(await readFile(join(data, 'mcp-http.json'), 'utf8')) as { url?: string };
   const token = (await readFile(join(data, 'mcp-http.token'), 'utf8')).trim();

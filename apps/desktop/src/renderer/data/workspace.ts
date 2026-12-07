@@ -63,11 +63,13 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
           sink.workspace?.(state.project, sessions, state.status);
         } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }); }
       };
+      const offLimits = bridge.limits.onUpdate(providers => { if (live) sink.providers?.(providers); });
+      void bridge.limits.snapshot().then(providers => { if (live && providers) sink.providers?.(providers); }).catch(() => { if (live) sink.providers?.(null); });
       const off = bridge.workspace.onUpdate(accept);
       void bridge.workspace.snapshot().then(accept).catch(error => {
         if (live) sink.workspace?.(null, [], { state: 'off', message: error instanceof Error ? error.message : String(error) });
       });
-      return () => { live = false; off(); leaveHarness(); };
+      return () => { live = false; off(); offLimits(); leaveHarness(); };
     },
     createSession: async title => toSession(await bridge.workspace.createSession(title)),
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),

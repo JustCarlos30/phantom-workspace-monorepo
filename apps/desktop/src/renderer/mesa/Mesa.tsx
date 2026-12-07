@@ -109,6 +109,8 @@ export function Mesa() {
   const [projects, setProjects] = useState(data.projects);
   const [activeProjectId, setActiveProjectId] = useState(data.projects[0]?.id ?? '');
   const [host, setHost] = useState<HostStatus>();
+  /* Uso de proveedores: en el host lo da el harness (puede no haber dato); la demo trae el suyo. */
+  const [providers, setProviders] = useState(data.providers);
   const [error, setError] = useState<string>();
   const fail = useCallback((error: unknown) => setError(error instanceof Error ? error.message : String(error)), []);
   const act = useCallback((work: Promise<unknown>) => { void work.catch(fail); }, [fail]);
@@ -185,6 +187,7 @@ export function Mesa() {
       },
       tasks: setTasks,
       harness: setHarness,
+      providers: next => setProviders(next ?? []),
       workspace: (project, sessions, status) => {
         setHost(status); setLive(sessions);
         setProjects(project ? [{ id: project.id, name: project.name, branch: project.branch, ambient: 'blue' }] : []);
@@ -479,7 +482,7 @@ export function Mesa() {
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
   const items = [...data.mapItems, ...created];
-  const usage = [...(harness ? [harnessLine(harness)] : []), ...data.providers.map(providerLine)].join(' · ');
+  const usage = [...(harness ? [harnessLine(harness)] : []), ...providers.map(providerLine)].join(' · ');
 
   /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
   const saveSettings = (values: SettingsValues) => {
@@ -512,7 +515,7 @@ export function Mesa() {
            projects={projects}
           sessions={list}
           mapItems={items}
-          providers={data.providers}
+          providers={providers}
           host={data.mode === 'host' ? host : undefined}
           onNewSession={() => newSession()}
           collapsed={railCollapsed}

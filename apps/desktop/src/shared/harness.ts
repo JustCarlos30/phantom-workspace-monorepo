@@ -1,6 +1,10 @@
+import type { Provider } from '@ds/patterns/mesa';
 import type { HarnessTaskDocument } from 'phantom-harness/task-protocol';
 
 export type { HarnessTaskDocument };
+
+/** Uso de proveedores (Codex: porcentaje de su ventana; Claude: avisos de límite observados). Sin dato, el campo falta. */
+export type HarnessProviders = Provider[];
 export type HarnessStatus =
   | { state: 'connecting' }
   | { state: 'connected'; version: string; workspace: string }

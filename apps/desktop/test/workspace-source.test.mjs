@@ -7,7 +7,9 @@ const session = { id: 's', title: 'Real', chat: { provider: 'claude', running: f
 test('las órdenes esperan al host y no fabrican mensajes, ids ni sesiones', async () => {
   let receive, resolveSnapshot, finish;
   const calls = [], observed = [];
+  let pushLimits;
   const source = createWorkspaceSource({
+    limits: { onUpdate: fn => { pushLimits = fn; return () => {}; }, snapshot: async () => [{ id: 'codex', label: 'Codex', connected: true, usedPercent: 42 }] },
     harness: { onUpdate: () => () => {}, snapshot: async () => ({ protocol: 1, revision: 0, status: { state: 'connecting' }, tasks: [], replace: true }) },
     workspace: {
       onUpdate: fn => { receive = fn; return () => {}; }, snapshot: () => new Promise(resolve => { resolveSnapshot = resolve; }),
@@ -15,7 +17,8 @@ test('las órdenes esperan al host y no fabrican mensajes, ids ni sesiones', asy
       command: (id, command) => { calls.push({ id, command }); return new Promise(resolve => { finish = resolve; }); },
     },
   });
-  const off = source.connect({ tasks() {}, harness() {}, patchSession: () => assert.fail('cambio de sesión simulado'), workspace: (project, sessions, status) => observed.push({ project, sessions, status }) });
+  const providers = [];
+  const off = source.connect({ tasks() {}, harness() {}, providers: value => providers.push(value), patchSession: () => assert.fail('cambio de sesión simulado'), workspace: (project, sessions, status) => observed.push({ project, sessions, status }) });
   const state = (revision, title) => ({ revision, status: { state: 'connected' }, project: { id: 'p', path: '/p', name: 'p', branch: 'main' }, sessions: [{ ...session, title }] });
   receive(state(2, 'Nueva'));
   resolveSnapshot(state(1, 'Vieja')); await Promise.resolve();
@@ -26,6 +29,9 @@ test('las órdenes esperan al host y no fabrican mensajes, ids ni sesiones', asy
   finish(); await pending;
   assert.equal((await source.createSession('Nombre')).id, 's');
   assert.deepEqual(source.sessions, []); assert.deepEqual(source.projects, []); assert.equal(source.mode, 'host');
+  await Promise.resolve(); await Promise.resolve();
+  pushLimits(null);
+  assert.deepEqual(providers, [[{ id: 'codex', label: 'Codex', connected: true, usedPercent: 42 }], null]);
   off(); receive(state(3, 'Tarde')); assert.equal(observed.length, 1);
 });
 
