@@ -16,6 +16,7 @@ import { memoryMcpTools, memoryToolNames, dispatchMemory } from './memory-mcp.mj
 import { EventsMcp } from './events-mcp.mjs';
 import { TaskActivityFeed } from './task-events.mjs';
 import { nodeBinary } from './node-binary.mjs';
+import { TASK_READ_VERSION, taskDocumentSchema } from './task-protocol.mjs';
 
 const workspace = { type: 'string', description: 'Raíz Git absoluta. Puede omitirse solo si esta instalación está vinculada a un proyecto.' };
 const ref = { type: 'object', properties: { scope: { type: 'string' }, id: { type: 'string' }, version: { type: 'string' }, sha256: { type: 'string' } }, required: ['scope', 'id', 'version', 'sha256'], additionalProperties: false };
@@ -195,7 +196,7 @@ export class Toolkit {
       const run = task.latestRun ? this.store.run(task.latestRun) : null;
       // full: el mismo documento que `phantom show` (tarea y run completos: evidencia, juez, tokens, causa, espera)
       // para una app que pinta la ficha; summary sigue siendo la vista acotada para el contexto de un agente.
-      if (args.detail === 'full') return { ...task, project: this.store.resolveProject(task), run, controller: controllerOf(run) };
+      if (args.detail === 'full') return taskDocumentSchema.parse({ ...task, readVersion: TASK_READ_VERSION, project: this.store.resolveProject(task), run, controller: controllerOf(run) });
       return { ...summary(task), contract: task.contract, admission: task.admission ?? null, skillContext: task.skillContext ?? null,
         run: run ? { id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt, reason: run.reason,
           turns: run.turns, tools: run.tools, result: run.result, skills: run.skills ?? null,

@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { relativeFile, contract } from './contract.mjs';
+import { relativeFile } from './path-rules.mjs';
+import { contract } from './contract-schema.mjs';
 
 const missing = error => error.code === 'ENOENT' || error.code === 'ENOTDIR';
 

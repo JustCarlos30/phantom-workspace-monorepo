@@ -303,6 +303,22 @@ hayan cambiado durante la operación. Un bloqueo en `installations.lock`
 identifica una instalación sin resolver: revisa el proceso indicado y sus
 cambios antes de retirar manualmente un lock huérfano.
 
+### Arranque gestionado de OpenCode
+
+El paquete fija `@opencode-ai/plugin` 1.19.0 y prepara un perfil efímero con un
+enlace a esa dependencia instalada. `XDG_CONFIG_HOME` y `OPENCODE_CONFIG_DIR`
+apuntan al mismo perfil aislado; el plugin de Phantom confirma su carga antes
+de crear la sesión. Así el arranque no espera una instalación npm por intento.
+Las credenciales habituales de proveedores siguen disponibles; la configuración
+del cliente no se incorpora al ejecutor. La prueba de empaquetado también hace
+una edición verificada desde el `.tgz` instalado con el registro npm inaccesible.
+
+El descubrimiento MCP moderno (`server/discover`) devuelve `supportedVersions`,
+`ttlMs: 0`, `cacheScope: private` y la identidad en
+`_meta["io.modelcontextprotocol/serverInfo"]`. No incluye `protocolVersion`, que
+pertenece al resultado del handshake `initialize`. Esta separación permite la
+conexión de Codex 0.174 y conserva los clientes con handshake 2025.
+
 ## Pruebas de mantenimiento
 
 Desde `packages/harness` (o con `-w phantom-harness` desde la raíz):

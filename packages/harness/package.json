@@ -1,19 +1,40 @@
 {
   "name": "phantom-harness",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "type": "module",
   "description": "Toolkit Phantom para Claude Code, Codex y OpenCode; ejecución directa y coordinación aislada sobre OpenCode",
-  "bin": { "phantom": "bin/phantom.mjs" },
+  "bin": {
+    "phantom": "bin/phantom.mjs"
+  },
   "exports": {
+    "./task-protocol": "./src/task-protocol.mjs",
+    "./task-vocabulary": "./src/task-vocabulary.mjs",
     "./permission-policy": "./src/permission-policy.mjs",
     "./package.json": "./package.json"
   },
-  "files": ["bin/phantom.mjs", "src/**/*.mjs", "integrations/**/*.mjs", "toolkit/", "examples/", "scripts/demo.mjs", "scripts/demo-skills.mjs", "scripts/demo-coordination.mjs", "scripts/deploy-conventions.mjs", "README.md", "SKILLS.md", "CONVENTIONS.md", "INSTALL.md", "COORDINATION.md", "RECOVERY.md"],
+  "files": [
+    "bin/phantom.mjs",
+    "src/**/*.mjs",
+    "integrations/**/*.mjs",
+    "toolkit/",
+    "examples/",
+    "scripts/demo.mjs",
+    "scripts/demo-skills.mjs",
+    "scripts/demo-coordination.mjs",
+    "scripts/deploy-conventions.mjs",
+    "README.md",
+    "SKILLS.md",
+    "CONVENTIONS.md",
+    "INSTALL.md",
+    "COORDINATION.md",
+    "RECOVERY.md"
+  ],
   "engines": {
     "node": ">=24.0.0"
   },
   "dependencies": {
+    "@opencode-ai/plugin": "1.19.0",
     "jsonc-parser": "3.3.1",
     "smol-toml": "1.9.1",
     "zod": "4.6.7"

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { startGate } from './gate.mjs';
-import { connect, resultText } from './runtime.mjs';
+import { connect, resultText } from './engine-connection.mjs';
 import { modelRef, spentTokens, usage } from './opencode.mjs';
 import { claudeModel, runClaudeCode } from './claude-code.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';

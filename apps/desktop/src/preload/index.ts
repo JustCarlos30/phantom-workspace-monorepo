@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { HarnessStatus, HarnessTaskDocument } from '../main/harness';
+import type { HarnessUpdate } from '../shared/harness';
 
-export type { HarnessStatus, HarnessTaskDocument };
+export type { HarnessStatus, HarnessTaskDocument, HarnessUpdate } from '../shared/harness';
 
 /** Suscribe a un canal del main y devuelve la baja. */
 const on = <T>(channel: string, listener: (value: T) => void) => {
@@ -24,10 +24,9 @@ const phantom = {
   },
   harness: {
     /** Lo que el main sabe ahora: estado de la conexión y tareas leídas. */
-    snapshot: () => ipcRenderer.invoke('harness:snapshot') as Promise<{ status: HarnessStatus; tasks: HarnessTaskDocument[] } | null>,
-    onStatus: (listener: (status: HarnessStatus) => void) => on('harness:status', listener),
-    /** Una tarea nueva o cambiada, con su documento completo (`tasks show detail:full`). */
-    onTask: (listener: (task: HarnessTaskDocument) => void) => on('harness:task', listener),
+    snapshot: () => ipcRenderer.invoke('harness:snapshot') as Promise<HarnessUpdate | null>,
+    /** Lote atómico con revisión; replace retira lo que ya no está en la foto. */
+    onUpdate: (listener: (update: HarnessUpdate) => void) => on('harness:update', listener),
   },
 };
 

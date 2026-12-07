@@ -2,11 +2,13 @@ import { prepareGit, commitGit } from './git-integration.mjs';
 import { mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { writeFileSync, renameSync } from 'node:fs';
 import path from 'node:path';
-import { startOpenCode, modelRef, usage, spentTokens, assertModelAvailable } from './opencode.mjs';
-import { claudeModel, startClaudeCode } from './claude-code.mjs';
+import { modelRef, usage, spentTokens } from './opencode.mjs';
+import { claudeModel } from './claude-code.mjs';
+import { prepareEngine, attachSession, connect, resultText } from './engine-connection.mjs';
+export { connect, resultText } from './engine-connection.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from './gate.mjs';
-import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges } from './workspace.mjs';
+import { workspaceRoot, projectIdentity, snapshot, context, changes, diff, boundedPath, assertNoLinkChanges, hash } from './workspace.mjs';
 import { check, checkCacheKey, checkFailureReason, checkTiming, createCheckCache, dependencyFingerprint, evaluateCheckBaseline, evaluateCheckGrowth, measuredCheck, verifyCheck } from './checks.mjs';
 import { captureFiles, createWorktree, removeWorktree } from './worktrees.mjs';
 import { baselineProblem } from './preflight.mjs';
@@ -17,6 +19,8 @@ import { responsePolicy, economyPolicy, encodeContext, declaredExecution } from 
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
 import { judgePolicy, judgeRequiredFiles, engineDenial } from './policy.mjs';
+import { assertQuotaDataOutside, createQuotaController, executionRoute } from './quota-controller.mjs';
+import { classifyBlocker } from './run-blockers.mjs';
 
 export function promptFor(spec, profile, { responseMode = 'brief', contextFormat = 'compact' } = {}) {
   return `Eres el ejecutor de Phantom. Trabaja exclusivamente dentro del mandato adjunto.
@@ -36,24 +40,6 @@ ${profile.sources?.some(s => s.kind === 'scope_file') || profile.scopeSkipped?.l
 
 CONTRATO\n${encodeContext(spec, contextFormat)}
 CONTEXTO INICIAL (fuentes y hashes)\n${encodeContext(profile, contextFormat)}`;
-}
-
-export function resultText(response) {
-  if (response.info?.error) {
-    const error = response.info.error, data = error.data ?? {};
-    const permanent = ['ProviderAuthError', 'ModelNotFoundError', 'ProviderModelNotFoundError'].includes(error.name) ||
-      [401, 403, 404].includes(data.statusCode) || /unsupported_model|model_not_found|insufficient_quota/.test(JSON.stringify(data)) ||
-      error.name === 'APIError' && data.isRetryable !== true && [400, 401, 403, 404, 422].includes(data.statusCode) ||
-      data.isRetryable === false && /model.*(?:not supported|unsupported|not available|not found|does not exist)|unsupported.*model/i.test(`${data.message ?? ''} ${data.responseBody ?? ''}`);
-    const failure = new Error(permanent
-      ? `model_request_permanent: revisa cuenta, credenciales, acceso al modelo y parámetros; sin fallback ni reintento automático; no se intentará reparar código: ${JSON.stringify(error)}`
-      : `El motor reportó un error: ${JSON.stringify(error)}`);
-    if (permanent) failure.code = 'provider_permanent';
-    throw failure;
-  }
-  const text = (response.parts ?? []).filter(p => p.type === 'text' && !p.ignored).map(p => p.text).join('\n').trim();
-  if (!text) throw new Error('La sesión terminó sin una respuesta final utilizable');
-  return text;
 }
 
 export function repairPrompt(results, round, maxRepairs) {
@@ -78,45 +64,45 @@ export function judgeRepairPrompt(verdicts, round, maxRepairs) {
   return `El judge no acreditó todos los ítems. Repara únicamente dentro del contrato vigente. Intento de reparación ${round}/${maxRepairs}.\n${JSON.stringify({ judge: failed }).slice(0, 16000)}`;
 }
 
-async function prepareEngine(options) {
-  if (claudeModel(options.model) !== null) {
-    const engine = await startClaudeCode({ root: options.root, gate: options.gate, lane: options.lane, model: claudeModel(options.model),
-      binary: options.binary, env: options.env, signal: options.signal, tracker: options.tracker });
-    try { const health = await engine.request('GET', '/global/health'); return { engine, health }; }
-    catch (error) { await engine.stop(); throw error; }
-  }
-  const engine = await startOpenCode(options);
-  try {
-    const timeout = AbortSignal.timeout(30000), startup = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-    const health = await engine.request('GET', '/global/health', undefined, startup);
-    // Inicializa el workspace y sus plugins, sin crear una sesión ejecutora.
-    await engine.request('GET', '/agent', undefined, startup);
-    if (options.model) await assertModelAvailable(engine, options.model, startup);
-    if (!options.gate.ready) throw new Error('OpenCode no confirmó el plugin de control de Phantom; revisa sus dependencias con npm ci y el log de arranque');
-    if (options.gate.capabilities?.skills) {
-      const status = await engine.request('GET', '/mcp', undefined, startup);
-      if (status.phantom_skills?.status !== 'connected') throw new Error('El MCP de skills no confirmó conexión');
-    }
-    options.signal?.throwIfAborted();
-    return { engine, health };
-  } catch (error) { await engine.stop(); throw error; }
-}
-
-async function attachSession(prepared, options) {
-  const timeout = AbortSignal.timeout(30000), signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-  const session = await prepared.engine.request('POST', '/session', { title: 'Phantom · trabajo controlado' }, signal);
-  if (!session.id) throw new Error('OpenCode no devolvió una sesión');
-  options.gate.bind(session.id);
-  return { ...prepared, session };
-}
-
-export async function connect(options) {
-  const prepared = await prepareEngine(options);
-  try { return await attachSession(prepared, options); }
-  catch (error) { await prepared.engine.stop(); throw error; }
-}
-
 export async function execute(store, taskId, options = {}) {
+  const task = store.task(taskId);
+  if (task.quotaLineage) throw new Error('Usa quota drain o run con el ID original de la cola');
+  if (options.quota && !task.parentRunId && ['direct', 'inspect'].includes(task.contract.lane) && !task.contract.git) {
+    if (store.file === ':memory:') throw new Error('La recuperación de cuota requiere estado durable');
+    assertQuotaDataOutside(store, await workspaceRoot(task.contract.workspace));
+    return withQuota(store, options, (controller, attempt, knowledge) => controller.run(taskId, attempt, () =>
+      executeAttempt(store, taskId, { ...options, knowledge }, { rootTaskId: taskId, now: options.quota.now })));
+  }
+  if (task.status === 'blocked' && task.latestRun) {
+    const latest = store.run(task.latestRun);
+    if (latest.contractRevision === task.contractRevision && latest.result?.quota) throw new Error('Usa quota drain, run con --quota-limits o revisa el contrato');
+  }
+  return executeAttempt(store, taskId, options);
+}
+
+async function withQuota(store, options, work) {
+  if (store.file === ':memory:') throw new Error('La recuperación de cuota requiere estado durable');
+  const owned = options.knowledge === undefined;
+  const knowledge = owned ? new Knowledge(path.join(path.dirname(store.file), 'knowledge.sqlite')) : options.knowledge;
+  try {
+    const controller = createQuotaController(store, { ...options.quota, signal: options.signal,
+      assertPolicy: (root, scope, stamp) => {
+        if (knowledge) return knowledge.assertPolicy(root, scope, stamp);
+        if (stamp !== null) throw new Error('quota_policy_unavailable');
+      } });
+    return await work(controller, (id, recovery) => {
+      const { binary, model: _model, variant: _variant, ...rest } = options;
+      return executeAttempt(store, id, { ...rest, knowledge,
+        ...(recovery.route.client === recovery.initialRoute.client && { binary }) }, { ...recovery, now: options.quota.now });
+    }, knowledge);
+  } finally { if (owned) knowledge.close(); }
+}
+
+export async function drainQuota(store, options) {
+  return withQuota(store, options, (controller, attempt) => controller.drain(attempt));
+}
+
+async function executeAttempt(store, taskId, options, quotaContext) {
   if (store.task(taskId).contract.lane === 'live') throw new Error('Una tarea live no se ejecuta con un motor; se registra con phantom live');
   const owned = options.knowledge === undefined;
   const ownSkills = options.skills === undefined;
@@ -140,7 +126,7 @@ export async function execute(store, taskId, options = {}) {
         executeChild: (id, childOptions) => execute(store, id, { ...options, ...childOptions, knowledge, skills }),
       });
     }
-    return await executeTask(store, taskId, { ...options, knowledge, skills });
+    return await executeTask(store, taskId, { ...options, knowledge, skills }, quotaContext);
   } catch (error) {
     const task = store.task(taskId);
     if (['ready', 'blocked'].includes(task.status)) return store.blockAdmission(taskId, error.message);
@@ -148,7 +134,7 @@ export async function execute(store, taskId, options = {}) {
   } finally { if (owned) knowledge?.close(); if (ownSkills) skills?.close(); }
 }
 
-async function executeTask(store, taskId, { model, variant, artifacts, provider, signal, binary, env, knowledge, skills, delegation, judge, contextReuse = true, responseMode = 'brief', contextFormat = 'compact', startupMode = 'overlap' } = {}) {
+async function executeTask(store, taskId, { model, variant, artifacts, provider, signal, binary, env, knowledge, skills, delegation, judge, contextReuse = true, responseMode = 'brief', contextFormat = 'compact', startupMode = 'overlap' } = {}, quotaContext) {
   const clock = performance.now();
   responsePolicy(responseMode); encodeContext({}, contextFormat);
   if (!['serial', 'overlap'].includes(startupMode)) throw new Error('startupMode debe ser serial u overlap');
@@ -166,6 +152,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   const assertAuthority = delegation?.assertAuthority;
   await assertAuthority?.();
   const root = await workspaceRoot(spec.workspace);
+  if (quotaContext) assertQuotaDataOutside(store, root);
   if (!artifacts) throw new Error('Falta el directorio de evidencia');
   const artifactRelative = path.relative(root, path.resolve(artifacts));
   if (artifactRelative === '' || !artifactRelative.startsWith(`..${path.sep}`) && artifactRelative !== '..' && !path.isAbsolute(artifactRelative)) throw new Error('La evidencia debe guardarse fuera del workspace ejecutado');
@@ -183,6 +170,12 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   }
   const base = await snapshot(root);
   if (delegation && base.hash !== delegation.input) throw new Error('delegation_base_changed: el workspace hijo no coincide con la entrada asignada');
+  const origin = quotaContext?.origin;
+  const acceptanceBase = origin?.base ?? base;
+  if (origin) {
+    if (base.hash !== quotaContext.expectedHash || (policyStamp ?? null) !== origin.policyStamp) throw new Error('quota_workspace_or_policy_changed');
+    await quotaContext.authorize();
+  }
   const preparationEnd = stamp();
   timings.phases.push({ name: 'preparation', startMs: 0, endMs: preparationEnd, durationMs: preparationEnd, status: 'completed' });
   const run = store.begin(taskId, base, root, { expectedRevision: task.contractRevision ?? 1 });
@@ -206,7 +199,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   const bootstrapSignal = AbortSignal.any([stopSignal, bootstrapAbort.signal]);
   let gitPrepared = base;
   const baseline = [];
-  let gate, engine, sessionId, skillSession, startupJob, stopped = false;
+  let gate, engine, sessionId, skillSession, startupJob, blocker, repairs = 0, stopped = false;
   const save = async (name, data) => { await writeFile(path.join(directory, name), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 }); return path.join(directory, name); };
   const stop = async () => { if (engine && !stopped) { stopped = true; await timed('engine_shutdown', () => engine.stop()); } };
   const start = () => {
@@ -223,6 +216,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     catch (error) { store.event(taskId, run.id, 'timings.file_unavailable', { reason: error.message }); }
   };
   try {
+    quotaContext?.onRun?.();
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await save('contract.json', spec); await save('base.json', base); await save('context.json', profile);
     if (spec.skills && !skills) throw new Error('skills_disabled: el contrato requiere el catálogo de skills');
@@ -250,7 +244,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     await save('originals.json', originals);
     gate = await startGate({ store, runId: run.id, root, spec, knowledge, policyStamp, skills: skillSession, assertAuthority, inheritedRules: delegation?.rules,
       ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
-    if (startupMode === 'overlap') start();
+    if (startupMode === 'overlap' && !origin) start();
     await timed('preflight', async () => {
       const rawResults = [], hits = [], keys = [];
       for (const item of spec.checks) {
@@ -280,12 +274,14 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     gitPrepared = await prepareGit(root, spec, base);
     await save('git-prepared.json', gitPrepared);
     store.event(taskId, run.id, 'preflight.admitted');
+    if (origin) await quotaContext.authorize(run.id);
     if (!startupJob) start();
     const initialized = await startupJob;
     if (initialized.error) throw initialized.error;
     stopSignal.throwIfAborted();
     if (knowledge) await knowledge.assertPolicy(root, spec.scope, policyStamp);
     await assertAuthority?.();
+    if (origin) await quotaContext.authorize(run.id);
     skillSession?.assertReady();
     const connection = await timed('session_attach', () => attachSession(initialized.value, { gate, signal: stopSignal }));
     engine = connection.engine; sessionId = connection.session.id;
@@ -308,11 +304,24 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         if (observed.tokensSpent === null) throw new Error('Consumo de tokens no medible');
         if (observed.tokensSpent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
       }
-      const response = await timed(`agent_round_${round}`, () => engine.request('POST', `/session/${sessionId}/message`, {
-        model: selectedModel, ...(variant ? { variant } : {}), agent: 'phantom', parts: [{ type: 'text', text: prompt }],
-      }, stopSignal));
+      if (round) repairs++;
+      let response, summary;
+      try {
+        response = await timed(`agent_round_${round}`, () => engine.request('POST', `/session/${sessionId}/message`, {
+          model: selectedModel, ...(variant ? { variant } : {}), agent: 'phantom', parts: [{ type: 'text', text: prompt }],
+        }, stopSignal));
+        summary = resultText(response);
+      } catch (error) {
+        if (response) await save(`response-${round}.json`, response);
+        const providerError = response?.info?.error?.name;
+        if (quotaContext && (String(error.statusCode) === '429' ||
+            (error.statusCode == null && ['RateLimitError', 'APIError'].includes(providerError)) ||
+            /^OpenCode POST \/session\/[^/]+\/message: 429\b|^claude_code_error: /.test(error.message))) {
+          blocker = classifyBlocker(error, task, (quotaContext.now ?? Date.now)());
+        }
+        throw error;
+      }
       await save(`response-${round}.json`, response);
-      const summary = resultText(response);
       timings.handbacks.push({ round, bytes: Buffer.byteLength(summary), lines: summary.split('\n').filter(line => line.trim()).length });
       const messages = await engine.request('GET', `/session/${sessionId}/message`);
       await save(`messages-${round}.json`, messages);
@@ -323,9 +332,9 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       const verificationStart = stamp();
       store.phase(run.id, 'verifying');
       const beforeChecks = await snapshot(root);
-      const changed = changes(base, beforeChecks);
+      const changed = changes(acceptanceBase, beforeChecks);
       const violations = changed.filter(file => !spec.scope.includes(file));
-      assertNoLinkChanges(base, beforeChecks, changed);
+      assertNoLinkChanges(acceptanceBase, beforeChecks, changed);
       if (violations.length || beforeChecks.index !== gitPrepared.index || beforeChecks.revision !== base.revision) throw new Error(`Cambio fuera del mandato: ${violations.join(', ') || 'índice/HEAD de Git'}`);
       const results = [], rawResults = [];
       const lastRound = round === spec.budget.maxRepairs;
@@ -338,7 +347,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           const files = await captureFiles(root, beforeChecks, outside, stopSignal);
           for (const file of spec.scope) {
             const entry = base.entries[file];
-            if (entry) files[file] = entry.link !== undefined ? { ...entry } : { ...entry, content: originals[file] };
+            if (entry) files[file] = entry.link !== undefined ? { ...entry } : { ...entry, content: (quotaContext?.originals ?? originals)[file] };
           }
           return createWorktree(root, recheckRoot, base, files, stopSignal, tracker);
         })();
@@ -350,14 +359,14 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           const raw = await verifyCheck(item, { run: s => check(root, s, stopSignal, tracker), runBase, root, timing,
             baseUnavailable: lastRound && !base.revision ? 'sin revisión Git no se pudo comprobar la base' : undefined });
           rawResults.push(raw);
-          results.push(evaluateCheckGrowth(raw, item, baseline));
+          results.push(evaluateCheckGrowth(raw, item, quotaContext?.baseline ?? baseline));
         }
       } finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* sin efecto en el veredicto */ }); }
       const verified = await snapshot(root);
       const stable = verified.hash === beforeChecks.hash;
       if (stable) await cacheResults(verified, rawResults);
       const passed = stable && results.every(c => c.passed) && (spec.lane === 'inspect' ? changed.length === 0 : changed.length > 0);
-      const patch = await writeTaskPatch(path.join(directory, `revision-${round}`), root, spec, originals, base, verified);
+      const patch = await writeTaskPatch(path.join(directory, `revision-${round}`), root, spec, quotaContext?.originals ?? originals, acceptanceBase, verified);
       const receipt = { round, passed, stable, snapshot: verified.hash, changed, checks: results, patch };
       const evidencePath = await save(`verification-${round}.json`, receipt);
       await save(`snapshot-${round}.json`, verified);
@@ -379,8 +388,9 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           const items = judgeItems(spec, changed);
           const verification = verificationSummary({ root, snapshot: verified.hash, checks: results });
           const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
-          const judgeModel = spec.judge.model ?? model;
-          const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
+          if (origin) await quotaContext.authorize(run.id);
+          const judgeModel = origin ? quotaContext.judgeModel : spec.judge.model ?? model;
+          const judgeVariant = origin ? quotaContext.judgeVariant : spec.judge.variant ?? (spec.judge.model ? undefined : variant);
           store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash });
           let result, parsed;
           const judgeBudget = spec.judge.budget, judgeStart = Date.now();
@@ -388,7 +398,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           for (let attempt = 0; ; attempt++) {
             try {
               result = await timed('judge', () => (judge ?? runJudge)({ root, spec: attemptSpec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-                model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
+                model: judgeModel, variant: judgeVariant, provider, binary: origin && executionRoute(judgeModel)?.client !== executionRoute(model)?.client ? undefined : binary, env, signal: stopSignal, tracker, store, runId: run.id }));
               parsed = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
               break;
             } catch (error) {
@@ -463,7 +473,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         const messages = await engine.request('GET', `/session/${sessionId}/message`, undefined, AbortSignal.timeout(2000));
         store.patchRun(run.id, { usage: engine.usage ? engine.usage() : usage(messages) }); await save('interrupted-messages.json', messages);
         const spent = engine.spent ? engine.spent() : spentTokens(messages);
-        if (Number.isSafeInteger(spent) && spent >= 0) store.chargeTokens(run.id, spent);
+        if (Number.isSafeInteger(spent) && spent >= 0 && !(blocker?.category === 'quota' && spent === 0 && gate.turns > 0)) store.chargeTokens(run.id, spent);
         else store.patchRun(run.id, { tokensSpent: null });
       } catch (failure) {
         store.patchRun(run.id, { tokensSpent: null });
@@ -474,14 +484,28 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     await stop();
     const status = signal?.aborted ? 'cancelled' : 'blocked';
     const reason = deadline.aborted ? 'Presupuesto de tiempo agotado' : error.message;
+    let quota;
     try {
       const interrupted = await snapshot(root);
       await save('interrupted-workspace.json', { snapshot: interrupted, diff: diff(root) });
       store.event(taskId, run.id, 'workspace.observed_after_stop', { snapshot: interrupted.hash, changed: changes(base, interrupted) });
+      if (status === 'blocked' && !deadline.aborted && blocker?.category === 'quota') {
+        const route = executionRoute(model), changed = changes(base, interrupted);
+        assertNoLinkChanges(base, interrupted, changed);
+        const rejected = store.events(taskId).some(event => event.run_id === run.id && event.type === 'control.rejected');
+        if (route && !rejected && interrupted.revision === base.revision && interrupted.index === base.index && changed.every(file => spec.scope.includes(file))) {
+          for (const file of changed) await boundedPath(root, file, { write: true });
+          const evidence = Object.fromEntries(await Promise.all(['baseline-checks.json', 'originals.json'].map(async name =>
+            [name, hash(await readFile(path.join(directory, name)))])));
+          quota = { blocker, route, snapshot: interrupted.hash, rootTaskId: quotaContext.rootTaskId, repairs, evidence };
+        }
+      }
     } catch (failure) { store.event(taskId, run.id, 'workspace.observation_failed', { reason: failure.message }); }
     store.event(taskId, run.id, 'run.error', { reason });
     await recordTimings();
-    return store.finish(run.id, status, reason, { artifacts: directory });
+    const finalStatus = signal?.aborted ? 'cancelled' : status;
+    return store.finish(run.id, finalStatus, reason, { artifacts: directory,
+      ...(finalStatus === 'blocked' && !deadline.aborted && quota && { quota }) });
   } finally {
     bootstrapAbort.abort(new Error('Intento finalizado'));
     if (startupJob) await startupJob;

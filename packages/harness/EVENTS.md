@@ -65,9 +65,47 @@ journal; solo existen los tipos expuestos (lista cerrada en `ACTIVITY_TYPES` de
   produce siempre el mismo id, también tras reconectar. Úsalo para deduplicar.
 - `cursor` es opaco; no lo parsees. Va ligado al filtro y al almacén de origen.
 - `task.blocked` incluye `next`: el siguiente paso con comandos `phantom` concretos.
+- `task.budget_amended`, `task.contract_revised`, `task.expired` y `task.superseded`
+  también se entregan: un consumidor debe invalidar y releer la tarea. Los dos primeros
+  no incluyen campos privados del historial; `expired` lleva motivo y `superseded`, `supersededBy`.
 - `payload` es una proyección acotada por lista blanca de claves del journal por
   tipo: textos de hasta 300 caracteres, rutas absolutas sustituidas por `<path>`,
   sin prompts, razonamiento ni contenido de archivos.
+
+### `quota.queue`
+
+Contrato de journal para el futuro productor:
+`store.event(taskId, runId, 'quota.queue', payload)`.
+
+```ts
+{
+  state: 'waiting' | 'rerouted' | 'resumed',
+  taskId: string,
+  from: { client: string, model: string },
+  to: { client: string, model: string } | null,
+  notBefore: string | null, // fecha/hora ISO 8601 con zona explícita
+  nextTaskId?: string,
+  attempt?: number          // entero seguro no negativo
+}
+```
+
+`waiting` indica espera por cuota; `rerouted`, cambio de destino; `resumed`,
+reanudación. Son estados de cola, no resultados de ejecución, aceptación ni
+integración. El evento por sí solo no reintenta ni concede más presupuesto.
+
+`data.taskId`, `runId` y `parentTaskId` conservan la identidad del asiento del
+journal. `payload.taskId` debe coincidir con `data.taskId`, incluso al crear un
+contrato sucesor: el productor registra su id en `nextTaskId` una vez creado en
+el mismo proyecto. Esa referencia no cambia el linaje ni el filtro del evento.
+En replay o reconexión, deduplica por `eventId`, no por `taskId`, `nextTaskId` ni
+`state`: distintas filas del journal tienen ids distintos.
+
+La proyección solo admite las claves indicadas, también dentro de `from` y `to`.
+`client` y `model` son identificadores de hasta 300 caracteres; `model` puede
+llevar el prefijo `proveedor/`. El productor debe enviar identificadores, no
+texto libre, credenciales ni rutas. Las filas con campos requeridos inválidos
+no se entregan; los opcionales inválidos se omiten, igual que referencias a
+sucesores inexistentes o ajenos al proyecto.
 
 ### `events/poll`
 

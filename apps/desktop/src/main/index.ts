@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
-import { connectHarness, type HarnessStatus, type HarnessTaskDocument } from './harness';
+import { connectHarness } from './harness';
+import { createHarnessState, type HarnessUpdate } from '../shared/harness';
 
 // Fondo del lienzo por esquema (--ph-canvas): la ventana nace con él para que no haya destello.
 const CANVAS = { dark: '#0b0c0e', light: '#eef0f2' } as const;
@@ -33,18 +34,17 @@ ipcMain.on('theme:changed', (event, payload: unknown) => {
 
 /* ---------- Harness ---------- */
 // Una conexión por app: el main guarda lo último que sabe y lo reparte a las ventanas propias. Una ventana
-// nueva pide la foto (`harness:snapshot`) y desde ahí recibe los cambios (`harness:status`, `harness:task`).
-let harnessStatus: HarnessStatus = { state: 'connecting' };
-const harnessTasks = new Map<string, HarnessTaskDocument>();
-const broadcast = (channel: string, payload: unknown) => {
-  for (const win of windows) if (!win.isDestroyed()) win.webContents.send(channel, payload);
+// nueva pide la foto (`harness:snapshot`) y desde ahí recibe lotes revisados (`harness:update`).
+const harnessState = createHarnessState();
+const broadcast = (payload: HarnessUpdate) => {
+  for (const win of windows) if (!win.isDestroyed()) win.webContents.send('harness:update', payload);
 };
 const ownSender = (event: IpcMainInvokeEvent) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   return Boolean(win && windows.has(win) && event.senderFrame === event.sender.mainFrame);
 };
 ipcMain.handle('harness:snapshot', (event) =>
-  ownSender(event) ? { status: harnessStatus, tasks: [...harnessTasks.values()] } : null,
+  ownSender(event) ? harnessState.snapshot() : null,
 );
 
 function createWindow(): void {
@@ -100,17 +100,18 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  const disconnect = connectHarness({
+  const connection = connectHarness({
     status(status) {
-      harnessStatus = status;
-      broadcast('harness:status', status);
+      broadcast(harnessState.update({ status }));
     },
-    task(document) {
-      harnessTasks.set(document.id, document);
-      broadcast('harness:task', document);
+    replace(tasks, status) {
+      broadcast(harnessState.update({ tasks, status, replace: true }));
+    },
+    tasks(tasks) {
+      broadcast(harnessState.update({ tasks }));
     },
   });
-  app.on('before-quit', disconnect);
+  app.on('before-quit', () => { void connection.stop(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

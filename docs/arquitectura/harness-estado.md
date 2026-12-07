@@ -1,11 +1,11 @@
 ---
-sources: [packages/harness/src/store.mjs, packages/harness/src/sqlite-busy.mjs, packages/harness/src/task-events.mjs, packages/harness/src/toolkit-mcp.mjs, packages/harness/src/process-identity.mjs]
+sources: [packages/harness/src/store.mjs, packages/harness/src/sqlite-busy.mjs, packages/harness/src/task-events.mjs, packages/harness/src/toolkit-mcp.mjs, packages/harness/src/task-protocol.mjs, packages/harness/src/process-identity.mjs, packages/harness/src/quota-controller.mjs, packages/harness/src/quota-queue.mjs]
 ---
 # Estado del harness: tareas, corridas y eventos
 
 ## Qué es
 
-El harness guarda su estado en un SQLite compartido (`<data>/store.sqlite`) que escriben a la vez la CLI, los controladores de cada corrida y el servidor MCP. Las tareas y corridas son documentos JSON; los eventos son un diario en orden de commit que alimenta la actividad en vivo.
+El harness guarda su estado en un SQLite compartido (`<data>/phantom.sqlite`) que escriben a la vez la CLI, los controladores de cada corrida y el servidor MCP. Las tareas y corridas son documentos JSON; los eventos son un diario en orden de commit que alimenta la actividad en vivo.
 
 ## Diagrama
 
@@ -40,7 +40,9 @@ stateDiagram-v2
 | Reintento ante bloqueo | `sqlite-busy.mjs` | `retryBusy`: reintenta `BEGIN IMMEDIATE` y eventos sueltos ante `SQLITE_BUSY`, con espera creciente. |
 | Feed de actividad | `task-events.mjs` | `TaskActivityFeed`: filtra por proyecto, sanea el `data` con lista blanca y entrega por cursor (`events/poll`, `events/stream`). |
 | Herramienta `tasks` | `toolkit-mcp.mjs` | `list` (paginada con `limit`/`offset`), `show` (`summary` o `detail: "full"`), `events`, `runtime`. Añade `controller` en tareas vivas. |
+| Contrato de lectura | `task-protocol.mjs` | Valida `show detail:full` y añade `readVersion: 1` sin mutar la tarea ni el run persistidos. Publica vocabulario y tipos derivados para la app. |
 | Identidad de proceso | `process-identity.mjs` | `processStatus(owner)`: `alive`, `gone`, `reused`, `foreign`, `unknown`. |
+| Cola durable de cuota | `quota-controller.mjs`, `quota-queue.mjs` | Con `--quota-limits`, conserva la espera en `<data>/quota-queue.json`, revalida la autorización y crea sucesores auditados sin repetir intentos ya iniciados. |
 
 ## Flujos
 
@@ -49,6 +51,8 @@ stateDiagram-v2
 1. `contract(input)` valida el contrato.
 2. `prepareTask` calcula fuera del lock lo que es caro: la política de motores del proyecto y `projectIdentity` (lanza `git`).
 3. `BEGIN IMMEDIATE` (con reintento ante bloqueo) → inserta la tarea y el evento `task.created` → `COMMIT`.
+
+`createChild` prepara también identidad y política fuera de la transacción; dentro revalida el padre activo, el contrato aprobado y la ausencia de una delegación duplicada antes de insertar.
 
 **Correr una tarea**
 
@@ -60,6 +64,11 @@ stateDiagram-v2
 
 1. Un lector toma `eventHead()` y luego `eventsAfter(cursor)` (menos de 1 ms con 200 000 eventos).
 2. El feed MCP hace lo mismo con un cursor opaco ligado al filtro y al almacén.
+3. El feed incluye `task.budget_amended`, `task.contract_revised`, `task.expired` y `task.superseded`, además del ciclo de ejecución. Son invalidaciones de vista; no exponen el contrato ni el historial completos.
+
+**Esperar por cuota**
+
+`run` y `do` admiten `--quota-limits /ruta/limites.json`. Un límite del proveedor deja evidencia del intento y un asiento durable; `quota status` lo consulta y `quota drain --quota-limits ...` continúa después de reiniciar. El feed publica `quota.queue` con su identidad original, estado y sucesor saneados. No concede motores ni equivalencias implícitas; una card coordinada sigue fuera de esta recuperación. Detalle y formato del archivo: `packages/harness/reports/quota-queue.md`.
 
 ## Límites y trampas
 
@@ -72,5 +81,5 @@ stateDiagram-v2
 
 ## Cómo verificarlo
 
-- `node --test test/store-concurrency.test.mjs` desde `packages/harness`: reintento, lector `readOnly`, índice, `create()` sin lock durante git, 6 procesos escribiendo sin `database is locked`, y `tasks` con `offset`, `detail` y `controller`.
+- `node --test test/store-concurrency.test.mjs test/task-events.test.mjs test/task-protocol.test.mjs` desde `packages/harness`: concurrencia, `create`/`createChild` sin lock durante git, invalidaciones de vista, detalle versionado y consumo desconocido.
 - Suite completa: `npm test -w phantom-harness`.

@@ -49,11 +49,13 @@ const CLOSURE = {
 const ALLOWED = {
   'task.created': [], 'task.running': [], 'task.verifying': [], 'task.completed': ['reason'], 'task.blocked': ['reason', 'next'], 'task.cancelled': ['reason'],
   'task.admission_blocked': ['reason'], 'run.started': [], 'run.error': ['reason'],
+  'task.budget_amended': [], 'task.contract_revised': [], 'task.expired': ['reason'], 'task.superseded': ['supersededBy'],
   'run.progress': ['tools', 'lastTool', 'turns'], 'run.loop_suspected': ['tool', 'repetitions'], 'run.idle': ['idleMs'], 'verification.recorded': ['name', 'stage', 'kind', 'passed'],
   'child.created': ['key', 'taskId'], 'child.started': ['key', 'taskId'], 'child.reused': ['key', 'taskId'], 'child.settled': ['key', 'taskId', 'status', 'runId', 'reason'],
   'child.delivery_accepted': ['key', 'taskId', 'runId', 'reused'], 'child.failed_local': ['key', 'taskId', 'runId', 'reason'], 'child.skipped': ['key', 'taskId', 'blockedBy', 'reason'],
   'preflight.admitted': [], 'judge.started': [], 'judge.verdict': ['passed'], 'integration.publication_intended': [], 'git.committed': ['revision'],
-  'coordination.failed': ['reason', 'failureMode'], 'recovery.claimed': [], 'recovery.unresolved': ['reason'], 'recovery.abandoned': ['reason'], 'recovery.reconciled': []
+  'coordination.failed': ['reason', 'failureMode'], 'recovery.claimed': [], 'recovery.unresolved': ['reason'], 'recovery.abandoned': ['reason'], 'recovery.reconciled': [],
+  'quota.queue': []
 };
 export const ACTIVITY_TYPES = Object.freeze(Object.keys(ALLOWED));
 
@@ -109,7 +111,38 @@ function limit(value, name, fallback, max) {
 
 const scrub = text => text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/(?:[A-Za-z]:)?(?:[\\/][^\s\\/'"`:;,)]+){2,}/g, '<path>').slice(0, TEXT);
 
+const taskIdentifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+const secretPrefix = /(?:^|\/)(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AIza|AKIA)/i;
+
+function quotaTarget(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { client, model } = value;
+  if (typeof client !== 'string' || client.length > TEXT || !/^[a-z0-9][a-z0-9_-]*$/i.test(client)) return null;
+  if (typeof model !== 'string' || model.length > TEXT || !/^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._-]*)?$/i.test(model)) return null;
+  if (secretPrefix.test(model) || secretPrefix.test(client)) return null;
+  return { client, model };
+}
+
+function quotaPayload(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const { state, taskId, notBefore, nextTaskId, attempt } = data;
+  if (!['waiting', 'rerouted', 'resumed'].includes(state) || !taskIdentifier(taskId)) return null;
+  const from = quotaTarget(data.from), to = quotaTarget(data.to);
+  if (!from || (data.to !== null && !to)) return null;
+  if (notBefore !== null) {
+    if (typeof notBefore !== 'string' || notBefore.length > 29 || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(notBefore)) return null;
+    const day = Date.parse(`${notBefore.slice(0, 10)}T00:00:00Z`);
+    if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== notBefore.slice(0, 10) ||
+        !Number.isFinite(Date.parse(notBefore)) || notBefore.slice(11, 13) >= '24') return null;
+  }
+  const out = { state, taskId, from, to, notBefore };
+  if (taskIdentifier(nextTaskId) && nextTaskId !== taskId) out.nextTaskId = nextTaskId;
+  if (Number.isSafeInteger(attempt) && attempt >= 0) out.attempt = attempt;
+  return out;
+}
+
 export function safePayload(type, data) {
+  if (type === 'quota.queue') return quotaPayload(data);
   const out = {};
   if (data && typeof data === 'object') for (const key of ALLOWED[type] ?? []) {
     const value = data[key];
@@ -182,9 +215,14 @@ export class TaskActivityFeed {
   }
   #shape(scope, row) {
     let data; try { data = JSON.parse(row.data); } catch { data = {}; }
+    const payload = safePayload(row.type, data);
+    if (row.type === 'quota.queue') {
+      if (!payload || payload.taskId !== row.taskId) return null;
+      if (payload.nextTaskId && this.#resolve(scope, payload.nextTaskId)?.projectId !== scope.projectId) delete payload.nextTaskId;
+    }
     return {
       eventId: `${this.#origin}-${row.seq}`, name: ACTIVITY_EVENT_NAME, timestamp: row.at, cursor: this.#eventCursor(scope, row.seq),
-      data: { taskId: row.taskId, runId: row.runId ?? null, parentTaskId: this.#resolve(scope, row.taskId)?.parentTaskId ?? null, type: row.type, payload: safePayload(row.type, data) }
+      data: { taskId: row.taskId, runId: row.runId ?? null, parentTaskId: this.#resolve(scope, row.taskId)?.parentTaskId ?? null, type: row.type, payload }
     };
   }
   // Lee desde `after`: { events, position, truncated, hasMore }. position = último seq procesado (devuelto u omitido).
@@ -198,9 +236,12 @@ export class TaskActivityFeed {
         scanned++;
         if (row.seq > head) { position = head; break; }
         if (ACTIVITY_TYPES.includes(row.type) && this.#inScope(scope, row)) {
-          if (Date.parse(row.at) < minAt) truncated = true;
-          else if (events.length >= maxEvents) { full = true; break; }
-          else events.push(this.#shape(scope, row));
+          const event = this.#shape(scope, row);
+          if (event) {
+            if (Date.parse(row.at) < minAt) truncated = true;
+            else if (events.length >= maxEvents) { full = true; break; }
+            else events.push(event);
+          }
         }
         position = row.seq;
       }

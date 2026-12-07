@@ -121,6 +121,19 @@ test('OpenCode real ejecuta una edición acotada; Phantom verifica y cierra con 
   assert.match(patch, /a - b/); assert.match(patch, /a \+ b/); assert.doesNotMatch(patch, /personal\.txt/);
 });
 
+test('el perfil gestionado arranca offline sin instalar dependencias ni omitir el guard', { timeout: 45000 }, async t => {
+  const f = await fixture(t), mock = await provider(t, f.root);
+  const task = f.store.create(f.spec);
+  const opts = options(f, mock);
+  const result = await execute(f.store, task.id, { ...opts, env: { ...opts.env,
+    HOME: f.home, XDG_DATA_HOME: f.home, XDG_STATE_HOME: f.home, XDG_CACHE_HOME: f.home,
+    npm_config_registry: 'http://127.0.0.1:1', npm_config_offline: 'true',
+  } });
+  assert.equal(result.status, 'completed', result.reason);
+  assert.ok(f.store.events(task.id).some(e => e.type === 'action.intended'));
+  assert.equal(f.store.run(result.latestRun).evidence.at(-1).passed, true);
+});
+
 test('un modelo que dice listo con una comprobación fallida deja la tarea bloqueada', { timeout: 90000 }, async t => {
   const f = await fixture(t), mock = await provider(t, f.root, 'fail');
   const task = f.store.create(f.spec);

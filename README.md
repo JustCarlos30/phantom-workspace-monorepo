@@ -23,7 +23,8 @@ La regla: `apps/` es lo que se ejecuta, `packages/` es lo que se importa, `docs/
 npm install              # instala todo; las dependencias quedan en node_modules de la raíz
 npm run app              # app de escritorio en modo dev (HMR del renderer, reinicio del main)
 npm run storybook        # Storybook en http://127.0.0.1:6006
-npm run verify           # tokens:check + stylelint + typecheck de ui y desktop
+npm run verify           # tokens + lint + tipos + pruebas de integración/arquitectura de desktop
+npm run test:desktop     # pruebas sin abrir Electron, con servidor MCP aislado
 npm run test:harness     # pruebas del harness
 npm run phantom -- help  # la CLI del harness de este repo
 ```

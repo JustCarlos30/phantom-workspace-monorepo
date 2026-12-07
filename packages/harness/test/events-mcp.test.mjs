@@ -93,9 +93,12 @@ test('initialize 2026-07-28 anuncia la extensión Events y resultType; server/di
   assert.equal((await c.request('tools/list')).result.resultType, 'complete');
   const d = f.connect(), discovered = await d.request('server/discover', {});
   assert.equal(discovered.result.resultType, 'complete');
+  assert.equal(Object.hasOwn(discovered.result, 'protocolVersion'), false);
   assert.ok(discovered.result.supportedVersions.includes(EVENTS_PROTOCOL) && discovered.result.supportedVersions.includes('2025-03-26'));
   assert.ok(discovered.result.capabilities.extensions[EVENTS_EXTENSION]);
-  assert.equal(discovered.result.serverInfo.name, 'phantom-harness');
+  assert.equal(discovered.result._meta['io.modelcontextprotocol/serverInfo'].name, 'phantom-harness');
+  assert.equal(discovered.result.ttlMs, 0);
+  assert.equal(discovered.result.cacheScope, 'private');
   const list = (await d.request('events/list', {})).result;
   assert.equal(list.resultType, 'complete');
   assert.equal(list.events.length, 1);

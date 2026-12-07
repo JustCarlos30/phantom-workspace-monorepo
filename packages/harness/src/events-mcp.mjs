@@ -27,8 +27,12 @@ export class EventsMcp {
 
   discover() {
     this.#modern = true;
-    return { resultType: 'complete', supportedVersions: [EVENTS_PROTOCOL, ...LEGACY_PROTOCOLS], protocolVersion: EVENTS_PROTOCOL,
-      capabilities: { tools: {}, extensions: { [EVENTS_EXTENSION]: {} } }, serverInfo: this.#serverInfo,
+    // DiscoverResult anuncia versiones, no selecciona protocolVersion. Incluir
+    // ambos hacía que clientes con uniones no etiquetadas (Codex/rmcp) lo
+    // interpretaran como InitializeResult y rechazaran el descubrimiento.
+    return { resultType: 'complete', supportedVersions: [EVENTS_PROTOCOL, ...LEGACY_PROTOCOLS],
+      capabilities: { tools: {}, extensions: { [EVENTS_EXTENSION]: {} } }, ttlMs: 0, cacheScope: 'private',
+      _meta: { 'io.modelcontextprotocol/serverInfo': this.#serverInfo },
       ...(this.#instructions ? { instructions: this.#instructions } : {}) };
   }
 

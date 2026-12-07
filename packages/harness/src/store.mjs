@@ -140,11 +140,14 @@ export class Store {
   }
   createChild(parentRunId, key, input) {
     const spec = contract(input);
+    // Igual que create(): git y política no retienen el lock. La autoridad y el contrato se revalidan dentro.
+    const parentTaskId = this.run(parentRunId).taskId;
+    const prepared = this.prepareTask(spec, { parentTaskId });
     return this.transaction(() => {
       const { run, task } = this.active(parentRunId);
       const expected = this.plannedChild(run, task, key, spec.workspace);
       if (JSON.stringify(spec) !== JSON.stringify(expected)) throw new Error('El hijo no corresponde a su contrato aprobado');
-      const created = this.insertTask(spec, { parentTaskId: task.id, parentRunId, childKey: key });
+      const created = this.insertTask(spec, { parentTaskId: task.id, parentRunId, childKey: key }, prepared);
       run.children.push({ key, taskId: created.id, workspace: spec.workspace }); this.saveRun(run);
       this.event(task.id, parentRunId, 'child.created', { key, taskId: created.id, workspace: spec.workspace });
       return created;

@@ -68,6 +68,22 @@ test('aislamiento: otro proyecto no se ve, la tarea ajena es not_found y authori
   assert.equal(feed.poll({ name: ACTIVITY_EVENT_NAME, arguments: args(b), cursor: null }).events.length, 0);
 });
 
+test('presupuesto, revisión de contrato, caducidad y sustitución invalidan la vista pública', async t => {
+  const { a, store, poll, args } = await fixture(t);
+  const task = store.create(spec(a)), cursor = poll(args(a)).cursor;
+  store.amendBudget(task.id, { maxTools: task.contract.budget.maxTools + 1, reason: 'más herramientas' });
+  const input = { ...store.task(task.id).contract, scope: ['a.txt', 'b.txt'] };
+  await store.revise(task.id, input, { expectedRevision: 2, reason: 'añadir b' });
+  const old = store.task(task.id); old.updatedAt = '2000-01-01T00:00:00Z';
+  store.db.prepare('UPDATE tasks SET document=? WHERE id=?').run(JSON.stringify(old), old.id);
+  store.expire({ olderThanDays: 1 });
+  store.event(task.id, null, 'task.superseded', { supersededBy: 'task_new', private: 'secret' });
+  const events = poll(args(a), cursor).events;
+  assert.deepEqual(events.map(e => e.data.type), ['task.budget_amended', 'task.contract_revised', 'task.expired', 'task.superseded']);
+  assert.deepEqual(events.at(-1).data.payload, { supersededBy: 'task_new' });
+  assert.ok(!JSON.stringify(events).includes('private'));
+});
+
 test('un commit de otro proceso llega al suscriptor sin polling del cliente y con orden', async t => {
   const { root, a, store, feed, args } = await fixture(t);
   const task = store.create(spec(a));
@@ -236,4 +252,78 @@ test('payload: lista blanca, cierres sin integración inventada, texto acotado y
   const text = JSON.stringify(events);
   for (const leak of ['sk-123', 'privado', '/etc/passwd', '/home/', 'snapshot', 'apiKey', 'TOKEN', 'secreto', 'argv', a]) assert.ok(!text.includes(leak), leak);
   assert.ok(ACTIVITY_TYPES.includes('task.created') && !ACTIVITY_TYPES.includes('action.intended'));
+});
+
+const quota = (taskId, extra = {}) => ({
+  state: 'waiting', taskId, from: { client: 'opencode', model: 'openai/gpt-6.2-sol' },
+  to: null, notBefore: '2026-11-27T10:00:00.000Z', ...extra
+});
+
+test('quota.queue conserva el asiento del journal y la identidad del intento original', async t => {
+  const { a, store, poll, args } = await fixture(t);
+  const parent = store.create(spec(a));
+  const task = store.transaction(() => store.insertTask(parent.contract, { parentTaskId: parent.id, childKey: 'quota' }));
+  const run = store.begin(task.id, null, a);
+  const filter = args(a, { taskId: parent.id, types: ['quota.queue'] });
+  const { cursor } = poll(filter);
+  const payload = quota(task.id, { attempt: 1 });
+  store.event(task.id, run.id, 'quota.queue', payload);
+  const row = store.eventsAfter(store.eventHead() - 1)[0];
+  assert.deepEqual(JSON.parse(row.data), payload);
+  assert.ok(activityDescriptor().payloadSchema.properties.type.enum.includes('quota.queue'));
+  assert.deepEqual(poll(filter, cursor).events.map(e => e.data), [
+    { taskId: task.id, runId: run.id, parentTaskId: parent.id, type: 'quota.queue', payload }
+  ]);
+});
+
+test('quota.queue descarta filas inválidas y no expone datos extra ni referencias de otro proyecto', async t => {
+  const { a, b, store, poll, args } = await fixture(t);
+  const task = store.create(spec(a)), foreign = store.create(spec(b));
+  const filter = args(a, { types: ['quota.queue'] });
+  const { cursor } = poll(filter);
+  for (const extra of [
+    { state: 'done' }, { taskId: foreign.id }, { from: [] }, { to: { client: 'codex' } },
+    { from: { client: 'opencode', model: '/tmp/secret' } }, { from: { client: 'opencode', model: 'openai/sk-example' } },
+    { from: { client: 'opencode', model: 'prompt privado' } }, { from: { client: 'opencode', model: 'm'.repeat(301) } },
+    { notBefore: '2026-02-30T12:15:00Z' }, { notBefore: 123 }
+  ]) store.event(task.id, null, 'quota.queue', quota(task.id, extra));
+  store.event(foreign.id, null, 'quota.queue', quota(foreign.id));
+  const clean = quota(task.id, { to: { client: 'codex', model: 'gpt-6.2-sol' } });
+  store.event(task.id, null, 'quota.queue', {
+    ...clean, prompt: 'privado', nextTaskId: foreign.id, attempt: '1',
+    from: { ...clean.from, apiKey: 'sk-hidden', path: '/tmp/secret' }, to: { ...clean.to, prompt: ['privado'] }
+  });
+  const replay = poll(filter, cursor, { maxEvents: 1 });
+  assert.deepEqual(replay.events.map(e => e.data.payload), [clean]);
+  assert.equal(replay.hasMore, false);
+  assert.deepEqual(poll(filter, replay.cursor).events, []);
+});
+
+test('quota.queue llega desde otro proceso y replay conserva orden, sucesor e ids', async t => {
+  const { root, a, store, feed, poll, args } = await fixture(t);
+  const task = store.create(spec(a)), next = store.create(spec(a, 'sucesor'));
+  const filter = args(a, { taskId: task.id, types: ['quota.queue'] });
+  const { cursor } = poll(filter);
+  const sub = openStream(feed, filter, { cursor });
+  t.after(() => sub.controller.abort());
+  await until(() => sub.messages.length >= 1);
+  const route = { nextTaskId: next.id, to: { client: 'codex', model: 'gpt-6.2-sol' }, notBefore: null };
+  const payloads = [quota(task.id), quota(task.id, { ...route, state: 'rerouted' }), quota(task.id, { ...route, state: 'resumed', attempt: 2 })];
+  const script = path.join(root, 'quota-writer.mjs');
+  await writeFile(script, `import { Store } from ${JSON.stringify(storeUrl)};
+const store = new Store(process.argv[2]);
+store.transaction(() => {
+  for (const payload of JSON.parse(process.argv[3])) store.event(payload.taskId, null, 'quota.queue', payload);
+});
+store.close();`);
+  const code = await new Promise((resolve, reject) => spawn(process.execPath, [script, store.file, JSON.stringify(payloads)], { stdio: 'inherit' }).on('error', reject).on('exit', resolve));
+  assert.equal(code, 0);
+  await until(() => sub.events().length >= 3);
+  sub.controller.abort(); await sub.done;
+  const seen = sub.events();
+  assert.deepEqual(seen.map(e => e.data.payload), payloads);
+  assert.deepEqual(seen.map(e => e.data.taskId), [task.id, task.id, task.id]);
+  assert.equal(new Set(seen.map(e => e.eventId)).size, 3);
+  assert.deepEqual(poll(filter, cursor).events.map(e => e.eventId), seen.map(e => e.eventId));
+  assert.deepEqual(poll(filter, seen[0].cursor).events.map(e => e.eventId), seen.slice(1).map(e => e.eventId));
 });

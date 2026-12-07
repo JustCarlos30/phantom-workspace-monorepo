@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
@@ -8,6 +8,21 @@ import { stopProcess } from './checks.mjs';
 import { spawnOwned } from './managed-process.mjs';
 
 const guardFile = fileURLToPath(new URL('../integrations/opencode/guard.mjs', import.meta.url));
+
+// OpenCode espera a instalar @opencode-ai/plugin antes de cargar plugins locales.
+// Un perfil efímero vacío convertía cada arranque en dos instalaciones de npm.
+// Aprovisionamos su SDK desde la dependencia fijada del harness, sin red ni
+// configuración de usuario. El lock describe el enlace realmente instalado.
+async function prepareConfig(directory) {
+  const plugin = path.dirname(path.dirname(fileURLToPath(import.meta.resolve('@opencode-ai/plugin'))));
+  const metadata = JSON.parse(await readFile(path.join(plugin, 'package.json'), 'utf8'));
+  const manifest = { name: 'phantom-managed-opencode', private: true, dependencies: { [metadata.name]: metadata.version } };
+  await mkdir(path.join(directory, 'node_modules/@opencode-ai'), { recursive: true });
+  await symlink(plugin, path.join(directory, 'node_modules/@opencode-ai/plugin'), 'dir');
+  await writeFile(path.join(directory, 'package.json'), JSON.stringify(manifest), { mode: 0o600 });
+  await writeFile(path.join(directory, 'package-lock.json'), JSON.stringify({ name: manifest.name, lockfileVersion: 3, requires: true,
+    packages: { '': manifest, 'node_modules/@opencode-ai/plugin': { resolved: plugin, link: true }, [plugin]: metadata } }), { mode: 0o600 });
+}
 
 export function loopbackRequest(url, { method, headers, body, signal }) {
   return new Promise((resolve, reject) => {
@@ -39,7 +54,7 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
   signal?.throwIfAborted();
   for (const key of Object.keys(provider)) if (!['provider', 'providers'].includes(key)) throw new Error('La configuración adicional solo admite provider/providers');
   const temp = await mkdtemp(path.join(tmpdir(), 'phantom-opencode-'));
-  try { await mkdir(path.join(temp, 'config')); signal?.throwIfAborted(); }
+  try { await prepareConfig(path.join(temp, 'config/opencode')); signal?.throwIfAborted(); }
   catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }
   const password = randomBytes(32).toString('hex');
   const config = {
@@ -60,13 +75,13 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
   // Evita que la configuración de otra sesión o del proyecto cambie el contrato.
   for (const key of ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG_DIR', 'OPENCODE_PURE', 'OPENCODE_PERMISSION']) delete childEnv[key];
   Object.assign(childEnv, {
-    XDG_CONFIG_HOME: path.join(temp, 'config'), OPENCODE_CONFIG_DIR: path.join(temp, 'config'),
+    XDG_CONFIG_HOME: path.join(temp, 'config'), OPENCODE_CONFIG_DIR: path.join(temp, 'config/opencode'),
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config), OPENCODE_DISABLE_PROJECT_CONFIG: '1',
     OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
     OPENCODE_SERVER_USERNAME: 'phantom', OPENCODE_SERVER_PASSWORD: password,
     PHANTOM_CONTROL_URL: gate.url, PHANTOM_CONTROL_TOKEN: gate.token,
   });
-  const args = ['serve', ...(diagnostics ? ['--print-logs', '--log-level', 'ERROR'] : []), '--hostname', '127.0.0.1', '--port', '0'];
+  const args = ['serve', ...(diagnostics ? ['--print-logs', '--log-level', 'DEBUG'] : []), '--hostname', '127.0.0.1', '--port', '0'];
   let managed;
   try { if (tracker) managed = await tracker.prepare({ kind: 'engine', command: binary, args, cwd: root, env: childEnv, signal }); }
   catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }

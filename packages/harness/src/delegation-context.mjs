@@ -1,7 +1,7 @@
 import { open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { hash, boundedPath } from './workspace.mjs';
-import { relativeFile } from './contract.mjs';
+import { relativeFile } from './path-rules.mjs';
 
 // Contexto común de una card coordinada: el planificador declara rutas y hashes; el coordinador lee los bytes
 // desde su snapshot base. Nada de esto es una norma ni una prueba de corrección: es evidencia acotada.

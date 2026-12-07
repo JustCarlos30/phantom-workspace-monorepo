@@ -88,3 +88,23 @@ test('tasks MCP: paginación, detalle completo y controlador perdido', async t =
   await assert.rejects(call({ operation: 'list', offset: -1 }), /offset/);
   await assert.rejects(call({ operation: 'show', id: tasks[1].id, detail: 'raw' }), /detail/);
 });
+
+test('createChild tampoco retiene el lock de escritura al preparar git y política', async t => {
+  const f = await fixture(t);
+  const { workspace: _workspace, lane: _lane, ...child } = f.spec;
+  const card = f.store.create({ ...f.spec, lane: 'coordinated', coordination: { children: [{ key: 'sum', ...child }] } });
+  const run = f.store.begin(card.id, {}, f.root);
+  const expected = f.store.plannedChild(f.store.run(run.id), f.store.task(card.id), 'sum', path.join(f.home, 'child'));
+  const holder = new DatabaseSync(f.store.file); t.after(() => holder.close());
+  holder.exec('PRAGMA busy_timeout=0');
+  const prepare = f.store.prepareTask.bind(f.store);
+  let outside = false;
+  f.store.prepareTask = (...args) => {
+    holder.exec('BEGIN IMMEDIATE'); holder.exec('ROLLBACK'); outside = true;
+    return prepare(...args);
+  };
+  const created = f.store.createChild(run.id, 'sum', expected);
+  assert.equal(outside, true);
+  assert.equal(created.parentTaskId, card.id);
+  assert.throws(() => f.store.createChild(run.id, 'sum', expected), /duplicada/);
+});

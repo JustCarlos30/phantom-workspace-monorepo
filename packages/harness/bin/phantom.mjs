@@ -5,7 +5,8 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { Store } from '../src/store.mjs';
 import { contract, lintContract } from '../src/contract.mjs';
-import { execute, converse } from '../src/runtime.mjs';
+import { execute, converse, drainQuota } from '../src/runtime.mjs';
+import { quotaStatus } from '../src/quota-controller.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
 import { Skills, SkillSession } from '../src/skills.mjs';
 import { readSkillPackage } from '../src/skill-format.mjs';
@@ -41,6 +42,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
        --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
        [--judge] [--require TEXTO] [--judge-model ID]
   run ID --model proveedor/modelo       Ejecutar y verificar una tarea
+  quota status                          Consultar esperas y bloqueos de cuota durables
+  quota drain --quota-limits ARCHIVO    Continuar la cola de cuota del --data indicado
   route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; solo claude-code/*
        --model claude-code/M --max-tokens N   N = planificación + ejecución (el judge va aparte)
        --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
@@ -106,6 +109,7 @@ Opciones:
   --model ID            Modelo si el contrato no declara model; usa las credenciales de OpenCode; claude-code/<modelo> usa Claude Code
   --variant NOMBRE      Variante si el contrato no declara variant; low por defecto en do/run direct
   --provider-config F   JSON con provider/providers para endpoints personalizados
+  --quota-limits F      JSON explícito de límites y rutas verificadas (run, do, quota drain)
    --workspace RUTA     Repositorio para tareas, consultas y list
    --scope VALOR        Archivo editable (do/card) o project|worktree (list)
   --check JSON         Comando de aceptación como array argv (repetible)
@@ -154,7 +158,7 @@ try {
   const args = process.argv.slice(2);
   if (args.some(a => a === '--version' || a === '-V') && args.every(a => ['--version', '-V', '--json'].includes(a))) args.splice(0, args.length, 'version', ...(args.includes('--json') ? ['--json'] : []));
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, workspace: { type: 'string' },
+    data: { type: 'string' }, model: { type: 'string' }, variant: { type: 'string' }, 'provider-config': { type: 'string' }, 'quota-limits': { type: 'string' }, workspace: { type: 'string' },
     scope: { type: 'string', multiple: true }, check: { type: 'string', multiple: true }, protect: { type: 'string', multiple: true },
     'shell-command': { type: 'string', multiple: true },
     from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string', multiple: true }, risk: { type: 'string' }, mode: { type: 'string' }, doc: { type: 'string', multiple: true }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
@@ -183,10 +187,13 @@ try {
     if (hasJudge && command !== 'card' && !(command === 'live' && values.judge === undefined && values['judge-model'] === undefined) && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
     if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
+    if (values['quota-limits'] !== undefined && !['run', 'do'].includes(command) && !(command === 'quota' && argument === 'drain')) throw new Error('--quota-limits se utiliza con run, do o quota drain');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
     const output = value => console.log(JSON.stringify(value, null, 2));
     const provider = values['provider-config'] ? JSON.parse(await readFile(values['provider-config'], 'utf8')) : undefined;
     const communication = { responseMode: values.detail ? 'detail' : 'brief', contextFormat: values['context-format'] ?? 'compact', startupMode: values.startup ?? 'overlap' };
+    const quotaFile = values['quota-limits'] === undefined ? null : path.resolve(values['quota-limits']);
+    const quota = quotaFile && { readLimits: async () => JSON.parse(await readFile(quotaFile, 'utf8')) };
     const abort = new AbortController();
     const cancel = () => abort.abort(new Error('Cancelado por el usuario'));
     process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
@@ -499,7 +506,7 @@ try {
           });
           if (command === 'card') output(task);
           else {
-            const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+             const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
             const run = result.latestRun && !result.admission ? store.run(result.latestRun) : null;
             if (values.json) output({ task: result, run });
             else console.log(renderOutcome(result, run, { detail: values.detail }));
@@ -534,7 +541,14 @@ try {
         } else if (command === 'migrate-projects') {
           if (argument) throw new Error('migrate-projects no recibe argumentos posicionales');
           output(store.migrateProjects({ dryRun: values['dry-run'] ?? false }));
-        } else if (command === 'show') {
+         } else if (command === 'quota') {
+           if (argument === 'status') output(quotaStatus(store));
+           else if (argument === 'drain' && quota) {
+             const results = await drainQuota(store, { provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+             output(results.map(task => ({ task, run: task.latestRun && !task.admission ? store.run(task.latestRun) : null })));
+             if (abort.signal.aborted || results.some(task => task.status !== 'completed')) process.exitCode = 1;
+           } else throw new Error('Usa quota status o quota drain --quota-limits ARCHIVO');
+         } else if (command === 'show') {
           const task = store.task(argument); output({ ...task, run: task.latestRun ? store.run(task.latestRun) : null });
         } else if (command === 'events' && values.follow) {
           store.task(argument);
@@ -615,7 +629,7 @@ try {
             reason: values.reason, expected: int(values.revision), expectedRevision: int(values['contract-revision']) }));
         }
         else if (command === 'run') {
-          const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+           const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
           if (values.json) output({ task, run });
           else console.log(renderOutcome(task, run, { detail: values.detail }));
