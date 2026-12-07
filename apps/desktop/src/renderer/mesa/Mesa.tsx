@@ -368,12 +368,8 @@ export function Mesa() {
       act(first && question ? data.answerQuestion(id, first.id, { [question.question]: text }) : data.send(id, text));
     };
 
-  // En host, sin sesión seleccionada el pedido crea la sesión y se le envía; el modo demo conserva el plan simulado.
-  const send = (text: string) => {
-    if (selected) return tell(selected.id, text);
-    if (data.mode !== 'host') return ask(text);
-    act(openSession(text.slice(0, 48)).then(session => data.send(session.id, text)));
-  };
+  // La barra es del coordinador, no de una sesión: sin sesión seleccionada no crea ninguna (ADR 0008).
+  const send = (text: string) => (selected ? tell(selected.id, text) : ask(text));
 
   const onAlert = (alertId: string) => {
     const alert = alerts.find((item) => item.id === alertId);

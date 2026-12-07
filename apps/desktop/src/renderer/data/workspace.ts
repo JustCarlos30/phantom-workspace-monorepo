@@ -79,7 +79,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     answerQuestion: (id, requestId, answers) => bridge.workspace.command(id, { type: 'question', requestId, answers }),
     openFolder: bridge.workspace.openFolder,
     task: bridge.workspace.task, runTask: bridge.workspace.runTask, reviewTask: bridge.workspace.review,
-    ask(_text, _working, reply) { reply.open(); reply.close('Abre una sesión para enviar tu pedido al agente del host.'); },
+    ask(_text, _working, reply) { reply.open(); reply.close('El coordinador del proyecto aún no está conectado: no puedo integrar ni resolver desde aquí. Selecciona una sesión para escribirle a su agente.'); },
     approveStep() { throw new Error('No hay una acción real pendiente de aprobación'); },
     requestChanges() { throw new Error('La revisión de tareas es de solo lectura'); },
     askToResolve() { throw new Error('La integración de ramas aún no está conectada'); },
