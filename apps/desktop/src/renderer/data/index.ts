@@ -1,11 +1,16 @@
 /**
- * De dónde salen los datos de la app. Hoy, de la demo (`./demo.ts`, sobre las fixtures del sistema de diseño,
- * sin harness). Para conectar el harness se escribe otra implementación de `MesaSource` y se cambia
- * `createMesaSource`; la mesa no se entera: recibe los mismos tipos.
+ * De dónde salen los datos de la app. En Electron, las tareas del lienzo vienen del harness (`./harness.ts`)
+ * y el resto aún de la demo (`./demo.ts`); fuera de Electron (sin puente), todo es demo. La mesa no se entera:
+ * recibe los mismos tipos.
  */
 import { createDemoSource } from './demo';
+import { createHarnessSource } from './harness';
 import type { MesaSource } from './source';
 
-export type { MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
+export { harnessLine } from './harness';
+export type { HarnessStatus, MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
 
-export const createMesaSource = (): MesaSource => createDemoSource();
+export const createMesaSource = (): MesaSource => {
+  const bridge = typeof window !== 'undefined' ? window.phantom?.harness : undefined;
+  return bridge ? createHarnessSource(bridge) : createDemoSource();
+};

@@ -13,6 +13,10 @@ import type { CommandId, MapItem, MesaSpace, Provider, SidebarProject } from '@d
 import type { Review, ReviewComment } from '@ds/patterns/review';
 import type { PermissionDecision, Session, SessionConfig } from '@ds/patterns/session';
 import type { SettingsFacts, SettingsValues } from '@ds/patterns/settings';
+import type { CanvasTask } from '@ds/patterns/canvas';
+import type { HarnessStatus } from '../../preload/index';
+
+export type { HarnessStatus };
 
 /** Lo que llevas decidido en la revisión de una sesión: archivos vistos y lo descartado. Estado local de la UI. */
 export interface ReviewPass {
@@ -39,6 +43,10 @@ export interface MesaSink {
   deliverReview(id: string, review: Review): void;
   /** La revisión vigente de una sesión y lo que llevas decidido en ella. */
   reviewOf(id: string): { review: Review; pass: ReviewPass } | undefined;
+  /** Las tareas del lienzo cambiaron (llega la foto o una tarea del harness): la lista completa. */
+  tasks(tasks: CanvasTask[]): void;
+  /** Cambió la conexión con el harness. */
+  harness(status: HarnessStatus): void;
 }
 
 /** Cómo llega la respuesta de Phantom a un pedido, paso a paso. Lo implementa la mesa. */
@@ -67,6 +75,8 @@ export interface MesaSource {
   reviews: Record<string, Review>;
   context: ContextData;
   settings: { facts: SettingsFacts; saved: SettingsValues };
+  /** Conexión con el harness; sin ella (la demo), las tareas son de mentira. */
+  harness?: HarnessStatus;
   /** Modelos que se ofrecen a una sesión de Claude. */
   claudeModels: readonly string[];
 

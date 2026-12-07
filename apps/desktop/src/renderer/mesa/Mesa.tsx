@@ -10,7 +10,7 @@
 import { Button } from '@ds/components/Button';
 import { IconButton } from '@ds/components/IconButton';
 import type { StatusKey } from '@ds/components/Status';
-import { Canvas, type CanvasDetail, type CanvasFreeNode, type CanvasHandle } from '@ds/patterns/canvas';
+import { Canvas, type CanvasDetail, type CanvasFreeNode, type CanvasHandle, type CanvasTask } from '@ds/patterns/canvas';
 import { ContextSheet } from '@ds/patterns/context';
 import {
   bindCanvasView,
@@ -58,7 +58,7 @@ import {
 import { SettingsWindow, type SettingsFacts, type SettingsValues } from '@ds/patterns/settings';
 import { themeStore } from '@ds/theme';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createMesaSource, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
+import { createMesaSource, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
@@ -112,6 +112,9 @@ export function Mesa() {
   const [settings, setSettings] = useState(initialSettings);
   const [contextOpen, setContextOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
+  /* Tareas del lienzo y conexión con el harness: las cambia la fuente (foto inicial y actividad en vivo). */
+  const [tasks, setTasks] = useState<CanvasTask[]>(() => data.workspace.tasks);
+  const [harness, setHarness] = useState<HarnessStatus | undefined>(data.harness);
   const [spaceByProject, setSpaceByProject] = useState<Record<string, string>>({});
   const projectSpaces = data.spacesOf(activeProjectId);
   const activeSpaceId = spaceByProject[activeProjectId] ?? projectSpaces[0]?.id;
@@ -166,6 +169,8 @@ export function Mesa() {
         const round = roundsRef.current[id];
         return round ? { review: round.review, pass: round } : undefined;
       },
+      tasks: setTasks,
+      harness: setHarness,
     };
     return data.connect(sink);
   }, [patch]);
@@ -431,7 +436,7 @@ export function Mesa() {
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
   const items = [...data.mapItems, ...created];
-  const usage = data.providers.map(providerLine).join(' · ');
+  const usage = [...(harness ? [harnessLine(harness)] : []), ...data.providers.map(providerLine)].join(' · ');
 
   /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
   const saveSettings = (values: SettingsValues) => {
@@ -448,7 +453,7 @@ export function Mesa() {
           chrome="none"
           handleRef={canvas}
           onZoomChange={setZoom}
-          workspace={{ ...data.workspace, name: project.name, branch: project.branch }}
+          workspace={{ ...data.workspace, tasks, name: project.name, branch: project.branch }}
           nodes={nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
