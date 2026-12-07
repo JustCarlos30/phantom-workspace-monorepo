@@ -6,6 +6,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { workspaceRoot, boundedPath, hash, context } from './workspace.mjs';
 import { relativeFile } from './contract.mjs';
+import { retryBusy } from './sqlite-busy.mjs';
 import { refreshIndex, searchIndex, readCitation, invalidateIndex, readIndexedText, ftsQuery } from './source-index.mjs';
 import { installKnowledge } from './knowledge-schema.mjs';
 
@@ -31,7 +32,7 @@ export class Knowledge {
   }
   close() { this.db.close(); }
   transaction(fn) {
-    this.db.exec('BEGIN IMMEDIATE');
+    retryBusy(() => this.db.exec('BEGIN IMMEDIATE'));
     try { const result = fn(); this.db.exec('COMMIT'); return result; }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
@@ -40,6 +41,10 @@ export class Knowledge {
     const id = hash(root);
     const common = await realpath(path.resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()));
     const projectId = hash(common);
+    // Camino de lectura: si el workspace ya está registrado con este proyecto, no se toma el lock de escritura.
+    // Antes cada get/list/recall abría BEGIN IMMEDIATE y una lectura podía fallar esperando a un agente que escribe.
+    const known = this.db.prepare('SELECT w.project_id FROM knowledge_workspaces w JOIN knowledge_projects p ON p.id=w.project_id WHERE w.id=?').get(id);
+    if (known?.project_id === projectId) return { id, root, projectId };
     this.transaction(() => {
       const existing = this.db.prepare('SELECT project_id FROM knowledge_workspaces WHERE id=?').get(id);
       if (existing?.project_id && existing.project_id !== projectId) throw new Error('workspace_reassigned: esta ruta pertenecía a otro repositorio; requiere migración explícita');

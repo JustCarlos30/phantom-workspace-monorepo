@@ -5,6 +5,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { processStatus, groupMembers } from './process-identity.mjs';
 import { scopeSupport, scopeLimits, scopeFor, scopeCommand, scopeMembers, signalScope, resolveExecutable, ownerMarker } from './process-scope.mjs';
+import { nodeBinary } from './node-binary.mjs';
 
 const guardianFile = fileURLToPath(new URL('../integrations/process/guardian.mjs', import.meta.url));
 
@@ -29,7 +30,7 @@ export function processTracker(store, runId, directory, { cgroups = {} } = {}) {
     const record = store.reserveProcess(runId, kind, journals), dataDir = instanceDirectory(store);
     const scope = support.available ? scopeFor({ kind, processId: record.id, runId, dataDir, limits, support }) : null;
     const owned = { ...env, PHANTOM_OWNER: ownerMarker(dataDir, runId, record.id), ...(scope ? { PHANTOM_SCOPE: scope.unit } : {}) };
-    const child = spawn(process.execPath, [guardianFile], { cwd, env: owned, detached: true, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe', 'ipc'] });
+    const child = spawn(nodeBinary(), [guardianFile], { cwd, env: owned, detached: true, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe', 'ipc'] });
     child.phantomManaged = true; child.phantomScope = scope?.unit;
     let receipt, trackingError, authorized = false;
     const failure = new AbortController();

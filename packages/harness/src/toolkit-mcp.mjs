@@ -7,6 +7,7 @@ import { Knowledge } from './knowledge.mjs';
 import { Skills } from './skills.mjs';
 import { Conventions, conventionTools, conventionInput } from './conventions.mjs';
 import { Store } from './store.mjs';
+import { processStatus } from './process-identity.mjs';
 import { workspaceRoot, projectIdentity, boundedPath } from './workspace.mjs';
 import { skillFields, skillAction, resourceName, skillRef } from './skill-format.mjs';
 import { mcpResponse } from './skills-mcp.mjs';
@@ -14,6 +15,7 @@ import { packageInfo, cliFile } from './package-info.mjs';
 import { memoryMcpTools, memoryToolNames, dispatchMemory } from './memory-mcp.mjs';
 import { EventsMcp } from './events-mcp.mjs';
 import { TaskActivityFeed } from './task-events.mjs';
+import { nodeBinary } from './node-binary.mjs';
 
 const workspace = { type: 'string', description: 'Raíz Git absoluta. Puede omitirse solo si esta instalación está vinculada a un proyecto.' };
 const ref = { type: 'object', properties: { scope: { type: 'string' }, id: { type: 'string' }, version: { type: 'string' }, sha256: { type: 'string' } }, required: ['scope', 'id', 'version', 'sha256'], additionalProperties: false };
@@ -31,7 +33,7 @@ export const toolkitTools = [
   tool('skills_resource', 'Lee un recurso de texto del paquete exacto indicado. No ejecuta scripts ni cambia permisos.',
     { ref, name: { type: 'string' }, reload: { type: 'boolean' } }, ['ref', 'name']),
   tool('tasks', 'Consulta tareas de Phantom. runtime devuelve el comando CLI instalado y el motor controlado; list/show/events leen estado registrado. completed solo significa lo acreditado por Phantom, no el cierre del chat nativo.',
-    { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, ['operation']),
+    { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 }, detail: { type: 'string', enum: ['summary', 'full'], default: 'summary' } }, ['operation']),
   tool('docs', 'Estado de la documentación con `sources:` en su frontmatter: qué documentos quedaron viejos porque su código cambió después de su última edición (commits y cambios sin commit). Solo lectura.',
     { path: { type: 'string' } }),
   ...memoryMcpTools,
@@ -53,6 +55,10 @@ const taskSummary = task => ({ id: task.id, kind: task.kind, status: task.status
   workspace: task.contract.workspace, project: task.project ?? null,
   ...(task.parentTaskId ? { parentTaskId: task.parentTaskId } : {}), ...(task.childKey ? { childKey: task.childKey } : {}),
   latestRun: task.latestRun, reason: task.reason ?? null, updatedAt: task.updatedAt });
+// Un intento que sigue vivo en el registro puede haber perdido su controlador (SIGKILL, reinicio): el estado guardado
+// no cambia hasta `phantom recover`. Se informa lo observado (alive, gone, reused, foreign, unknown), sin corregirlo.
+const LIVE_RUN = new Set(['running', 'verifying', 'recovering']);
+const controllerOf = run => run && LIVE_RUN.has(run.status) ? processStatus(run.owner).status : null;
 
 export class Toolkit {
   constructor({ data, workspace: bound, client = 'generic' }) {
@@ -114,7 +120,7 @@ export class Toolkit {
     if (name === 'tasks' && args.operation === 'runtime') {
       skillFields(args, ['operation', 'workspace'], 'tasks.runtime');
       return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode', managedEngines: ['claude-code', 'opencode'], executor: 'Claude Code para modelos claude-code/<modelo>; OpenCode para el resto (managedEngine se conserva por compatibilidad)',
-        cli: [process.execPath, cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
+        cli: [nodeBinary(), cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
         authority: 'El MCP consulta contexto, skills y tareas y permite memoria del operador mediante memory_add/edit/retire; no acredita autenticación humana. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
     }
     const root = await this.root(args.workspace);
@@ -163,14 +169,18 @@ export class Toolkit {
         bindings: this.bindings(), execution: 'Instrucciones para el cliente; no acredita un intento controlado ni amplía permisos.' };
     }
     if (name === 'tasks') {
-      skillFields(args, ['workspace', 'operation', 'scope', 'id', 'limit'], 'tasks');
+      skillFields(args, ['workspace', 'operation', 'scope', 'id', 'limit', 'offset', 'detail'], 'tasks');
       const count = limit(args.limit, 20, 100);
+      const offset = args.offset ?? 0;
+      if (!Number.isInteger(offset) || offset < 0) throw new Error('offset debe ser un entero >= 0');
+      if (args.detail !== undefined && !['summary', 'full'].includes(args.detail)) throw new Error('detail debe ser summary o full');
       const inScope = await this.store.taskScope(root, args.scope);
-      const summary = task => taskSummary({ ...task, project: this.store.resolveProject(task) });
+      const live = task => LIVE_RUN.has(task.status) && task.latestRun ? { controller: controllerOf(this.store.run(task.latestRun)) } : {};
+      const summary = task => ({ ...taskSummary({ ...task, project: this.store.resolveProject(task) }), ...live(task) });
       if (args.operation === 'list') {
-        const rows = [];
-        for (const task of this.store.list().reverse()) if (inScope(task)) rows.push(summary(task));
-        return { tasks: rows.slice(0, count), total: rows.length, truncated: rows.length > count };
+        const rows = this.store.list().reverse().filter(inScope);
+        const page = rows.slice(offset, offset + count).map(summary);
+        return { tasks: page, total: rows.length, offset, truncated: offset + page.length < rows.length };
       }
       if (!['show', 'events'].includes(args.operation) || typeof args.id !== 'string') throw new Error('tasks requiere operation válido e id');
       const task = this.store.task(args.id);
@@ -183,6 +193,9 @@ export class Toolkit {
         return { events: selected, total: events.length, truncated: selected.length < events.length };
       }
       const run = task.latestRun ? this.store.run(task.latestRun) : null;
+      // full: el mismo documento que `phantom show` (tarea y run completos: evidencia, juez, tokens, causa, espera)
+      // para una app que pinta la ficha; summary sigue siendo la vista acotada para el contexto de un agente.
+      if (args.detail === 'full') return { ...task, project: this.store.resolveProject(task), run, controller: controllerOf(run) };
       return { ...summary(task), contract: task.contract, admission: task.admission ?? null, skillContext: task.skillContext ?? null,
         run: run ? { id: run.id, status: run.status, startedAt: run.startedAt, endedAt: run.endedAt, reason: run.reason,
           turns: run.turns, tools: run.tools, result: run.result, skills: run.skills ?? null,

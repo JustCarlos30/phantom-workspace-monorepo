@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { cliFile } from './package-info.mjs';
 import { DEFAULT_HTTP_PORT, httpEndpoint, httpToken } from './toolkit-http.mjs';
+import { nodeBinary } from './node-binary.mjs';
 
 const MARK = '# Generado por phantom mcp-service; no editar a mano.';
 
@@ -19,7 +20,7 @@ const quote = value => {
   return /[\s"'\\;]/.test(text) || !text ? `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : text;
 };
 
-export function serviceUnit({ data, port = DEFAULT_HTTP_PORT, node = process.execPath, cli = cliFile, memoryMax = '768M' }) {
+export function serviceUnit({ data, port = DEFAULT_HTTP_PORT, node = nodeBinary(), cli = cliFile, memoryMax = '768M' }) {
   if (!path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
   return [MARK, '[Unit]', `Description=Phantom MCP compartido (${data.replaceAll('%', '%%')})`, 'After=default.target', '',
     '[Service]', 'Type=simple', `ExecStart=${[node, cli, '--data', data, 'mcp', '--http', '--port', String(port)].map(quote).join(' ')}`,

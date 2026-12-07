@@ -20,7 +20,7 @@ en la raíz. Desde la raíz del monorepo:
 ```sh
 npm ci
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.9.1.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.10.0.tgz
 "$HOME/.local/bin/phantom" --version
 ```
 
@@ -150,7 +150,7 @@ El servidor MCP se llama `phantom` y expone trece herramientas (`tools/list`):
 | `skills_resolve` | Buscar metadatos por acción o texto. |
 | `skills_load` | Cargar una versión exacta del procedimiento. |
 | `skills_resource` | Leer un recurso de ese paquete. |
-| `tasks` | Consultar tareas/eventos o el comando CLI y motor con `operation: "runtime"`. |
+| `tasks` | Consultar tareas/eventos o el comando CLI y motor con `operation: "runtime"`. `list` pagina con `limit`/`offset`; `show` con `detail: "full"` devuelve el mismo documento que `phantom show` (para apps); en tareas vivas, `controller` dice si su controlador sigue (`alive`) o se perdió (`gone`, `reused`…) y hace falta `phantom recover`. |
 | `memory_add` | Declarar memoria del operador (los facts requieren evidencia). |
 | `memory_edit` | Corregir memoria con revisión esperada y razón explícita. |
 | `memory_retire` | Retirar memoria con revisión esperada y razón explícita. |
@@ -180,6 +180,11 @@ Todos los registros generados apuntan al mismo directorio `--data`, por defecto
 `${XDG_STATE_HOME:-~/.local/state}/phantom`. También se admite `PHANTOM_HOME` al
 instalar. Conserva ese mismo `--data` para instalar, consultar o retirar la
 integración si elegiste uno personalizado.
+
+`PHANTOM_NODE` fija el binario de Node con el que el harness lanza sus procesos
+(guardián, MCP stdio, servicio). Sin ella se usa el Node que lo ejecuta; si el harness
+se carga dentro de Electron, se busca `node` en el `PATH`, porque el ejecutable de
+Electron no es un Node.
 
 No se copian memorias ni cuerpos de skills a cada cliente. Se mantiene una
 biblioteca central por almacén, con ámbitos generales y de proyecto. El MCP
@@ -261,7 +266,7 @@ clientes en vivo. El controlador informa el resultado de sus checks.
 ```sh
 # Desde la raíz del monorepo, usando siempre un prefijo de usuario explícito:
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.9.1.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.10.0.tgz
 "$HOME/.local/bin/phantom" install-status --target all --user --data "$HOME/.local/state/phantom"
 
 # Solo cuando se necesita crear/cambiar registros de los clientes:

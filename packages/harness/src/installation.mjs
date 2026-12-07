@@ -6,6 +6,7 @@ import { parse as parseJson, parseTree, modify, applyEdits } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml';
 import { packageRoot, cliFile, packageInfo } from './package-info.mjs';
 import { httpToken, httpEndpoint, DEFAULT_HTTP_PORT } from './toolkit-http.mjs';
+import { nodeBinary } from './node-binary.mjs';
 
 export const installTargets = ['claude', 'codex', 'opencode'];
 const begin = '# >>> phantom-harness:mcp';
@@ -107,9 +108,9 @@ function registration(target, { data, scope, root, transport, url, token }) {
     return target === 'opencode' ? { type: 'remote', url: endpoint.href, headers, enabled: true } : { type: 'http', url: endpoint.href, headers };
   }
   const args = [cliFile, 'mcp', '--data', data, '--client', target, ...(scope === 'project' ? ['--workspace', root] : [])];
-  if (target === 'opencode') return { type: 'local', command: [process.execPath, ...args], enabled: true };
-  if (target === 'codex') return { command: process.execPath, args, enabled: true, startup_timeout_sec: 20, tool_timeout_sec: 60 };
-  return { type: 'stdio', command: process.execPath, args };
+  if (target === 'opencode') return { type: 'local', command: [nodeBinary(), ...args], enabled: true };
+  if (target === 'codex') return { command: nodeBinary(), args, enabled: true, startup_timeout_sec: 20, tool_timeout_sec: 60 };
+  return { type: 'stdio', command: nodeBinary(), args };
 }
 
 async function settings(options) {

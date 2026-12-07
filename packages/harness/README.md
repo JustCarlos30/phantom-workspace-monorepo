@@ -13,7 +13,7 @@ Desde la raíz del monorepo (el `package-lock.json` está allí):
 ```sh
 npm ci
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.9.1.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.10.0.tgz
 phantom install --target all --user
 ```
 
@@ -28,10 +28,11 @@ node scripts/deploy-memory-workflows.mjs --apply
 ```
 
 Actualiza exclusivamente los módulos y archivos toolkit autorizados del paquete
-`/home/carlosj/.local/lib/node_modules/phantom-harness`, con un parche aditivo que
+instalado (`~/.local/lib/node_modules/phantom-harness`, o `PHANTOM_INSTALLED`), con un parche aditivo que
 conserva conventions. Ejecuta primero sus pruebas y un preflight MCP aislado;
 rechaza integraciones parciales, rutas con symlinks y conflictos de versión en
-el catálogo global `/home/carlosj/.local/state/phantom/skills.sqlite` antes de
+el catálogo global `skills.sqlite` del estado de Phantom (`PHANTOM_HOME`, o
+`$XDG_STATE_HOME/phantom`, por defecto `~/.local/state/phantom`) antes de
 sustituir el runtime. Publica explícitamente `phantom-card` y `phantom-memory`
 con la CLI instalada y actualiza el bootstrap con `install --target all --user`.
 Conserva bytes previos, copia consistente del catálogo y receipt con rutas,

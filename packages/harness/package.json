@@ -1,6 +1,6 @@
 {
   "name": "phantom-harness",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "Toolkit Phantom para Claude Code, Codex y OpenCode; ejecución directa y coordinación aislada sobre OpenCode",

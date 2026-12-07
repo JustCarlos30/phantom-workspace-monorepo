@@ -9,6 +9,7 @@ import { enginePolicy, engineDenial, declaredModels, judgePolicySync } from './p
 import { classifyBlock } from './board.mjs';
 import { nextStep } from './next-step.mjs';
 import { parseLimitWait } from './waiting.mjs';
+import { retryBusy } from './sqlite-busy.mjs';
 
 const now = () => new Date().toISOString();
 const id = prefix => `${prefix}_${randomUUID()}`;
@@ -21,6 +22,8 @@ export class Store {
     this.db = new DatabaseSync(file, { readOnly });
     const version = this.db.prepare('PRAGMA user_version').get().user_version;
     if (![0, 1].includes(version)) { this.db.close(); throw new Error(`Versión de estado no soportada: ${version}`); }
+    // Un lector también espera al escritor: sin esto, en journal DELETE falla al instante con SQLITE_BUSY.
+    this.db.exec('PRAGMA busy_timeout=5000');
     if (readOnly) return;
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, document TEXT NOT NULL);
@@ -29,8 +32,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT REFERENCES runs(id), task_id TEXT REFERENCES tasks(id), at TEXT NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS check_durations(seq INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, check_key TEXT NOT NULL, at TEXT NOT NULL, duration_ms INTEGER NOT NULL, passed INTEGER NOT NULL, outcome TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS check_durations_key ON check_durations(project, check_key, seq);
+      CREATE INDEX IF NOT EXISTS events_task ON events(task_id, seq);
       PRAGMA user_version=1;`);
-    // check_durations es aditiva: el esquema sigue en 1 para que otras copias del harness que compartan este estado lo abran.
+    // check_durations y events_task son aditivos: el esquema sigue en 1 para que otras copias del harness que compartan este estado lo abran.
   }
   // Duraciones medidas por proyecto y check (ADR 0010): ventana acotada de las últimas corridas por clave.
   recordCheckDuration(project, key, { durationMs, passed, outcome }, window = 20) {
@@ -47,20 +51,25 @@ export class Store {
   }
   close() { this.db.close(); }
   transaction(fn) {
-    this.db.exec('BEGIN IMMEDIATE');
+    retryBusy(() => this.db.exec('BEGIN IMMEDIATE'));
     try { const result = fn(); this.db.exec('COMMIT'); return result; }
     catch (error) { this.db.exec('ROLLBACK'); throw error; }
   }
   event(taskId, runId, type, data = {}) {
-    this.db.prepare('INSERT INTO events(task_id,run_id,at,type,data) VALUES (?,?,?,?,?)').run(taskId, runId, now(), type, JSON.stringify(data));
+    const insert = this.db.prepare('INSERT INTO events(task_id,run_id,at,type,data) VALUES (?,?,?,?,?)'), args = [taskId, runId, now(), type, JSON.stringify(data)];
+    // Dentro de una transacción ya se tiene el lock: no hay BUSY que reintentar. Suelta, es autocommit y reintentable.
+    if (this.db.isTransaction) insert.run(...args); else retryBusy(() => insert.run(...args));
   }
   create(input, { supersedes } = {}) {
     const spec = contract(input);
+    // Identidad del proyecto y política fuera de la transacción: lanzan git y leen archivos, y dentro retenían el
+    // lock de escritura ~5 ms por tarea (causa principal de «database is locked» con varios escritores).
+    const prepared = this.prepareTask(spec);
     return this.transaction(() => {
-      if (supersedes === undefined) return this.insertTask(spec);
+      if (supersedes === undefined) return this.insertTask(spec, {}, prepared);
       const old = this.task(supersedes);
       if (!['blocked', 'cancelled'].includes(old.status)) throw new Error(`--supersedes requiere una tarea blocked o cancelled, no ${old.status}`);
-      const task = this.insertTask(spec, { supersedes });
+      const task = this.insertTask(spec, { supersedes }, prepared);
       if (!old.project?.id || old.project.id !== task.project.id) throw new Error('--supersedes requiere una tarea del mismo proyecto');
       return task;
     });
@@ -88,8 +97,8 @@ export class Store {
     };
     return dryRun ? run() : this.transaction(run);
   }
-  insertTask(spec, relation = {}) {
-    for (const dep of spec.dependencies) this.task(dep);
+  // Lo costoso de registrar una tarea (git, política del proyecto), calculable antes de tomar el lock.
+  prepareTask(spec, relation = {}) {
     let projectWorkspace = spec.workspace;
     if (relation.parentTaskId) {
       // Coordinación registra el contrato antes de materializar el worktree.
@@ -106,7 +115,11 @@ export class Store {
       const denial = engineDenial(judgePolicySync(projectWorkspace), models, 'create');
       if (denial) throw new Error(denial);
     }
-    const { id: projectId, commonDir } = projectIdentity(projectWorkspace);
+    return projectIdentity(projectWorkspace);
+  }
+  insertTask(spec, relation = {}, prepared = this.prepareTask(spec, relation)) {
+    for (const dep of spec.dependencies) this.task(dep);
+    const { id: projectId, commonDir } = prepared;
     const task = { id: id('task'), kind: spec.lane === 'coordinated' ? 'card' : 'task', status: 'ready', contract: spec, contractRevision: 1, createdAt: now(), updatedAt: now(), latestRun: null, ...relation, project: { id: projectId, commonDir } };
     this.db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
     this.event(task.id, null, 'task.created', { kind: task.kind, contract: spec });
