@@ -207,13 +207,14 @@ export function Mesa() {
     (kind: MapItem['kind'], title: string) => setCreated((items) => [...items, { id: uid('c'), kind, title, projectId: activeProjectId }]),
     [activeProjectId],
   );
-  const newSession = useCallback((title = 'Nueva sesión') => {
-    act(data.createSession(title).then(session => {
-      setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
-      setPresence((all) => ({ ...all, [session.id]: 'entering' })); setSelectedId(session.id);
-      setPendingSessionFocus(session.id);
-    }));
-  }, [act]);
+  const openSession = useCallback(async (title: string) => {
+    const session = await data.createSession(title);
+    setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
+    setPresence((all) => ({ ...all, [session.id]: 'entering' })); setSelectedId(session.id);
+    setPendingSessionFocus(session.id);
+    return session;
+  }, []);
+  const newSession = useCallback((title = 'Nueva sesión') => { act(openSession(title)); }, [act, openSession]);
   const closeSession = (id: string) => data.closeSession ? act(data.closeSession(id)) : setPresence((all) => ({ ...all, [id]: 'leaving' }));
   const removeSession = (id: string) => {
     setLive((all) => all.filter((session) => session.id !== id));
@@ -367,7 +368,12 @@ export function Mesa() {
       act(first && question ? data.answerQuestion(id, first.id, { [question.question]: text }) : data.send(id, text));
     };
 
-  const send = (text: string) => (selected ? tell(selected.id, text) : ask(text));
+  // En host, sin sesión seleccionada el pedido crea la sesión y se le envía; el modo demo conserva el plan simulado.
+  const send = (text: string) => {
+    if (selected) return tell(selected.id, text);
+    if (data.mode !== 'host') return ask(text);
+    act(openSession(text.slice(0, 48)).then(session => data.send(session.id, text)));
+  };
 
   const onAlert = (alertId: string) => {
     const alert = alerts.find((item) => item.id === alertId);
