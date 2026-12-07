@@ -5,7 +5,7 @@
  */
 export { TopBar, bindCanvasView, CANVAS_VIEW_KEYS, type TopBarProps, type TopBarViewAction } from './TopBar';
 export { CanvasBar, type CanvasBarProps } from './CanvasBar';
-export { SessionRail, sessionRailOcclusion, type RailBlock, type SessionAction, type SessionRailProps } from './SessionRail';
+export { SessionRail, sessionRailOcclusion, type RailBlock, type RailHost, type SessionAction, type SessionRailProps } from './SessionRail';
 export {
   Phantom,
   type PhantomAlert,

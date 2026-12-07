@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Badge } from '../../components/Badge/Badge';
+import { Button } from '../../components/Button/Button';
+import { EmptyState } from '../../components/EmptyState/EmptyState';
 import { Disclosure, DisclosureGroup } from '../../components/Disclosure/Disclosure';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
@@ -7,7 +9,7 @@ import { Menu, type MenuItemData } from '../../components/Menu/Menu';
 import { Meter, ProgressBar } from '../../components/ProgressBar/ProgressBar';
 import { RowItem, RowList } from '../../components/Row/Row';
 import { SearchField } from '../../components/SearchField/SearchField';
-import { Status } from '../../components/Status/Status';
+import { Status, StatusDot, type StatusKey } from '../../components/Status/Status';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../internal/cx';
 import type { IconName } from '../../components/Icon/icons';
@@ -36,12 +38,30 @@ export type RailBlock = 'attention' | 'working' | 'rest' | 'map';
 /** Lo que se puede hacer con una sesión desde su fila: los comandos `session.*` del registro, sin prefijo. */
 export type SessionAction = 'open' | 'stop' | 'close' | 'resume' | 'rename' | 'archive';
 
+/** Conexión con el host que da las sesiones. `off` lleva el motivo que ya trae el host. */
+export type RailHost = { state: 'connecting' } | { state: 'connected' } | { state: 'off'; message?: string };
+
+const HOST: Record<RailHost['state'], { status: StatusKey; live: boolean; word: string }> = {
+  connecting: { status: 'working', live: true, word: 'Conectando con el host' },
+  connected: { status: 'done', live: false, word: 'Host conectado' },
+  off: { status: 'error', live: false, word: 'Host sin conexión' },
+};
+
+const hostWord = (host: RailHost) => (host.state === 'off' && host.message ? `${HOST.off.word}: ${host.message}` : HOST[host.state].word);
+
+/** Sesiones que el riel contraído muestra una a una; el resto se cuenta en «+N». */
+const RAIL_SESSIONS = 6;
+
 export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onSelect'> {
   projects: SidebarProject[];
   sessions: SidebarSession[];
   /** Lo demás que hay en el lienzo: navegadores, notas, editores, terminales sueltas. */
   mapItems?: MapItem[];
   providers?: Provider[];
+  /** Estado de la conexión con el host: se dice al pie, y en el riel contraído como un punto. Sin él no se pinta. */
+  host?: RailHost;
+  /** «Nueva sesión» del estado vacío. Sin él, dentro de un `CommandProvider` lanza `session.new`; fuera, no hay botón. */
+  onNewSession?: () => void;
   selectedId?: string | null;
   /** Sesión o elemento del mapa elegido: el lienzo vuela hasta él. */
   onSelect?: (id: string) => void;
@@ -228,6 +248,8 @@ export function SessionRail({
   sessions,
   mapItems = [],
   providers = [],
+  host,
+  onNewSession,
   selectedId,
   onSelect,
   onSessionAction,
@@ -252,6 +274,7 @@ export function SessionRail({
       ? (session, id) => commands.run(id, contextOf(session))
       : undefined;
   const usable = (session: SidebarSession) => (id: CommandId) => onSessionAction != null || (commands?.can(id, contextOf(session)) ?? false);
+  const newSession = onNewSession ?? (commands?.can('session.new') ? () => commands.run('session.new') : undefined);
   const { hide } = preview;
   const setCollapsed = (next: boolean) => {
     hide();
@@ -276,7 +299,6 @@ export function SessionRail({
     : mapItems;
   const groups = new Map(groupByState(shownSessions).map((group) => [group.id, group.sessions]));
   const count = (key: RailBlock) => (key === 'map' ? shownMap.length : (groups.get(key)?.length ?? 0));
-  const attentionCount = count('attention');
   const toggleAll = (key: RailBlock) => {
     hide();
     setShowAll((prev) => {
@@ -320,8 +342,10 @@ export function SessionRail({
     text: item.title,
   }));
 
-  /* Riel: un botón por sección; al pulsarlo se abre la barra con esa sección abierta. */
+  /* Riel: una ficha por sesión (las que te necesitan primero) y «+N» para el resto; pulsarla va a la sesión. */
   if (collapsed) {
+    const ordered = (['attention', 'working', 'rest'] as const).flatMap((key) => groups.get(key) ?? []);
+    const railSessions = ordered.slice(0, RAIL_SESSIONS);
     const openOn = (key?: RailBlock) => {
       if (key) setExpanded((prev) => new Set(prev).add(key));
       setCollapsed(false);
@@ -340,22 +364,46 @@ export function SessionRail({
           <IconButton icon="sidebar" size="sm" aria-label="Expandir barra" aria-expanded={false} onPress={() => openOn()} />
         </Tooltip>
         <span className={styles.railBlocks}>
-          {(['attention', 'working', 'rest', 'map'] as const).map((key) => (
-            <span key={key} className={styles.railItem}>
-              <Tooltip content={`${BLOCK[key].label} · ${count(key)}`} placement="right">
-                <IconButton icon={BLOCK[key].icon} size="sm" aria-label={`${BLOCK[key].label}: ${count(key)}. Abrir barra`} onPress={() => openOn(key)} />
+          {railSessions.map((session) => (
+            <span key={session.id} className={styles.railItem}>
+              <Tooltip content={`${session.title} · ${sessionWord(session)}`} placement="right">
+                <IconButton
+                  icon={SIDEBAR_AGENT_ICON[session.agent]}
+                  size="sm"
+                  aria-label={`${session.title}, ${sessionWord(session)}`}
+                  aria-pressed={selectedId === session.id}
+                  onPress={() => onSelect?.(session.id)}
+                />
               </Tooltip>
-              {key === 'attention' && attentionCount > 0 ? (
-                <Badge tone="attention" variant="dot" className={styles.railBadge} aria-hidden="true" />
-              ) : null}
+              {session.status === 'attention' ? <Badge tone="attention" variant="dot" className={styles.railBadge} aria-hidden="true" /> : null}
+              {session.status === 'working' ? <StatusDot status="working" live className={styles.railLive} /> : null}
             </span>
           ))}
-        </span>
-        {providers.length > 0 ? (
-          <span className={styles.railFoot}>
-            <Tooltip content="Uso de proveedores" placement="right">
-              <IconButton icon="gauge" size="sm" aria-label="Uso de proveedores. Abrir barra" onPress={() => openOn()} />
+          {shownSessions.length > railSessions.length ? (
+            <Tooltip content={`${shownSessions.length - railSessions.length} sesiones más`} placement="right">
+              <IconButton icon="more" size="sm" aria-label={`${shownSessions.length - railSessions.length} sesiones más. Abrir barra`} onPress={() => openOn()} />
             </Tooltip>
+          ) : null}
+          {shownMap.length > 0 ? (
+            <Tooltip content={`${BLOCK.map.label} · ${count('map')}`} placement="right">
+              <IconButton icon={BLOCK.map.icon} size="sm" aria-label={`${BLOCK.map.label}: ${count('map')}. Abrir barra`} onPress={() => openOn('map')} />
+            </Tooltip>
+          ) : null}
+        </span>
+        {providers.length > 0 || host ? (
+          <span className={styles.railFoot}>
+            {providers.length > 0 ? (
+              <Tooltip content="Uso de proveedores" placement="right">
+                <IconButton icon="gauge" size="sm" aria-label="Uso de proveedores. Abrir barra" onPress={() => openOn()} />
+              </Tooltip>
+            ) : null}
+            {host ? (
+              <Tooltip content={hostWord(host)} placement="right">
+                <span role="status" aria-label={hostWord(host)} className={styles.railHost} data-state={host.state}>
+                  <StatusDot status={HOST[host.state].status} live={HOST[host.state].live} />
+                </span>
+              </Tooltip>
+            ) : null}
           </span>
         ) : null}
       </nav>
@@ -401,11 +449,19 @@ export function SessionRail({
 
       <div className={styles.body} {...preview.handlers}>
         {nothing ? (
-          <p className={styles.empty}>
-            {query
-              ? `Nada coincide con «${filter.trim()}».`
-              : 'Aún no hay sesiones. Las que abras aparecen aquí, primero las que te necesitan.'}
-          </p>
+          query ? (
+            <p className={styles.empty}>{`Nada coincide con «${filter.trim()}».`}</p>
+          ) : (
+            <EmptyState
+              size="sm"
+              icon="layers"
+              title="Aún no hay sesiones"
+              headingLevel={2}
+              actions={newSession ? <Button size="sm" variant="secondary" icon="plus" onPress={newSession}>Nueva sesión</Button> : undefined}
+            >
+              Las que abras aparecen aquí, primero las que te necesitan.
+            </EmptyState>
+          )
         ) : (
           <DisclosureGroup
             variant="sidebar"
@@ -451,6 +507,14 @@ export function SessionRail({
             ),
           )}
         </section>
+      ) : null}
+
+      {host ? (
+        <p className={styles.host} role="status" data-state={host.state}>
+          <Status status={HOST[host.state].status} live={HOST[host.state].live}>
+            {hostWord(host)}
+          </Status>
+        </p>
       ) : null}
 
       <HoverCard

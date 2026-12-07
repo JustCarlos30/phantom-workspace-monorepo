@@ -235,6 +235,7 @@ export function Mesa() {
       'session.new': () => newSession(),
        'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
        'session.close': (ctx) => ctx.session && closeSession(ctx.session.id),
+      'session.stop': (ctx) => ctx.session && act(data.stop(ctx.session.id)),
       ...(data.mode === 'host' ? {} : {
         'canvas.terminal': () => create('terminal', 'zsh'),
         'canvas.browser': () => create('browser', 'Nueva pestaña'),
@@ -478,7 +479,7 @@ export function Mesa() {
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
   const items = [...data.mapItems, ...created];
-  const usage = [...(harness ? [harnessLine(harness)] : []), ...(host ? [host.state === 'connected' ? 'Host conectado' : host.state === 'off' ? 'Host sin conexión' : 'Conectando al host…'] : []), ...data.providers.map(providerLine)].join(' · ');
+  const usage = [...(harness ? [harnessLine(harness)] : []), ...data.providers.map(providerLine)].join(' · ');
 
   /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
   const saveSettings = (values: SettingsValues) => {
@@ -512,6 +513,8 @@ export function Mesa() {
           sessions={list}
           mapItems={items}
           providers={data.providers}
+          host={data.mode === 'host' ? host : undefined}
+          onNewSession={() => newSession()}
           collapsed={railCollapsed}
           onCollapsedChange={setRailCollapsed}
           selectedId={selectedId}

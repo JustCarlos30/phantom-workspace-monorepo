@@ -21,7 +21,10 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     await expect(page.getByRole('button', { name: /proyecto-e2e, rama main/ })).toBeVisible();
     await page.getByRole('button', { name: 'Abrir la conversación', exact: true }).click();
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();
-    await page.getByRole('button', { name: 'Nueva sesión', exact: true }).click();
+    const rail = page.getByRole('navigation', { name: 'Resumen del espacio' });
+    await expect(rail.getByText('Aún no hay sesiones')).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Nueva sesión', exact: true })).toBeVisible();
+    await page.getByRole('region', { name: 'Crear' }).getByRole('button', { name: 'Nueva sesión', exact: true }).click();
     const message = page.getByRole('textbox', { name: 'Mensaje para Nueva sesión', exact: true });
     await expect(message).toBeVisible();
     await message.fill('Registra la tarea para corregir la suma de este proyecto');
@@ -47,7 +50,7 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     await expect(review.getByText('Evidencia del intento', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     const restartingHost = f.restartHost();
-    await expect(page.getByText('Host sin conexión', { exact: false })).toBeVisible();
+    await expect(rail.getByRole('status').getByText('Host sin conexión', { exact: false })).toBeVisible();
     await restartingHost;
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();
     await expect(page.getByText(/Registré la tarea task_/)).toBeVisible();

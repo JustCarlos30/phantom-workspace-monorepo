@@ -154,3 +154,31 @@ export const railBadge = style({
   pointerEvents: 'none',
 });
 
+
+/** Una sesión que trabaja en el riel: su punto vivo, en la esquina de la ficha. */
+export const railLive = style({
+  position: 'absolute',
+  top: vars.space4,
+  right: vars.space4,
+  pointerEvents: 'none',
+});
+
+/** Conexión con el host: una línea al pie, alineada con las cabeceras. */
+export const host = style({
+  display: 'flex',
+  flex: 'none',
+  margin: 0,
+  padding: `0 ${vars.insetRow}`,
+  color: vars.ink3,
+  font: vars.typeSupport,
+  letterSpacing: vars.trackingSupport,
+});
+
+/** El mismo estado en el riel contraído: solo el punto. */
+export const railHost = style({
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  width: vars.space24,
+  height: vars.space24,
+});
