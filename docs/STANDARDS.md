@@ -16,6 +16,7 @@ Cada dato tiene un solo sitio. Si dos documentos se contradicen, manda el de est
 | Producto, usuarios y compromisos de marca | `PRODUCT.md` |
 | Qué falta frente a la app y el harness | `docs/INVENTARIO.md` |
 | Cómo funciona hoy el harness | `packages/harness/*.md` (README, CONVENTIONS, RECOVERY…) |
+| Cómo funciona hoy cada sistema, con diagramas | `docs/arquitectura/<sistema>.md`, con `sources:` (skill `documentar`; `phantom docs-check` dice cuáles quedaron viejos) |
 | Mediciones fechadas (pilotos, benchmarks) | `packages/harness/reports/` |
 | Lo que un agente debe recordar al retomar | Phantom Knowledge vía MCP (`memory_*`), con evidencia en archivos de esta tabla |
 | Registro de iconos | `packages/ui/src/components/Icon/icons.ts` |

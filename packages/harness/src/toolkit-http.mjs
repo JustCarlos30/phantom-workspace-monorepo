@@ -7,6 +7,8 @@ import { randomUUID, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile, writeFile, mkdir, link, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Toolkit, toolkitConnection, toolkitServerInfo } from './toolkit-mcp.mjs';
+import { docsStatus } from './docs-drift.mjs';
+import { analyzeTranscript, shouldGate, gateReason, readTranscript, defaultTranscriptRoots, gitChangedCode } from './consolidation.mjs';
 
 export const DEFAULT_HTTP_PORT = 47817;
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -45,7 +47,56 @@ const sameToken = (header, token) => {
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const validId = id => typeof id === 'string' || typeof id === 'number' && Number.isFinite(id);
 
-export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAULT_HTTP_PORT, token, workspace, client = 'generic', idleMs = 3_600_000, events = {}, discovery = true } = {}) {
+// Texto para SessionStart: normas del proyecto (rule/decision) y cuántos hechos de proyecto hay, con las
+// herramientas exactas para consultarlos y el cierre que se espera. Acotado para no gastar contexto.
+// Palabras que no distinguen un área: sin esto «para», «que» o «los» hacen relevante cualquier memoria.
+const STOPWORDS = new Set('que los las del por para con una uno unos unas como más pero sus este esta esto ese esa eso hay ser son fue está están todo toda todos cada sin sobre entre cuando donde desde hasta muy ya también solo the and for with this that from are was not you'.split(' '));
+
+// mode: full (normas completas hasta maxBytes + lista de hechos), relevant (solo lo que comparte términos con el
+// prompt, con cuerpo) o pointer (una línea: cuántas hay y cómo consultarlas).
+export async function sessionStartContext(backend, cwd, { maxBytes = 6000, prompt = '', mode = 'full' } = {}) {
+  if (!cwd || !path.isAbsolute(cwd)) return null;
+  let root; try { root = await backend.root(cwd); } catch { return null; }
+  const records = (await backend.knowledge.list(root)).filter(r => r.state === 'active' && r.validity?.status === 'current');
+  // Orden por relevancia frente al primer prompt (palabras compartidas con key, título y cuerpo); a igualdad, lo más
+  // reciente. Así, con cientos de memorias, entra primero lo que toca el encargo y no «las primeras N».
+  const words = new Set((String(prompt).normalize('NFC').toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? []).filter(w => !STOPWORDS.has(w)));
+  const score = r => { if (!words.size) return 0; const text = `${r.key} ${r.title} ${r.body}`.toLowerCase(); let n = 0; for (const w of words) if (text.includes(w)) n++; return n; };
+  const ranked = list => list.map(r => ({ r, s: score(r) })).sort((a, b) => b.s - a.s || String(b.r.updatedAt).localeCompare(String(a.r.updatedAt))).map(x => ({ ...x.r, relevance: x.s }));
+  const rules = ranked(records.filter(r => r.kind === 'rule' || r.kind === 'decision')), facts = ranked(records.filter(r => r.kind === 'fact' || r.kind === 'hypothesis'));
+  const cycle = 'Ciclo: consulta con mcp__phantom__memory_query y mcp__phantom__context antes de Grep; al cerrar, guarda bugs o trampas con mcp__phantom__memory_add (kind fact, space project, evidence) o corrige con memory_edit, y termina con «memoria: add|edit|noop».';
+  if (mode === 'pointer') return { root, rules: rules.length, facts: facts.length, text: [
+    `Phantom: este repo tiene ${rules.length} normas del operador y ${facts.length} hechos (bugs, trampas) en memoria. Antes de cambiar código, búscalos con mcp__phantom__context (query con los términos del encargo; trae las memorias pertinentes y citas de código).`, cycle].join('\n') };
+  if (mode === 'relevant') {
+    const pick = list => list.filter(r => r.relevance >= Math.max(1, Math.ceil(words.size / 4))).slice(0, 8);
+    const hits = [...pick(rules), ...pick(facts)], lines = [`Phantom: memoria del repo ${root} (${rules.length} normas, ${facts.length} hechos). Las que tocan este encargo:`];
+    for (const r of hits) { const line = `- [${r.kind}] ${r.key}: ${r.title}. ${r.body.replace(/\s+/g, ' ').slice(0, 400)}`; if (Buffer.byteLength(lines.join('\n') + line) > maxBytes - 600) break; lines.push(line); }
+    if (!hits.length) lines.push('- ninguna coincide con el encargo.');
+    lines.push(`Las demás (${rules.length + facts.length - hits.length}) no se muestran: si el encargo cambia de área, búscalas con mcp__phantom__context (query del área).`, cycle);
+    return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
+  }
+  const lines = [`Phantom: memoria del repo ${root} (${rules.length} normas, ${facts.length} hechos vigentes).`,
+    'Normas y decisiones del operador (mandan):'];
+  for (const r of rules) {
+    const line = `- [${r.kind}] ${r.key}: ${r.title}. ${r.body.replace(/\s+/g, ' ').slice(0, 220)}`;
+    if (Buffer.byteLength(lines.join('\n') + line) > maxBytes - 600) { lines.push(`- … y ${rules.length - (lines.length - 2)} más: mcp__phantom__memory_query`); break; }
+    lines.push(line);
+  }
+  if (facts.length) {
+    const relevant = facts.filter(f => f.relevance > 0).slice(0, 6), rest = facts.filter(f => !relevant.includes(f));
+    if (relevant.length) { lines.push('Hechos relacionados con este encargo (léelos con mcp__phantom__memory_query get antes de tocar el área):'); for (const f of relevant) lines.push(`- ${f.key}: ${f.title}`); }
+    if (rest.length) lines.push(`Otros hechos: ${rest.slice(0, 10).map(f => f.key).join(', ')}${rest.length > 10 ? `, … (${rest.length})` : ''}.`);
+  }
+  try {
+    const docs = await docsStatus(root);
+    const stale = docs.docs.filter(d => d.status !== 'current');
+    if (stale.length) lines.push(`Documentación desactualizada (${stale.length}): ${stale.slice(0, 6).map(d => `${d.path}${d.commits ? ` (por ${d.commits.slice(0, 3).map(c => c.hash).join(', ')})` : d.uncommitted ? ' (cambios sin commit)' : d.missing ? ' (sources borrados)' : ''}`).join('; ')}. Si tu encargo toca esa área, actualízala con la skill documentar (mcp__phantom__docs da el detalle).`);
+  } catch { /* sin git o sin docs: nada que avisar */ }
+  lines.push(cycle);
+  return { root, rules: rules.length, facts: facts.length, text: lines.join('\n') };
+}
+
+export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAULT_HTTP_PORT, token, workspace, client = 'generic', idleMs = 3_600_000, events = {}, discovery = true, transcriptRoots = defaultTranscriptRoots() } = {}) {
   if (!data || !path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
   if (!LOOPBACK.has(host)) throw new Error('El servidor MCP HTTP solo escucha en loopback (127.0.0.1, ::1 o localhost)');
   token ??= await httpToken(data);
@@ -73,15 +124,67 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
     req.on('error', reject);
   });
 
+  // Hook http de Claude Code: inyecta las normas vigentes del repo de `cwd` y recuerda el ciclo de memoria, sin
+  // depender de que el modelo llame a memory_query. Claude Code 2.1.337 no admite http en SessionStart, así que
+  // se engancha a UserPromptSubmit y solo inyecta en el primer prompt de cada sesión. Nunca bloquea: ante fallo, {}.
+  const primed = new Map();
+  async function memoryHook(req, res, url) {
+    if (req.method !== 'POST') return reply(res, 405, undefined, { allow: 'POST' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req)); } catch (error) { return reply(res, error.status ?? 400, {}); }
+    const who = url.searchParams.get('client') ?? 'claude';
+    let backend; try { backend = backendFor(who, workspace); } catch { return reply(res, 200, {}); }
+    const started = performance.now(), session = typeof payload?.session_id === 'string' ? payload.session_id.slice(0, 80) : null;
+    if (payload?.hook_event_name === 'Stop') return stopGate(res, backend, who, session, payload, started);
+    const event = payload?.hook_event_name === 'SessionStart' ? 'SessionStart' : 'UserPromptSubmit';
+    if (event === 'UserPromptSubmit') {
+      if (!session || primed.has(session)) return reply(res, 200, {});
+      primed.set(session, Date.now());
+      if (primed.size > 5000) for (const [key, at] of primed) if (Date.now() - at > 86_400_000 || primed.size > 4000) primed.delete(key);
+    }
+    try {
+      const context = await sessionStartContext(backend, typeof payload?.cwd === 'string' ? payload.cwd : null, { prompt: typeof payload?.prompt === 'string' ? payload.prompt.slice(0, 2000) : '', mode: ['full', 'relevant', 'pointer'].includes(url.searchParams.get('mode')) ? url.searchParams.get('mode') : 'full' });
+      backend.usage?.record({ session, client: who, source: 'hook', workspace: context?.root ?? null, tool: 'hook.memory', ms: performance.now() - started,
+        metrics: context ? { rules: context.rules, facts: context.facts, bytes: Buffer.byteLength(context.text) } : { skipped: true } });
+      reply(res, 200, context ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.text } } : {});
+    } catch (error) {
+      backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.memory', ok: false, ms: performance.now() - started, error: error.message });
+      reply(res, 200, {});
+    }
+  }
+
+  // Stop: compuerta de consolidación. Una vez por sesión, y nunca si Claude ya sigue por un Stop anterior.
+  const gated = new Set();
+  async function stopGate(res, backend, who, session, payload, started) {
+    try {
+      if (!session || payload.stop_hook_active || gated.has(session)) return reply(res, 200, {});
+      const text = await readTranscript(payload.transcript_path, { roots: transcriptRoots });
+      if (text === null) return reply(res, 200, {});
+      const summary = analyzeTranscript(text);
+      // El transcript puede no traer aún el último mensaje: manda last_assistant_message si viene.
+      if (typeof payload.last_assistant_message === 'string' && /memoria:\s*(add|edit|retire|noop)/i.test(payload.last_assistant_message)) summary.justified = true;
+      if (summary.shell && typeof payload.cwd === 'string' && path.isAbsolute(payload.cwd)) summary.codeEdits = [...new Set([...summary.codeEdits, ...gitChangedCode(payload.cwd)])];
+      const block = shouldGate(summary);
+      if (block) { gated.add(session); if (gated.size > 5000) gated.delete(gated.values().next().value); }
+      backend.usage?.record({ session, client: who, source: 'hook', workspace: typeof payload.cwd === 'string' ? payload.cwd : null, tool: 'hook.stop', ms: performance.now() - started,
+        metrics: { blocked: block, codeEdits: summary.codeEdits.length, memoryWrites: summary.memoryWrites, justified: summary.justified, fixedFailingTest: summary.fixedFailingTest } });
+      reply(res, 200, block ? { decision: 'block', reason: gateReason(summary) } : {});
+    } catch (error) {
+      backend.usage?.record({ session, client: who, source: 'hook', tool: 'hook.stop', ok: false, ms: performance.now() - started, error: error.message });
+      reply(res, 200, {});
+    }
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
-    if (url.pathname !== '/mcp') return reply(res, 404);
+    if (url.pathname !== '/mcp' && url.pathname !== '/hooks/memory') return reply(res, 404);
     if (!LOOPBACK.has(hostname(req.headers.host ?? ''))) return reply(res, 403, rpcError(null, -32000, 'Host no permitido'));
     if (req.headers.origin !== undefined) {
       let origin = null; try { origin = new URL(req.headers.origin).hostname.replace(/^\[|\]$/g, ''); } catch { /* origen ilegible */ }
       if (!LOOPBACK.has(origin)) return reply(res, 403, rpcError(null, -32000, 'Origin no permitido'));
     }
     if (!sameToken(req.headers.authorization, token)) return reply(res, 401, rpcError(null, -32000, 'Falta token válido'), { 'www-authenticate': 'Bearer' });
+    if (url.pathname === '/hooks/memory') return memoryHook(req, res, url);
     const sessionId = req.headers['mcp-session-id'];
     if (req.method === 'DELETE') {
       if (!sessions.has(sessionId)) return reply(res, 404, rpcError(null, -32001, 'Sesión desconocida'));
@@ -101,7 +204,7 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
       try { backend = backendFor(url.searchParams.get('client') ?? client, url.searchParams.get('workspace') ?? workspace); }
       catch (error) { return reply(res, 400, rpcError(message.id, -32602, error.message)); }
       created = randomUUID();
-      session = { connection: toolkitConnection(backend, { serverInfo, events }), pending: new Map(), seen: Date.now() };
+      session = { connection: toolkitConnection(backend, { serverInfo, events, session: created }), pending: new Map(), seen: Date.now() };
       sessions.set(created, session);
     } else if (!sessionId) return reply(res, 400, rpcError(message.id, -32600, 'Falta Mcp-Session-Id; inicia con initialize'));
     else if (!session) return reply(res, 404, rpcError(message.id, -32001, 'Sesión desconocida o caducada'));

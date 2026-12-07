@@ -103,7 +103,7 @@ toque. Los tests se escriben sobre lo que quedó, no sobre cada intento.
 - C12. El orquestador ve en vivo qué hace un hijo y se entera si se atoró o entró en bucle, sin preguntar.
 - C13. Lo que un agente levanta (contenedores, servidores) se limpia al terminar.
 
-## Estado técnico actual
+## Estado técnico de partida
 
 - **Carriles.** El contrato admite `inspect`, `direct`, `coordinated` y `live`, más un campo `classification`
   (`mode`, `risk`, `reasons`, `docs`). `phantom lane` decide por ruta y, con `--risk low` y `live.lowRisk: true`,

@@ -86,7 +86,9 @@ export class Knowledge {
     if (!['rule', 'decision', 'fact', 'hypothesis'].includes(kind)) throw new Error('kind: rule, decision, fact o hypothesis');
     const space = input.space === undefined ? defaults.space ?? 'workspace' : input.space;
     if (!['workspace', 'project'].includes(space)) throw new Error('space: workspace o project');
-    if (space === 'project' && !normative(kind)) throw new Error('Solo normas y decisiones explícitas se comparten a nivel proyecto');
+    // Un hecho de proyecto (un bug, una trampa, una medición) lo ve cada worktree del repo, pero solo vale donde su
+    // evidencia tiene los mismos bytes: validity lo comprueba contra el worktree que consulta, no contra el de origen.
+    if (space === 'project' && !normative(kind) && !(input.evidence ?? defaults.evidence ?? []).length) throw new Error('Un fact o hypothesis de proyecto requiere evidencia del repositorio');
     const scope = input.scope === undefined ? defaults.scope ?? '.' : input.scope; if (scope !== '.') relativeFile(scope);
     const sources = input.evidence ?? [];
     if (!Array.isArray(sources) || sources.length > 12 || kind === 'fact' && !sources.length) throw new Error('Un fact requiere evidencia (máximo 12 fuentes)');
@@ -160,7 +162,8 @@ export class Knowledge {
     const changed = [];
     for (const source of record.evidence) {
       signal?.throwIfAborted();
-      const sourceRoot = source.root ?? root, cacheKey = `${sourceRoot}\0${source.path}`;
+      // Hechos de proyecto: la evidencia se mira en el worktree que consulta (allí tiene que valer).
+      const sourceRoot = record.space === 'project' && !normative(record.kind) ? root : source.root ?? root, cacheKey = `${sourceRoot}\0${source.path}`;
       if (!cache.has(cacheKey)) {
         try { cache.set(cacheKey, { hash: (await readIndexedText(sourceRoot, source.path)).hash }); }
         catch (error) { cache.set(cacheKey, { error: error.message }); }
@@ -234,12 +237,19 @@ export class Knowledge {
         throw new Error(`memory_conflict: normas aplicables con key ${other.key}; resuelve el conflicto por ID`);
       }
     }
-    const packet = { rules, observations: [], omittedCount: omitted.length, omitted: omitted.slice(0, 8),
+    // El paquete lleva lo que el modelo y los consumidores usan (id/revisión para assertPolicy y herencia,
+    // vigencia, ámbito y cuerpo), no hashes, raíces ni fechas de cada evidencia: con eso una docena de normas
+    // excedía el presupuesto y context fallaba para todo el proyecto. La evidencia completa sigue en memory_query.
+    const compact = record => ({ id: record.id, key: record.key, kind: record.kind, space: record.space, scope: record.scope,
+      title: record.title, body: record.body, revision: record.revision, ...(record.expiresAt ? { expiresAt: record.expiresAt } : {}),
+      evidence: (record.evidence ?? []).map(source => source.path), validity: { status: record.validity?.status ?? 'current',
+        ...(record.validity?.changedEvidence?.length ? { changedEvidence: record.validity.changedEvidence } : {}) } });
+    const packet = { rules: rules.map(compact), observations: [], omittedCount: omitted.length, omitted: omitted.slice(0, 8),
       workspace: workspace.id, project: workspace.projectId, policy: 'Rules/decisions son declaraciones del operador con espacio project/workspace y ámbito de archivos; facts/hypotheses son contexto con procedencia. No sustituyen el mandato vigente.' };
     if (Buffer.byteLength(JSON.stringify(packet)) > maxBytes - 512) throw new Error('memory_budget: las normas pertinentes no caben; reduce el ámbito o revisa el perfil');
     let droppedForBudget = 0;
     for (const record of optional) {
-      packet.observations.push(record);
+      packet.observations.push(compact(record));
       if (Buffer.byteLength(JSON.stringify(packet)) > maxBytes - 512) { packet.observations.pop(); droppedForBudget++; }
     }
     const selected = [...rules, ...packet.observations];
@@ -288,7 +298,7 @@ export class Knowledge {
     if (await this.policyStamp(root, scopes) !== expected) throw new Error('policy_changed: las normas cambiaron durante el intento; inicia otro con el contexto vigente');
   }
   async contextPacket(root, { query = '', scopes = [], within = '.', maxBytes = 14000, signal, inheritedRules = [] } = {}) {
-    const memory = await this.recall(root, { query, scopes, maxBytes: Math.min(maxBytes - 1024, 12000), signal, inheritedRules });
+    const memory = await this.recall(root, { query, scopes, maxBytes: Math.min(maxBytes - 2048, 16000), signal, inheritedRules });
     const search = await this.search(root, query, { within, limit: 6, signal });
     const packet = { memory, index: indexSummary(search.status), sources: [], staleSources: search.stale.slice(0, 6), staleSourceCount: search.stale.length, metrics: { maxBytes, droppedSources: 0 } };
     for (const hit of search.hits) {

@@ -13,7 +13,7 @@ Desde la raíz del monorepo (el `package-lock.json` está allí):
 ```sh
 npm ci
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.6.0.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.9.1.tgz
 phantom install --target all --user
 ```
 
@@ -615,15 +615,14 @@ Campos principales:
   bloquean con su diagnóstico, y la excepción TDD explícita conserva errores y exige
   crecimiento final mediante `minNewPassedTests`.
 
-  El `judge` opcional se admite en cards coordinadas con plan y en tareas `direct`. En `direct` evalúa el objetivo y cada requisito después de pasar los checks y antes de cerrar; cualquier veredicto distinto de `met` bloquea la tarea sin reparación. No se combina con `git` en `direct`. Véase [Judge de requisitos](COORDINATION.md#judge-de-requisitos).
+  El `judge` opcional se admite en cards coordinadas con plan y en tareas `direct`. En `direct` evalúa el objetivo y cada requisito después de pasar los checks y antes de cerrar; cualquier veredicto distinto de `met` bloquea la tarea sin reparación. No se combina con `git` en `direct`. Véase [Judge de requisitos](COORDINATION.md#judge-de-requisitos). El judge es de solo lectura y tiene presupuesto propio, que no se cobra al ejecutor: `judge.budget.maxTurns`, `timeoutMs`, `maxTokens` y `maxTools` (lecturas; por defecto 40). Sus llamadas se auditan bajo el intento juzgado como eventos `judge.action.intended`, `judge.action.observed`, `judge.control.rejected`, `judge.gate.opened` y `judge.gate.closed`.
 
-  `phantom.policy.json` en la raíz admite tres claves; cualquier otra lo invalida:
-  - `judgeRequired` (obligatoria): rutas relativas únicas de archivos o directorios donde el judge es obligatorio, por ejemplo `{"judgeRequired":["src", "bin/phantom.mjs"]}`. `[]` no exige judge y `["."]` lo exige para todo el proyecto. Se aplica al crear el contrato y otra vez al ejecutar; los hijos de una card quedan cubiertos por el judge del padre.
-  - `engines` (opcional): array no vacío de prefijos de proveedor (`openai`, `claude-code`…). Hoy solo lo consulta `revise`: cambiar `model` o `variant` exige un `model` explícito cuyo proveedor figure aquí.
-  - `live` (opcional): `{ "paths": [...], "checks": [...], "lowRisk": true }` para el [carril live](#carril-live-registro-posterior). `paths` puede omitirse solo con `lowRisk: true` y no puede solaparse con `judgeRequired`.
-
-  Si falta el archivo no hay rutas obligatorias; un archivo inválido bloquea (`policy_invalid`). Está protegido del scope en cualquier nivel: ningún ejecutor puede editarlo, lo cambia una persona.
+  `phantom.policy.json` en la raíz admite exactamente tres claves: `judgeRequired` (obligatoria), `engines` y `live` (opcionales). Cualquier otra clave o un archivo inválido bloquea; si falta el archivo no hay rutas obligatorias ni restricción de proveedores. Está protegido del scope en cualquier nivel: ningún ejecutor puede editarlo, lo cambia una persona.
+  - `judgeRequired`: rutas relativas únicas de archivos o directorios donde el judge es obligatorio, p. ej. `{"judgeRequired":["src", "bin/phantom.mjs"]}`; `[]` no exige judge y `["."]` lo exige para todo el proyecto. Se aplica al crear el contrato y otra vez al ejecutar; los hijos de una card quedan cubiertos por el judge del padre.
+  - `engines`: prefijos de proveedor autorizados (`["openai", "claude-code"]`). Si está, se aplica al crear (al `model`, `judge.model` y `model` de los hijos declarados), al iniciar `run` (al modelo efectivo del ejecutor y al `judge.model` declarado) y en `revise`, que además lo exige para cambiar `model`/`variant`. Un proveedor no listado bloquea con `engine_not_enabled` sin iniciar intento. Sin `engines`, crear y ejecutar no restringen proveedores.
+  - `live`: `paths`, `checks` y `lowRisk` del carril live (véase `phantom live`); sus rutas no pueden solaparse con `judgeRequired`.
 - `dependencies`: IDs de tareas cuya aceptación debe estar completada antes de iniciar.
+- `readScope` (opcional, `direct`, `inspect` o hijo de un plan): rutas relativas exactas (archivos o directorios). Si está, Read, Grep y Glob solo admiten el `scope` y esas rutas (`[]` deja solo el scope), el servicio de contexto (`phantom_context`/`phantom_source`) no está disponible y el judge lee con el mismo límite. Sin el campo las lecturas ven todo el root, como siempre. No limita los `shell.commands` autorizados ni el contexto inicial que prepara el controlador.
 - `skills` (opcional): `actions`, referencias exactas `required` y `maxBytes`. Resuelve procedimientos generales y del proyecto antes de ejecutar; véase [Skills bajo demanda](SKILLS.md).
 - `coordination` (para ejecutar una card): contratos `children`, dependencias por clave y `maxConcurrency` de 1 a 4. El presupuesto padre es agregado; las reparaciones se declaran en los hijos. Véase [Coordinación](COORDINATION.md).
 - `coordination.context` (opcional): `summary` del planificador (≤ 8000 bytes, no es una norma ni está revalidado) y hasta 16 `sources` con `path` exacto, `sha256` y `children` opcional. El coordinador lee y verifica los bytes desde su snapshot base (≤ 8192 bytes por fuente, ≤ 32768 en total, sin truncar) y entrega a cada hijo solo su selección; una fuente cambiada por un antecesor llega como `changed` sin cuerpo. Los cuerpos enviados consumen tokens del motor y no se afirma ahorro. Una exploración previa `inspect` tiene presupuesto y coste propios, no sumados a la card. Ejemplo con hash y límites: [Contexto compartido](COORDINATION.md#contexto-compartido).

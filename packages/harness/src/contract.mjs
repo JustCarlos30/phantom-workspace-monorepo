@@ -49,7 +49,7 @@ function normalizeClassification(value) {
 
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'classification'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'classification', 'readScope'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!['inspect', 'direct', 'coordinated', 'live'].includes(input.lane)) throw new Error('Carril: inspect, direct, coordinated o live');
@@ -108,6 +108,12 @@ export function contract(input) {
     budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', ceiling.maxTurns), maxTools: positive(b.maxTools ?? 40, 'maxTools', ceiling.maxTools), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
   if (input.classification !== undefined) result.classification = normalizeClassification(input.classification);
+  // Opt-in: con readScope, Read/Grep/Glob solo ven el scope y estas rutas (archivos o directorios exactos).
+  if (input.readScope !== undefined) {
+    if (!['direct', 'inspect'].includes(input.lane)) throw new Error('readScope requiere un contrato direct o inspect (o un hijo del plan)');
+    if (!Array.isArray(input.readScope) || input.readScope.length > 64) throw new Error('readScope requiere un array de hasta 64 rutas relativas');
+    result.readScope = [...new Set(input.readScope.map(relativeFile))];
+  }
   if (input.coordination !== undefined) {
     if (input.lane !== 'coordinated') throw new Error('coordination requiere el carril coordinated');
     if (!checks.length) throw new Error('La coordinación requiere comprobaciones del conjunto');
@@ -120,7 +126,7 @@ export function contract(input) {
     const keys = new Set(), owners = new Map();
     const children = plan.children.map(child => {
       if (!child || typeof child !== 'object' || Array.isArray(child)) throw new Error('Contrato de hijo inválido');
-      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'model', 'variant'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
+      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'model', 'variant', 'readScope'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
       if (typeof child.key !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(child.key) || keys.has(child.key)) throw new Error('Cada hijo requiere una key única (letras minúsculas, números, guion)');
       keys.add(child.key);
       const { key, ...fields } = child;
@@ -163,10 +169,12 @@ export function contract(input) {
     if (judge.variant !== undefined && (typeof judge.variant !== 'string' || !judge.variant.trim())) throw new Error('judge.variant requiere un string no vacío');
     const budget = judge.budget === undefined ? {} : judge.budget;
     if (!budget || typeof budget !== 'object' || Array.isArray(budget)) throw new Error('judge.budget inválido');
-    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns', 'maxTokens'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
+    for (const key of Object.keys(budget)) if (!['timeoutMs', 'maxTurns', 'maxTools', 'maxTokens'].includes(key)) throw new Error(`Límite de judge desconocido: ${key}`);
     result.judge = { requirements: trimmed, budget: {
       timeoutMs: positive(budget.timeoutMs === undefined ? 180000 : budget.timeoutMs, 'judge.timeoutMs', 900000),
       maxTurns: positive(budget.maxTurns === undefined ? 12 : budget.maxTurns, 'judge.maxTurns', 50),
+      // maxTools es opcional y no se normaliza con default: los contratos históricos no cambian; el judge aplica JUDGE_MAX_TOOLS.
+      ...(budget.maxTools !== undefined ? { maxTools: positive(budget.maxTools, 'judge.maxTools', 500) } : {}),
       ...(budget.maxTokens !== undefined ? { maxTokens: positive(budget.maxTokens, 'judge.maxTokens', 100000000) } : {}),
     }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}) };
   }

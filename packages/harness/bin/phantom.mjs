@@ -79,6 +79,10 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
                                        --judge invoca solo al judge si el contrato lo exige
   index --workspace RUTA               Reconciliar índice textual local
   index-status --workspace RUTA        Ver cobertura y última comprobación
+  index-gc [--dry-run] [--vacuum]       Quitar índices de worktrees borrados y fragmentos sin uso
+  docs-check [--workspace RUTA] [--json]  Documentos con sources: viejos porque su código cambió
+  claude-hooks install|uninstall|status [--port N] [--dry-run]  Hook SessionStart de Claude Code → servidor MCP (normas al abrir sesión)
+  usage [--since 7d] [--workspace RUTA] [--json]  Ledger de uso: ¿se consulta memoria, se usa el índice, se consolida?
   search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
   source CITA --workspace RUTA         Leer una cita si sigue vigente
   memory-add NOTA.json --workspace RUTA Registrar una memoria explícita
@@ -156,7 +160,7 @@ try {
     from: { type: 'string' }, revision: { type: 'string' }, reason: { type: 'string', multiple: true }, risk: { type: 'string' }, mode: { type: 'string' }, doc: { type: 'string', multiple: true }, 'max-tokens': { type: 'string' }, 'max-turns': { type: 'string' }, 'max-tools': { type: 'string' }, 'contract-revision': { type: 'string' }, limit: { type: 'string' }, within: { type: 'string' },
     action: { type: 'string', multiple: true }, 'require-skill': { type: 'string', multiple: true }, 'skill-bytes': { type: 'string' },
     global: { type: 'boolean' }, version: { type: 'string' }, 'all-versions': { type: 'boolean' }, query: { type: 'string' },
-    target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
+    target: { type: 'string' }, user: { type: 'boolean' }, project: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, vacuum: { type: 'boolean' }, client: { type: 'string' }, plan: { type: 'string' },
     judge: { type: 'boolean' }, require: { type: 'string', multiple: true }, 'judge-model': { type: 'string' },
     abandon: { type: 'boolean' }, follow: { type: 'boolean' }, json: { type: 'boolean' }, cards: { type: 'boolean' }, rebuild: { type: 'boolean' }, detail: { type: 'boolean' }, 'context-format': { type: 'string' }, startup: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
@@ -241,6 +245,39 @@ try {
             output(await skills[command === 'skill-activate' ? 'activate' : 'retire'](workspace, argument, values.version));
           }
         }
+      } else if (command === 'docs-check') {
+        const { docsStatus } = await import('../src/docs-drift.mjs');
+        const result = await docsStatus(path.resolve(values.workspace ?? process.cwd()));
+        if (values.json) output(result);
+        else {
+          console.log(`${result.total} documentos con sources · ${result.stale} desactualizados`);
+          for (const d of result.docs) console.log(`  ${d.status === 'current' ? '✓' : '✖'} ${d.path}${d.commits ? `  ← ${d.commitCount} commit(s): ${d.commits.slice(0, 3).map(c => `${c.hash} ${c.subject.slice(0, 50)}`).join(' | ')}` : ''}${d.uncommitted ? `  ← sin commit: ${d.uncommitted.join(', ')}` : ''}${d.missing ? `  ← sources borrados: ${d.missing.join(', ')}` : ''}${d.editing ? '  (en edición)' : ''}`);
+          if (result.stale) process.exitCode = 1;
+        }
+      } else if (command === 'claude-hooks') {
+        const { claudeHooks } = await import('../src/claude-hooks.mjs');
+        output(await claudeHooks(argument ?? 'status', { data, port: values.port === undefined ? undefined : Number(values.port), dryRun: values['dry-run'] ?? false }));
+      } else if (command === 'usage') {
+        const { UsageLedger, usageSummary } = await import('../src/usage-ledger.mjs');
+        const ledger = new UsageLedger(path.join(data, 'usage.sqlite'));
+        try {
+          const summary = usageSummary(ledger, { since: values.since, workspace: values.workspace ? path.resolve(values.workspace) : undefined });
+          if (values.json) output(summary);
+          else {
+            const s = summary.sessions, pct = n => s.total ? `${n}/${s.total} (${Math.round(100 * n / s.total)}%)` : '0/0';
+            console.log(`Uso de Phantom desde ${summary.since.slice(0, 16)}: ${summary.calls} llamadas en ${s.total} sesiones ${JSON.stringify(s.byClient)}`);
+            console.log(`  sin usar Phantom      ${pct(s.noPhantomUse)}`);
+            console.log(`  consultó memoria      ${pct(s.memoryQueried)}  (como primera llamada: ${s.memoryFirst})`);
+            console.log(`  usó el índice         ${pct(s.indexUsed)}  · context ${summary.index.contextCalls} (vacíos ${summary.index.emptyResults}, stale ${summary.index.staleSources}) · source ${summary.index.citationsRead}`);
+            console.log(`  escribió memoria      ${pct(s.memoryWritten)}  · add ${summary.memory.added} · edit ${summary.memory.edited} · retire ${summary.memory.retired}`);
+            for (const [tool, t] of Object.entries(summary.tools).sort((a, b) => b[1].calls - a[1].calls)) console.log(`  ${tool.padEnd(22)} ${String(t.calls).padStart(5)} llamadas  ${t.errors} errores  ${t.avgMs} ms`);
+            for (const e of summary.errors) console.log(`  ✖ ${e.at.slice(11, 19)} ${e.tool}: ${e.error}`);
+          }
+        } finally { ledger.close(); }
+      } else if (command === 'index-gc') {
+        const { collectIndexGarbage } = await import('../src/source-index.mjs');
+        knowledge = new Knowledge(path.join(data, 'knowledge.sqlite'));
+        output(collectIndexGarbage(knowledge, { dryRun: values['dry-run'] ?? false, vacuum: values.vacuum ?? false }));
       } else if (['index', 'index-status', 'search', 'source', 'memory-add', 'memory-edit', 'memory-retire', 'memory-list', 'memory-history', 'recall'].includes(command)) {
         if (!values.workspace) throw new Error('Se requiere --workspace');
         knowledge = new Knowledge(path.join(data, 'knowledge.sqlite'));

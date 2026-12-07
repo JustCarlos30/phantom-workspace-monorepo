@@ -15,6 +15,9 @@ async function setup(t) {
   return { ...f, file, k, rule };
 }
 
+// El paquete de recall lleva la norma completa en contenido (cuerpo, ámbito, revisión) sin metadatos de evidencia.
+const asPacked = r => ({ id: r.id, key: r.key, kind: r.kind, space: r.space, scope: r.scope, title: r.title, body: r.body, revision: r.revision,
+  ...(r.expiresAt ? { expiresAt: r.expiresAt } : {}), evidence: r.evidence.map(e => e.path) });
 test('query precisa excluye ruido con idéntica fuente y ámbito; sin hit conserva norma completa', async t => {
   const { root, k, rule } = await setup(t);
   const decision = await k.add(root, { key: 'agreement', kind: 'decision', title: 'Acuerdo explícito', body: 'Mantener la interfaz pública.', scope: 'sum.mjs' });
@@ -28,7 +31,7 @@ test('query precisa excluye ruido con idéntica fuente y ámbito; sin hit conser
   const absent = await k.recall(root, { query: 'quasarAbsent', scopes: ['sum.mjs'] });
   assert.deepEqual(absent.observations, []);
   assert.equal(absent.metrics.sourcesChecked, 0);
-  assert.deepEqual(absent.rules.map(({ validity, ...r }) => r), [rule, decision]);
+  assert.deepEqual(absent.rules.map(({ validity, ...r }) => r), [rule, decision].map(asPacked));
 });
 
 test('vacío y puntuación exploran ámbito; una coincidencia no amplía ámbito', async t => {
@@ -84,7 +87,7 @@ test('default legacy conserva el recuerdo por ámbito ante sinónimo; opt-in lo 
   const options = { query: 'identidad remitente', scopes: ['sum.mjs'] };
   const legacy = await k.recall(root, options);
   assert.deepEqual(legacy.observations.map(r => r.id), [relevant.id]);
-  assert.deepEqual(legacy.rules.map(({ validity, ...r }) => r), [rule]);
+  assert.deepEqual(legacy.rules.map(({ validity, ...r }) => r), [rule].map(asPacked));
   k.close();
   k = new Knowledge(file, { lexicalObservations: true });
   const candidate = await k.recall(root, options);

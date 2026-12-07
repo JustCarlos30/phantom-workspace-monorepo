@@ -78,7 +78,7 @@ test('base mantenida contiene solo los tres acuerdos y es inmutable/idempotente'
 test('probe MCP real, adopción, conflicto, historial y reapertura quedan aislados', { timeout: 30000 }, async t => {
   const root = await temporary(t), result = await smoke(cliFile, root);
   assert.equal(result.persistenceVerified, true);
-  assert.equal(result.first.protocol.tools.length, 13);
+  assert.equal(result.first.protocol.tools.length, 14);
   assert.equal(result.first.conflictRejected, true);
   assert.deepEqual(result.reopened.history.history.map(r => r.revision), [2, 1]);
   assert.equal(result.reopened.current.effective.length, 0);

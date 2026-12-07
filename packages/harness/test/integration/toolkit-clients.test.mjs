@@ -113,7 +113,7 @@ test('Codex valida TOML, descubre la skill y llama al MCP desde su app-server', 
     const server = status.data.find(s => s.name === 'phantom'); assert.ok(server, JSON.stringify(status));
     assert.equal(server.toolsError, null, JSON.stringify(server));
     assert.deepEqual(Object.keys(server.tools).sort(), [
-      'context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks',
+      'context', 'source', 'docs', 'skills_resolve', 'skills_load', 'skills_resource', 'tasks',
       'memory_query', 'memory_add', 'memory_edit', 'memory_retire',
       'conventions_register', 'conventions_query', 'conventions_integrate',
     ].sort());

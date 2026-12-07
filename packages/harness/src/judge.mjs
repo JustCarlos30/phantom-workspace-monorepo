@@ -98,11 +98,42 @@ export function parseVerdict(text, items) {
   return { passed: verdicts.every(verdict => verdict.status === 'met'), verdicts, summary: typeof parsed.summary === 'string' ? parsed.summary : '' };
 }
 
-export async function runJudge({ root, spec, items, changed, patch, truncated, verification, model, variant, provider, binary, env, signal, tracker }) {
+// Tope de herramientas de lectura del judge cuando judge.budget no declara maxTools. El judge es de
+// solo lectura (lane inspect) y necesita leer para citar ruta:línea, así que 0 no significa «sin
+// herramientas»: hasta ahora el gate sin store no aplicaba ningún tope.
+export const JUDGE_MAX_TOOLS = 40;
+
+// Libro del judge para el gate: presupuesto propio (turnos, herramientas, tiempo) que no se cobra al
+// ejecutor, y auditoría con eventos judge.* bajo la tarea y el intento que se juzga. No toca el
+// documento del run, así que store.finish conserva sus invariantes. Sin store, solo aplica el tope.
+export function judgeLedger({ store, runId, budget, clock = Date.now }) {
+  const startedAt = clock(), used = { turns: 0, tools: 0 };
+  const audited = Boolean(store && runId);
+  const taskId = audited ? store.run(runId).taskId : null;
+  return {
+    used,
+    run: () => ({ taskId }),
+    active: () => audited ? store.active(runId) : undefined,
+    consume(_runId, kind) {
+      if (clock() - startedAt >= budget.timeoutMs) throw new Error('Presupuesto de tiempo del judge agotado');
+      const field = kind === 'model' ? 'turns' : 'tools', limit = kind === 'model' ? budget.maxTurns : budget.maxTools;
+      if (used[field] >= limit) throw new Error(`Presupuesto del judge de ${field} agotado (${limit})`);
+      used[field]++;
+    },
+    event(_taskId, _runId, type, data) { if (audited) store.event(taskId, runId, `judge.${type}`, data); },
+    patchRun() { /* El uso del judge se audita por eventos; el run del ejecutor no cambia. */ },
+  };
+}
+
+export async function runJudge({ root, spec, items, changed, patch, truncated, verification, model, variant, provider, binary, env, signal, tracker, store, runId }) {
   const prompt = judgePrompt({ root, spec, items, changed, patch, truncated, verification });
-  const budget = { timeoutMs: spec.judge.budget.timeoutMs, maxTurns: spec.judge.budget.maxTurns, maxTools: 0 };
+  const budget = { timeoutMs: spec.judge.budget.timeoutMs, maxTurns: spec.judge.budget.maxTurns, maxTools: spec.judge.budget.maxTools ?? JUDGE_MAX_TOOLS };
   if (spec.judge.budget.maxTokens !== undefined) budget.maxTokens = spec.judge.budget.maxTokens;
-  const gate = await startGate({ root, spec: { lane: 'inspect', scope: [], budget }, ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
+  // Con readScope el judge lee lo mismo que el ejecutor: scope y rutas declaradas.
+  const readScope = spec.readScope ? [...(spec.scope ?? []), ...spec.readScope] : undefined;
+  const ledger = judgeLedger({ store, runId, budget });
+  const gate = await startGate({ store: ledger, runId: runId ?? 'judge', root, spec: { lane: 'inspect', scope: [], budget, ...(readScope ? { readScope } : {}) }, ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
+  try { ledger.event(null, null, 'gate.opened', { model: model ?? null, budget }); } catch (error) { await gate.close(); throw error; }
   const timeout = AbortSignal.timeout(budget.timeoutMs);
   const stopSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let engine;
@@ -142,6 +173,6 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
     return { ...verdict, model, variant: variant ?? null, sessionId, usage: usage(messages), prompt, response: text };
   } finally {
     try { await engine?.stop(); }
-    finally { await gate.close(); }
+    finally { await gate.close(); try { ledger.event(null, null, 'gate.closed', { ...ledger.used }); } catch { /* Auditoría informativa: el run pudo cerrarse. */ } }
   }
 }

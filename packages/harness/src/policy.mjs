@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { relativeFile, contract } from './contract.mjs';
+
+const missing = error => error.code === 'ENOENT' || error.code === 'ENOTDIR';
 
 export async function judgePolicy(root) {
   let text;
@@ -9,6 +12,21 @@ export async function judgePolicy(root) {
     if (error.code === 'ENOENT') return { judgeRequired: [] };
     throw new Error(`policy_invalid: ${error.message}`);
   }
+  return parsePolicy(text, root);
+}
+
+// Misma lectura en síncrono para Store.create, que es transaccional y no espera promesas.
+export function judgePolicySync(root) {
+  let text;
+  try { text = readFileSync(path.join(root, 'phantom.policy.json'), 'utf8'); }
+  catch (error) {
+    if (missing(error)) return { judgeRequired: [] };
+    throw new Error(`policy_invalid: ${error.message}`);
+  }
+  return parsePolicy(text, root);
+}
+
+function parsePolicy(text, root) {
   try {
     const policy = JSON.parse(text);
     if (!policy || typeof policy !== 'object' || Array.isArray(policy) ||
@@ -46,6 +64,22 @@ export async function judgePolicy(root) {
 export async function enginePolicy(root) {
   return (await judgePolicy(root)).engines ?? [];
 }
+
+// `engines` al crear y al iniciar: si la política lo declara, cada modelo que se usará debe tener
+// proveedor listado. Sin `engines` no hay restricción (las políticas de solo judgeRequired no cambian);
+// revise conserva su regla más estricta (exige `engines`). Devuelve el motivo o null.
+export function engineDenial(policy, models, stage) {
+  if (!Object.hasOwn(policy, 'engines')) return null;
+  for (const model of models) {
+    if (typeof model !== 'string' || !model.includes('/')) return `engine_not_enabled: ${stage} requiere un model explícito proveedor/modelo autorizado por engines en phantom.policy.json`;
+    const provider = model.split('/')[0];
+    if (!policy.engines.includes(provider)) return `engine_not_enabled: ${stage}: el proveedor ${provider} (${model}) no figura en engines de phantom.policy.json (${policy.engines.join(', ')})`;
+  }
+  return null;
+}
+
+// Modelos que declara un contrato (ejecutor, judge e hijos del plan); los no declarados se comprueban al iniciar.
+export const declaredModels = spec => [spec.model, spec.judge?.model, ...(spec.coordination?.children ?? []).map(child => child.model)].filter(model => model !== undefined);
 
 const under = (paths, file) => paths.some(p => p === '.' || file === p || file.startsWith(p + '/'));
 

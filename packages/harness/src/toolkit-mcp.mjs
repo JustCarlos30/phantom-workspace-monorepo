@@ -1,5 +1,8 @@
 import { createInterface } from 'node:readline';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { UsageLedger, usageMetrics } from './usage-ledger.mjs';
+import { docsStatus } from './docs-drift.mjs';
 import { Knowledge } from './knowledge.mjs';
 import { Skills } from './skills.mjs';
 import { Conventions, conventionTools, conventionInput } from './conventions.mjs';
@@ -29,10 +32,12 @@ export const toolkitTools = [
     { ref, name: { type: 'string' }, reload: { type: 'boolean' } }, ['ref', 'name']),
   tool('tasks', 'Consulta tareas de Phantom. runtime devuelve el comando CLI instalado y el motor controlado; list/show/events leen estado registrado. completed solo significa lo acreditado por Phantom, no el cierre del chat nativo.',
     { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 } }, ['operation']),
+  tool('docs', 'Estado de la documentación con `sources:` en su frontmatter: qué documentos quedaron viejos porque su código cambió después de su última edición (commits y cambios sin commit). Solo lectura.',
+    { path: { type: 'string' } }),
   ...memoryMcpTools,
   ...conventionTools,
 ];
-export const toolkitInstructions = 'Phantom toolkit: consulta contexto, fuentes, skills y tareas solo cuando aporten al encargo. Indica la raíz Git absoluta en workspace, salvo instalación vinculada. Carga únicamente skills pertinentes y conserva sus referencias. Antes de preparar una card, resuelve y carga card.prepare; al consolidar hallazgos, resuelve y carga memory.consolidate. Conversar no exige crear cards. memory_add/edit/retire son escrituras del operador en Knowledge; no acreditan autenticación humana ni amplían el mandato. convencions permite registro e integración declarativos explícitos; solo adopted es efectivo y ninguna comprobación declarada acredita ejecución. Para trabajo controlado usa la CLI indicada por tasks(operation="runtime"); su ejecutor es OpenCode, o Claude Code con modelos claude-code/*. Las ediciones nativas siguen los permisos del cliente. No declares una tarea completed sin leer ese estado de Phantom.';
+export const toolkitInstructions = 'Phantom toolkit: consulta contexto, fuentes, skills y tareas solo cuando aporten al encargo. Indica la raíz Git absoluta en workspace, salvo instalación vinculada. Carga únicamente skills pertinentes y conserva sus referencias. Antes de preparar una card, resuelve y carga card.prepare; al consolidar hallazgos, resuelve y carga memory.consolidate. Conversar no exige crear cards. memory_add/edit/retire son escrituras del operador en Knowledge; no acreditan autenticación humana ni amplían el mandato. convencions permite registro e integración declarativos explícitos; solo adopted es efectivo y ninguna comprobación declarada acredita ejecución. Para trabajo controlado usa la CLI indicada por tasks(operation="runtime"); su ejecutor es Claude Code para modelos claude-code/<modelo> y OpenCode para el resto. Las ediciones nativas siguen los permisos del cliente. No declares una tarea completed sin leer ese estado de Phantom.';
 
 function limit(value, fallback, max) {
   const n = value ?? fallback;
@@ -60,7 +65,27 @@ export class Toolkit {
   get skills() { return this._skills ??= new Skills(path.join(this.data, 'skills.sqlite')); }
   get conventions() { return this._conventions ??= new Conventions(path.join(this.data, 'conventions.sqlite')); }
   get store() { return this._store ??= new Store(path.join(this.data, 'phantom.sqlite')); }
-  close() { this._knowledge?.close(); this._skills?.close(); this._store?.close(); this._conventions?.close(); }
+  get usage() { if (this._usage === undefined) { try { this._usage = new UsageLedger(path.join(this.data, 'usage.sqlite')); } catch { this._usage = null; } } return this._usage; }
+  close() { this._knowledge?.close(); this._skills?.close(); this._store?.close(); this._conventions?.close(); this._usage?.close(); }
+  // Cada llamada queda en el ledger de uso (usage.sqlite) con su sesión: así se mide si se consulta memoria,
+  // se usa el índice y se consolida, en lugar de suponerlo.
+  async call(name, args, signal, { session = null } = {}) {
+    const started = performance.now();
+    const workspace = typeof args?.workspace === 'string' ? args.workspace : this.bound ?? null;
+    const operation = typeof args?.operation === 'string' ? args.operation : null;
+    try {
+      const result = await this.callTool(name, args, signal);
+      this.usage?.record({ session, client: this.client, workspace, tool: name, operation, ms: performance.now() - started, metrics: usageMetrics(name, args, result) });
+      return result;
+    } catch (error) {
+      this.usage?.record({ session, client: this.client, workspace, tool: name, operation, ok: false, ms: performance.now() - started, error: error.message });
+      throw error;
+    }
+  }
+  sessionStarted(session, clientInfo) {
+    this.usage?.record({ session, client: this.client, workspace: this.bound ?? null, tool: 'session.start',
+      metrics: { name: typeof clientInfo?.name === 'string' ? clientInfo.name.slice(0, 80) : null, version: typeof clientInfo?.version === 'string' ? clientInfo.version.slice(0, 40) : null } });
+  }
   async root(value) {
     const candidate = value ?? this.bound;
     if (typeof candidate !== 'string' || !path.isAbsolute(candidate)) throw new Error('workspace_required: indica la raíz Git absoluta del encargo');
@@ -72,7 +97,7 @@ export class Toolkit {
     const prefix = this.client === 'opencode' ? 'phantom_' : this.client === 'generic' ? null : 'mcp__phantom__';
     return Object.fromEntries(['context', 'source', 'skills_resolve', 'skills_load', 'skills_resource', ...memoryToolNames].map(name => [`phantom_${name}`, { server: 'phantom', tool: name, ...(prefix ? { clientName: `${prefix}${name}` } : {}) }]));
   }
-  async call(name, args, signal) {
+  async callTool(name, args, signal) {
     signal?.throwIfAborted();
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Argumentos inválidos: se requiere un objeto');
     if (conventionTools.some(t => t.name === name)) {
@@ -88,7 +113,7 @@ export class Toolkit {
     }
     if (name === 'tasks' && args.operation === 'runtime') {
       skillFields(args, ['operation', 'workspace'], 'tasks.runtime');
-      return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode', managedEngines: ['claude-code', 'opencode'],
+      return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode', managedEngines: ['claude-code', 'opencode'], executor: 'Claude Code para modelos claude-code/<modelo>; OpenCode para el resto (managedEngine se conserva por compatibilidad)',
         cli: [process.execPath, cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
         authority: 'El MCP consulta contexto, skills y tareas y permite memoria del operador mediante memory_add/edit/retire; no acredita autenticación humana. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
     }
@@ -97,7 +122,12 @@ export class Toolkit {
     if (name === 'context') {
       skillFields(args, ['workspace', 'query', 'path'], 'context');
       const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
-      return this.knowledge.contextPacket(root, { query: query(args.query, 2000), within, scopes: [within], maxBytes: 14000, signal });
+      return this.knowledge.contextPacket(root, { query: query(args.query, 2000), within, scopes: [within], maxBytes: 20000, signal });
+    }
+    if (name === 'docs') {
+      skillFields(args, ['workspace', 'path'], 'docs');
+      const within = (await boundedPath(root, args.path ?? '.')).relative || '.';
+      return docsStatus(root, { within });
     }
     if (name === 'source') {
       skillFields(args, ['workspace', 'citation'], 'source');
@@ -169,13 +199,16 @@ export class Toolkit {
 export async function toolkitServerInfo() { const info = await packageInfo(); return { name: info.name, version: info.version }; }
 
 // Una conexión MCP: su propio estado de negociación de Events y sus streams. stdio tiene una; HTTP, una por sesión.
-export function toolkitConnection(backend, { serverInfo, events: eventOptions = {} }) {
+export function toolkitConnection(backend, { serverInfo, events: eventOptions = {}, session = randomUUID() }) {
   // El acceso se revalida en cada entrega: una instalación vinculada solo sirve su propio proyecto.
   const events = new EventsMcp({ serverInfo, instructions: toolkitInstructions, maxStreams: eventOptions.maxStreams, heartbeatMs: eventOptions.heartbeatMs,
     feed: () => new TaskActivityFeed(backend.store, { pollIntervalMs: eventOptions.pollIntervalMs,
       authorize: (_filter, project) => !backend.bound || projectIdentity(backend.bound).id === project.id }) });
-  return { events, dispatch: (request, { send, signal }) => events.handle(request, { signal, send,
-    base: req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo, call: (name, args) => backend.call(name, args, signal) }) }) };
+  return { events, session, dispatch: (request, { send, signal }) => {
+    if (request?.method === 'initialize') backend.sessionStarted?.(session, request.params?.clientInfo);
+    return events.handle(request, { signal, send,
+      base: req => mcpResponse(req, { tools: toolkitTools, instructions: toolkitInstructions, serverInfo, call: (name, args) => backend.call(name, args, signal, { session }) }) });
+  } };
 }
 
 export async function serveToolkit(options, { input = process.stdin, output = process.stdout } = {}) {

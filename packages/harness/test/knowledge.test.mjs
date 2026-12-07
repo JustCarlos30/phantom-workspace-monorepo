@@ -234,7 +234,7 @@ test('reconstruir el índice recupera derivados sin perder ni reactivar memorias
   const kept = await k.add(root, rule('Conservar esta norma'));
   const retired = await k.add(root, { ...rule('Norma retirada'), key: 'retired' }); await k.retire(root, retired.id, 1);
   await k.index(root);
-  k.db.exec("INSERT INTO source_fts(source_fts) VALUES('delete-all'); INSERT INTO memory_fts(memory_fts) VALUES('delete-all');");
+  k.db.exec("INSERT INTO source_blob_fts(source_blob_fts) VALUES('delete-all'); INSERT INTO memory_fts(memory_fts) VALUES('delete-all');");
   assert.equal((await k.search(root, 'sum', { refresh: false })).hits.length, 0);
   await k.index(root, undefined, { force: true });
   assert.ok((await k.search(root, 'sum', { refresh: false })).hits.length);
@@ -275,4 +275,89 @@ test('consultas paralelas del mismo workspace no compiten entre sus propias publ
   assert.ok(one.hits.some(h => h.path === 'sum.mjs'));
   assert.ok(two.hits.some(h => h.path === 'check.mjs'));
   assert.equal(one.stale.length, 0); assert.equal(two.stale.length, 0);
+}));
+
+test('índice por contenido: dos worktrees del mismo código comparten fragmentos y cada uno resuelve sus citas', async t => withKnowledge(t, async ({ root, k, home }) => {
+  execFileSync('git', ['add', '-A'], { cwd: root }); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base', '--allow-empty'], { cwd: root });
+  const twin = path.join(home, 'twin');
+  execFileSync('git', ['worktree', 'add', '-q', twin], { cwd: root });
+  const a = await k.index(root);
+  const blobs = k.db.prepare('SELECT count(*) n FROM source_blob_chunks').get().n;
+  const b = await k.index(twin);
+  assert.equal(k.db.prepare('SELECT count(*) n FROM source_blob_chunks').get().n, blobs, 'el gemelo no duplica cuerpos');
+  assert.equal(b.sharedFiles, a.indexed);
+  assert.equal(k.db.prepare('SELECT count(*) n FROM source_chunks').get().n, 0);
+  const hitA = (await k.search(root, 'sum', { refresh: false })).hits[0], hitB = (await k.search(twin, 'sum', { refresh: false })).hits[0];
+  assert.ok(hitA && hitB); assert.notEqual(hitA.citation, hitB.citation, 'cada worktree tiene su cita');
+  assert.equal((await k.source(root, hitA.citation)).status, 'current');
+  assert.equal((await k.source(root, hitB.citation)).status, 'not_found', 'la cita de otro worktree no se resuelve aquí');
+  // Un cambio en el gemelo no altera el original y libera el contenido que ya nadie usa.
+  await writeFile(path.join(twin, 'sum.mjs'), 'export const sum = (a, b) => a + b + 0; // gemelo\n');
+  await k.index(twin);
+  assert.equal((await k.source(root, hitA.citation)).status, 'current');
+  assert.match((await k.search(twin, 'gemelo', { refresh: false })).hits[0].path, /sum\.mjs/);
+  assert.equal((await k.search(root, 'gemelo', { refresh: false })).hits.length, 0);
+  // Borrar el worktree y limpiar: se quitan su inventario y los cuerpos que solo él usaba.
+  execFileSync('git', ['worktree', 'remove', '--force', twin], { cwd: root });
+  const dry = (await import('../src/source-index.mjs')).collectIndexGarbage(k, { dryRun: true });
+  assert.equal(dry.missingWorkspaces, 1); assert.equal(dry.removedChunks, 1);
+  const done = (await import('../src/source-index.mjs')).collectIndexGarbage(k, { vacuum: true });
+  assert.equal(done.removedChunks, 1); assert.equal(done.after.chunks, blobs);
+  assert.equal((await k.source(root, hitA.citation)).status, 'current');
+}));
+
+test('migración: cuerpos del esquema anterior pasan a fragmentos por contenido y el índice sigue sirviendo', async t => withKnowledge(t, async ({ root, k, file }) => {
+  await k.index(root);
+  const before = (await k.search(root, 'sum', { refresh: false })).hits.length;
+  // Simula un archivo escrito por un harness anterior: cuerpos en source_chunks y recibo con formato 1.
+  const blobs = k.db.prepare('SELECT * FROM source_blob_chunks').all(), ws = k.db.prepare('SELECT id, index_state FROM knowledge_workspaces').get();
+  k.db.exec('DELETE FROM source_blob_chunks');
+  const legacy = k.db.prepare('INSERT INTO source_chunks(citation,workspace_id,path,ordinal,source_hash,start_char,end_char,start_line,end_line,body) VALUES (?,?,?,?,?,?,?,?,?,?)');
+  for (const b of blobs) legacy.run(`c${b.id}`, ws.id, b.path, b.ordinal, b.hash, b.start_char, b.end_char, b.start_line, b.end_line, b.body);
+  k.db.prepare('UPDATE knowledge_workspaces SET index_state=? WHERE id=?').run(JSON.stringify({ ...JSON.parse(ws.index_state), chunkVersion: 1 }), ws.id);
+  k.close();
+  const reopened = new Knowledge(file);
+  try {
+    assert.equal(reopened.db.prepare('SELECT count(*) n FROM source_chunks').get().n, 0);
+    assert.equal(reopened.db.prepare('SELECT count(*) n FROM source_blob_chunks').get().n, blobs.length);
+    assert.equal((await reopened.search(root, 'sum', { refresh: false })).hits.length, before);
+    assert.equal((await reopened.index(root)).chunkVersion, 2);
+  } finally { reopened.close(); }
+  // withKnowledge cierra k al final: se reabre para que ese cierre no falle.
+  Object.assign(k, new Knowledge(file));
+}));
+
+test('una docena de normas con evidencia cabe en context: el paquete no arrastra hashes ni raíces', async t => withKnowledge(t, async ({ root, k }) => {
+  for (let i = 0; i < 12; i++) await k.add(root, { key: `norma-${i}`, kind: 'rule', title: `Norma ${i}`, body: 'Texto de norma de tamaño realista. '.repeat(12), scope: '.', evidence: ['sum.mjs'] });
+  const packet = await k.contextPacket(root, { query: 'sum', within: '.', scopes: ['.'], maxBytes: 14000 });
+  assert.equal(packet.memory.rules.length, 12);
+  assert.deepEqual(packet.memory.rules[0].evidence, ['sum.mjs']);
+  assert.equal(packet.memory.rules[0].validity.status, 'current');
+  assert.ok(packet.memory.rules[0].revision >= 1 && packet.memory.rules[0].id);
+  // assertPolicy sigue funcionando con el paquete compacto.
+  const stamp = await k.policyStamp(root, ['sum.mjs']);
+  await k.assertPolicy(root, ['sum.mjs'], stamp);
+}));
+
+test('un fact de proyecto (un bug) lo ve otro worktree con el mismo código y queda stale donde el archivo difiere', async t => withKnowledge(t, async ({ root, home, k }) => {
+  execFileSync('git', ['add', '-A'], { cwd: root }); execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'base', '--allow-empty'], { cwd: root });
+  const same = path.join(home, 'same'), changed = path.join(home, 'changed');
+  execFileSync('git', ['worktree', 'add', '-q', same], { cwd: root });
+  execFileSync('git', ['worktree', 'add', '-q', changed], { cwd: root });
+  const bug = await k.add(root, { key: 'bug.sum-resta', kind: 'fact', space: 'project', title: 'Bug: sum resta', body: 'sum devuelve a - b; las pruebas de suma fallan.', scope: 'sum.mjs', evidence: ['sum.mjs'] });
+  assert.equal(bug.space, 'project');
+  // Otro worktree con los mismos bytes: el hecho vale y entra en el contexto.
+  assert.equal((await k.get(same, bug.id)).validity.status, 'current');
+  assert.deepEqual((await k.recall(same, { query: 'sum', scopes: ['sum.mjs'] })).observations.map(o => o.id), [bug.id]);
+  // Un worktree donde el archivo cambió: el hecho existe pero no se presenta como vigente.
+  await writeFile(path.join(changed, 'sum.mjs'), 'export const sum = (a, b) => a + b;\n');
+  assert.equal((await k.get(changed, bug.id)).validity.status, 'stale');
+  assert.equal((await k.recall(changed, { query: 'sum', scopes: ['sum.mjs'] })).observations.length, 0);
+  // Borrar el worktree de origen no deja el hecho stale para los demás.
+  execFileSync('git', ['worktree', 'add', '-q', path.join(home, 'origin2')], { cwd: root });
+  const fromOrigin2 = await k.add(path.join(home, 'origin2'), { key: 'bug.sum-2', kind: 'fact', space: 'project', title: 'Bug 2', body: 'Igual.', scope: 'sum.mjs', evidence: ['sum.mjs'] });
+  execFileSync('git', ['worktree', 'remove', '--force', path.join(home, 'origin2')], { cwd: root });
+  assert.equal((await k.get(same, fromOrigin2.id)).validity.status, 'current');
+  // Sin evidencia no se comparte.
+  await assert.rejects(k.add(root, { key: 'h', kind: 'hypothesis', space: 'project', title: 'h', body: 'h' }), /requiere evidencia/);
 }));

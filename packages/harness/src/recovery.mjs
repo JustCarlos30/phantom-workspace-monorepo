@@ -162,7 +162,7 @@ export async function verifyRecovered(store, taskId, { artifacts, signal, judge 
       let result;
       try {
         result = await (judge.run ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-          model: judgeModel, variant: judgeVariant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker });
+          model: judgeModel, variant: judgeVariant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker, store, runId: run.id });
       } catch (error) {
         if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
         if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });

@@ -1,56 +1,26 @@
 import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { boundedPath, bootstrapParents } from './workspace.mjs';
 import { canonicalArguments, skillMcpResponse } from './skills-mcp.mjs';
+import { decideRun } from './permission-policy.mjs';
 import { compactionContext } from '../integrations/opencode/compaction.mjs';
 import { opencodeDialect } from '../integrations/opencode/dialect.mjs';
 
 const possibleWrite = action => action?.kind === 'write' || action?.kind === 'shell';
 const permitsBash = spec => spec.lane === 'direct' && Boolean(spec.shell?.commands?.length);
 
-const withGuidance = async (guidance, run) => {
-  try { return await run(); } catch (error) { if (error && typeof error === 'object' && !error.guidance) error.guidance = guidance; throw error; }
-};
-const readGuidance = root => `Lectura: root vigente de este intento: ${root}. Repite la llamada con una ruta dentro de ese root (relativa o bajo él); no reutilices rutas absolutas del checkout padre/original. Si el archivo no está en el root, devuelve el bloqueo.`;
-const writeGuidance = (root, scope) => `Escritura: root vigente: ${root}. Solo se editan archivos exactos del scope (${scope.join(', ') || 'ninguno'}) con ruta dentro del root. Corrige la ruta; si el archivo requerido no está autorizado, solicita revisión del contrato en lugar de repetir la llamada.`;
-
+// La decisión vive en la política única (permission-policy.mjs); authorize conserva su contrato:
+// devuelve las rutas autorizadas o lanza el error original (mensaje y guidance) de la denegación.
 export async function authorize(root, spec, tool, args, dialect = opencodeDialect) {
-  if (spec.lane === 'conversation') throw new Error('La conversación no ejecuta herramientas');
-  const action = dialect.classify(tool, args);
-  if (action?.kind === 'shell') {
-    if (!permitsBash(spec) || typeof action.command !== 'string' || !spec.shell.commands.includes(action.command)) throw new Error('Comando bash no autorizado: se requiere coincidencia exacta con shell.commands');
-    const workdir = action.workdir === undefined ? root : action.workdir;
-    if (typeof workdir !== 'string' || !workdir || workdir.includes('\\') || workdir.split('/').includes('..')) throw new Error('workdir inválido');
-    const { absolute, relative } = await boundedPath(root, workdir);
-    if (relative !== '' || await realpath(absolute) !== root) throw new Error('workdir debe ser el root real del run');
-    return [...spec.scope];
-  }
-  if (action?.kind === 'knowledge') return [];
-  if (action?.kind === 'skill') return [];
-  if (action?.kind !== 'read' && action?.kind !== 'write') throw new Error(`Herramienta fuera del contrato de etapa 1: ${tool}`);
-  if (action.kind === 'read') {
-    await withGuidance(readGuidance(root), () => boundedPath(root, action.path));
-    return [];
-  }
-  if (spec.lane !== 'direct') throw new Error('El mandato solo permite lectura');
-  const paths = action.paths();
-  for (const file of paths) {
-    const guidance = writeGuidance(root, spec.scope);
-    const { absolute, relative } = await withGuidance(guidance, () => boundedPath(root, file, { write: true }));
-    if (!spec.scope.includes(relative)) throw Object.assign(new Error(`Edición fuera del alcance: ${relative}`), { guidance });
-    try {
-      if (!(await lstat(absolute)).isFile()) throw new Error('Se requiere un archivo exacto, no un directorio u otro tipo');
-      if (action.create) throw new Error('Usa edit para modificar un archivo existente');
-    } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  }
-  return paths;
+  const result = await decideRun({ root, spec, tool, args, dialect });
+  if (result.decision !== 'allow') throw result.error;
+  return result.paths;
 }
 
 export async function startGate({ store, runId, root, spec, knowledge, policyStamp, skills, assertAuthority, inheritedRules = [], dialect = opencodeDialect, clock = Date.now, idleMs = 120000 }) {
   const token = randomBytes(32).toString('hex');
-  const capabilities = { knowledge: Boolean(knowledge), skills: Boolean(skills), bash: permitsBash(spec) };
+  const capabilities = { knowledge: Boolean(knowledge) && !spec.readScope, skills: Boolean(skills), bash: permitsBash(spec) };
   let sessionId = null, ready = false;
   const calls = new Map();
   const writes = new Map();
@@ -184,6 +154,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         res.end(JSON.stringify({ context: compactionContext({ goal: spec.goal, scope: spec.scope, checks: spec.checks, edited }) })); return;
       } else if (req.url === '/context') {
         if (!knowledge) throw new Error('Servicio de contexto no disponible');
+        if (spec.readScope) throw new Error('Lectura limitada por readScope: el servicio de contexto no está disponible');
         await assertAuthority?.();
         const within = data.path ? (await boundedPath(root, data.path)).relative || '.' : '.';
         const packet = await knowledge.contextPacket(root, { query: data.query ?? '', within, scopes: data.path ? [within] : spec.scope, maxBytes: 14000, signal: abort.signal, inheritedRules });
@@ -193,6 +164,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         res.end(JSON.stringify(packet)); return;
       } else if (req.url === '/source') {
         if (!knowledge) throw new Error('Servicio de contexto no disponible');
+        if (spec.readScope) throw new Error('Lectura limitada por readScope: el servicio de contexto no está disponible');
         const source = await knowledge.source(root, data.citation);
         abort.signal.throwIfAborted(); store?.active(runId);
         store?.event(taskId, runId, 'source.retrieved', { citation: data.citation, status: source.status, bytes: Buffer.byteLength(source.body ?? '') });

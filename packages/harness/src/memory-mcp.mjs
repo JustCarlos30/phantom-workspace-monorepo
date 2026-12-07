@@ -16,7 +16,7 @@ const tool = (name, description, properties, required, readOnlyHint = false, des
   inputSchema: { type: 'object', properties: { workspace, ...properties }, required, additionalProperties: false },
 });
 export const memoryMcpTools = [
-  tool('memory_add', 'Declara memoria del operador. Facts requieren evidencia; solo reglas/decisiones explícitas admiten space project. No acredita autenticación humana ni verificación semántica.', { memory }, ['memory']),
+  tool('memory_add', 'Declara memoria del operador. Facts requieren evidencia. space project comparte con todos los worktrees del repo: reglas/decisiones del operador, o facts/hypotheses con evidencia (bugs, trampas, mediciones), que valen donde su evidencia coincide. No acredita autenticación humana ni verificación semántica.', { memory }, ['memory']),
   tool('memory_edit', 'Corrige memoria mediante revisión esperada y razón explícita; conserva historia y rechaza conflictos CAS.', { id, revision, memory, reason }, ['id', 'revision', 'memory', 'reason']),
   tool('memory_retire', 'Retira memoria mediante revisión esperada y razón explícita; conserva su historia.', { id, revision, reason }, ['id', 'revision', 'reason'], false, true),
   tool('memory_query', 'Consulta memorias visibles y su vigencia. get requiere id; list e history admiten paginación (limit 1–100, offset desde 0); history requiere id.', {
