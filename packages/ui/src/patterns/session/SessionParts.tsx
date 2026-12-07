@@ -10,6 +10,7 @@ import { IconButton } from '../../components/IconButton/IconButton';
 import { StatusDot } from '../../components/Status/Status';
 import { Spinner } from '../../components/Spinner/Spinner';
 import { Titi } from '../../components/Titi/Titi';
+import { Markdown } from '../canvas/markdown';
 import type { CanvasDetail } from '../canvas/types';
 import {
   ATTACHMENT_STAGE_TONE,
@@ -43,17 +44,9 @@ import * as styles from './SessionNode.css';
 
 /* ---------- Texto ---------- */
 
-/** Texto del agente: párrafos y `código` en línea. Sin Markdown completo: eso es del motor de la app. */
+/** Texto del agente en Markdown: el renderizador de las notas (negrita, listas, código, citas, enlaces). */
 function Prose({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/\n{2,}/).map((paragraph, index) => (
-        <p key={index} className={styles.prose}>
-          {paragraph.split('`').map((chunk, at) => (at % 2 === 1 ? <code key={at} className={styles.code}>{chunk}</code> : chunk))}
-        </p>
-      ))}
-    </>
-  );
+  return <Markdown source={text} className={`${styles.prose} ${styles.markdown}`} />;
 }
 
 /* ---------- Pasos ---------- */

@@ -39,6 +39,7 @@ const SESSIONS = {
   failed: fixtures.failed,
   review: fixtures.review,
   finished: fixtures.finished,
+  markdown: fixtures.markdown,
   stalled: fixtures.stalled,
   idle: fixtures.idle,
   loop: fixtures.loop,
@@ -167,6 +168,9 @@ export const Failed: Story = { args: { state: 'failed' } };
 /** Terminó y dejó cambios: lo único que te espera es revisarlos. */
 export const Review: Story = { args: { state: 'review' } };
 /** Terminó sin nada pendiente: neutro, sin amarillo. */
+/** El texto del agente se pinta como Markdown: negrita, listas, tareas, código, cita y enlace. */
+export const Markdown: Story = { args: { state: 'markdown' } };
+
 export const Finished: Story = { args: { state: 'finished' } };
 /** Su turno terminó y espera a la tarea que delegó (ADR 0008). */
 export const AwaitingTask: Story = { args: { state: 'awaitingTask' } };

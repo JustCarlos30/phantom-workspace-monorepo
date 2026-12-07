@@ -339,6 +339,83 @@ export const code = style({
   letterSpacing: vars.trackingCode,
 });
 
+/** Markdown del agente en el hilo: el mismo renderizador de las notas, con la forma del hilo. */
+export const markdown = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.gapRelated,
+  overflowWrap: 'anywhere',
+});
+
+globalStyle(`${markdown} > *`, { margin: '0' });
+
+globalStyle(`${markdown} h4, ${markdown} h5, ${markdown} h6`, {
+  marginTop: vars.space4,
+  font: vars.typeHeadline,
+  letterSpacing: vars.trackingHeadline,
+});
+
+globalStyle(`${markdown} ul, ${markdown} ol`, {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.space4,
+  paddingLeft: vars.space20,
+});
+
+globalStyle(`${markdown} ul[data-tasks]`, { paddingLeft: '0', listStyle: 'none' });
+globalStyle(`${markdown} li[data-done]`, { color: vars.ink2 });
+
+globalStyle(`${markdown} li > [role="img"]`, {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxSizing: 'border-box',
+  width: '1em',
+  height: '1em',
+  border: `${vars.line} solid ${vars.borderStrong}`,
+  borderRadius: vars.radiusMark,
+  verticalAlign: '-0.12em',
+});
+
+globalStyle(`${markdown} li > [role="img"][data-done]`, {
+  borderColor: 'transparent',
+  background: vars.fillPress,
+  color: vars.ink2,
+});
+
+globalStyle(`${markdown} li > [role="img"] svg`, { width: '0.8em', height: '0.8em' });
+
+globalStyle(`${markdown} blockquote`, {
+  paddingLeft: vars.space12,
+  borderLeft: `${vars.line} solid ${vars.borderStrong}`,
+  color: vars.ink2,
+});
+
+globalStyle(`${markdown} code`, {
+  padding: `0 ${vars.space4}`,
+  borderRadius: vars.radiusMark,
+  background: vars.fill,
+  font: vars.typeCode,
+  letterSpacing: vars.trackingCode,
+});
+
+globalStyle(`${markdown} pre`, {
+  padding: `${vars.space8} ${vars.insetRow}`,
+  overflow: 'auto',
+  borderRadius: vars.radiusControl,
+  background: vars.well,
+  boxShadow: vars.wellShadow,
+  whiteSpace: 'pre-wrap',
+});
+
+globalStyle(`${markdown} pre code`, { padding: '0', background: 'none' });
+
+globalStyle(`${markdown} a`, {
+  color: vars.link,
+  textDecorationThickness: vars.line,
+  textUnderlineOffset: '0.2em',
+});
+
 export const said = style({
   margin: '0',
   color: vars.ink2,

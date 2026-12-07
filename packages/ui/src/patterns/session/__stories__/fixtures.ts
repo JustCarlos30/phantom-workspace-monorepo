@@ -488,6 +488,40 @@ export const integrated: Session = {
 /** Terminó sin dejar nada pendiente: neutro. */
 export const finished: Session = { ...review, id: 'finished', title: 'Explicar el motor del lienzo', changes: undefined, declared: undefined, plan: undefined, unseen: true };
 
+/** Respuesta con Markdown: negrita, listas, tareas, código, cita y enlace se pintan formateados, no con sus signos. */
+export const markdown: Session = {
+  ...finished,
+  id: 'markdown',
+  title: 'Respuesta con Markdown',
+  messages: [
+    user('mk1', 'Resume el plan y qué falta.', '10:02'),
+    {
+      id: 'mk2',
+      role: 'assistant',
+      status: 'done',
+      at: '10:03',
+      parts: [
+        {
+          type: 'text',
+          text: [
+            '## Plan',
+            'Lo **importante** va primero y lo *secundario* después; el archivo es `Mesa.tsx`.',
+            '- Indicador de conexión del host',
+            '- Estado vacío con acción',
+            '1. Verificar con `npm run verify`',
+            '2. Registrar el cambio',
+            '- [x] Barra de sesiones montada',
+            '- [ ] Acciones de fila',
+            '> El host no expone renombrar ni archivar todavía.',
+            '```ts\nconst estado = host.state;\n```',
+            'Detalles en [DESIGN.md](https://example.com/design).',
+          ].join('\n\n'),
+        },
+      ],
+    },
+  ],
+};
+
 /** Sin avances: lleva quieta más del tope (`ESCALATE_MINUTES`) y sube a «Te esperan». */
 export const stalled: Session = { ...working, changes: undefined,
   id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 18, updated: '18 min', queue: undefined };
