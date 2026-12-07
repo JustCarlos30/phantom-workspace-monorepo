@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline';
 import path from 'node:path';
+import { homedir } from 'node:os';
+import { limitsStatus } from './limits.mjs';
 import { randomUUID } from 'node:crypto';
 import { UsageLedger, usageMetrics } from './usage-ledger.mjs';
 import { docsStatus } from './docs-drift.mjs';
@@ -37,6 +39,7 @@ export const toolkitTools = [
     { operation: { type: 'string', enum: ['runtime', 'list', 'show', 'events'] }, scope: { type: 'string', enum: ['project', 'worktree'], default: 'project' }, id: { type: 'string' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 }, detail: { type: 'string', enum: ['summary', 'full'], default: 'summary' } }, ['operation']),
   tool('docs', 'Estado de la documentación con `sources:` en su frontmatter: qué documentos quedaron viejos porque su código cambió después de su última edición (commits y cambios sin commit). Solo lectura.',
     { path: { type: 'string' } }),
+  tool('limits', 'Uso de proveedores (Claude, Codex) para la barra de sesiones: porcentaje y reinicio de Codex y avisos de límite de Claude de los últimos 7 días. Sin dato, el campo falta. Solo lectura.', {}),
   ...memoryMcpTools,
   ...conventionTools,
 ];
@@ -62,11 +65,11 @@ const LIVE_RUN = new Set(['running', 'verifying', 'recovering']);
 const controllerOf = run => run && LIVE_RUN.has(run.status) ? processStatus(run.owner).status : null;
 
 export class Toolkit {
-  constructor({ data, workspace: bound, client = 'generic' }) {
+  constructor({ data, workspace: bound, client = 'generic', codexDir = path.join(homedir(), '.codex', 'sessions'), claudeDir = path.join(homedir(), '.claude', 'projects') }) {
     if (!path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
     if (bound && !path.isAbsolute(bound)) throw new Error('El workspace vinculado debe ser absoluto');
     if (!['generic', 'claude', 'codex', 'opencode'].includes(client)) throw new Error('Cliente desconocido');
-    this.data = data; this.bound = bound; this.client = client;
+    this.data = data; this.bound = bound; this.client = client; this.codexDir = codexDir; this.claudeDir = claudeDir;
   }
   get knowledge() { return this._knowledge ??= new Knowledge(path.join(this.data, 'knowledge.sqlite')); }
   get skills() { return this._skills ??= new Skills(path.join(this.data, 'skills.sqlite')); }
@@ -123,6 +126,15 @@ export class Toolkit {
       return { ...(await packageInfo()), mode: 'toolkit', client: this.client, managedEngine: 'opencode', managedEngines: ['claude-code', 'opencode'], executor: 'Claude Code para modelos claude-code/<modelo>; OpenCode para el resto (managedEngine se conserva por compatibilidad)',
         cli: [nodeBinary(), cliFile, '--data', this.data], boundWorkspace: this.bound ?? null,
         authority: 'El MCP consulta contexto, skills y tareas y permite memoria del operador mediante memory_add/edit/retire; no acredita autenticación humana. do/run de la CLI ejecutan bajo el controlador; las ediciones nativas pertenecen al cliente.' };
+    }
+    if (name === 'limits') {
+      skillFields(args, ['workspace'], 'limits');
+      const now = Date.now();
+      if (!this._limits || now - this._limits.at >= 60000) {
+        this._limits = { at: now, value: limitsStatus({ codexDir: this.codexDir, claudeDir: this.claudeDir, now }) };
+        this._limits.value.catch(() => { this._limits = null; });
+      }
+      return this._limits.value;
     }
     const root = await this.root(args.workspace);
     if (memoryToolNames.has(name)) return dispatchMemory(this.knowledge, root, name, args, signal);
