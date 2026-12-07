@@ -1,7 +1,9 @@
 # ADR 0010: Rendimiento y dueños de procesos
 
 - **Fecha:** 2026-12-05
-- **Estado:** Propuesta. La interfaz se construye en este repo (Carlos, 2026-12-05); el resto espera su sí.
+- **Estado:** Aceptada (Carlos: §1 el 2026-12-05; el resto el 2026-12-07).
+  - **Hecho:** §1, la interfaz en este repo con Electron (`908b410`); §2 en el harness, dueños, topes y barrido de procesos (`58cb28b`); §3, MCP compartido por HTTP (`858a4a3`), que la app ya usa (ADR 0015).
+  - **Pendiente:** §2 en el host de `phantom-workspace`, §4 a §9.
 
 ## Contexto
 

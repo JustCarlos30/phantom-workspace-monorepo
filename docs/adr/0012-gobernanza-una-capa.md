@@ -1,7 +1,9 @@
 # ADR 0012: Gobernanza en una sola capa, sin un proceso por llamada
 
 - **Fecha:** 2026-12-05
-- **Estado:** Propuesta. Research hecho; espera el sí de Carlos.
+- **Estado:** Aceptada (Carlos, 2026-12-07).
+  - **Hecho en el harness:** §1, política de permisos única, y §6, huecos del harness (`720a517`, `packages/harness/src/permission-policy.mjs`). Los hooks `http` de Claude Code ya hablan con el servidor MCP compartido para la memoria y la compuerta de cierre (`/hooks/memory`, harness 0.8–0.9), sin lanzar procesos.
+  - **Pendiente:** §2 a §5 en el host (hooks `http` de observación y `PermissionRequest`, «Te necesita» por evento, aprobación desde la app, ingesta barata).
 
 ## Qué es la gobernanza aquí
 
@@ -69,7 +71,7 @@ Hay dos regímenes y deben seguir siendo dos:
 - **Codex:** hooks `command` y `mcp_tool`, sin `http`. Con `mcp_tool` un hook llama a una herramienta del servidor MCP compartido (ADR 0010 §3) sin lanzar proceso. `PreToolUse` puede negar; `PermissionRequest` decide `allow`/`deny`.
 - **OpenCode:** plugins en proceso; el harness ya usa `tool.execute.before`/`after`. La documentación pública de su API de plugins no se pudo confirmar.
 
-## Decisión propuesta
+## Decisión
 
 ### 1. Una sola política, dos regímenes
 

@@ -1,7 +1,7 @@
 # ADR 0009: La app nace aquí
 
 - **Fecha:** 2026-12-04
-- **Estado:** Decidida por Carlos (la dirección). La arquitectura está por decidir.
+- **Estado:** Decidida por Carlos: la dirección (2026-12-04) y la arquitectura, opción A (2026-12-07).
 
 ## Contexto
 
@@ -26,11 +26,10 @@ Las cards «Cadena de sesiones y avisos» (`task_acc4ee51`) y «Pegar imágenes�
 
 - **2026-12-05:** la interfaz nueva se construye en este repo (Carlos). El rendimiento y los dueños de procesos van en el ADR 0010, que propone la opción A y Electron.
 
-## Por decidir con Carlos
+## Decidido el 2026-12-07 (Carlos: «dale» a las propuestas)
 
-1. **Arquitectura.**
-   - A: la interfaz nueva habla con el host actual, que ya tiene terminales, eventos, harness y Docker; la vieja se retira pieza a pieza.
-   - B: el host se trae y se recorta en este repo.
-   - Propuesta: A, para tener algo funcional pronto. El host se trae y se recorta cuando cada pieza lo pida.
-2. **Qué entra primero.** Propuesta: el lienzo con sesiones (terminal y Claude), Phantom con avisos por estado y la ficha de tarea.
-3. **Escritorio:** Electron, como hoy, u otra opción.
+1. **Arquitectura: opción A.** La interfaz nueva habla con el host actual, que ya tiene terminales, eventos, harness y Docker; la vieja se retira pieza a pieza. El host se trae y se recorta en este repo cuando cada pieza lo pida (opción B queda descartada como punto de partida).
+   - La parte del harness ya no pasa por el host: la app habla directo con su servidor MCP HTTP ([ADR 0015](0015-la-app-habla-con-el-harness-por-http.md)).
+   - Sesiones y terminales siguen siendo del host actual: es la próxima conexión.
+2. **Qué entra primero:** el lienzo con sesiones (terminal y Claude), Phantom con avisos por estado y la ficha de tarea. Las tareas del lienzo ya salen del harness real (ADR 0015).
+3. **Escritorio:** Electron (ADR 0010 §1; construido en `apps/desktop`).
