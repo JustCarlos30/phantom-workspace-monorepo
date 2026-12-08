@@ -513,7 +513,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         // registrado. Nunca se omite si la política exige judge para el alcance (judgeRequired), aunque el contrato lo traiga como ligero.
         let skipJudge = false;
         // Si el judge ya dictó en este run (p. ej. rechazó y hubo reparación), ya no se omite: un parche reducido no evita su veredicto.
-        if (spec.judge?.auto && !judges.length) {
+        // Perfil abstract: nunca se omite por tamaño (un cambio de diseño de pocas líneas también se juzga).
+        if (spec.judge?.auto && !judges.length && spec.profile !== 'abstract') {
           const size = patchSize(await readFile(patch, 'utf8'), changed);
           const required = judgeRequiredFiles(await judgePolicy(root), spec.scope);
           if (!required.length && lightJudgeSkip(spec.judge.auto, size)) {

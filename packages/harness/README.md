@@ -244,7 +244,8 @@ ruta usan `task.project` string o, en su defecto, `task.contract.workspace`.
 
 Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
 `--source` admite una lista separada por comas o `all`; `--by` admite
-`day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated` (`risk` y `mode` vienen de la
+`day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated|judge|profile` (`profile` es el perfil
+de tarea del contrato, `abstract|spec`, o `classifier` para el run del clasificador; `risk` y `mode` vienen de la
 clasificación del contrato, por ejemplo la de `live --risk`; `lane` es el carril del contrato,
 `finalModel` el modelo con el que terminó el run y `escalated` es `sí`/`no` según si subió de peldaño;
 los runs anteriores al ruteo cuentan como `no` y con `finalModel` = modelo pedido, y las demás
@@ -413,6 +414,45 @@ sigue acotando qué modelos se pueden pedir.
   registrado: si le falta la escalera que declara el archivo, avisa y usa solo el primer peldaño (`revise` la incorpora).
 - **Sin archivo nada cambia**: planificador `claude-code/haiku`, `low` en direct, judge = ejecutor y
   `--model` obligatorio donde lo era.
+
+### Perfil de tarea (`profiles.abstract`)
+
+Las tareas abstractas (diseño, UI, dirección abierta: hay que decidir **qué** construir o **cómo** debe verse) arrancan
+con un modelo capaz que **decide**; las de especificación cerrada siguen en el barato, que **implementa**. El modelo
+capaz no implementa por omisión. El perfil (`abstract|spec`) se decide al crear el contrato por tres vías, en este orden:
+
+1. **Declarado**: `--profile abstract|spec` en `do`, `card`, `create` y `route`, o `"profile"` en el contrato de `create`
+   (una contradicción entre ambos se rechaza). Gana siempre y no requiere archivo de modelos.
+2. **Señales** (`profiles.abstract.signals`): `spec` si hay algún criterio verificable (un check de aceptación cuyo argv
+   no está, exacto, en `genericChecks`; `judge.requirements`/`--require`; o un bloque de código o una línea
+   `Interfaz:`/`Criterios:`/`Componentes:`/`Estados:` en el encargo o en el objetivo de un hijo). Si no hay criterios y
+   algún archivo del alcance casa con un glob de `scope`, `abstract`. En el resto no deciden. El alcance de UI solo no
+   basta: un bug en un `.tsx` con su test es `spec`. Los checks `kind: "regression"` no cuentan como criterio.
+3. **Clasificador** (`profiles.abstract.classifier`, apagado sin el bloque o con `enabled: false`): solo si 1 y 2 no
+   deciden. Una tarea `inspect` registrada (solo lectura, sin scope ni checks, `budget` del archivo; por defecto
+   `{ timeoutMs: 120000, maxTurns: 3, maxTokens: 20000 }`) con el modelo indicado responde
+   `{"abstract": 0..1, "reasons": [...]}`. `abstract >= threshold` (por defecto `0.4`) ⇒ abstract. Respuesta inválida,
+   error o bloqueo ⇒ abstract. Su run aparece en el ledger (`--by profile` → `classifier`).
+
+Sin declaración ni vía que decida: `spec` con `via: "default"`. **Sin `profiles` en el archivo y sin `--profile` no se
+escribe nada**: contratos, eventos y ledger idénticos a los de antes.
+
+Efectos de `abstract`:
+
+- `route`: el planificador es `profiles.abstract.planner` (salvo `--planner-model`) y su prompt le pide una especificación
+  cerrada: en `direct`, `spec` (componentes, estados, valores concretos, lo que no cambia) que se añade al `goal` del
+  ejecutor como `Especificación: ...`; en `coordinated`, hijos con `interface` y `criteria`. En ambos exige
+  `requirements` verificables y fuerza `judge: true`. Los ejecutores siguen la escalera normal del carril.
+- `profiles.abstract.start: { direct|coordinated|inspect: N }` sube el peldaño inicial del ejecutor (como `start.risk`,
+  solo sube; el ejemplo no lo activa). `--model` sigue fijando el ejecutor.
+- `do`/`card` no tienen planificador: el ejecutor arranca en el peldaño de `start` (por defecto el barato) y la salida de
+  error avisa del perfil, sus razones, el modelo de arranque y recomienda `route`. Nunca lanzan el modelo capaz en silencio.
+- Judge: con perfil abstract el judge ligero no lleva umbral (`judge.auto`) y el runtime no lo omite por tamaño aunque el
+  contrato lo traiga: un cambio de diseño de cinco líneas también importa. La regla "judge >= ejecutor" no cambia.
+- Trazabilidad: el contrato lleva `profile` y `profileDecision` `{ via: declared|signals|classifier|default, reasons,
+  score?, classifier?: { taskId, runId, model, outcome: scored|invalid|failed } }`; evento `profile.decided` (EVENTS.md);
+  `route` lo añade a su resultado y a `routing.decision` (`profile`, `profileVia`).
+- Sin verificación visual: el judge lee el parche y los requisitos, no ve la interfaz renderizada.
 
 ## Precarga del alcance
 

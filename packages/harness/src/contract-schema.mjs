@@ -70,9 +70,31 @@ function normalizeClassification(value) {
     ...(value.docs !== undefined ? { docs: list(value.docs, 'docs', 0, 10) } : {}) };
 }
 
+// Perfil de tarea (README "Perfil de tarea"): abstract|spec y, al resolverlo, por qué vía y con qué razones.
+// `profile` solo (p. ej. "abstract" en un contrato de create) es una declaración del operador.
+function normalizeProfileDecision(value) {
+  const fail = message => { throw new Error(`profileDecision: ${message}`); };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('se requiere un objeto');
+  for (const key of Object.keys(value)) if (!['via', 'reasons', 'score', 'classifier'].includes(key)) fail(`campo desconocido: ${key}`);
+  if (!['declared', 'signals', 'classifier', 'default'].includes(value.via)) fail('via debe ser declared, signals, classifier o default');
+  if (!Array.isArray(value.reasons) || value.reasons.length < 1 || value.reasons.length > 8 || value.reasons.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 500)) fail('reasons requiere de 1 a 8 strings no vacíos de hasta 500 caracteres');
+  if (value.score !== undefined && (typeof value.score !== 'number' || !Number.isFinite(value.score) || value.score < 0 || value.score > 1)) fail('score requiere un número entre 0 y 1');
+  let classifier;
+  if (value.classifier !== undefined) {
+    const c = value.classifier;
+    if (!c || typeof c !== 'object' || Array.isArray(c)) fail('classifier requiere un objeto');
+    for (const key of Object.keys(c)) if (!['taskId', 'runId', 'model', 'outcome'].includes(key)) fail(`classifier: campo desconocido: ${key}`);
+    for (const key of ['taskId', 'model']) if (typeof c[key] !== 'string' || !c[key]) fail(`classifier.${key} requiere un string`);
+    if (c.runId !== null && c.runId !== undefined && (typeof c.runId !== 'string' || !c.runId)) fail('classifier.runId requiere un string o null');
+    if (!['scored', 'invalid', 'failed'].includes(c.outcome)) fail('classifier.outcome debe ser scored, invalid o failed');
+    classifier = { taskId: c.taskId, runId: c.runId ?? null, model: c.model, outcome: c.outcome };
+  }
+  return { via: value.via, reasons: value.reasons.map(item => item.trim()), ...(value.score !== undefined ? { score: value.score } : {}), ...(classifier ? { classifier } : {}) };
+}
+
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'escalation', 'classification', 'readScope'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'escalation', 'classification', 'readScope', 'profile', 'profileDecision'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!TASK_LANES.includes(input.lane)) throw new Error('Carril: inspect, direct, coordinated o live');
@@ -135,6 +157,12 @@ export function contract(input) {
     budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', ceiling.maxTurns), maxTools: positive(b.maxTools ?? 40, 'maxTools', ceiling.maxTools), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
   if (input.classification !== undefined) result.classification = normalizeClassification(input.classification);
+  if (input.profile !== undefined || input.profileDecision !== undefined) {
+    if (input.lane === 'live') throw new Error('El carril live no admite profile');
+    if (!['abstract', 'spec'].includes(input.profile)) throw new Error('profile debe ser abstract o spec');
+    result.profile = input.profile;
+    if (input.profileDecision !== undefined) result.profileDecision = normalizeProfileDecision(input.profileDecision);
+  }
   // Opt-in: con readScope, Read/Grep/Glob solo ven el scope y estas rutas (archivos o directorios exactos).
   if (input.readScope !== undefined) {
     if (!['direct', 'inspect'].includes(input.lane)) throw new Error('readScope requiere un contrato direct o inspect (o un hijo del plan)');

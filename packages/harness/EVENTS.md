@@ -190,6 +190,24 @@ ninguno de estos eventos y el run se comporta como siempre.
   ledger suma el `usage` de todos, también de los que rechazaron.
 - No están en la lista blanca de `phantom.task.activity`.
 
+### Perfil de tarea
+
+```ts
+// profile.decided (en la tarea creada por do/card/create, o en la tarea de planificación de route)
+{ profile: 'abstract' | 'spec', via: 'declared' | 'signals' | 'classifier' | 'default', reasons: string[],
+  score?: number,                                   // solo vía classifier con respuesta válida
+  classifier?: { taskId: string, runId: string | null, model: string, outcome: 'scored' | 'invalid' | 'failed' },
+  command: 'do' | 'card' | 'create' | 'route',
+  planner: { model: string, variant: string | null } | null,   // route: el planificador usado
+  executor?: { model: string | null, variant: string | null, rung: number },   // do/card/create
+  recommendation?: 'route' }                          // do/card/create con perfil abstract
+```
+
+- Solo se registra si hay `profiles` en `phantom.models.json` o un perfil declarado; sin ellos no aparece.
+- El contrato guarda lo mismo en `profile` y `profileDecision`. El ledger lo expone en `--by profile`
+  (`abstract`, `spec`, `classifier` para el run del clasificador).
+- No está en la lista blanca de `phantom.task.activity`.
+
 ### `events/poll`
 
 `params: { name, arguments, cursor, maxAgeMs?, maxEvents? }` (`maxEvents` 1–500,

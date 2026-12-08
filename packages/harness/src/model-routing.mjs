@@ -28,6 +28,14 @@ export const LIGHT_JUDGE_THRESHOLD = Object.freeze({ minChangedLines: 20, minFil
 // Rechazo dirigido en coordinated (lanes.coordinated.judge.retryChildren): rondas por defecto y tope.
 export const RETRY_CHILDREN_DEFAULT = 1, RETRY_CHILDREN_MAX = 2;
 const JUDGE_BUDGET_LIMITS = { timeoutMs: 900000, maxTurns: 50, maxTokens: 100000000 };
+// Perfil de tarea (profiles.abstract): solo existe el perfil abstract; spec es el comportamiento de siempre.
+export const TASK_PROFILES = Object.freeze(['abstract', 'spec']);
+export const PROFILE_VIAS = Object.freeze(['declared', 'signals', 'classifier', 'default']);
+// Clasificador barato (profiles.abstract.classifier): umbral y presupuesto por defecto y topes del presupuesto.
+export const PROFILE_CLASSIFIER_THRESHOLD = 0.4;
+export const PROFILE_CLASSIFIER_BUDGET = Object.freeze({ timeoutMs: 120000, maxTurns: 3, maxTokens: 20000 });
+const CLASSIFIER_BUDGET_LIMITS = { timeoutMs: 300000, maxTurns: 12, maxTokens: 200000 };
+const PROFILE_START_LANES = { inspect: 'executor', direct: 'executor', coordinated: 'children' };
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const fail = (where, message) => { throw new Error(`models_invalid: ${where}: ${message}`); };
@@ -128,9 +136,53 @@ function parseJudge(value, models, where, lane) {
   return judge;
 }
 
+// profiles.abstract: planificador capaz, peldaño inicial por carril, señales deterministas y clasificador barato.
+// Se valida después de lanes porque `start` indexa la escalera del carril.
+function parseProfiles(value, models, lanes) {
+  object(value, 'profiles', ['abstract']);
+  const where = 'profiles.abstract', raw = object(value.abstract, where, ['planner', 'start', 'signals', 'classifier']);
+  const abstract = {};
+  if (raw.planner !== undefined) abstract.planner = parseRef(raw.planner, models, `${where}.planner`);
+  if (raw.start !== undefined) {
+    object(raw.start, `${where}.start`, Object.keys(PROFILE_START_LANES));
+    abstract.start = {};
+    for (const [lane, index] of Object.entries(raw.start)) {
+      const ladder = lanes[lane]?.[PROFILE_START_LANES[lane]]?.ladder;
+      if (!ladder) fail(`${where}.start.${lane}`, `requiere lanes.${lane}.${PROFILE_START_LANES[lane]} con escalera`);
+      abstract.start[lane] = integer(index, `${where}.start.${lane}`, 0, ladder.length - 1);
+    }
+  }
+  if (raw.signals !== undefined) {
+    const signals = object(raw.signals, `${where}.signals`, ['scope', 'genericChecks']);
+    const strings = (items, at, max) => {
+      if (!Array.isArray(items) || !items.length || items.length > max || items.some(item => typeof item !== 'string' || !item.trim() || item.includes('\0'))) fail(at, `se requiere un array de 1 a ${max} cadenas no vacías`);
+      if (new Set(items).size !== items.length) fail(at, 'no admite duplicados');
+      return [...items];
+    };
+    abstract.signals = { scope: strings(signals.scope, `${where}.signals.scope`, 64), genericChecks: [] };
+    if (signals.genericChecks !== undefined) {
+      if (!Array.isArray(signals.genericChecks) || signals.genericChecks.length > 64) fail(`${where}.signals.genericChecks`, 'se requiere un array de hasta 64 argv');
+      abstract.signals.genericChecks = signals.genericChecks.map((argv, index) => strings(argv, `${where}.signals.genericChecks[${index}]`, 64));
+    }
+  }
+  if (raw.classifier !== undefined) {
+    const c = object(raw.classifier, `${where}.classifier`, ['enabled', 'model', 'variant', 'threshold', 'budget']);
+    const { enabled, threshold, budget, ...ref } = c;
+    if (enabled !== undefined && typeof enabled !== 'boolean') fail(`${where}.classifier.enabled`, 'se requiere un booleano');
+    if (threshold !== undefined && (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold <= 0 || threshold > 1)) fail(`${where}.classifier.threshold`, 'se requiere un número > 0 y <= 1');
+    const classifier = { ...parseRef(ref, models, `${where}.classifier`), enabled: enabled !== false, threshold: threshold ?? PROFILE_CLASSIFIER_THRESHOLD, budget: { ...PROFILE_CLASSIFIER_BUDGET } };
+    if (budget !== undefined) {
+      object(budget, `${where}.classifier.budget`, Object.keys(CLASSIFIER_BUDGET_LIMITS));
+      for (const [key, max] of Object.entries(CLASSIFIER_BUDGET_LIMITS)) if (budget[key] !== undefined) classifier.budget[key] = integer(budget[key], `${where}.classifier.budget.${key}`, 1, max);
+    }
+    abstract.classifier = classifier;
+  }
+  return { abstract };
+}
+
 /** Valida un documento ya parseado y devuelve el plan normalizado; lanza models_invalid: <clave>: <motivo>. */
 export function parseModelPlan(raw, { policy } = {}) {
-  object(raw, 'phantom.models.json', ['version', 'models', 'prices', 'planner', 'lanes', 'escalation']);
+  object(raw, 'phantom.models.json', ['version', 'models', 'prices', 'planner', 'lanes', 'escalation', 'profiles']);
   if (raw.version !== 1) fail('version', 'solo se admite 1');
   if (!record(raw.models) || !Object.keys(raw.models).length) fail('models', 'se requiere un objeto con al menos un modelo');
   const models = {};
@@ -171,6 +223,8 @@ export function parseModelPlan(raw, { policy } = {}) {
       plan.escalation.carry = e.carry;
     }
   }
+  // Sin `profiles` el plan no lleva la clave: los planes (y contratos) de hoy no cambian.
+  if (raw.profiles !== undefined) plan.profiles = parseProfiles(raw.profiles, models, plan.lanes);
   if (policy) {
     for (const [where, key] of usedModels(plan)) {
       const denial = engineDenial(policy, [models[key].id], where);
@@ -184,6 +238,9 @@ export function parseModelPlan(raw, { policy } = {}) {
 function usedModels(plan) {
   const used = [];
   if (plan.planner) used.push(['planner.model', plan.planner.model]);
+  const abstract = plan.profiles?.abstract;
+  if (abstract?.planner) used.push(['profiles.abstract.planner.model', abstract.planner.model]);
+  if (abstract?.classifier?.enabled) used.push(['profiles.abstract.classifier.model', abstract.classifier.model]);
   for (const [lane, roles] of Object.entries(plan.lanes)) {
     for (const [role, value] of Object.entries(roles)) {
       if (value.ladder) value.ladder.forEach((rung, index) => used.push([`lanes.${lane}.${role}.ladder[${index}].model`, rung.model]));
@@ -222,12 +279,14 @@ const none = source => ({ model: null, variant: null, tier: null, ladder: [], ru
  * archivo y `ladder` la escalera desde ese peldaño hacia arriba (ladder[0] es el modelo actual).
  * Devuelve source 'default' con model: null cuando no hay nada declarado: el llamador conserva su comportamiento.
  */
-export function resolveRole({ plan = null, lane, role, complexity, risk, cli = {} } = {}) {
+export function resolveRole({ plan = null, lane, role, complexity, risk, profile, cli = {} } = {}) {
   if (!['planner', 'executor', 'children', 'judge'].includes(role)) throw new Error(`models_invalid: role desconocido: ${role}`);
   if (role !== 'planner' && !TASK_LANES.includes(lane)) throw new Error(`models_invalid: lane desconocido: ${lane}`);
   const fixed = { planner: [cli.plannerModel, cli.plannerVariant], judge: [cli.judgeModel, cli.judgeVariant], executor: [cli.model, cli.variant], children: [cli.model, cli.variant] }[role];
   const [cliModel, cliVariant] = fixed;
-  const entry = role === 'planner' ? plan?.planner : plan?.lanes?.[lane]?.[role];
+  // Perfil abstract: el planificador (el que decide) sale de profiles.abstract.planner si está declarado.
+  const abstract = profile === 'abstract' ? plan?.profiles?.abstract : undefined;
+  const entry = role === 'planner' ? abstract?.planner ?? plan?.planner : plan?.lanes?.[lane]?.[role];
   if (cliModel !== undefined && cliModel !== null) return single(cliModel, cliVariant, tierOf(plan, cliModel), 'cli');
   if (!entry) return cliVariant ? { ...none('cli'), variant: cliVariant } : none('default');
   if (!entry.ladder) {
@@ -236,7 +295,8 @@ export function resolveRole({ plan = null, lane, role, complexity, risk, cli = {
     return single(model.id, variant, model.tier, cliVariant ? 'cli' : 'models-file');
   }
   const pick = (group, key) => entry.start?.[group]?.[key] ?? 0;
-  const rung = Math.max(pick('complexity', complexity), pick('risk', risk));
+  // profiles.abstract.start.<carril> solo sube, igual que start.risk; el ejemplo no lo activa.
+  const rung = Math.max(pick('complexity', complexity), pick('risk', risk), abstract?.start?.[lane] ?? 0);
   const resolved = entry.ladder.slice(rung).map(step => ({ model: plan.models[step.model].id, variant: step.variant ?? null, tier: plan.models[step.model].tier }));
   if (cliVariant) {
     // Solo variante por CLI: se conserva el modelo del archivo y se desactiva la escalera.
@@ -292,17 +352,18 @@ function assignExecutor(target, resolved, plan) {
  */
 export function assignModels(input, { plan = null, cli = {}, complexity, autoJudge = true } = {}) {
   if (!plan || input.lane === 'live') return input;
-  const spec = structuredClone(input), risk = spec.classification?.risk;
+  const spec = structuredClone(input), risk = spec.classification?.risk, profile = spec.profile;
   const light = plan.lanes.direct?.judge;
   // Judge ligero: sin requirements (evalúa goal, y tests si los toca) y con presupuesto acotado. Lo explícito nunca se toca.
   // `auto: true` conserva el ligero de siempre; un objeto lo hace proporcional: el contrato lleva judge.auto con el umbral.
+  // Perfil abstract: nunca proporcional (un cambio de diseño pequeño también se juzga), así que no se escribe judge.auto.
   if (autoJudge && spec.lane === 'direct' && spec.judge === undefined && spec.git === undefined && light?.auto) {
-    spec.judge = { requirements: [], budget: { ...LIGHT_JUDGE_BUDGET, ...light.budget }, ...(light.auto === true ? {} : { auto: { ...light.auto } }) };
+    spec.judge = { requirements: [], budget: { ...LIGHT_JUDGE_BUDGET, ...light.budget }, ...(light.auto === true || profile === 'abstract' ? {} : { auto: { ...light.auto } }) };
   }
   // Rechazo dirigido: solo en una card con plan y judge; lo declarado en el contrato se respeta.
   const retry = plan.lanes.coordinated?.judge?.retryChildren;
   if (retry && spec.coordination && spec.judge !== undefined && spec.coordination.retryChildren === undefined) spec.coordination.retryChildren = { ...retry };
-  const role = (lane, name) => resolveRole({ plan, lane, role: name, complexity, risk, cli });
+  const role = (lane, name) => resolveRole({ plan, lane, role: name, complexity, risk, profile, cli });
   let executors;
   if (spec.coordination?.children) {
     spec.coordination.children = spec.coordination.children.map(child => assignExecutor(child, role('coordinated', 'children'), plan));

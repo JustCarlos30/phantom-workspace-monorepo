@@ -7,10 +7,13 @@ const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
 const tokenFields = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'];
 // Judge del run: 'ran' (al menos un veredicto), 'skipped_size' (judge ligero proporcional omitido por tamaño) o null.
 const judgeStates = ['ran', 'skipped_size'];
+// Perfil del run: el del contrato (abstract|spec), el de la planificación de route o 'classifier' (task.profileTag).
+const profileStates = ['abstract', 'spec', 'classifier'];
 // Cada valor es el campo del registro o una función que lo convierte en clave de grupo (cadena o null).
 const groupFields = {
   day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode',
   lane: 'lane', finalModel: 'finalModel', escalated: record => record.escalated === null ? null : record.escalated ? 'sí' : 'no', judge: 'judge',
+  profile: record => record.profile ?? null,
 };
 const groupKey = (record, by) => typeof groupFields[by] === 'function' ? groupFields[by](record) : record[groupFields[by]];
 const emptyTokens = () => Object.fromEntries(tokenFields.map(key => [key, 0]));
@@ -87,6 +90,8 @@ export function normalizeRecord(obj) {
     lane: nullableString(obj.lane, 'lane'), finalModel: nullableString(obj.finalModel, 'finalModel'),
     escalated: obj.escalated == null ? null : typeof obj.escalated === 'boolean' ? obj.escalated : (() => { throw new Error('escalated debe ser boolean o null'); })(),
     judge: obj.judge == null ? null : judgeStates.includes(obj.judge) ? obj.judge : (() => { throw new Error(`judge debe ser ${judgeStates.join('|')} o null`); })(),
+    // Perfil de tarea (abstract|spec) o 'classifier' para el run del clasificador; solo aparece si el registro lo trae.
+    ...(obj.profile == null ? {} : { profile: profileStates.includes(obj.profile) ? obj.profile : (() => { throw new Error(`profile debe ser ${profileStates.join('|')} o null`); })() }),
   };
 }
 
@@ -174,6 +179,7 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
         lane: task.contract?.lane ?? null, finalModel: run.finalModel ?? run.requestedModel ?? null,
         escalated: (run.escalations ?? 0) > 0,
         judge: verdicts.length ? 'ran' : run.judgeSkipped ? 'skipped_size' : null,
+        profile: task.contract?.profile ?? task.profileTag ?? null,
       }));
     }
   }
