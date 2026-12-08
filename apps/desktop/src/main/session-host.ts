@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import type { ChatProvider } from '../shared/workspace';
-import type { CatalogDetail, PermissionModeId, SessionAction, SessionActionResult, SessionExtras, SessionSideDocument, TraceAgentDocument } from '../shared/session';
+import type { CatalogDetail, PermissionModeId, SessionAction, SessionActionResult, SessionExtras, SessionSideDocument, DelegationDocument, TraceAgentDocument } from '../shared/session';
 
 export interface SessionRpc { request(method: string, payload?: Record<string, unknown>): Promise<unknown> }
 interface NodeLike { id: string; title: string; data: Record<string, unknown> }
@@ -24,6 +24,11 @@ const tracesSchema = z.object({ items: z.array(z.object({
   model: z.string().nullable().optional(), taskId: z.string().nullable().optional(),
   currentActivity: z.object({ text: z.string().nullable().optional(), tool: z.string().nullable().optional() }).nullable().optional(),
 })).max(5000) });
+/** `phantom.controllers`: solo cruza lo que identifica el encargo; la salida del controlador se queda en el host. */
+const controllersSchema = z.object({ items: z.array(z.object({
+  id: text, taskId: z.string().optional(), action: z.string().optional(), status: z.string(), createdAt: z.string().optional(), endedAt: z.string().optional(),
+  requestedModel: z.string().nullable().optional(), error: z.string().optional(), origin: z.object({ nodeId: z.string().optional() }).passthrough().nullable().optional(),
+}).passthrough()).max(2000) });
 const defaultsSchema = z.object({ permissionMode: z.enum(['ask', 'auto', 'full']) });
 
 export const sessionActionSchema = z.discriminatedUnion('type', [
@@ -48,13 +53,14 @@ const COMPACT_GRACE = 1500;
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 /** Lo que cuelga de un nodo de sesión, leído de `node.data`. Un campo mal formado se omite: no tumba la foto. */
-export function sideOf(node: NodeLike, agents: TraceAgentDocument[] | undefined): SessionSideDocument {
+export function sideOf(node: NodeLike, agents: TraceAgentDocument[] | undefined, delegations?: DelegationDocument[]): SessionSideDocument {
   const plan = planSchema.safeParse(node.data['plan']), relay = relaySchema.safeParse(node.data['relay']);
   return {
     ...(node.data['hidden'] === true ? { hidden: true } : {}),
     ...(plan.success ? { plan: plan.data } : {}),
     ...(relay.success ? { relay: relay.data } : {}),
     ...(agents ? { agents } : {}),
+    ...(delegations ? { delegations } : {}),
   };
 }
 
@@ -65,12 +71,13 @@ export class SessionHost {
   private catalogs: Partial<Record<ChatProvider, CatalogDetail>> = {};
   private defaults: PermissionModeId | null = null;
   private agents: Map<string, TraceAgentDocument[]> | undefined;
+  private delegations: Map<string, DelegationDocument[]> | undefined;
   private epoch = 0;
   /** `changed`: algo de `extras()` cambió fuera de una relectura (llegaron los proveedores). */
   constructor(private readonly rpc: SessionRpc, private readonly changed: () => void, private readonly now: () => number = Date.now) {}
 
   /** Cambió el proyecto: nada de lo leído vale. */
-  reset() { ++this.epoch; this.providers = null; this.providersError = undefined; this.providersAt = 0; this.catalogs = {}; this.defaults = null; this.agents = undefined; }
+  reset() { ++this.epoch; this.providers = null; this.providersError = undefined; this.providersAt = 0; this.catalogs = {}; this.defaults = null; this.agents = undefined; this.delegations = undefined; }
 
   extras(): SessionExtras {
     return { providers: this.providers, ...(this.providersError ? { providersError: this.providersError } : {}), catalogs: this.catalogs, defaultPermissionMode: this.defaults };
@@ -95,6 +102,16 @@ export class SessionHost {
     this.defaults = defaults.success ? defaults.data.permissionMode : null;
     const epoch = this.epoch;
     this.readProviders(epoch);
+    // Encargos a Phantom por nodo de origen. Sin Phantom en el proyecto el host rechaza: no se publica nada.
+    const controllers = this.rpc.request('phantom.controllers', { workspaceId: projectId }).then(value => {
+      const byNode = new Map<string, DelegationDocument[]>();
+      for (const item of controllersSchema.parse(value).items) {
+        const nodeId = item.origin?.nodeId;
+        if (item.action !== 'run' || !nodeId || !item.taskId) continue;
+        byNode.set(nodeId, [...(byNode.get(nodeId) ?? []), { id: item.id, taskId: item.taskId, status: item.status, ...(item.createdAt ? { createdAt: item.createdAt } : {}), ...(item.endedAt ? { endedAt: item.endedAt } : {}), ...(item.requestedModel ? { model: item.requestedModel } : {}), ...(item.error ? { error: item.error.slice(0, 500) } : {}) }]);
+      }
+      if (epoch === this.epoch) this.delegations = byNode;
+    }).catch(() => { if (epoch === this.epoch) this.delegations = undefined; });
     try {
       const { items } = tracesSchema.parse(await this.rpc.request('agent.traces.list', { workspaceId: projectId }));
       if (epoch !== this.epoch) return;
@@ -107,8 +124,9 @@ export class SessionHost {
       }
       this.agents = byNode;
     } catch { if (epoch === this.epoch) this.agents = undefined; }
+    await controllers;
   }
-  side(node: NodeLike): SessionSideDocument { return sideOf(node, this.agents ? this.agents.get(node.id) ?? [] : undefined); }
+  side(node: NodeLike): SessionSideDocument { return sideOf(node, this.agents ? this.agents.get(node.id) ?? [] : undefined, this.delegations ? this.delegations.get(node.id) ?? [] : undefined); }
 
   private readProviders(epoch: number) {
     const now = this.now();

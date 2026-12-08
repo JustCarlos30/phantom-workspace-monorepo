@@ -31,6 +31,19 @@ export interface TraceAgentDocument {
   activity?: string;
 }
 
+/** Un encargo a Phantom lanzado desde una sesión: un controlador `run` de `phantom.controllers` con `origin.nodeId`. */
+export interface DelegationDocument {
+  id: string;
+  taskId: string;
+  /** `running`, `failed`, `lost` o el estado con que el host cerró el controlador. */
+  status: string;
+  createdAt?: string;
+  endedAt?: string;
+  /** Modelo pedido para el ejecutor, si se pidió uno. */
+  model?: string;
+  error?: string;
+}
+
 /** Lo que cuelga del nodo de una sesión. Sin campo: el host no lo publicó. */
 export interface SessionSideDocument {
   /** `node.data.hidden`: archivada. Sigue en el host; no se pinta en el lienzo. */
@@ -39,6 +52,8 @@ export interface SessionSideDocument {
   relay?: RelayDocument;
   /** Trazas de agente de este nodo. Falta si `agent.traces.list` no respondió. */
   agents?: TraceAgentDocument[];
+  /** Encargos a Phantom que salieron de este nodo, del más antiguo al más reciente. Falta si `phantom.controllers` no respondió. */
+  delegations?: DelegationDocument[];
 }
 
 /** Catálogo de un proveedor con lo que `ModelCatalogs` no lleva: variantes por modelo, o por qué no hay lista. */

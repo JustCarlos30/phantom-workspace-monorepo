@@ -227,7 +227,7 @@ function blocksOf(parts: readonly SessionPart[]): Block[] {
   return blocks;
 }
 
-const LANE_WORD: Record<DelegationPart['lane'], string> = { direct: 'Tarea directa', coordinated: 'Card coordinada', live: 'En vivo' };
+const LANE_WORD: Record<DelegationPart['lane'], string> = { direct: 'Tarea directa', coordinated: 'Card coordinada', live: 'En vivo', inspect: 'Solo lectura' };
 const RUN_STEPS = ['agent', 'checks', 'judge'] as const;
 const RUN_STEP_WORD: Record<(typeof RUN_STEPS)[number], string> = { agent: 'Ejecución', checks: 'Verificación', judge: 'Juez' };
 const OUTCOME_WORD: Record<NonNullable<DelegationPart['outcome']>, string> = { completed: 'Aceptada', blocked: 'Bloqueada', cancelled: 'Cancelada' };

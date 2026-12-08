@@ -7,6 +7,7 @@ import { createSessionReviews } from './review';
 import { createLayoutSource, plainError } from './layout';
 import { createHistorySource } from './history';
 import type { MesaSource } from './source';
+import type { CanvasTask } from '@ds/patterns/canvas';
 import { isArchived, toSession } from './session-adapter';
 import { sessionsView } from './session-ops';
 import { createSetupSource } from './worktree-setup';
@@ -25,11 +26,14 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     projects: [], sessions: [], mapItems: [], providers: [], reviews: {},
     workspace: { name: 'Sin proyecto', branch: '', tasks: [] }, spacesOf: () => [],
     connect(sink) {
-      const leaveHarness = harness.connect(sink);
       let live = true, revision = -1, last: WorkspaceSnapshot | undefined;
+      // Las tareas del feed dan objetivo, carril y estado a los encargos que cada sesión delegó en Phantom.
+      let tasks = new Map<string, CanvasTask>();
+      const delegated = () => last?.sessions.some(session => session.side?.delegations?.length) === true;
+      const leaveHarness = harness.connect({ ...sink, tasks: next => { tasks = new Map(next.map(task => [task.id, task])); sink.tasks(next); if (live && last && delegated()) render(last, false); } });
       const render = (state: WorkspaceSnapshot, observe: boolean) => {
         try {
-          const sessions = state.sessions.filter(session => !isArchived(session)).map(session => ({ ...toSession(session, state.project), offline: state.status.state !== 'connected' }));
+          const sessions = state.sessions.filter(session => !isArchived(session)).map(session => ({ ...toSession(session, state.project, id => tasks.get(id)), offline: state.status.state !== 'connected' }));
           if (observe) reviews?.observe(state.project?.id ?? null, state.status.state === 'connected', sessions);
           sink.workspace?.(state.project, reviews ? sessions.map(reviews.decorate) : sessions, state.status, state.models);
           sink.sessionsView?.(sessionsView(state));

@@ -7,6 +7,7 @@ import type { AgentPart, Session, SessionPart, SessionProvider, SessionQuestion,
 import { SESSION_PROVIDER_LABEL } from '@ds/patterns/session/model';
 import type { SessionDocument, WorkspaceSnapshot } from '../../shared/workspace';
 import type { SessionExtras } from '../../shared/session';
+import { placeDelegations, type TaskLookup } from './delegations';
 
 const string = (value: unknown) => typeof value === 'string' ? value : '';
 const requiredString = (value: unknown): string => { if (typeof value !== 'string') throw new Error('El host envió una parte de mensaje no soportada'); return value; };
@@ -101,14 +102,14 @@ const providerWord = (id: string) => SESSION_PROVIDER_LABEL[id as SessionProvide
 /** Archivada en el host (`node.data.hidden`): sigue viva, pero no se pinta en el lienzo. */
 export const isArchived = (document: SessionDocument) => document.side?.hidden === true;
 
-export function toSession(document: SessionDocument, project?: WorkspaceSnapshot['project']): Session {
+export function toSession(document: SessionDocument, project?: WorkspaceSnapshot['project'], taskOf: TaskLookup = () => undefined): Session {
   const chat = document.chat, side = document.side, meta = chat.meta, relay = side?.relay, failure = compactionFailure(chat);
   return {
     id: document.id, title: document.title, provider: chat.provider, view: 'chat', running: chat.running,
     permissionMode: chat.mode,
     ...(project ? { project: { name: project.name, branch: project.branch } } : {}),
     model: { ...(chat.model ? { requested: chat.model } : {}), ...(chat.meta?.model ? { observed: chat.meta.model } : {}), ...(chat.reasoning?.[chat.provider] ? { effort: chat.reasoning[chat.provider] } : {}) },
-    messages: chat.messages.map(message => {
+    messages: placeDelegations(chat.messages.map(message => {
       const usage = message.usage, at = clock(message.createdAt);
       const duration = typeof usage?.durationMs === 'number' ? formatDuration(usage.durationMs) : undefined;
       const cost = typeof usage?.costUsd === 'number' ? formatCost(usage.costUsd) : undefined;
@@ -117,7 +118,7 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
         ...(message.error ? { error: message.error } : {}), ...(at ? { at } : {}),
         ...(duration || cost ? { usage: { ...(duration ? { duration } : {}), ...(cost ? { cost } : {}) } } : {}),
       };
-    }),
+    }), document, taskOf),
     queue: chat.queue,
     // Con el turno parado y mensajes en espera, la cola no avanza sola: espera a que la reanudes.
     ...(!chat.running && chat.queue.length > 0 ? { queuePaused: true } : {}),

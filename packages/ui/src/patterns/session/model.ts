@@ -179,7 +179,7 @@ export interface DelegationPart {
   id: string;
   taskId: string;
   goal: string;
-  lane: 'direct' | 'coordinated' | 'live';
+  lane: TaskLane;
   /** Modelo del ejecutor (`claude-code/sonnet`). */
   model?: string;
   /** Cómo acabó, si acabó. Completada no es integrada. */
