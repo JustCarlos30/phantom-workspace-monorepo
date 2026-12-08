@@ -38,8 +38,8 @@ export const body = style({
   minHeight: 0,
   paddingBottom: vars.space24,
   overflowY: 'auto',
-  scrollbarColor: `${vars.borderStrong} transparent`,
-  scrollbarWidth: 'thin',
+  // La barra no ocupa la lista: el fundido del pie ya dice que hay más. Se desplaza con rueda, gesto y teclado.
+  scrollbarWidth: 'none',
   maskImage: `linear-gradient(to bottom, ${vars.ink} calc(100% - ${vars.space24}), transparent)`,
 });
 
