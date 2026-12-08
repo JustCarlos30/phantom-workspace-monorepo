@@ -35,7 +35,8 @@
       "planner": { "model": "opus", "variant": "high", "budget": { "maxTokens": 150000, "maxTurns": 20, "timeoutMs": 600000 } },
       "signals": {
         "scope": ["packages/ui/**", "**/*.css", "**/*.css.ts", "**/*.tsx"],
-        "genericChecks": [["npm", "test"], ["npm", "run", "lint"], ["npm", "run", "build"], ["npx", "tsc", "--noEmit"]]
+        "genericChecks": [["npm", "test"], ["npm", "run", "lint"], ["npm", "run", "build"], ["npx", "tsc", "--noEmit"]],
+        "breadth": { "maxFiles": 4, "maxDirs": 1 }
       },
       "classifier": { "enabled": false, "model": "haiku", "variant": "low", "threshold": 0.4, "budget": { "timeoutMs": 120000, "maxTurns": 3, "maxTokens": 20000 } }
     }

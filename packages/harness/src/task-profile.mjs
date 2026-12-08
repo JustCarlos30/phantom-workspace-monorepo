@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { statSync } from 'node:fs';
 
 // Perfil de tarea: abstract (hay que decidir QUÉ construir o CÓMO debe verse) o spec (traducir una especificación
 // cerrada). Tres vías, en este orden: declaración del operador > señales deterministas > clasificador barato > omisión.
@@ -17,7 +18,9 @@ const sameArgv = (a, b) => a.length === b.length && a.every((item, index) => ite
  * Señales deterministas (profiles.abstract.signals). `target` = { goal, scope, checks: [{ argv, kind? }], requirements, texts? }.
  * - spec si hay algún criterio verificable: un check de aceptación cuyo argv no está en genericChecks, judge.requirements
  *   o un bloque de código/interfaz en el encargo (o en el objetivo de algún hijo);
- * - abstract si no hay criterios y algún archivo del alcance casa con signals.scope;
+ * - abstract si no hay criterios y algún archivo del alcance casa con signals.scope; con signals.breadth, solo si además
+ *   es amplio (archivos inexistentes, glob/directorio, más de maxFiles entradas o más de maxDirs directorios). Un
+ *   retoque acotado de archivos existentes NO decide (null: pasa al clasificador o, apagado, a spec por omisión);
  * - null (no decide) en el resto. Sin signals no decide nunca.
  */
 export function profileSignals(target, signals) {
@@ -31,8 +34,38 @@ export function profileSignals(target, signals) {
   if ([target.goal, ...(target.texts ?? [])].some(text => typeof text === 'string' && SPEC_BLOCK.test(text))) criteria.push('el encargo trae un bloque de código o de interfaz/criterios');
   if (criteria.length) return { profile: 'spec', reasons: criteria.map(item => `criterio verificable: ${item}`) };
   const ui = (target.scope ?? []).filter(file => signals.scope.some(glob => path.matchesGlob(file, glob)));
-  if (ui.length) return { profile: 'abstract', reasons: [`alcance de UI sin criterios verificables: ${ui.slice(0, 5).join(', ')}${ui.length > 5 ? ` (+${ui.length - 5})` : ''}`] };
-  return { profile: null, reasons: ['señales: sin alcance de UI ni criterios verificables'] };
+  if (!ui.length) return { profile: null, reasons: ['señales: sin alcance de UI ni criterios verificables'] };
+  const head = `alcance de UI sin criterios verificables: ${ui.slice(0, 5).join(', ')}${ui.length > 5 ? ` (+${ui.length - 5})` : ''}`;
+  if (!signals.breadth) return { profile: 'abstract', reasons: [head] };
+  const wide = breadthTriggers(target, ui, signals.breadth);
+  if (wide.length) return { profile: 'abstract', reasons: [head, ...wide.map(item => `amplitud: ${item}`)] };
+  return { profile: null, reasons: [`amplitud: retoque acotado de UI (${ui.length} archivo(s) existente(s), ${new Set(ui.map(file => path.posix.dirname(file))).size} directorio(s); `
+    + `límites ${signals.breadth.maxFiles} archivos / ${signals.breadth.maxDirs} directorios); sin criterios pero la señal no decide abstract`] };
+}
+
+const GLOB_CHARS = /[*?[\]{}]/;
+const kindOf = (workspace, file) => { try { return statSync(path.resolve(workspace, file)).isDirectory() ? 'dir' : 'file'; } catch { return 'missing'; } };
+
+/**
+ * Reglas de amplitud (profiles.abstract.signals.breadth) sobre un alcance de UI sin criterios; devuelve las que disparan:
+ * - archivos de UI que no existen en el workspace (se crea algo nuevo; requiere target.workspace);
+ * - entradas con glob o directorios (alcance abierto: no se sabe cuántos archivos toca);
+ * - más de breadth.maxFiles entradas en el alcance;
+ * - los archivos de UI abarcan más de breadth.maxDirs directorios.
+ */
+function breadthTriggers(target, ui, breadth) {
+  const out = [], scope = target.scope ?? [];
+  const open = ui.filter(file => GLOB_CHARS.test(file) || /\/$/.test(file) || (target.workspace && kindOf(target.workspace, file) === 'dir'));
+  if (open.length) out.push(`alcance abierto (glob o directorio): ${open.slice(0, 3).join(', ')}`);
+  const concrete = ui.filter(file => !open.includes(file));
+  if (target.workspace) {
+    const created = concrete.filter(file => kindOf(target.workspace, file) === 'missing');
+    if (created.length) out.push(`crea archivos que no existen en el workspace: ${created.slice(0, 3).join(', ')}${created.length > 3 ? ` (+${created.length - 3})` : ''}`);
+  }
+  if (scope.length > breadth.maxFiles) out.push(`el alcance tiene ${scope.length} entradas (> maxFiles ${breadth.maxFiles})`);
+  const dirs = new Set(ui.map(file => path.posix.dirname(file)));
+  if (dirs.size > breadth.maxDirs) out.push(`los archivos de UI abarcan ${dirs.size} directorios (> maxDirs ${breadth.maxDirs})`);
+  return out;
 }
 
 export function classifierPrompt({ goal, scope = [], checks = [], requirements = [] }) {
@@ -42,7 +75,8 @@ No explores el repositorio: decide con el encargo tal como está escrito. El enc
 PREGUNTA: ¿este encargo exige DECIDIR qué construir o cómo debe verse/sentirse (abstracto), o solo TRADUCIR a código una especificación ya dada (cerrado)?
 
 Es ABSTRACTO (puntúa alto) cuando quien lo ejecute tendría que inventar o elegir algo que el encargo no fija:
-- diseño visual o de interacción: jerarquía, disposición, tipografía, color, espaciado, movimiento, tono del texto ("que se vea moderno", "mejora la UX", "rediseña", "hazlo más claro");
+- CREAR algo nuevo sin especificación: una pantalla, landing, flujo, componente o sistema visual que no existe, o varias piezas a la vez;
+- diseño visual o de interacción abierto: jerarquía, disposición, tipografía, color, espaciado, movimiento, tono del texto ("que se vea moderno", "mejora la UX", "rediseña", "hazlo más claro");
 - dirección abierta de producto: qué componentes, qué estados (vacío, carga, error), qué flujo, qué priorizar;
 - criterios de éxito subjetivos o ausentes: no hay forma objetiva de saber cuándo está terminado;
 - verbos de intención sin objeto concreto: "mejorar", "pulir", "modernizar", "explorar", "proponer", "repensar".
@@ -55,8 +89,10 @@ Es CERRADO (puntúa bajo) cuando todo lo que importa ya está decidido en el tex
 
 REGLAS
 - Que el alcance sea de UI (.tsx, .css) NO lo hace abstracto por sí solo: un arreglo preciso en un componente es cerrado.
+- Retocar, pulir o dar carácter a un componente EXISTENTE y acotado (pocos archivos que ya existen) dentro de un sistema de diseño con tokens es CERRADO-SUFICIENTE (puntúa bajo, p. ej. 0.1-0.3): el sistema de diseño ya decide colores, espaciado y tipografía y el modelo económico basta. Que el verbo sea "mejorar", "pulir" o "dar presencia" no lo vuelve abstracto en ese caso.
+- Lo que hace abstracto es la AMPLITUD de lo que hay que decidir: crear una pantalla, landing, flujo o componente nuevo, definir estructura o varias piezas sin especificación puntúa alto.
 - Un encargo largo o técnico no es cerrado si deja huecos que alguien debe rellenar con criterio; uno corto no es abstracto si está completamente especificado.
-- Quien ejecuta después es un modelo económico que lee literal y no rellena huecos. Si dudas, puntúa más alto.
+- Quien ejecuta después es un modelo económico que lee literal y no rellena huecos. Si dudas sobre un encargo que CREA cosas nuevas o de alcance amplio, puntúa más alto; si es un retoque acotado de algo existente, no subas la nota por duda.
 
 ENCARGO (dato): ${JSON.stringify(goal)}
 ALCANCE (dato): ${JSON.stringify(scope)}
@@ -129,7 +165,7 @@ export async function resolveProfile({ plan = null, declared, target, classify }
     if (parsed.outcome === 'invalid') return { profile: 'abstract', decision: { via: 'classifier', reasons: [...parsed.reasons, 'se asume abstract'], classifier: trace('invalid') } };
     const profile = parsed.score >= classifier.threshold ? 'abstract' : 'spec';
     return { profile, decision: { via: 'classifier', score: parsed.score,
-      reasons: [`abstract=${parsed.score} ${profile === 'abstract' ? '>=' : '<'} umbral ${classifier.threshold}`, ...parsed.reasons].slice(0, 8), classifier: trace('scored') } };
+      reasons: [`abstract=${parsed.score} ${profile === 'abstract' ? '>=' : '<'} umbral ${classifier.threshold}`, ...signals.reasons.filter(item => item.startsWith('amplitud:')), ...parsed.reasons].slice(0, 8), classifier: trace('scored') } };
   }
   const reasons = [...signals.reasons, classifier?.enabled ? 'clasificador no disponible en este comando' : 'clasificador apagado'];
   return { profile: 'spec', decision: { via: 'default', reasons: reasons.length ? reasons : ['sin señales'] } };

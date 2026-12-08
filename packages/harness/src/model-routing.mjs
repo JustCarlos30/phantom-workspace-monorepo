@@ -164,7 +164,7 @@ function parseProfiles(value, models, lanes) {
     }
   }
   if (raw.signals !== undefined) {
-    const signals = object(raw.signals, `${where}.signals`, ['scope', 'genericChecks']);
+    const signals = object(raw.signals, `${where}.signals`, ['scope', 'genericChecks', 'breadth']);
     const strings = (items, at, max) => {
       if (!Array.isArray(items) || !items.length || items.length > max || items.some(item => typeof item !== 'string' || !item.trim() || item.includes('\0'))) fail(at, `se requiere un array de 1 a ${max} cadenas no vacías`);
       if (new Set(items).size !== items.length) fail(at, 'no admite duplicados');
@@ -174,6 +174,12 @@ function parseProfiles(value, models, lanes) {
     if (signals.genericChecks !== undefined) {
       if (!Array.isArray(signals.genericChecks) || signals.genericChecks.length > 64) fail(`${where}.signals.genericChecks`, 'se requiere un array de hasta 64 argv');
       abstract.signals.genericChecks = signals.genericChecks.map((argv, index) => strings(argv, `${where}.signals.genericChecks[${index}]`, 64));
+    }
+    // Amplitud (aditiva): sin `breadth` la señal de UI sin criterios decide abstract como siempre.
+    if (signals.breadth !== undefined) {
+      const breadth = object(signals.breadth, `${where}.signals.breadth`, ['maxFiles', 'maxDirs']);
+      abstract.signals.breadth = { maxFiles: breadth.maxFiles === undefined ? 4 : integer(breadth.maxFiles, `${where}.signals.breadth.maxFiles`, 1, 1000),
+        maxDirs: breadth.maxDirs === undefined ? 1 : integer(breadth.maxDirs, `${where}.signals.breadth.maxDirs`, 1, 1000) };
     }
   }
   if (raw.classifier !== undefined) {

@@ -428,10 +428,20 @@ capaz no implementa por omisión. El perfil (`abstract|spec`) se decide al crear
    `Interfaz:`/`Criterios:`/`Componentes:`/`Estados:` en el encargo o en el objetivo de un hijo). Si no hay criterios y
    algún archivo del alcance casa con un glob de `scope`, `abstract`. En el resto no deciden. El alcance de UI solo no
    basta: un bug en un `.tsx` con su test es `spec`. Los checks `kind: "regression"` no cuentan como criterio.
+   **Amplitud (`signals.breadth: { maxFiles, maxDirs }`, opcional, por defecto 4 y 1)**: lo que hace abstracta una tarea no
+   es que sea visual sino cuánto hay que decidir. Con `breadth`, UI sin criterios es `abstract` solo si es amplia: algún
+   archivo de UI del alcance no existe en el workspace (se crea algo nuevo), una entrada es un glob o un directorio
+   (alcance abierto), el alcance tiene más de `maxFiles` entradas o los archivos de UI abarcan más de `maxDirs`
+   directorios. Un retoque acotado de archivos de UI que ya existen **no decide**: pasa al clasificador si está encendido y,
+   si no, es `spec` por omisión (`via: "default"`). `profileDecision.reasons` y el evento `profile.decided` nombran la
+   regla (`amplitud: crea archivos que no existen en el workspace: …`, `amplitud: retoque acotado de UI (…)`). Sin
+   `breadth` el comportamiento es el de antes (UI sin criterios ⇒ `abstract`). La existencia se comprueba contra el
+   workspace del comando; sin alcance declarado la señal no ve UI y no decide (lo hace el clasificador). `--profile`
+   sigue ganando siempre.
 3. **Clasificador** (`profiles.abstract.classifier`, apagado sin el bloque o con `enabled: false`): solo si 1 y 2 no
    deciden. Una tarea `inspect` registrada (solo lectura, sin scope ni checks, `budget` del archivo; por defecto
    `{ timeoutMs: 120000, maxTurns: 3, maxTokens: 20000 }`) con el modelo indicado responde
-   `{"abstract": 0..1, "reasons": [...]}`. `abstract >= threshold` (por defecto `0.4`) ⇒ abstract. Respuesta inválida,
+   `{"abstract": 0..1, "reasons": [...]}`. Su prompt puntúa bajo retocar un componente existente y acotado dentro de un sistema de diseño con tokens, y alto crear pantallas, landings, flujos o componentes nuevos (el sesgo "si dudas, más alto" solo vale para lo que crea). `abstract >= threshold` (por defecto `0.4`) ⇒ abstract. Respuesta inválida,
    error o bloqueo ⇒ abstract. Su run aparece en el ledger (`--by profile` → `classifier`).
 
 Sin declaración ni vía que decida: `spec` con `via: "default"`. **Sin `profiles` en el archivo y sin `--profile` no se

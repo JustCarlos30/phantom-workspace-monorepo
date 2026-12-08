@@ -550,7 +550,7 @@ try {
           // Perfil (do/card): declarado > señales > clasificador > omisión; sin profiles ni --profile no se escribe nada.
           const decided = command === 'inspect' ? null : await resolveProfile({ plan, declared: values.profile,
             target: { goal: argument, scope: values.scope ?? [], checks: [...checks, ...(coordination?.children ?? []).flatMap(child => child.checks ?? [])],
-              requirements: values.require ?? [], texts: (coordination?.children ?? []).map(child => child.goal) },
+              workspace: path.resolve(values.workspace), requirements: values.require ?? [], texts: (coordination?.children ?? []).map(child => child.goal) },
             classify: classifierRunner(store, { workspace: path.resolve(values.workspace), executor: execute, run: { provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } }) });
           // Con archivo, model/variant/escalation y judge se resuelven ahora y quedan escritos en el contrato.
           const spec = assignModels({
@@ -600,7 +600,7 @@ try {
           if (PROFILE_LANES.includes(raw?.lane) && raw.profileDecision === undefined && typeof raw.workspace === 'string') {
             decided = await resolveProfile({ plan, declared: values.profile ?? raw.profile,
               target: { goal: raw.goal, scope: raw.scope ?? [], checks: [...(raw.checks ?? []), ...(raw.coordination?.children ?? []).flatMap(child => child.checks ?? [])],
-                requirements: raw.judge?.requirements ?? [], texts: (raw.coordination?.children ?? []).map(child => child.goal) },
+                workspace: path.resolve(raw.workspace), requirements: raw.judge?.requirements ?? [], texts: (raw.coordination?.children ?? []).map(child => child.goal) },
               classify: classifierRunner(store, { workspace: path.resolve(raw.workspace), executor: execute, run: { provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } }) });
             if (decided) input = { ...raw, ...profileFields(decided) };
           }

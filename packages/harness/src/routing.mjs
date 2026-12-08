@@ -258,7 +258,7 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
   let decided;
   try {
     decided = await resolveProfile({ plan: models, declared: rawInput.profile,
-      target: { goal: input.request, scope: input.scope, checks: input.checks.map(({ argv }) => ({ argv })), requirements: [] },
+      target: { goal: input.request, scope: input.scope, checks: input.checks.map(({ argv }) => ({ argv })), requirements: [], workspace: input.workspace },
       classify: classifierRunner(store, { workspace: input.workspace, executor, run }) });
   } catch (error) { return { stage: signal?.aborted ? 'cancelled' : 'planning_failed', ok: false, reason: error.message, budget: { ...input.budget } }; }
   if (decided?.profile === 'abstract') input = validateInput(rawInput, models, 'abstract');
