@@ -4,6 +4,7 @@ import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shar
 import type { VoiceStatus } from '../shared/voice';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
+import type { DiscardTarget, GitSettings, GitSettingsChange, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 
@@ -66,6 +67,18 @@ const phantom = {
     },
     /** Abre una dirección http(s) en el navegador del sistema. */
     openExternal: (url: string) => ipcRenderer.invoke('workspace:open-external', url) as Promise<void>,
+  },
+  /** Revisión de los cambios de una sesión (archivos y diff del host) y lo que se decide sobre ellos. */
+  review: {
+    read: (sessionId: string) => ipcRenderer.invoke('review:read', sessionId) as Promise<SessionReviewDocument>,
+    discard: (sessionId: string, target: DiscardTarget) => ipcRenderer.invoke('review:discard', sessionId, target) as Promise<SessionReviewDocument>,
+    commit: (sessionId: string) => ipcRenderer.invoke('review:commit', sessionId) as Promise<SessionReviewDocument>,
+    integrate: (sessionId: string) => ipcRenderer.invoke('review:integrate', sessionId) as Promise<IntegrateResult>,
+    requestChanges: (sessionId: string, message: string) => ipcRenderer.invoke('review:request-changes', sessionId, message) as Promise<void>,
+    resolve: (sessionId: string) => ipcRenderer.invoke('review:resolve', sessionId) as Promise<void>,
+    /** Ajustes de Git del proyecto en el host: cola de incorporaciones, integrar sola y comando de pruebas. */
+    gitSettings: () => ipcRenderer.invoke('review:git-settings') as Promise<GitSettings>,
+    configureGit: (change: GitSettingsChange) => ipcRenderer.invoke('review:configure-git', change) as Promise<GitSettings>,
   },
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {

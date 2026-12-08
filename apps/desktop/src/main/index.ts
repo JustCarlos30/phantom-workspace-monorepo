@@ -13,6 +13,7 @@ import { AttentionController } from './attention';
 import { CoordinatorController } from './coordinator';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import { taskReview } from './task-review';
+import { registerSessionReview } from './session-review';
 import { toTaskRecord } from './task-record';
 import type { WorkspaceSnapshot } from '../shared/workspace';
 import { VoiceBridge } from './voice';
@@ -118,6 +119,8 @@ ipcMain.handle('workspace:review', async (event, id: unknown) => {
   if (workspace.snapshot().project?.id !== project.id) throw new Error('El proyecto cambió mientras se leía la evidencia');
   return review;
 });
+// Revisión e integración de los cambios de una sesión: la lógica y la validación viven en `session-review.ts`.
+registerSessionReview((channel, run) => ipcMain.handle(channel, (event, ...args: unknown[]) => { requireSender(event); return run(...args); }), () => workspace.link());
 
 /* ---------- Voz ---------- */
 // El dictado se transcribe con un motor local lanzado desde aquí como proceso aparte; el audio no sale del equipo.

@@ -240,6 +240,18 @@ export class WorkspaceController {
     else await this.rpc.request('chat.question.answer', { ...base, requestId: command.requestId, answers: command.answers });
     await this.refresh();
   }
+  /**
+   * Enlace para los módulos del main que actúan sobre el proyecto abierto (la revisión de sesiones): el mismo
+   * socket y el mismo proyecto, sin dar acceso al resto del controlador.
+   */
+  link() {
+    return {
+      request: (method: string, payload: Record<string, unknown>, timeoutMs?: number) => this.rpc.request(method, payload, timeoutMs),
+      project: () => this.selected(),
+      node: (id: string) => this.nodes.get(id),
+      session: (id: string) => this.current.sessions.find(session => session.id === id),
+    };
+  }
   async runTask(id: string) {
     const project = this.selected();
     await this.rpc.request('phantom.control', { workspaceId: project.id, id, action: 'run' });

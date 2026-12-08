@@ -2,6 +2,7 @@ import type { Session, SessionPart, SessionQuestion } from '@ds/patterns/session
 import type { SessionDocument, WorkspaceSnapshot } from '../../shared/workspace';
 import { createCoordinatorDesk } from '../coordinator/conversation';
 import { createHarnessSource } from './harness';
+import { createSessionReviews } from './review';
 import type { MesaSource } from './source';
 
 const string = (value: unknown) => typeof value === 'string' ? value : '';
@@ -49,6 +50,9 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
 export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): MesaSource {
   const harness = createHarnessSource(bridge.harness, { demoEvents: false });
   const desk = bridge.coordinator && bridge.attention ? createCoordinatorDesk(bridge) : undefined;
+  // Revisión de los cambios de cada sesión; sin ese puente (un preload anterior), las órdenes lo dicen.
+  const reviews = bridge.review ? createSessionReviews(bridge.review) : undefined;
+  const reviewing = () => { if (!reviews) throw new Error('La revisión de sesiones no está conectada en esta versión de la app'); return reviews; };
   return {
     ...harness,
     mode: 'host', models: {},
@@ -56,23 +60,30 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     workspace: { name: 'Sin proyecto', branch: '', tasks: [] }, spacesOf: () => [],
     connect(sink) {
       const leaveHarness = harness.connect(sink);
-      let live = true, revision = -1;
-      const accept = (state: WorkspaceSnapshot) => {
-        if (!live || state.revision <= revision) return;
+      let live = true, revision = -1, last: WorkspaceSnapshot | undefined;
+      const render = (state: WorkspaceSnapshot, observe: boolean) => {
         try {
           const sessions = state.sessions.map(session => ({ ...toSession(session, state.project), offline: state.status.state !== 'connected' }));
-          revision = state.revision;
-          sink.workspace?.(state.project, sessions, state.status, state.models);
-          sink.objects?.(state.objects ?? []);
-        } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); }
+          if (observe) reviews?.observe(state.project?.id ?? null, state.status.state === 'connected', sessions);
+          sink.workspace?.(state.project, reviews ? sessions.map(reviews.decorate) : sessions, state.status, state.models);
+          return true;
+        } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); return false; }
       };
+      const accept = (state: WorkspaceSnapshot) => {
+        if (!live || state.revision <= revision) return;
+        if (!render(state, true)) return;
+        revision = state.revision; last = state;
+        sink.objects?.(state.objects ?? []);
+      };
+      // Una lectura de cambios terminó: las mismas sesiones, con lo que ahora se sabe de ellas.
+      const leaveReviews = reviews?.connect(sink, () => { if (live && last) render(last, false); });
       const offLimits = bridge.limits.onUpdate(providers => { if (live) sink.providers?.(providers); });
       void bridge.limits.snapshot().then(providers => { if (live && providers) sink.providers?.(providers); }).catch(() => { if (live) sink.providers?.(null); });
       const off = bridge.workspace.onUpdate(accept);
       void bridge.workspace.snapshot().then(accept).catch(error => {
         if (live) sink.workspace?.(null, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {});
       });
-      return () => { live = false; off(); offLimits(); leaveHarness(); };
+      return () => { live = false; off(); offLimits(); leaveReviews?.(); leaveHarness(); };
     },
     createSession: async title => toSession(await bridge.workspace.createSession(title)),
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),
@@ -97,9 +108,13 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     },
     // La acción aprobada es la orden real que trae el paso (`run`): aquí no se simula ningún trabajo previo.
     approveStep(done) { done(); },
-    requestChanges() { throw new Error('La revisión de tareas es de solo lectura'); },
-    askToResolve() { throw new Error('La integración de ramas aún no está conectada'); },
-    integrate() { throw new Error('La integración de ramas aún no está conectada'); },
-    discard() { throw new Error('Descartar cambios aún no está conectado'); },
+    requestChanges: (id, comments, message) => reviewing().requestChanges(id, comments, message),
+    askToResolve: id => reviewing().askToResolve(id),
+    integrate: id => reviewing().integrate(id),
+    discard: (id, _review, _pass, target) => reviewing().discard(id, target),
+    integrable: id => reviews?.integrable(id) ?? false,
+    closeChores: id => reviewing().commit(id),
+    loadReview: id => reviewing().load(id),
+    markViewed: (id, viewed) => reviews?.markViewed(id, viewed),
   };
 }

@@ -23,7 +23,7 @@ export interface ReviewSheetProps {
   onClose: () => void;
   /** «Pedir cambios»: los comentarios van a la sesión en un solo mensaje. */
   onRequestChanges?: (comments: ReviewComment[], message: string) => void;
-  /** «Incorporar»: aceptar e integrar la rama. */
+  /** «Incorporar»: aceptar e integrar la rama. Sin él, la hoja no lo ofrece (la sesión no tiene rama propia). */
   onIntegrate?: () => void;
   /** Con conflicto: pedir a la sesión que lo resuelva. */
   onAskToResolve?: () => void;
@@ -559,11 +559,11 @@ export function ReviewSheet({
                   >
                     Pedir que lo resuelva
                   </Button>
-                ) : (
+                ) : onIntegrate ? (
                   <Button variant="primary" isDisabled={settled || outcome?.kind === 'sent'} onPress={() => integrate()}>
                     Incorporar
                   </Button>
-                )}
+                ) : null}
               </div>
             )}
           </footer>

@@ -70,6 +70,8 @@ export interface MesaSink {
   patchSession(id: string, change: (session: Session) => Session): void;
   /** Llega otra vuelta de la revisión de una sesión. */
   deliverReview(id: string, review: Review): void;
+  /** La sesión ya no tiene cambios que revisar (se integraron, se descartaron o cambió el proyecto). */
+  dropReview?(id: string): void;
   /** La revisión vigente de una sesión y lo que llevas decidido en ella. */
   reviewOf(id: string): { review: Review; pass: ReviewPass } | undefined;
   /** Las tareas del lienzo cambiaron (llega la foto o una tarea del harness): la lista completa. */
@@ -138,14 +140,24 @@ export interface MesaSource {
 
   /* ---------- Revisión ---------- */
 
+  /* Con el host, cada orden es una promesa: si falla, la mesa lo dice. La demo responde en el acto. */
+
   /** Pide cambios con tus comentarios: la sesión trabaja y devuelve otra vuelta. */
-  requestChanges(sessionId: string, comments: readonly ReviewComment[], message: string): void;
+  requestChanges(sessionId: string, comments: readonly ReviewComment[], message: string): void | Promise<void>;
   /** Pide resolver el conflicto con la rama base. */
-  askToResolve(sessionId: string): void;
+  askToResolve(sessionId: string): void | Promise<void>;
   /** Incorpora la rama: entra en cola y, si sale bien, queda integrada. */
-  integrate(sessionId: string): void;
-  /** Descarta archivos o trozos: lo que quede se cuenta en la sesión. */
-  discard(sessionId: string, review: Review, pass: ReviewPass): void;
+  integrate(sessionId: string): void | Promise<void>;
+  /** Descarta archivos o trozos: lo que quede se cuenta en la sesión. `target`: lo último descartado. */
+  discard(sessionId: string, review: Review, pass: ReviewPass, target: { fileId: string; hunkId?: string }): void | Promise<void>;
+  /** ¿La sesión tiene rama propia que incorporar? Sin esta función (la demo), sí. */
+  integrable?(sessionId: string): boolean;
+  /** «Pendiente de cerrar»: registra lo que la sesión dejó sin registrar. Sin ella (la demo), el deber solo se quita. */
+  closeChores?(sessionId: string): Promise<void>;
+  /** Lee ya los cambios de una sesión; `true` si hay algo que revisar. */
+  loadReview?(sessionId: string): Promise<boolean>;
+  /** Cambió lo que llevas visto en la revisión de una sesión. */
+  markViewed?(sessionId: string, viewed: readonly string[]): void;
 
   /* ---------- Phantom ---------- */
 

@@ -15,6 +15,8 @@ export async function runProvider(config) {
   for await (const chunk of process.stdin) prompt += chunk;
   if (!prompt.trim()) throw new Error('El proveedor E2E no recibió el pedido de la sesión');
   const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
+  // El recorrido de revisión de sesiones tiene su propio doble (provider-review.mjs).
+  if (await (await import('./provider-review.mjs')).reviewDouble(prompt, emit)) return;
   if (prompt.includes('<phantom-coordinador>') || prompt.includes('<mesa-estado')) { coordinatorTurn(prompt, emit); return; }
   emit({ type: 'system', subtype: 'init', session_id: 'e2e-conversation', model: 'sonnet' });
   let id;
