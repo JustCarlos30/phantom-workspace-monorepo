@@ -52,7 +52,8 @@ export class HostRpc {
       this.timer = setTimeout(() => this.open(), 1000);
     });
   }
-  async request(method: string, payload: Record<string, unknown> = {}): Promise<unknown> {
+  /** `timeoutMs`: solo para operaciones que el host tarda en confirmar por diseño (integrar corre las pruebas del proyecto). */
+  async request(method: string, payload: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<unknown> {
     if (this.closed) throw new Error('Conexión al host cerrada');
     await this.connecting;
     const socket = this.socket;
@@ -60,7 +61,7 @@ export class HostRpc {
     const id = randomUUID(), line = `${JSON.stringify({ id, method, payload })}\n`;
     if (Buffer.byteLength(line) > 2 * 1024 * 1024) throw new Error('La petición al host excede el límite');
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('El host no confirmó la operación; revisa el estado antes de repetirla')); }, 30_000);
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('El host no confirmó la operación; revisa el estado antes de repetirla')); }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
       socket.write(line, error => { if (error) { clearTimeout(timer); this.pending.delete(id); reject(error); } });
     });

@@ -32,6 +32,7 @@ flowchart LR
 | Coordinador | `e2e/coordinator.spec.mjs` | Conversación principal del proyecto, sesión creada por una orden de mesa, cierre con aprobación en la isla, compactación por uso de contexto y reinicio del host. El doble de `provider.mjs` responde como coordinador cuando el pedido trae `<mesa-estado>`. |
 | Objetos | `e2e/objects.spec.mjs` | Nota, imagen pegada, grupo y navegador (`<webview>` real contra un servidor local) guardados en el host; mover, cerrar/reabrir y reinicio de host y app. |
 | Contexto y acciones | `e2e/task-context.spec.mjs` | Hoja de Contexto contra el harness aislado (memoria, historial, documento que queda viejo) y una tarea cuyo controlador se mata: Detener → Recuperar → Verificar → Cancelar con confirmación. Crea sus datos con la CLI del harness y usa un `claude` que no responde. |
+| Revisión | `e2e/review.spec.mjs`, `e2e/provider-review.mjs` | Sesión con worktree propio (creada por RPC como la app anterior) edita archivos; revisar, descartar un trozo, pedir cambios, `review.open` del coordinador e integrar con el comando de pruebas. Todo sobre el repositorio temporal. |
 | Pruebas rápidas | `test/*.test.mjs` | RPC, promesas, orden de fotos, parámetros, parser y acceso a evidencia sin abrir Electron. |
 
 ## Flujos
@@ -50,6 +51,7 @@ flowchart LR
 - El smoke lanza Electron con `--no-sandbox` para el entorno de automatización. No acredita el sandbox del SO. La configuración de producción del renderer conserva `sandbox`, `contextIsolation` y `nodeIntegration: false`.
 - La IA es un doble y el diálogo del SO devuelve una selección determinista. No se acredita calidad de respuesta de un modelo real ni automatización del diálogo nativo de cada escritorio.
 - El zoom semántico cambia los controles disponibles: se acerca a una tarea antes de abrirla y se usa el menú de la fila para cerrar una sesión. La prueba no usa clicks forzados ni llama a métodos privados para saltarse la UI.
+- El host registra e integra con la identidad de Git del usuario. El entorno aislado no hereda ninguna: `review.spec.mjs` escribe un `.gitconfig` en su HOME temporal; sin él, `branch.commit` falla.
 - Esta E2E no se ejecuta en cada `verify`: es una prueba dirigida de la vertical del escritorio. Tampoco certifica una selección automática completa de pruebas por cambio.
 
 ## Cómo verificarlo

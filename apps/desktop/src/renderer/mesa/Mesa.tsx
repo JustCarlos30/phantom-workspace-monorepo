@@ -101,6 +101,8 @@ interface ReviewRound extends ReviewPass {
   round: number;
   /** La vuelta que llegó con la hoja abierta: entra al cerrarla. */
   next?: Review;
+  /** Ya no hay cambios que revisar y la hoja sigue abierta: la vuelta se retira al cerrarla. */
+  gone?: boolean;
 }
 const roundOf = (review: Review, round = 0): ReviewRound => ({ review, round, viewed: review.viewed ?? [], discardedFiles: [], discardedHunks: [] });
 
@@ -198,6 +200,7 @@ export function Mesa() {
     const sink: MesaSink = {
       patchSession: patch,
       deliverReview: (id, next) => deliver(id, next),
+      dropReview: (id) => dropReview(id),
       reviewOf: (id) => {
         const round = roundsRef.current[id];
         return round ? { review: round.review, pass: round } : undefined;
@@ -309,7 +312,8 @@ export function Mesa() {
   const openReview = (id: string, openAt?: string) => {
     const session = liveRef.current.find((item) => item.id === id);
     const state = session ? sessionState(session) : undefined;
-    const decides = state?.kind === 'review' || session?.integration === 'conflict';
+    /* Decides mientras espera tu revisión, dejó cambios sin registrar o su rama no entró (conflicto, pruebas, rechazo). */
+    const decides = state?.kind === 'review' || state?.kind === 'pending-close' || ['conflict', 'failed', 'rejected'].includes(session?.integration ?? '');
     const node = mesa.current?.querySelector(`[data-task-id="${CSS.escape(id)}"]`);
     setSelectedId(id);
     setReviewing({ id, origin: node?.getBoundingClientRect() ?? null, openAt, readOnly: decides || !state ? undefined : { tone: state.tone, word: state.word, reason: state.reason } });
@@ -323,26 +327,48 @@ export function Mesa() {
   const deliver = (id: string, next: Review) =>
     setRounds((all) => {
       const round = all[id];
+      /* La primera revisión de una sesión (la fuente real las descubre sobre la marcha) abre su vuelta. */
+      if (!round) return { ...all, [id]: roundOf(next) };
+      return { ...all, [id]: reviewingRef.current?.id === id ? { ...round, next, gone: false } : roundOf(next, round.round + 1) };
+    });
+
+  const dropReview = (id: string) =>
+    setRounds((all) => {
+      const round = all[id];
       if (!round) return all;
-      return { ...all, [id]: reviewingRef.current?.id === id ? { ...round, next } : roundOf(next, round.round + 1) };
+      if (reviewingRef.current?.id === id) return { ...all, [id]: { ...round, next: undefined, gone: true } };
+      const { [id]: _gone, ...rest } = all;
+      return rest;
     });
 
   const closeReview = () => {
     const id = reviewingRef.current?.id;
     setReviewing(null);
-    if (id) setRounds((all) => (all[id]?.next ? { ...all, [id]: roundOf(all[id]!.next!, all[id]!.round + 1) } : all));
+    if (id) setRounds((all) => {
+      const round = all[id];
+      if (round?.gone) { const { [id]: _gone, ...rest } = all; return rest; }
+      return round?.next ? { ...all, [id]: roundOf(round.next, round.round + 1) } : all;
+    });
   };
 
-  const requestChanges = (id: string, comments: ReviewComment[], message: string) => data.requestChanges(id, comments, message);
-  const askToResolve = (id: string) => data.askToResolve(id);
-  const integrate = (id: string) => data.integrate(id);
+  /* Con el host cada decisión es una orden real que puede fallar: el motivo sale en el aviso de la mesa. */
+  /* Si la orden falla, la hoja abierta ya pintó «enviado», «en cola» o «descartado»: se monta de nuevo para que no lo afirme. */
+  const decide = (id: string, work: () => void | Promise<void>) =>
+    act(Promise.resolve().then(work).catch((error: unknown) => {
+      setRounds((all) => (all[id] ? { ...all, [id]: { ...all[id]!, review: { ...all[id]!.review, viewed: [...all[id]!.viewed] }, discardedFiles: [], discardedHunks: [], round: all[id]!.round + 1 } } : all));
+      throw error;
+    }));
+  const requestChanges = (id: string, comments: ReviewComment[], message: string) => decide(id, () => data.requestChanges(id, comments, message));
+  const askToResolve = (id: string) => decide(id, () => data.askToResolve(id));
+  const integrate = (id: string) => decide(id, () => data.integrate(id));
+  const closeChores = (id: string) => (data.closeChores ? act(data.closeChores(id)) : patch(id, (current) => ({ ...current, chores: undefined })));
 
   const discard = (id: string, target: { fileId: string; hunkId?: string }) => {
     const round = rounds[id];
     if (!round) return;
     const pass: ReviewRound = target.hunkId ? { ...round, discardedHunks: [...round.discardedHunks, target.hunkId] } : { ...round, discardedFiles: [...round.discardedFiles, target.fileId] };
     setRounds((all) => ({ ...all, [id]: pass }));
-    data.discard(id, round.review, pass);
+    decide(id, () => data.discard(id, round.review, pass, target));
   };
 
   /* ---------- Phantom ---------- */
@@ -417,7 +443,7 @@ export function Mesa() {
     if (!alert || !session) return;
     const [first] = pendingDecisions(session);
     if (first?.type === 'permission' && !first.danger) return act(data.answerPermission(session.id, first.id, 'allow'));
-    if (data.reviews[session.id] && sessionState(session).action?.id === 'review') return flyToReview(session.id);
+    if (roundsRef.current[session.id] && sessionState(session).action?.id === 'review') return flyToReview(session.id);
     goTo(session.id);
   };
 
@@ -459,6 +485,10 @@ export function Mesa() {
     openTask: setTaskId,
     openReview: async (id) => {
       if (roundsRef.current[id]) return flyToReview(id);
+      if (data.loadReview && liveRef.current.some((session) => session.id === id)) {
+        if (await data.loadReview(id)) return flyToReview(id);
+        throw new Error('Esa sesión no tiene cambios que revisar');
+      }
       if (!data.reviewTask || !tasksRef.current.some((task) => task.id === id)) throw new Error('La revisión de esa sesión aún no está conectada');
       setTaskReview(await data.reviewTask(id));
     },
@@ -505,16 +535,16 @@ export function Mesa() {
               onQuestion={(questionId, answers) => act(data.answerQuestion(session.id, questionId, answers))}
               onAction={(action) => {
                 if (action === 'allow' || action === 'deny') return patch(session.id, (current) => ({ ...current, terminal: current.terminal && { ...current.terminal, screen: 'working' } }));
-                if (action === 'review' && data.reviews[session.id]) return openReview(session.id);
-                if (action === 'resolve' && data.reviews[session.id] && sessionState(session).kind === 'review') return integrate(session.id);
-                if (action === 'close') return patch(session.id, (current) => ({ ...current, chores: undefined }));
+                if (action === 'review' && roundsRef.current[session.id]) return openReview(session.id);
+                if (action === 'resolve' && roundsRef.current[session.id] && sessionState(session).kind === 'review') return integrate(session.id);
+                if (action === 'close') return closeChores(session.id);
                 goTo(session.id);
               }}
               onSend={(text) => act(data.send(session.id, text))}
               onStop={() => stopSession(session.id)}
               onConfigure={(change) => act(data.configure(session.id, change))}
               onQueueRemove={(queuedId) => act(data.removeQueued(session.id, queuedId))}
-              onOpenChanges={data.reviews[session.id] ? (path) => openReview(session.id, path) : undefined}
+              onOpenChanges={rounds[session.id] ? (path) => openReview(session.id, path) : undefined}
               actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
             />
           )}
@@ -522,7 +552,7 @@ export function Mesa() {
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, dictating, objects.render, objects.sessionProps],
+    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds],
   );
 
   const minimapMeta = useMemo(
@@ -661,9 +691,9 @@ export function Mesa() {
               onClose={closeReview}
               onRequestChanges={(comments, message) => requestChanges(session.id, comments, message)}
               onAskToResolve={() => askToResolve(session.id)}
-              onIntegrate={() => integrate(session.id)}
+              onIntegrate={data.integrable && !data.integrable(session.id) ? undefined : () => integrate(session.id)}
               onDiscard={(target) => discard(session.id, target)}
-              onViewedChange={(viewed) => setRounds((all) => (all[session.id] ? { ...all, [session.id]: { ...all[session.id]!, viewed } } : all))}
+              onViewedChange={(viewed) => { setRounds((all) => (all[session.id] ? { ...all, [session.id]: { ...all[session.id]!, viewed } } : all)); data.markViewed?.(session.id, viewed); }}
             />
           );
         })}

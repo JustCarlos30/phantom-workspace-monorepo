@@ -47,6 +47,7 @@ flowchart LR
 | Chats, permisos y preguntas | host | La conversación se relee y sus órdenes esperan confirmación. PTY/xterm sigue pendiente. |
 | Modelos por proveedor | host (`chat.models`) | `MesaSource.models` y el cuarto argumento de `sink.workspace`. Sin catálogo, el nodo no ofrece elegir modelo; la demo trae los alias de Claude. |
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |
+| Revisión de sesión | host (`repo.*`, `branch.*`, `merge.*`) | `data/review.ts` relee al terminar cada turno y entrega la vuelta por `deliverReview`/`dropReview`; la sesión llega con `changes`, `integration` y `chores`. Ver [revision-sesiones.md](revision-sesiones.md). |
 | Respuestas principales de Phantom | pendientes | La fuente real indica abrir una sesión; no simula una respuesta de IA. |
 | Uso de proveedores | harness (herramienta `limits`, vía main) | El main la lee cada minuto (`main/limits.ts`) y la reparte por `limits:update`; la mesa la pasa a la barra de sesiones y al pie de Phantom. Sin dato (servicio sin la herramienta, sin conexión o lectura en curso) llega `null`: la barra dice «Sin dato del harness» y no pinta porcentajes. |
 | Contexto (memoria, documentos, skills) | harness, vía main | `MesaSource.liveContext`; se lee al abrir la hoja. `MesaSource.context` son los datos de demo y solo se usan sin esa fuente. |
@@ -60,7 +61,8 @@ flowchart LR
 3. Un `useEffect` le entrega a la fuente un `MesaSink` y guarda la desconexión. La fuente avisa por ahí: sesiones que cambian, revisiones nuevas, la lista de tareas y el estado del harness.
 4. Las órdenes del usuario (enviar, parar, revisar, preguntar a Phantom) van a métodos de `data`; lo que pase después vuelve por el sink.
 5. Para tareas, foto y actualizaciones de IPC llevan revisión. El adaptador aplica primero la foto y luego los lotes en vuelo posteriores; cada reemplazo sustituye la colección completa. No retrocede por una respuesta antigua.
-6. Las órdenes de sesión son async y se ejecutan fuera de actualizadores de React; la creación conserva el UUID del host. Los errores se muestran como avisos reales.
+6. Las decisiones de la revisión (`requestChanges`, `discard`, `integrate`, `askToResolve`) pueden devolver una promesa: si falla, la mesa avisa y vuelve a montar la hoja para que no afirme lo que no pasó. En modo host las revisiones no salen de `data.reviews` (vacío) sino de las vueltas que entrega la fuente.
+7. Las órdenes de sesión son async y se ejecutan fuera de actualizadores de React; la creación conserva el UUID del host. Los errores se muestran como avisos reales.
 
 ## Límites y trampas
 
