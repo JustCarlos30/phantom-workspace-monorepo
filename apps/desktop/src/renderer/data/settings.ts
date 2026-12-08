@@ -13,6 +13,7 @@ import {
   type DesktopPreferences, type HostPolicy, type PolicyArea, type PreferencesPatch, type ProvidersSnapshot, type SettingsChange,
   type SettingsProviderId, type SettingsSnapshot,
 } from '../../shared/settings';
+import type { PermissionModeId } from '../../shared/session';
 
 const AREA: Record<EngineArea, PolicyArea> = { chats: 'chat', handoffs: 'handoff', tasks: 'task', judge: 'judge' };
 /** Áreas que llevan una CLI de agente: admiten Codex y el modelo predeterminado de la CLI. */
@@ -60,6 +61,14 @@ export interface SettingsLocal {
   /** La casilla «Con el historial» de exportar: solo vive en la ventana. */
   includeHistory: boolean;
   now: number;
+  /** Permisos con los que nacen las sesiones del proyecto abierto (foto del proyecto). Sin proyecto, falta. */
+  sessionDefaults?: SessionDefaultsReading;
+}
+
+/** Lo que la foto del proyecto dice de sus permisos predeterminados: de quién son y cuál (`null`: ninguno). */
+export interface SessionDefaultsReading {
+  project: string;
+  mode: PermissionModeId | null;
 }
 
 /** Lo guardado, tal como lo pinta la ventana. */
@@ -76,6 +85,7 @@ export function settingsValues(snapshot: SettingsSnapshot, local: SettingsLocal)
       relayOrder: ['claude', ...(host?.relay.order ?? [])],
       shell: host?.shell ?? '',
       harnessTimeout: UNCONNECTED.harnessTimeout,
+      ...(local.sessionDefaults ? { sessionDefaults: { project: local.sessionDefaults.project, permissionMode: local.sessionDefaults.mode ?? 'host' } } : {}),
     },
     git: {
       ...UNCONNECTED.git,
@@ -139,11 +149,11 @@ function providerInfo(reading: ProvidersReading, usage: readonly Provider[]): Pr
 }
 
 /** Lo que el host y el equipo saben, y qué ajustes están conectados de verdad. */
-export function settingsFacts(snapshot: SettingsSnapshot, reading: ProvidersReading, usage: readonly Provider[] = []): SettingsFacts {
+export function settingsFacts(snapshot: SettingsSnapshot, reading: ProvidersReading, usage: readonly Provider[] = [], sessionDefaults = false): SettingsFacts {
   const host = snapshot.host.ok ? snapshot.host.value : null;
   const off = snapshot.host.ok ? null : `Sin conexión con el host: ${snapshot.host.reason}`;
   const integrationProblem = snapshot.integration && !snapshot.integration.ok ? `No se pudo leer la integración del proyecto: ${snapshot.integration.reason}` : null;
-  const live = [...PROFILE_LIVE, ...(host ? HOST_LIVE : []), ...(snapshot.integration?.ok ? ['git.integration'] : [])];
+  const live = [...PROFILE_LIVE, ...(host ? HOST_LIVE : []), ...(snapshot.integration?.ok ? ['git.integration'] : []), ...(host && sessionDefaults ? ['agents.sessionDefaults'] : [])];
   const catalogProblems = reading.state === 'ready' ? Object.entries(reading.value.problems).map(([id, reason]) => `${PROVIDER_LABEL[id as SettingsProviderId]}: ${reason}`) : [];
   const sections: Partial<Record<SettingsSectionId, { state: 'off' | 'note'; message: string }>> = {
     phone: { state: 'off', message: 'El emparejamiento del teléfono sigue en la app anterior; esta mesa aún no lo conecta.' },
@@ -179,6 +189,17 @@ export function settingsFacts(snapshot: SettingsSnapshot, reading: ProvidersRead
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Los permisos predeterminados del proyecto, si cambiaron: el modo nuevo, o `null` para quitar el predeterminado.
+ * `undefined`: no hay nada que guardar. No van en `SettingsChange`: los guarda el puente del proyecto
+ * (`workspace:session-defaults`), que es quien conoce el proyecto abierto.
+ */
+export function sessionDefaultsChange(saved: SettingsValues, next: SettingsValues): PermissionModeId | null | undefined {
+  const before = saved.agents.sessionDefaults, after = next.agents.sessionDefaults;
+  if (!before || !after || before.permissionMode === after.permissionMode) return undefined;
+  return after.permissionMode === 'host' ? null : after.permissionMode;
+}
 
 /**
  * Qué hay que guardar y dónde: solo lo que cambió entre lo guardado y el borrador. La apariencia (tema y

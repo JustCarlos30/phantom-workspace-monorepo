@@ -30,6 +30,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | Agentes | Proveedores habilitados, motor por área | Host | `providers.configure {providers, defaults}` | El host lanza los CLI y valida la política. |
 | Agentes | Relevo por cuota | Host | `settings.update {patch:{quotaRelay}}` | Lo ejecuta el host. El host sustituye el objeto entero: el main reenvía el `order` guardado. |
+| Agentes | Permisos al crear una sesión (del proyecto abierto) | Host, por proyecto | `workspace:session-defaults` → `workspace.update {sessionDefaults}` | Es un dato del proyecto: lo lee y lo guarda el puente del proyecto (`WorkspaceController`), no `settings:save`. «Lo decide el host» lo quita (`null`). |
 | Agentes | Shell | Host | `settings.update {patch:{shell}}` | Las terminales son del host. |
 | Git | Integrar sola al terminar, pruebas antes de integrar | Host, por proyecto | `merge.configure {workspaceId, enabled?, checks?}` | La integración la hace el host en el repo. `checks` vacío viaja como `null` (vuelve al comando detectado). |
 | Apariencia | Tema, densidad | Perfil (renderer) | `themeStore` → `localStorage` | Ya vivía ahí; se aplica antes de pintar. |
@@ -63,7 +64,7 @@ No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite d
 1. **Arranque.** El main crea `Preferences` y aplica el tamaño de la interfaz en `did-finish-load`. El renderer pide `settings:preferences` y pasa los atajos válidos a `CommandProvider`.
 2. **Abrir.** `settings:read` junta `state.get`, `system.info` y `merge.status` del host con las preferencias, el estado real de la voz (`voice.status()`) y del harness. Si el host no contesta, la foto trae `host: {ok:false, reason}`: lo del perfil sigue disponible y lo del host dice por qué no.
 3. **Proveedores.** `settings:providers` va aparte porque `providers.list` lanza los CLI y tarda. Los catálogos (`providers.models`) solo se piden de los habilitados y encontrados; un catálogo que falla queda en `problems` y se enseña.
-4. **Guardar.** El renderer manda solo lo que cambió. El main lo valida y guarda cada parte con su dueño, por separado: un rechazo del host no impide guardar lo demás. Devuelve la foto nueva y la lista de errores; el pie los muestra y la ventana queda con lo que de verdad se guardó. Tema y densidad van directo a `themeStore`.
+4. **Guardar.** El renderer manda solo lo que cambió. Los permisos predeterminados del proyecto (`sessionDefaultsChange`) van aparte, por `workspace.setSessionDefaults`; su valor se lee de la foto del proyecto (`extras.defaultPermissionMode`) al abrir la ventana y tras guardar, y un rechazo sale en el mismo pie. El main lo valida y guarda cada parte con su dueño, por separado: un rechazo del host no impide guardar lo demás. Devuelve la foto nueva y la lista de errores; el pie los muestra y la ventana queda con lo que de verdad se guardó. Tema y densidad van directo a `themeStore`.
 5. **Exportar / importar.** El main abre el diálogo del sistema. Exportar escribe el documento de `storage.export` con permisos `0600`. Importar valida que sea un objeto JSON, llama a `storage.import` y vuelve a abrir el proyecto.
 6. **Detener todo.** Tras la confirmación, `host.shutdown` y `app.quit()`.
 

@@ -63,6 +63,7 @@ export const savedSettings: SettingsValues = {
     relayOrder: ['claude', 'codex', 'opencode'],
     shell: '/bin/bash',
     harnessTimeout: 45,
+    sessionDefaults: { project: 'phantom-workspace', permissionMode: 'ask' },
   },
   git: {
     base: 'main',

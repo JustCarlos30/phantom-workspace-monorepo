@@ -47,6 +47,16 @@ test('Ajustes: guarda en el host y en el perfil, sobrevive al reinicio y «deten
     await expect(status).toHaveText('Cambios sin guardar en Agentes.');
     await save.click();
     await expect(status).toHaveText('Guardado.');
+    // Permisos con los que nacen las sesiones del proyecto: se guardan en el host por el puente del proyecto.
+    const defaults = settings.getByRole('button', { name: /Permisos al crear una sesión/ });
+    await expect(defaults).toContainText('Lo decide el host');
+    await defaults.click();
+    await page.getByRole('option', { name: 'Autónomo: puede editar' }).click();
+    await expect(status).toHaveText('Cambios sin guardar en Agentes.');
+    await save.click();
+    await expect(status).toHaveText('Guardado.');
+    await expect(defaults).toContainText('Autónomo: puede editar');
+    expect((await page.evaluate(() => window.phantom.workspace.snapshot())).extras.defaultPermissionMode).toBe('auto');
     // Lo que no está conectado lo dice en su fila, no ofrece un control que no guarda.
     await expect(settings.getByText('Tiempo límite de una tarea').locator('xpath=ancestor::*[@data-disabled][1]').getByText('No conectado')).toBeVisible();
 
@@ -139,6 +149,7 @@ test('Ajustes: guarda en el host y en el perfil, sobrevive al reinicio y «deten
     await expect(again).toBeVisible();
     const row = name => again.getByRole('navigation', { name: 'Secciones de ajustes' }).getByRole('option', { name });
     await expect(again.getByRole('textbox', { name: 'Shell' })).toHaveValue('/bin/sh');
+    await expect(again.getByRole('button', { name: /Permisos al crear una sesión/ })).toContainText('Autónomo: puede editar');
     await row('Git e integración').click();
     await expect(again.getByRole('textbox', { name: 'Pruebas antes de integrar' })).toHaveValue('node check.mjs');
     await expect(again.getByRole('switch', { name: 'Integrar sola al terminar', exact: true })).toBeChecked();

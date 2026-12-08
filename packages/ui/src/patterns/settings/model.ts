@@ -201,6 +201,23 @@ export interface Connection {
 
 /* ---------- Todo junto ---------- */
 
+/** `host`: sin predeterminado del proyecto, decide el host. */
+export type SessionDefaultPermission = 'host' | 'ask' | 'auto' | 'full';
+
+export const SESSION_DEFAULT_PERMISSIONS: readonly { id: SessionDefaultPermission; label: string }[] = [
+  { id: 'host', label: 'Lo decide el host' },
+  /* La palabra exacta cambia con el proveedor (`permissionModeLabel`): aquí vale para todos. */
+  { id: 'ask', label: 'Pregunta o solo lectura' },
+  { id: 'auto', label: 'Autónomo: puede editar' },
+  { id: 'full', label: 'Total' },
+];
+
+export interface SessionDefaultsValues {
+  /** Nombre del proyecto al que pertenecen. */
+  project: string;
+  permissionMode: SessionDefaultPermission;
+}
+
 export interface SettingsValues {
   agents: {
     enabled: Record<ProviderId, boolean>;
@@ -211,6 +228,8 @@ export interface SettingsValues {
     shell: string;
     /** Tiempo límite de una tarea del harness, en minutos (antes clave sin interfaz). */
     harnessTimeout: number;
+    /** Permisos con los que nacen las sesiones del proyecto abierto. Sin proyecto (o sin dato), falta. */
+    sessionDefaults?: SessionDefaultsValues;
   };
   /** La cola, los checks tras el merge y el sí para integrar no son ajustes: protegen main (DESIGN.md). */
   git: {

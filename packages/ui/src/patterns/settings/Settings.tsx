@@ -50,6 +50,7 @@ import {
   autonomyEntries,
   dirtySections,
   searchSections,
+  SESSION_DEFAULT_PERMISSIONS,
   sectionOf,
   shortcutConflict,
   shortcutFromEvent,
@@ -57,6 +58,7 @@ import {
   type EngineOption,
   type PairedDevice,
   type ProviderInfo,
+  type SessionDefaultPermission,
   type SettingsSectionId,
   type SettingsValues,
 } from './model';
@@ -344,6 +346,33 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
             </Setting>
           );
         })}
+      </Group>
+
+      <Group
+        title={agents.sessionDefaults ? `Sesiones de ${agents.sessionDefaults.project}` : 'Sesiones del proyecto'}
+        description="Se guarda por proyecto, en el host. Cada sesión puede cambiar los suyos después."
+      >
+        {agents.sessionDefaults ? (
+          <Setting
+            name="agents.sessionDefaults"
+            label="Permisos al crear una sesión"
+            description="Con qué permisos nace una sesión nueva de este proyecto. Sin predeterminado, los decide el host. No cambia las sesiones que ya existen."
+          >
+            {({ labelId, labelText }) => (
+              <Select
+                className={styles.select}
+                aria-labelledby={labelId} aria-label={labelText}
+                size="sm"
+                placement="bottom end"
+                options={SESSION_DEFAULT_PERMISSIONS.map(({ id, label }) => ({ id, label }))}
+                selectedKey={agents.sessionDefaults!.permissionMode}
+                onSelectionChange={(key) => key != null && update({ sessionDefaults: { ...agents.sessionDefaults!, permissionMode: key as SessionDefaultPermission } })}
+              />
+            )}
+          </Setting>
+        ) : (
+          <Setting icon="folder" label="Sin proyecto" description="Abre un proyecto con el host conectado: estos permisos son de cada proyecto." isDisabled />
+        )}
       </Group>
 
       <Group title="Cuando se acaba la cuota">

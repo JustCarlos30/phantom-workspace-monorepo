@@ -11,7 +11,7 @@ import { validShortcutOverrides } from '@ds/patterns/mesa';
 import { themeStore } from '@ds/theme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MesaSource } from '../../data';
-import { settingsChange, settingsFacts, settingsValues, type ProvidersReading } from '../../data/settings';
+import { sessionDefaultsChange, settingsChange, settingsFacts, settingsValues, type ProvidersReading, type SessionDefaultsReading } from '../../data/settings';
 import type { DesktopPreferences, SettingsSnapshot } from '../../../shared/settings';
 
 export interface SettingsDeskView {
@@ -42,6 +42,14 @@ export function useSettingsDesk(source: MesaSource, usage: readonly Provider[], 
   const [message, setMessage] = useState<SettingsProps['message']>();
   const [busy, setBusy] = useState(false);
   const [includeHistory, setIncludeHistory] = useState(false);
+  /* Permisos predeterminados del proyecto: salen de la foto del proyecto, no de la de ajustes. */
+  const project = bridge && typeof window !== 'undefined' ? window.phantom?.workspace : undefined;
+  const [sessionDefaults, setSessionDefaults] = useState<SessionDefaultsReading>();
+  const readDefaults = useCallback(async () => {
+    if (!project?.setSessionDefaults) return;
+    const state = await project.snapshot();
+    if (alive.current) setSessionDefaults(state.project && state.extras ? { project: state.project.name, mode: state.extras.defaultPermissionMode } : undefined);
+  }, [project]);
   /* Sube cuando cambia el tema: los valores de apariencia salen de él. */
   const [themeTick, setThemeTick] = useState(0);
   const [demo, setDemo] = useState<SettingsValues>(() => ({ ...source.settings.saved, appearance: { ...source.settings.saved.appearance, ...appearanceNow() } }));
@@ -67,23 +75,23 @@ export function useSettingsDesk(source: MesaSource, usage: readonly Provider[], 
   const open = useCallback(() => {
     if (!bridge) return setOpen(true);
     setMessage(undefined);
-    void bridge.read().then(next => {
+    void Promise.all([bridge.read(), readDefaults().catch(() => { if (alive.current) setSessionDefaults(undefined); })]).then(([next]) => {
       if (!alive.current) return;
       accept(next); setOpen(true);
       if (next.host.ok) detect(false); else setReading({ state: 'failed', reason: next.host.reason });
     }, fail);
-  }, [bridge, accept, detect, fail]);
+  }, [bridge, accept, detect, fail, readDefaults]);
 
   const values = useMemo<SettingsValues>(
-    () => (bridge && snapshot ? settingsValues(snapshot, { ...appearanceNow(), includeHistory, now: Date.now() }) : demo),
+    () => (bridge && snapshot ? settingsValues(snapshot, { ...appearanceNow(), includeHistory, now: Date.now(), ...(sessionDefaults ? { sessionDefaults } : {}) }) : demo),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- themeTick: el tema vive fuera de React.
-    [bridge, snapshot, includeHistory, themeTick, demo],
+    [bridge, snapshot, includeHistory, themeTick, demo, sessionDefaults],
   );
   const facts = useMemo<SettingsFacts>(() => {
-    if (bridge && snapshot) return settingsFacts(snapshot, reading, usage);
+    if (bridge && snapshot) return settingsFacts(snapshot, reading, usage, sessionDefaults !== undefined);
     const base = source.settings.facts;
     return { ...base, version: { ...base.version, electron: (typeof window !== 'undefined' ? window.phantom?.versions.electron : undefined) ?? base.version.electron } };
-  }, [bridge, snapshot, reading, usage, source]);
+  }, [bridge, snapshot, reading, usage, source, sessionDefaults]);
 
   const onSave = useCallback((next: SettingsValues) => {
     /* La apariencia cambia el tema de verdad, que la guarda en este equipo. */
@@ -93,10 +101,16 @@ export function useSettingsDesk(source: MesaSource, usage: readonly Provider[], 
     setIncludeHistory(next.data.includeHistory);
     let change;
     try { change = settingsChange(values, next); } catch (error) { setMessage({ tone: 'danger', text: text(error) }); return; }
-    if (Object.keys(change).length === 0) { setMessage({ tone: 'info', text: 'Guardado.' }); return; }
+    const defaults = sessionDefaultsChange(values, next);
+    if (Object.keys(change).length === 0 && defaults === undefined) { setMessage({ tone: 'info', text: 'Guardado.' }); return; }
     setBusy(true);
-    void bridge.save(change).then(result => {
+    /* Los permisos del proyecto van por su puente; un rechazo se dice junto a lo demás y no impide guardar el resto. */
+    const savingDefaults: Promise<string[]> = defaults === undefined || !project?.setSessionDefaults ? Promise.resolve([])
+      : project.setSessionDefaults(defaults).then(() => [], error => [`Permisos de las sesiones: ${text(error)}`]).then(async errors => { await readDefaults().catch(() => {}); return errors; });
+    const saving = Object.keys(change).length === 0 ? bridge.read().then(snapshot => ({ snapshot, errors: [] as string[] })) : bridge.save(change);
+    void Promise.all([saving, savingDefaults]).then(([saved, more]) => {
       if (!alive.current) return;
+      const result = { snapshot: saved.snapshot, errors: [...saved.errors, ...more] };
       accept(result.snapshot);
       setMessage(result.errors.length ? { tone: 'danger', text: `No se guardó todo. ${result.errors.join(' · ')}` } : { tone: 'info', text: 'Guardado.' });
       if (change.policy && result.snapshot.host.ok) detect(true);
@@ -106,7 +120,7 @@ export function useSettingsDesk(source: MesaSource, usage: readonly Provider[], 
       // Lo que la ventana enseña vuelve a ser lo que de verdad quedó guardado.
       void bridge.read().then(next => { if (alive.current) accept(next); }, () => {});
     }).finally(() => { if (alive.current) setBusy(false); });
-  }, [bridge, snapshot, values, source, accept, detect]);
+  }, [bridge, snapshot, values, source, accept, detect, project, readDefaults]);
 
   const onAction = useCallback((action: SettingsAction) => {
     if (!bridge) return;

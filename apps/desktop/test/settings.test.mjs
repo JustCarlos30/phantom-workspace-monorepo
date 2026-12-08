@@ -7,7 +7,7 @@ import { loadModule } from './load.mjs';
 
 const { Preferences, defaultPreferences } = await loadModule('../src/main/preferences.ts');
 const { SettingsController, settingsChangeSchema, policyOf, relayOf } = await loadModule('../src/main/settings.ts');
-const { settingsValues, settingsFacts, settingsChange, engineOptions, engineId, parseEngineId } = await loadModule('../src/renderer/data/settings.ts');
+const { settingsValues, settingsFacts, settingsChange, sessionDefaultsChange, engineOptions, engineId, parseEngineId } = await loadModule('../src/renderer/data/settings.ts');
 const { validShortcutOverrides, commandOf, setShortcutOverrides } = await loadModule('../../../packages/ui/src/patterns/mesa/commands.ts');
 const { whisperArgs, VoiceBridge } = await loadModule('../src/main/voice.ts');
 
@@ -325,4 +325,25 @@ test('voz: idioma y vocabulario de Ajustes llegan al motor; sin elegir idioma ma
   assert.ok(!runs[0].includes('--prompt'));
   assert.equal(runs[1][runs[1].indexOf('-l') + 1], 'en');
   assert.equal(runs[1][runs[1].indexOf('--prompt') + 1], 'Titi');
+});
+
+test('permisos predeterminados del proyecto: salen de la foto del proyecto y solo se guardan si cambian', async t => {
+  const dir = await home(t), host = fakeHost({});
+  const snapshot = await controllerOf(dir, host).read(), local = { theme: 'dark', density: 'compact', includeHistory: false, now: Date.now() };
+  // Sin proyecto (o sin el puente) no hay fila que ofrecer ni ajuste conectado.
+  assert.equal(settingsValues(snapshot, local).agents.sessionDefaults, undefined);
+  assert.equal(settingsFacts(snapshot, { state: 'loading' }).live.includes('agents.sessionDefaults'), false);
+  assert.equal(settingsFacts(snapshot, { state: 'loading' }, [], true).live.includes('agents.sessionDefaults'), true);
+  const none = settingsValues(snapshot, { ...local, sessionDefaults: { project: 'Proyecto', mode: null } });
+  assert.deepEqual(none.agents.sessionDefaults, { project: 'Proyecto', permissionMode: 'host' });
+  const auto = settingsValues(snapshot, { ...local, sessionDefaults: { project: 'Proyecto', mode: 'auto' } });
+  assert.equal(auto.agents.sessionDefaults.permissionMode, 'auto');
+  const pick = (saved, permissionMode) => sessionDefaultsChange(saved, { ...saved, agents: { ...saved.agents, sessionDefaults: { project: 'Proyecto', permissionMode } } });
+  assert.equal(pick(none, 'host'), undefined, 'sin cambio no se llama al host');
+  assert.equal(pick(none, 'full'), 'full');
+  assert.equal(pick(auto, 'host'), null, '«lo decide el host» quita el predeterminado');
+  assert.equal(pick(auto, 'ask'), 'ask');
+  assert.equal(sessionDefaultsChange(settingsValues(snapshot, local), auto), undefined, 'sin lectura previa no se guarda a ciegas');
+  // No viajan en el cambio de ajustes: los guarda el puente del proyecto.
+  assert.deepEqual(settingsChange(none, { ...none, agents: { ...none.agents, sessionDefaults: { project: 'Proyecto', permissionMode: 'full' } } }), {});
 });
