@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 import type { VoiceStatus } from '../shared/voice';
+import type { DesktopPreferences, ExportResult, ImportResult, NoticePreferences, ProvidersSnapshot, SettingsChange, SettingsFolder, SettingsSaveResult, SettingsSnapshot } from '../shared/settings';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
@@ -113,6 +114,23 @@ const phantom = {
     diff: (oid: string, path: string, from?: string) => ipcRenderer.invoke('repo:diff', oid, path, from) as Promise<HistoryDiff>,
     /** Abre un archivo del proyecto con la aplicación del sistema. */
     openFile: (path: string) => ipcRenderer.invoke('repo:open-file', path) as Promise<void>,
+  },
+  /** Ajustes: lo del host y las preferencias del perfil de Electron. Cada guardado dice lo que no se pudo guardar. */
+  settings: {
+    read: () => ipcRenderer.invoke('settings:read') as Promise<SettingsSnapshot>,
+    /** Detección de proveedores y catálogos: lanza las CLI en el host, puede tardar. */
+    providers: (force: boolean) => ipcRenderer.invoke('settings:providers', force) as Promise<ProvidersSnapshot>,
+    save: (change: SettingsChange) => ipcRenderer.invoke('settings:save', change) as Promise<SettingsSaveResult>,
+    preferences: () => ipcRenderer.invoke('settings:preferences') as Promise<DesktopPreferences>,
+    /** La preferencia de avisos ya resuelta (un «no molestar» caducado cuenta como apagado). */
+    notices: () => ipcRenderer.invoke('settings:notices') as Promise<NoticePreferences>,
+    /** Vigilar o dejar de vigilar una sesión: una sesión sin vigilar no avisa. */
+    watchSession: (id: string, title: string, watch: boolean) => ipcRenderer.invoke('settings:watch-session', id, title, watch) as Promise<NoticePreferences>,
+    exportData: (includeHistory: boolean) => ipcRenderer.invoke('settings:export', includeHistory) as Promise<ExportResult>,
+    importData: () => ipcRenderer.invoke('settings:import') as Promise<ImportResult>,
+    openFolder: (folder: SettingsFolder) => ipcRenderer.invoke('settings:open-folder', folder) as Promise<void>,
+    /** Detiene el host (todas las sesiones y tareas) y cierra la app. Solo tras confirmarlo en la ventana. */
+    shutdown: () => ipcRenderer.invoke('settings:shutdown') as Promise<void>,
   },
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {

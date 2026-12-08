@@ -56,8 +56,7 @@ import {
   type Session,
   type SessionPresence,
 } from '@ds/patterns/session';
-import { SettingsWindow, type SettingsFacts, type SettingsValues } from '@ds/patterns/settings';
-import { themeStore } from '@ds/theme';
+import { SettingsWindow } from '@ds/patterns/settings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createMesaSource, createVoiceEngine, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
@@ -72,6 +71,7 @@ import { ContextInspector } from './ContextInspector';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
+import { useSettingsDesk } from './settings/useSettingsDesk';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
@@ -86,19 +86,6 @@ const FIT_PADDING = 112;
 
 /** Al abrir, la vista va a lo que te necesita (las sesiones con aviso), a un zoom que se lea. */
 const FOCUS = { nodes: data.sessions.filter((session) => sessionAlert(session)).map((session) => session.id) };
-
-const SETTINGS_FACTS: SettingsFacts = {
-  ...data.settings.facts,
-  version: { ...data.settings.facts.version, electron: window.phantom?.versions.electron ?? data.settings.facts.version.electron },
-};
-
-/** Ajustes guardados: la apariencia sale del tema actual, que es quien manda. */
-function initialSettings(): SettingsValues {
-  const { theme, density } = themeStore.get();
-  const choice = theme === 'light' || theme === 'dark' ? theme : 'system';
-  const saved = data.settings.saved;
-  return { ...saved, appearance: { ...saved.appearance, theme: choice, density } };
-}
 
 interface ReviewRound extends ReviewPass {
   review: Review;
@@ -140,8 +127,8 @@ export function Mesa() {
   const [tool, setTool] = useState<CanvasTool>('select');
   const [minimapOpen, setMinimapOpen] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settings, setSettings] = useState(initialSettings);
+  /* Ajustes: lectura, guardado y atajos reasignados viven en `./settings`. */
+  const settings = useSettingsDesk(data, providers, fail);
   const [contextOpen, setContextOpen] = useState(false);
   const closeContext = useCallback(() => setContextOpen(false), []);
   /* Hojas de la barra superior: Entorno (Docker del host) e Historial (Git del proyecto). */
@@ -281,7 +268,7 @@ export function Mesa() {
         if (next) setSelectedId(next.id);
       },
       'palette.open': () => composer.current?.focus(),
-      'settings.open': () => data.mode === 'host' ? fail(new Error('Los ajustes del host aún no están conectados a esta mesa')) : setSettingsOpen(true),
+      'settings.open': settings.open,
       'context.open': () => setContextOpen(true),
       /* Sin fuente (la demo) no hay manejador: la barra superior no ofrece la hoja. */
       ...(data.environment ? { 'environment.open': () => setSheet('environment') } : {}),
@@ -300,7 +287,7 @@ export function Mesa() {
       'help.shortcuts': () => setHelpOpen((open) => !open),
       ...Object.fromEntries(SPACE_COMMANDS.slice(0, projectSpaces.length).map((id, index) => [id, () => goToSpace(projectSpaces[index]!.id)])),
     }),
-    [pending, selectedId, newSession, objects.handlers, voice.toggle, projectSpaces, goToSpace],
+    [pending, selectedId, newSession, objects.handlers, voice.toggle, projectSpaces, goToSpace, settings.open],
   );
 
   const perform = (step: PhantomPlanStep) => {
@@ -308,7 +295,7 @@ export function Mesa() {
     else if (step.command === 'canvas.browser') objects.create('browser', step.label);
     else if (step.command === 'canvas.note') objects.create('note', step.label);
     else if (step.command === 'session.new') newSession(step.label);
-    else if (step.command === 'settings.open') setSettingsOpen(true);
+    else if (step.command === 'settings.open') settings.open();
   };
 
   const patchStep = (stepId: string, status: PhantomStep['status']) =>
@@ -592,15 +579,8 @@ export function Mesa() {
   const items = [...data.mapItems, ...objects.mapItems];
   const usage = [...(harness ? [harnessLine(harness)] : []), ...providers.map(providerLine)].join(' · ');
 
-  /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
-  const saveSettings = (values: SettingsValues) => {
-    setSettings(values);
-    themeStore.set({ theme: values.appearance.theme, density: values.appearance.density });
-    data.saveSettings(values);
-  };
-
   return (
-    <CommandProvider handlers={handlers}>
+    <CommandProvider handlers={handlers} shortcuts={settings.shortcuts}>
       <div ref={mesa} className={styles.mesa} data-ambient={project.ambient} data-rail={railCollapsed ? 'collapsed' : 'open'} data-material="satin" data-satin="neutral" data-listening={voice.listening ? 'border' : undefined}>
         {objects.provide(<Canvas
           key={layout.canvas.key}
@@ -720,7 +700,7 @@ export function Mesa() {
             />
           );
         })}
-        <SettingsWindow isOpen={settingsOpen} onOpenChange={setSettingsOpen} values={settings} facts={SETTINGS_FACTS} onSave={saveSettings} />
+        <SettingsWindow isOpen={settings.isOpen} onOpenChange={settings.setOpen} {...settings.window} />
         <ContextInspector
           source={data}
           isOpen={contextOpen}
@@ -728,7 +708,7 @@ export function Mesa() {
           fail={fail}
           onOpenAgentSettings={() => {
             setContextOpen(false);
-            setSettingsOpen(true);
+            settings.open();
           }}
         />
         {renaming ? <RenameDialog target={renaming} onClose={() => setRenaming(undefined)} /> : null}

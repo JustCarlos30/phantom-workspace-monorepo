@@ -55,7 +55,7 @@ export async function fixture() {
       restartHost: () => request('restart-host'), restartHarness: () => request('restart-harness'),
       async close() {
         try { if (child.exitCode === null && child.connected) { await request('close'); const code = await exited; if (code !== 0) throw new Error(`El fixture no cerró limpio: ${code}`); } }
-        finally { if (child.exitCode === null) { child.kill('SIGKILL'); await exited; } await rm(home, { recursive: true, force: true }); }
+        finally { if (child.exitCode === null) { child.kill('SIGKILL'); await exited; } await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } // reintenta: un proceso que aún se apaga puede escribir en su caché
       },
     };
   } catch (error) { child?.kill('SIGKILL'); await rm(home, { recursive: true, force: true }); throw error; }

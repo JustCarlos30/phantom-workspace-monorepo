@@ -70,7 +70,7 @@ flowchart LR
 - `tokensSpent: null` es consumo desconocido. Ausencia de `maxTokens` es sin tope declarado. Ninguno se convierte en cero ni produce una barra ficticia.
 - Un controlador perdido no cambia el estado durable de la tarea: se conserva `running` hasta `recover`. Se muestra el aviso y la atención del lienzo.
 - La reconexión requiere leer toda la colección del proyecto. El backend todavía pagina `list()` en memoria; este cambio no acredita latencias constantes con historiales grandes.
-- Los chats ya vienen del host y la ficha puede ejecutar, cancelar, recuperar, verificar, detener y ampliar tareas, y leer su parche real. PTY y ajustes todavía no están conectados. Ver [sesiones-host.md](sesiones-host.md).
+- Los chats ya vienen del host y la ficha puede ejecutar, cancelar, recuperar, verificar, detener y ampliar tareas, y leer su parche real. Los ajustes van por su propio puente ([ajustes.md](ajustes.md)). PTY todavía no está conectado. Ver [sesiones-host.md](sesiones-host.md).
 
 ## Cómo verificarlo
 

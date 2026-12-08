@@ -1,0 +1,139 @@
+/**
+ * El cableado de Ajustes con la mesa, fuera de `Mesa.tsx`. En Electron con host: lee la foto del main al abrir,
+ * detecta proveedores aparte (tarda), reparte cada guardado a su dueño y dice en el pie de la ventana lo que
+ * pasó. Sin puente (la demo de Storybook): los datos de la fuente, como antes.
+ *
+ * También entrega los atajos reasignados desde el arranque, para `CommandProvider`.
+ */
+import type { CommandId, Provider } from '@ds/patterns/mesa';
+import type { SettingsAction, SettingsFacts, SettingsProps, SettingsValues } from '@ds/patterns/settings';
+import { validShortcutOverrides } from '@ds/patterns/mesa';
+import { themeStore } from '@ds/theme';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MesaSource } from '../../data';
+import { settingsChange, settingsFacts, settingsValues, type ProvidersReading } from '../../data/settings';
+import type { DesktopPreferences, SettingsSnapshot } from '../../../shared/settings';
+
+export interface SettingsDeskView {
+  isOpen: boolean;
+  setOpen(open: boolean): void;
+  /** Abre la ventana con lo guardado recién leído. */
+  open(): void;
+  /** Atajos reasignados vigentes (ya sin los que chocan). */
+  shortcuts: Partial<Record<CommandId, string>>;
+  /** Lo que recibe `SettingsWindow`. */
+  window: Pick<SettingsProps, 'values' | 'facts' | 'onSave' | 'onAction' | 'message' | 'isBusy'>;
+}
+
+const NO_SHORTCUTS: Partial<Record<CommandId, string>> = {};
+const text = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
+const appearanceNow = (): Pick<SettingsValues['appearance'], 'theme' | 'density'> => {
+  const { theme, density } = themeStore.get();
+  return { theme: theme === 'light' || theme === 'dark' ? theme : 'system', density };
+};
+
+export function useSettingsDesk(source: MesaSource, usage: readonly Provider[], fail: (error: unknown) => void): SettingsDeskView {
+  const bridge = source.mode === 'host' && typeof window !== 'undefined' ? window.phantom?.settings : undefined;
+  const [isOpen, setOpen] = useState(false);
+  const [snapshot, setSnapshot] = useState<SettingsSnapshot>();
+  const [preferences, setPreferences] = useState<DesktopPreferences>();
+  const [reading, setReading] = useState<ProvidersReading>({ state: 'loading' });
+  const [message, setMessage] = useState<SettingsProps['message']>();
+  const [busy, setBusy] = useState(false);
+  const [includeHistory, setIncludeHistory] = useState(false);
+  /* Sube cuando cambia el tema: los valores de apariencia salen de él. */
+  const [themeTick, setThemeTick] = useState(0);
+  const [demo, setDemo] = useState<SettingsValues>(() => ({ ...source.settings.saved, appearance: { ...source.settings.saved.appearance, ...appearanceNow() } }));
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  /* Al arrancar: las preferencias del perfil, para que los atajos reasignados valgan sin abrir Ajustes. */
+  useEffect(() => {
+    if (!bridge) return;
+    void bridge.preferences().then(next => { if (alive.current) setPreferences(next); }, fail);
+  }, [bridge, fail]);
+
+  const accept = useCallback((next: SettingsSnapshot) => { setSnapshot(next); setPreferences(next.preferences); }, []);
+  const detect = useCallback((force: boolean) => {
+    if (!bridge) return;
+    setReading(current => (current.state === 'ready' && !force ? current : { state: 'loading' }));
+    void bridge.providers(force).then(
+      value => { if (alive.current) setReading({ state: 'ready', value }); },
+      error => { if (alive.current) setReading({ state: 'failed', reason: text(error) }); },
+    );
+  }, [bridge]);
+
+  const open = useCallback(() => {
+    if (!bridge) return setOpen(true);
+    setMessage(undefined);
+    void bridge.read().then(next => {
+      if (!alive.current) return;
+      accept(next); setOpen(true);
+      if (next.host.ok) detect(false); else setReading({ state: 'failed', reason: next.host.reason });
+    }, fail);
+  }, [bridge, accept, detect, fail]);
+
+  const values = useMemo<SettingsValues>(
+    () => (bridge && snapshot ? settingsValues(snapshot, { ...appearanceNow(), includeHistory, now: Date.now() }) : demo),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- themeTick: el tema vive fuera de React.
+    [bridge, snapshot, includeHistory, themeTick, demo],
+  );
+  const facts = useMemo<SettingsFacts>(() => {
+    if (bridge && snapshot) return settingsFacts(snapshot, reading, usage);
+    const base = source.settings.facts;
+    return { ...base, version: { ...base.version, electron: (typeof window !== 'undefined' ? window.phantom?.versions.electron : undefined) ?? base.version.electron } };
+  }, [bridge, snapshot, reading, usage, source]);
+
+  const onSave = useCallback((next: SettingsValues) => {
+    /* La apariencia cambia el tema de verdad, que la guarda en este equipo. */
+    themeStore.set({ theme: next.appearance.theme, density: next.appearance.density });
+    setThemeTick(tick => tick + 1);
+    if (!bridge || !snapshot) { setDemo(next); source.saveSettings(next); return; }
+    setIncludeHistory(next.data.includeHistory);
+    let change;
+    try { change = settingsChange(values, next); } catch (error) { setMessage({ tone: 'danger', text: text(error) }); return; }
+    if (Object.keys(change).length === 0) { setMessage({ tone: 'info', text: 'Guardado.' }); return; }
+    setBusy(true);
+    void bridge.save(change).then(result => {
+      if (!alive.current) return;
+      accept(result.snapshot);
+      setMessage(result.errors.length ? { tone: 'danger', text: `No se guardó todo. ${result.errors.join(' · ')}` } : { tone: 'info', text: 'Guardado.' });
+      if (change.policy && result.snapshot.host.ok) detect(true);
+    }, error => {
+      if (!alive.current) return;
+      setMessage({ tone: 'danger', text: `No se pudo guardar: ${text(error)}` });
+      // Lo que la ventana enseña vuelve a ser lo que de verdad quedó guardado.
+      void bridge.read().then(next => { if (alive.current) accept(next); }, () => {});
+    }).finally(() => { if (alive.current) setBusy(false); });
+  }, [bridge, snapshot, values, source, accept, detect]);
+
+  const onAction = useCallback((action: SettingsAction) => {
+    if (!bridge) return;
+    const run = (work: Promise<string | void>) => {
+      void work.then(done => { if (alive.current && done) setMessage({ tone: 'info', text: done }); }, error => { if (alive.current) setMessage({ tone: 'danger', text: text(error) }); });
+    };
+    if (action.type === 'provider.rescan') return detect(true);
+    if (action.type === 'copy') return run(navigator.clipboard.writeText(action.text).then(() => 'Copiado.'));
+    if (action.type === 'folder.open') return run(bridge.openFolder('data'));
+    if (action.type === 'data.export') return run(bridge.exportData(action.includeHistory).then(async result => {
+      if (!result.saved) return 'Exportación cancelada: no se guardó ningún archivo.';
+      accept(await bridge.read());
+      return `Exportación guardada en ${result.path}`;
+    }));
+    if (action.type === 'data.import') return run(bridge.importData().then(async result => {
+      if (!result.imported) return 'Importación cancelada: no cambió nada.';
+      accept(await bridge.read());
+      return `Datos importados de ${result.path}`;
+    }));
+    if (action.type === 'app.quit') return run(bridge.shutdown());
+    setMessage({ tone: 'danger', text: 'Esa acción todavía no está conectada a esta mesa.' });
+  }, [bridge, detect, accept]);
+
+  const shortcuts = useMemo(() => {
+    if (!bridge) return demo.shortcuts.overrides;
+    return preferences ? validShortcutOverrides(preferences.shortcuts).overrides : NO_SHORTCUTS;
+  }, [bridge, preferences, demo]);
+
+  return { isOpen, setOpen, open, shortcuts, window: { values, facts, onSave, onAction, message, isBusy: busy } };
+}

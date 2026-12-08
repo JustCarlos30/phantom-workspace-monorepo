@@ -1,0 +1,84 @@
+---
+sources: [apps/desktop/src/shared/settings.ts, apps/desktop/src/main/preferences.ts, apps/desktop/src/main/settings.ts, apps/desktop/src/main/settings-ipc.ts, apps/desktop/src/renderer/data/settings.ts, apps/desktop/src/renderer/mesa/settings, packages/ui/src/patterns/settings/Settings.tsx, packages/ui/src/patterns/settings/model.ts, packages/ui/src/patterns/mesa/commands.ts, packages/ui/src/patterns/mesa/CommandProvider.tsx, apps/desktop/test/settings.test.mjs, apps/desktop/e2e/settings.spec.mjs]
+---
+# Ajustes
+
+## Qué es
+
+La ventana de Ajustes (`G, A`) de la app. Cada ajuste se guarda con quien lo consume: lo que usa el host va al host por su socket, y lo que usa la app (ventana, teclado, avisos, voz) va al perfil de Electron. Lo que todavía no está conectado lo dice en su fila («No conectado») y no ofrece un control que no guarda. La decisión de reparto está propuesta en el ADR 0019.
+
+## Diagrama
+
+```mermaid
+flowchart LR
+  W[SettingsWindow<br/>packages/ui] -- values, facts, onSave, onAction --> H[useSettingsDesk<br/>renderer/mesa/settings]
+  H -- settingsValues / settingsChange --> D[renderer/data/settings.ts]
+  H -- "IPC settings:*" --> I[settings-ipc.ts<br/>main]
+  I --> C[SettingsController<br/>main/settings.ts]
+  C -- "HostRpc: state.get, system.info,<br/>settings.update, providers.*,<br/>merge.*, storage.*, host.shutdown" --> HOST[(Host<br/>socket local)]
+  C --> P[Preferences<br/>main/preferences.ts]
+  P -- "JSON atómico" --> F[(userData/preferences.json)]
+  P -- "voice()" --> V[VoiceBridge<br/>main/voice.ts]
+  P -- "interfaceScale → setZoomFactor" --> BW[BrowserWindow]
+  H -- "tema y densidad" --> T[themeStore<br/>localStorage del perfil]
+  H -- "shortcuts" --> CP[CommandProvider]
+```
+
+## Dónde vive cada ajuste
+
+| Sección | Ajuste | Dueño | Cómo se guarda | Por qué ahí |
+| --- | --- | --- | --- | --- |
+| Agentes | Proveedores habilitados, motor por área | Host | `providers.configure {providers, defaults}` | El host lanza los CLI y valida la política. |
+| Agentes | Relevo por cuota | Host | `settings.update {patch:{quotaRelay}}` | Lo ejecuta el host. El host sustituye el objeto entero: el main reenvía el `order` guardado. |
+| Agentes | Shell | Host | `settings.update {patch:{shell}}` | Las terminales son del host. |
+| Git | Integrar sola al terminar, pruebas antes de integrar | Host, por proyecto | `merge.configure {workspaceId, enabled?, checks?}` | La integración la hace el host en el repo. `checks` vacío viaja como `null` (vuelve al comando detectado). |
+| Apariencia | Tema, densidad | Perfil (renderer) | `themeStore` → `localStorage` | Ya vivía ahí; se aplica antes de pintar. |
+| Apariencia | Tamaño de la interfaz | Perfil (main) | `preferences.json` → `setZoomFactor` | Es de la ventana de Electron. |
+| Atajos | Reasignados | Perfil (main) | `preferences.json` → `CommandProvider shortcuts` | El teclado es de la app. |
+| Avisos | Sonido, aviso del sistema, no molestar, sesiones sin vigilar | Perfil (main) | `preferences.json`; `Preferences.notices()` | Los avisos del sistema los emite el main (`main/shell`). |
+| Voz | Idioma, vocabulario | Perfil (main) | `preferences.json` → `VoiceBridge` | El motor local es del main, no del host. |
+| Datos | Exportar, importar, carpeta | Host | `storage.export`, `storage.import`, `system.info.dataDir` | Los datos son del host. La fecha del último respaldo va al perfil. |
+| Avanzado | Versión, diagnóstico | Lectura | `app.getVersion()`, `process.versions`, `system.info`, estado del harness | No se guarda. |
+| Avanzado | Detener todo y salir | Host + app | `host.shutdown` y `app.quit()` | Pide confirmación en la ventana. |
+| Teléfono, Conexiones | — | No conectadas | — | Fuera de alcance: la sección explica que siguen en la app anterior. |
+
+No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite del harness, skills, base y raíz de worktrees, limpieza, tamaño de texto, proyectos, asentar/escalar/resumen/historial de avisos, autonomía, motor/pausa/sensibilidad/correcciones/audio nativo/ruta de modelos de voz, y el resto de Avanzado.
+
+## Piezas
+
+| Pieza | Archivo | Qué hace |
+| --- | --- | --- |
+| Tipos | `apps/desktop/src/shared/settings.ts` | `DesktopPreferences`, `SettingsSnapshot`, `SettingsChange`, `ProvidersSnapshot`, resultados de exportar/importar. |
+| Preferencias | `apps/desktop/src/main/preferences.ts` | `Preferences`: lee, valida (zod), guarda atómico (temporal + `rename`) y en serie, y avisa a quien se suscribe. `notices()` y `voice()` son la lectura para el resto del main. |
+| Controlador | `apps/desktop/src/main/settings.ts` | `SettingsController`, sin Electron: `read()`, `providers(force)`, `save()`, `exportDocument()`, `importDocument()`, `shutdownHost()`. `settingsChangeSchema` es estricto: el IPC no admite parches arbitrarios al host. |
+| IPC | `apps/desktop/src/main/settings-ipc.ts` | `registerSettings()`: canales `settings:*`, diálogos de archivo, zoom de la ventana, carpetas. Devuelve `{preferences, controller, attach(win)}`. |
+| Puente | `apps/desktop/src/preload/index.ts` | `window.phantom.settings`. |
+| Traducción | `apps/desktop/src/renderer/data/settings.ts` | Puro: `settingsValues` (foto → valores de la ventana), `settingsFacts` (qué está conectado y por qué no), `settingsChange` (borrador → solo lo que cambió), `engineOptions`. |
+| Hook | `apps/desktop/src/renderer/mesa/settings/useSettingsDesk.ts` | Estado de la ventana para `Mesa.tsx`: abre, lee, detecta proveedores aparte, guarda y ejecuta acciones. Sin puente usa la demo. |
+| Ventana | `packages/ui/src/patterns/settings` | `facts.live` y `facts.sections` deciden qué se ofrece; `message` e `isBusy` van al pie. |
+| Atajos | `packages/ui/src/patterns/mesa/commands.ts`, `CommandProvider.tsx` | `validShortcutOverrides` (descarta desconocidos y choques), `setShortcutOverrides`, `commandOf` con el atajo vigente. |
+
+## Flujos
+
+1. **Arranque.** El main crea `Preferences` y aplica el tamaño de la interfaz en `did-finish-load`. El renderer pide `settings:preferences` y pasa los atajos válidos a `CommandProvider`.
+2. **Abrir.** `settings:read` junta `state.get`, `system.info` y `merge.status` del host con las preferencias, el estado real de la voz (`voice.status()`) y del harness. Si el host no contesta, la foto trae `host: {ok:false, reason}`: lo del perfil sigue disponible y lo del host dice por qué no.
+3. **Proveedores.** `settings:providers` va aparte porque `providers.list` lanza los CLI y tarda. Los catálogos (`providers.models`) solo se piden de los habilitados y encontrados; un catálogo que falla queda en `problems` y se enseña.
+4. **Guardar.** El renderer manda solo lo que cambió. El main lo valida y guarda cada parte con su dueño, por separado: un rechazo del host no impide guardar lo demás. Devuelve la foto nueva y la lista de errores; el pie los muestra y la ventana queda con lo que de verdad se guardó. Tema y densidad van directo a `themeStore`.
+5. **Exportar / importar.** El main abre el diálogo del sistema. Exportar escribe el documento de `storage.export` con permisos `0600`. Importar valida que sea un objeto JSON, llama a `storage.import` y vuelve a abrir el proyecto.
+6. **Detener todo.** Tras la confirmación, `host.shutdown` y `app.quit()`.
+
+## Límites y trampas
+
+- **Importar tiene tope.** Una línea de petición al host admite 2 MB: un respaldo mayor (con historial de terminales) falla con el mensaje del host. Exportar admite hasta 16 MB.
+- **«Integrar sola» instala una guarda de Git** en el repo del proyecto (lo hace el host al recibir `enabled: true`).
+- **El host valida la política.** Deshabilitar un proveedor que es el motor de un área se rechaza; la app enseña el motivo y no mueve el motor por su cuenta.
+- **Atajos que chocan.** Dos reasignados que chocan entre sí se descartan los dos, y se repite la comprobación: al caer uno, su comando vuelve al atajo del registro. Intercambiar dos atajos sí vale.
+- **Archivo dañado.** `preferences.json` inválido se aparta como `preferences.json.invalido`, la app arranca con los valores por defecto y la ventana lo dice.
+- **Idioma de voz.** El de Ajustes manda sobre `PHANTOM_VOICE_LANG`; sin elegir («automático») vale la variable y, sin ella, `es`. El vocabulario llega a whisper como `--prompt`.
+- **Avisos.** Sonido, aviso del sistema y «no molestar» los lee el shell de escritorio en cada aviso (`preferences` de `startShell`, con `Preferences.notices()`, que ya resuelve la caducidad): ver [escritorio.md](escritorio.md). Las sesiones sin vigilar (`muted`) se guardan y se leen por `settings:notices`, pero nadie filtra aún por ellas.
+- **Tema y densidad** no están en `preferences.json`: borrar el perfil los pierde igual, pero el main no los conoce.
+
+## Cómo verificarlo
+
+- `node --test apps/desktop/test/settings.test.mjs`: preferencias, controlador con un host de mentira, traducción del renderer, atajos y voz.
+- `PHANTOM_E2E_HOST_ROOT=<host> npx playwright test settings.spec.mjs` (en `apps/desktop`, tras `npm run build`): cambia ajustes de cada sección conectada contra un host y un perfil aislados, exporta, reinicia la app, comprueba que siguen ahí, importa y detiene el host aislado.

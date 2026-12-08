@@ -174,6 +174,8 @@ export const draftState = style({
   letterSpacing: vars.trackingSupport,
   selectors: {
     [`${footer}[data-dirty] &`]: { color: vars.ink },
+    // Un fallo al guardar se lee como el texto principal, no como nota.
+    '&[data-tone="danger"]': { color: vars.ink },
   },
 });
 

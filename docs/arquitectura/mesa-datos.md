@@ -53,7 +53,7 @@ flowchart LR
 | Uso de proveedores | harness (herramienta `limits`, vía main) | El main la lee cada minuto (`main/limits.ts`) y la reparte por `limits:update`; la mesa la pasa a la barra de sesiones y al pie de Phantom. Sin dato (servicio sin la herramienta, sin conexión o lectura en curso) llega `null`: la barra dice «Sin dato del harness» y no pinta porcentajes. |
 | Contexto (memoria, documentos, skills) | harness, vía main | `MesaSource.liveContext`; se lee al abrir la hoja. `MesaSource.context` son los datos de demo y solo se usan sin esa fuente. |
 | Acciones de tarea | host (`phantom.control`) | La oferta la calcula el main; ver [acciones-tarea.md](acciones-tarea.md). |
-| Ajustes del host | pendientes | La fuente real rechaza las capacidades aún no conectadas. |
+| Ajustes | host y perfil de Electron | `useSettingsDesk` y `data/settings.ts`; ver [ajustes.md](ajustes.md). Teléfono y Conexiones no están conectadas y lo dicen. |
 | Entorno (Docker) e Historial (Git) | host, a demanda (`MesaSource.environment`, `MesaSource.history`) | Sin eventos: cada hoja lee al abrirse. Sin puente (la demo) no hay fuente y la barra superior no las ofrece: ver [hojas-entorno-historial.md](hojas-entorno-historial.md). |
 
 ## Flujos

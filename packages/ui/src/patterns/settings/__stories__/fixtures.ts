@@ -67,12 +67,14 @@ export const savedSettings: SettingsValues = {
   git: {
     base: 'main',
     worktreeRoot: '~/.local/state/phantom-workspace/worktrees',
+    integration: { project: 'phantom-workspace', enabled: false, checks: '', detected: 'npm test' },
   },
   appearance: {
     /* El del sistema: así la story sigue al selector de tema de Storybook. */
     theme: 'system',
     density: 'comfortable',
     textSize: 'default',
+    interfaceScale: 100,
     projects: projects.map((project) => ({ id: project.id, name: project.name, branch: project.branch, tone: project.ambient })),
   },
   notices: {

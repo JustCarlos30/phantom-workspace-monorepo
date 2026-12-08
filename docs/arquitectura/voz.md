@@ -59,7 +59,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `PHANTOM_VOICE_BIN` | Ruta del ejecutable compatible con `whisper-cli`. | `whisper-cli` del `PATH`. |
 | `PHANTOM_VOICE_MODEL` | Ruta del modelo ggml. | El mejor de `~/.cache/whisper` (`large-v3-turbo`, `large-v3`, `medium`, `small`, `base`, `tiny`; se ignoran los `.en`). |
-| `PHANTOM_VOICE_LANG` | Idioma de dos letras. | `es`. |
+| `PHANTOM_VOICE_LANG` | Idioma de dos letras, si Ajustes → Voz está en automático. | `es`. |
 
 Instalar el motor es cosa del operador: el paquete whisper.cpp del sistema y un modelo ggml en `~/.cache/whisper`. La app no descarga ni instala nada.
 
@@ -69,7 +69,7 @@ Instalar el motor es cosa del operador: el paquete whisper.cpp del sistema y un 
 - **Velocidad en CPU.** Con `ggml-small` y el paquete de CPU, un pase de 5 s de audio tarda unos 4 s con 8 hilos (2 s con contexto acotado), medido el 2026-12-07 en esta máquina. Los avances llegan con ese retraso y cada uno ocupa los hilos mientras dura.
 - **El silencio no se manda.** whisper inventa texto en silencio («[MÚSICA]»): un dictado sin voz no llega al motor y las marcas entre corchetes se quitan.
 - **CSP.** El renderer solo carga scripts propios (`script-src 'self'`): por eso no hay AudioWorklet desde un blob y el audio se lee con `MediaStreamTrackProcessor`.
-- **El idioma de Ajustes no está conectado.** `voice.language`, vocabulario y correcciones de `SettingsValues` todavía no llegan al motor, y `voiceInstalled` no se lee de `voice:status`.
+- **Ajustes.** Idioma y vocabulario de Ajustes → Voz llegan al motor: `VoiceBridge` los lee en cada pase con `settings()` (las preferencias del perfil, ver [ajustes.md](ajustes.md)); el idioma elegido manda sobre `PHANTOM_VOICE_LANG` y el vocabulario viaja como `--prompt`. `voiceInstalled` sale de `voice.status()`. Correcciones, pausa, sensibilidad y ruta de modelos siguen sin conectar.
 - **El proceso no lleva scope de systemd** (ADR 0010 §2): se lanza con `execFile`, con tiempo límite de 120 s y `SIGKILL`.
 - **Permiso de micrófono.** Electron lo concede sin preguntar porque la app no instala un manejador de permisos.
 

@@ -6,6 +6,7 @@ import {
   hasModifier,
   parseShortcut,
   sameChord,
+  setShortcutOverrides,
   type Chord,
   type CommandContext,
   type CommandId,
@@ -25,10 +26,13 @@ const Commands = createContext<CommandsValue | null>(null);
 /** Tiempo para el segundo paso de una secuencia («G, N»). */
 const SEQUENCE_WINDOW = 1000;
 
-/** Atajos del registro, leídos una vez. */
-const BOUND = commandIds
-  .map((id) => ({ id, steps: parseShortcut(commandOf(id).shortcut ?? '') }))
-  .filter((entry) => entry.steps[0]?.key);
+/** Atajos vigentes: los del registro con los reasignados encima. */
+const bind = () =>
+  commandIds
+    .map((id) => ({ id, steps: parseShortcut(commandOf(id).shortcut ?? '') }))
+    .filter((entry) => entry.steps[0]?.key);
+
+const NO_OVERRIDES: Partial<Record<CommandId, string>> = {};
 
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -42,6 +46,12 @@ const usable = (handlers: CommandHandlers, id: CommandId, ctx: CommandContext) =
 
 export interface CommandProviderProps {
   handlers: CommandHandlers;
+  /**
+   * Atajos reasignados (Ajustes → Atajos): id del comando → combinación. Sustituyen al del registro en el
+   * teclado y en lo que pintan los instrumentos (`commandOf(id).shortcut`). Quien los pasa responde de que
+   * no choquen (`validShortcutOverrides`); si dos coinciden, gana el primero del registro.
+   */
+  shortcuts?: Partial<Record<CommandId, string>>;
   children: ReactNode;
 }
 
@@ -50,10 +60,17 @@ export interface CommandProviderProps {
  * sitio. Dentro de una raíz con `data-keys` (la terminal, la hoja de revisión) no escucha nada, y los atajos
  * sin modificador no valen escribiendo en un campo.
  */
-export function CommandProvider({ handlers, children }: CommandProviderProps) {
+export function CommandProvider({ handlers, shortcuts = NO_OVERRIDES, children }: CommandProviderProps) {
   const latest = useRef(handlers);
   latest.current = handlers;
 
+  /* Antes de pintar a los hijos: así `commandOf` ya devuelve el atajo vigente en este mismo render. */
+  setShortcutOverrides(shortcuts);
+  const bound = useMemo(bind, [shortcuts]);
+  const boundRef = useRef(bound);
+  boundRef.current = bound;
+
+  /* El valor cambia con los atajos: quien pinta uno (dock, barra, composer) se vuelve a pintar. */
   const value = useMemo<CommandsValue>(
     () => ({
       can: (id, ctx = {}) => usable(handlers, id, ctx),
@@ -61,7 +78,7 @@ export function CommandProvider({ handlers, children }: CommandProviderProps) {
         if (usable(handlers, id, ctx)) handlers[id]!(ctx);
       },
     }),
-    [handlers],
+    [handlers, bound],
   );
 
   useEffect(() => {
@@ -71,6 +88,7 @@ export function CommandProvider({ handlers, children }: CommandProviderProps) {
       if (event.defaultPrevented || event.isComposing || event.repeat || ownsKeys(event.target)) return;
       const chord = chordOf(event);
       const h = latest.current;
+      const BOUND = boundRef.current;
       const fire = (id: CommandId) => {
         event.preventDefault();
         h[id]!({});

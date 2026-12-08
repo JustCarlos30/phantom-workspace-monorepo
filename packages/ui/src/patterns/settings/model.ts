@@ -130,6 +130,22 @@ export const PROJECT_TONES: readonly { id: ProjectMarkTone; label: string }[] = 
   { id: 'cyan', label: 'Cian' },
 ];
 
+/** Escalas de la interfaz que se ofrecen, en porcentaje. */
+export const INTERFACE_SCALES: readonly number[] = [90, 100, 115, 125, 150];
+
+/* ---------- Git: integración por proyecto ---------- */
+
+export interface ProjectIntegrationValues {
+  /** Nombre del proyecto al que se aplica. */
+  project: string;
+  /** Integrar sola al terminar: el orquestador prueba cada rama lista y la sube a la base. */
+  enabled: boolean;
+  /** Comando de pruebas antes de integrar. Vacío: el que detecte el host. */
+  checks: string;
+  /** El comando detectado, para enseñarlo cuando no hay uno propio. */
+  detected?: string;
+}
+
 /* ---------- Avisos (INVENTARIO §3, ADR 0008) ---------- */
 
 export type DoNotDisturb = { on: false } | { on: true; until: 'hour' | 'tomorrow' | 'manual'; label: string };
@@ -200,11 +216,15 @@ export interface SettingsValues {
   git: {
     base: string;
     worktreeRoot: string;
+    /** Integración del proyecto abierto. Sin proyecto (o sin dato), falta. */
+    integration?: ProjectIntegrationValues;
   };
   appearance: {
     theme: ThemeChoice;
     density: Density;
     textSize: TextSize;
+    /** Tamaño de la interfaz entera (zoom de la ventana), en porcentaje. */
+    interfaceScale: number;
     projects: readonly ProjectColor[];
   };
   notices: {
@@ -354,7 +374,8 @@ export function shortcutConflict(
 
 /** «Ctrl K» desde un evento de teclado. Solo la tecla si no lleva modificador. Null si es solo un modificador. */
 export function shortcutFromEvent(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>): string | null {
-  if (['Control', 'Alt', 'Meta', 'Shift', 'Tab', 'Escape'].includes(event.key)) return null;
+  if (['Control', 'Alt', 'Meta', 'Shift', 'Tab', 'Escape', 'Dead', 'Unidentified', 'Process'].includes(event.key)) return null;
+  if (event.key === ' ') return null; // el espacio separa las teclas de una combinación al escribirla
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   if (key === ',') return null; // la coma separa pasos de una secuencia
   /* Como en `parseShortcut`: Shift cuenta salvo en un signo, que ya lo lleva («?»). */

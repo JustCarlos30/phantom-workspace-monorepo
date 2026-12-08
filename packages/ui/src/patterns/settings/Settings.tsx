@@ -2,7 +2,7 @@
  * Ajustes: la ventana entera, con una sola entrada (`settings.open`). Diez secciones a la izquierda, la
  * elegida a la derecha y un solo borrador abajo. Estado: alpha.
  */
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Heading,
@@ -24,6 +24,7 @@ import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
 import { Kbd } from '../../components/Kbd/Kbd';
 import { Meter } from '../../components/ProgressBar/ProgressBar';
+import { Notice } from '../../components/Notice/Notice';
 import { ProjectMark, type ProjectMarkTone } from '../../components/ProjectMark/ProjectMark';
 import { RowItem, RowList, RowSection } from '../../components/Row/Row';
 import { SearchField } from '../../components/SearchField/SearchField';
@@ -41,6 +42,7 @@ import {
   AUTONOMY_LABEL,
   AUTONOMY_ORDER,
   ENGINE_AREAS,
+  INTERFACE_SCALES,
   PHONE_CAPABILITIES,
   PROJECT_TONES,
   SETTINGS_SECOND_BLOCK,
@@ -64,6 +66,7 @@ import * as styles from './Settings.css';
 
 /** Lo que la ventana pide al host y no decide ella. */
 export type SettingsAction =
+  /** `provider: 'all'`: volver a detectar todos. */
   | { type: 'provider.rescan'; provider: string }
   | { type: 'folder.open'; path: string }
   | { type: 'copy'; text: string }
@@ -87,7 +90,28 @@ export interface SettingsFacts {
   verifyJob: string | null;
   phoneCode: { code: string; url: string; expiresIn: string };
   voiceInstalled: boolean;
+  /** Qué motor y modelo hay, o qué falta y cómo ponerlo. */
+  voiceDetail?: string;
   version: { app: string; electron: string; harness: string };
+  /**
+   * Los ajustes que están conectados de verdad, por nombre («agents.shell», «voice.language»…). Una fila o un
+   * grupo con nombre que no esté aquí dice «No conectado» en lugar de su control: no se finge que guarda.
+   * Sin la lista (la demo, las stories), todo se ofrece.
+   */
+  live?: readonly string[];
+  /**
+   * Lo que hay que saber de una sección entera: `off` sustituye su contenido por el motivo (no está
+   * conectada); `note` lo pone encima (está conectada, con una salvedad o un fallo de lectura).
+   */
+  sections?: Partial<Record<SettingsSectionId, { state: 'off' | 'note'; message: string }>>;
+  /** Conexión con el harness. Sin dato, la fila dice «Conectada» (demo). */
+  harness?: { connected: boolean; label: string };
+  /** Por qué no hay lista de proveedores (detectando, o el fallo del host). */
+  providersNote?: string;
+  /** Nota bajo «Motor por área» (un catálogo que no se pudo leer). */
+  enginesNote?: string;
+  /** Diagnóstico de este equipo, ya en texto (JSON). */
+  diagnostics?: string;
 }
 
 export interface SettingsProps {
@@ -104,6 +128,10 @@ export interface SettingsProps {
   onSectionChange?: (section: SettingsSectionId) => void;
   /** Con él, la cabecera lleva cerrar. */
   onClose?: () => void;
+  /** Lo último que pasó al guardar o al pedir algo (una exportación, un fallo): se lee en el pie. */
+  message?: { tone: 'info' | 'danger'; text: string };
+  /** Un guardado en curso: no se puede guardar otra vez hasta que termine. */
+  isBusy?: boolean;
   className?: string;
 }
 
@@ -124,7 +152,16 @@ function ShortcutKeys({ shortcut, size = 'md' }: { shortcut: string; size?: 'sm'
   );
 }
 
+/** ¿Está conectado el ajuste con este nombre? Fuera de una ventana con lista (`facts.live`), todo lo está. */
+const Live = createContext<(name: string) => boolean>(() => true);
+const useLive = (name?: string) => {
+  const live = useContext(Live);
+  return name == null || live(name);
+};
+
 interface GroupProps {
+  /** Nombre del ajuste (`facts.live`): si no está conectado, el grupo lo dice y no enseña sus filas. */
+  name?: string;
   title: string;
   description?: ReactNode;
   /** Algo a la derecha del título (una acción de grupo). */
@@ -135,8 +172,9 @@ interface GroupProps {
 }
 
 /** Un grupo: título, la caja con sus filas y, si hace falta, una nota. */
-function Group({ title, description, action, children, footnote }: GroupProps) {
+function Group({ name, title, description, action, children, footnote }: GroupProps) {
   const id = useId();
+  const live = useLive(name);
   return (
     <section className={styles.group} aria-labelledby={id}>
       <header className={styles.groupHeader}>
@@ -144,15 +182,19 @@ function Group({ title, description, action, children, footnote }: GroupProps) {
           <h3 id={id} className={styles.groupTitle}>{title}</h3>
           {description != null && <p className={styles.groupDescription}>{description}</p>}
         </div>
-        {action}
+        {live && action}
       </header>
-      <div className={styles.box}>{children}</div>
-      {footnote != null && <p className={styles.footnote}>{footnote}</p>}
+      <div className={styles.box}>
+        {live ? children : <Setting label="No conectado" description="Esta parte todavía no llega a la app: no hay nada que guardar aquí." isDisabled />}
+      </div>
+      {live && footnote != null && <p className={styles.footnote}>{footnote}</p>}
     </section>
   );
 }
 
 interface SettingProps {
+  /** Nombre del ajuste (`facts.live`): si no está conectado, la fila lo dice en lugar de su control. */
+  name?: string;
   label: ReactNode;
   description?: ReactNode;
   icon?: IconName;
@@ -166,9 +208,13 @@ interface SettingProps {
 }
 
 /** Una fila: qué es a la izquierda, el control a la derecha. */
-function Setting({ label, description, icon, lead, children, stacked, isDisabled }: SettingProps) {
+function Setting({ name, label, description, icon, lead, children: control, stacked: wide, isDisabled: disabled }: SettingProps) {
   const labelId = useId();
   const descriptionId = useId();
+  const live = useLive(name);
+  const children = live ? control : <span className={styles.meta}>No conectado</span>;
+  const stacked = live && wide;
+  const isDisabled = disabled || !live;
   const ids = { labelId, labelText: typeof label === 'string' ? label : undefined, descriptionId: description != null ? descriptionId : undefined };
   return (
     <div className={styles.setting} data-stacked={stacked ? '' : undefined} data-disabled={isDisabled ? '' : undefined}>
@@ -211,7 +257,16 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
   const labelOf = (id: string) => facts.providers.find((provider) => provider.id === id)?.label ?? id;
   return (
     <>
-      <Group title="Proveedores" description="Lo que el host encontró en este equipo y cuánto te queda.">
+      <Group
+        title="Proveedores"
+        description="Lo que el host encontró en este equipo y cuánto te queda."
+        action={
+          <Button size="sm" variant="ghost" icon="refresh" onPress={() => onAction?.({ type: 'provider.rescan', provider: 'all' })}>
+            Detectar otra vez
+          </Button>
+        }
+      >
+        {facts.providers.length === 0 && <Setting icon="bot" label="Sin lectura de proveedores" description={facts.providersNote ?? 'El host aún no ha dicho qué proveedores encontró.'} isDisabled />}
         {facts.providers.map((provider) => {
           const found = provider.detected.ok;
           return (
@@ -264,8 +319,10 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
       </Group>
 
       <Group
+        name="agents.engines"
         title="Motor por área"
         description="Qué modelo trabaja en cada cosa. Solo salen los de proveedores habilitados; Codex lleva chats y encargos."
+        footnote={facts.enginesNote}
       >
         {ENGINE_AREAS.map((area) => {
           const available = facts.engines.filter(
@@ -291,6 +348,7 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
 
       <Group title="Cuando se acaba la cuota">
         <Setting
+          name="agents.relay"
           label="Seguir con el siguiente"
           description={`Si un proveedor agota su ventana, la sesión sigue con el siguiente: ${agents.relayOrder.map(labelOf).join(' → ')}.`}
         >
@@ -301,12 +359,12 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
       </Group>
 
       <Group title="Terminal y harness">
-        <Setting label="Shell" description="La que abren las terminales nuevas.">
+        <Setting name="agents.shell" label="Shell" description="La que abren las terminales nuevas. Vacía: la del sistema.">
           {({ labelId, labelText }) => (
-            <TextField className={styles.field} aria-labelledby={labelId} aria-label={labelText} size="sm" mono value={agents.shell} onChange={(shell) => update({ shell })} />
+            <TextField className={styles.field} aria-labelledby={labelId} aria-label={labelText} size="sm" mono placeholder="Automática" value={agents.shell} onChange={(shell) => update({ shell })} />
           )}
         </Setting>
-        <Setting label="Tiempo límite de una tarea" description="Pasado este tiempo, el harness corta la ronda y la deja bloqueada.">
+        <Setting name="agents.harnessTimeout" label="Tiempo límite de una tarea" description="Pasado este tiempo, el harness corta la ronda y la deja bloqueada.">
           {({ labelId, labelText }) => (
             <Select
               className={styles.selectShort}
@@ -320,11 +378,12 @@ function AgentsSection({ draft, set, facts, onAction }: SectionProps) {
           )}
         </Setting>
         <Setting label="Conexión con Phantom" description="Tareas, skills y memoria del proyecto.">
-          <Status status="done">Conectada</Status>
+          {facts.harness && !facts.harness.connected ? <Status status="attention">{facts.harness.label}</Status> : <Status status="done">{facts.harness?.label ?? 'Conectada'}</Status>}
         </Setting>
       </Group>
 
       <Group
+        name="agents.skills"
         title="Skills"
         description="Lo aprendido que reciben los agentes. Vienen de Phantom y se cargan cuando el encargo las pide."
       >
@@ -344,6 +403,7 @@ function GitSection({ draft, set, facts, onAction, go }: SectionProps) {
   return (
     <>
       <Group
+        name="git.policy"
         title="Cómo llega a main"
         description="Una sola manera en todos los proyectos. La cola la lleva Titi; tú solo dices sí."
         footnote="Estas tres no se cambian: son lo que protege main."
@@ -363,16 +423,49 @@ function GitSection({ draft, set, facts, onAction, go }: SectionProps) {
         </Setting>
       </Group>
 
+      <Group title={git.integration ? `Integración de ${git.integration.project}` : 'Integración del proyecto'} description="Se guarda por proyecto, en el host.">
+        {git.integration ? (
+          <>
+            <Setting name="git.integration" label="Integrar sola al terminar" description="El orquestador prueba cada rama lista y la sube a la base.">
+              {({ labelId, labelText, descriptionId }) => (
+                <Switch
+                  aria-labelledby={labelId} aria-label={labelText}
+                  aria-describedby={descriptionId}
+                  isSelected={git.integration!.enabled}
+                  onChange={(enabled) => update({ integration: { ...git.integration!, enabled } })}
+                />
+              )}
+            </Setting>
+            <Setting name="git.integration" label="Pruebas antes de integrar" description="El comando que tiene que pasar. Vacío: el que detecte el host en el proyecto.">
+              {({ labelId, labelText }) => (
+                <TextField
+                  className={styles.field}
+                  aria-labelledby={labelId} aria-label={labelText}
+                  size="sm"
+                  mono
+                  placeholder={git.integration!.detected || 'Detectado del proyecto'}
+                  value={git.integration!.checks}
+                  onChange={(checks) => update({ integration: { ...git.integration!, checks } })}
+                />
+              )}
+            </Setting>
+          </>
+        ) : (
+          <Setting icon="folder" label="Sin proyecto" description="Abre un proyecto con el host conectado: estos ajustes son de cada proyecto." isDisabled />
+        )}
+      </Group>
+
       <Group title="Ramas y worktrees">
-        <Setting label="Rama base" description="Contra la que se revisa y a la que se integra.">
+        <Setting name="git.base" label="Rama base" description="Contra la que se revisa y a la que se integra.">
           {({ labelId, labelText }) => (
             <TextField className={styles.fieldShort} aria-labelledby={labelId} aria-label={labelText} size="sm" mono value={git.base} onChange={(base) => update({ base })} />
           )}
         </Setting>
-        <Setting label="Carpeta de worktrees" description="Cada sesión trabaja en el suyo.">
+        <Setting name="git.worktreeRoot" label="Carpeta de worktrees" description="Cada sesión trabaja en el suyo.">
           <PathValue path={git.worktreeRoot} onAction={onAction} />
         </Setting>
         <Setting
+          name="git.clean"
           label="Quitar las ramas integradas"
           description={cleanLevel === 'auto' ? 'Titi las quita sola y te lo cuenta en el resumen.' : 'Titi te propone quitarlas y espera tu sí.'}
         >
@@ -453,7 +546,20 @@ function AppearanceSection({ draft, set }: SectionProps) {
             />
           )}
         </Setting>
-        <Setting label="Tamaño del texto">
+        <Setting name="appearance.interfaceScale" label="Tamaño de la interfaz" description="Amplía o reduce la ventana entera: texto, controles y lienzo.">
+          {({ labelId, labelText }) => (
+            <Select
+              className={styles.selectShort}
+              aria-labelledby={labelId} aria-label={labelText}
+              size="sm"
+              placement="bottom end"
+              options={INTERFACE_SCALES.map((scale) => ({ id: String(scale), label: `${scale} %` }))}
+              selectedKey={String(look.interfaceScale)}
+              onSelectionChange={(key) => key != null && update({ interfaceScale: Number(key) })}
+            />
+          )}
+        </Setting>
+        <Setting name="appearance.textSize" label="Tamaño del texto">
           {({ labelId, labelText }) => (
             <SegmentedControl
               aria-labelledby={labelId} aria-label={labelText}
@@ -467,6 +573,7 @@ function AppearanceSection({ draft, set }: SectionProps) {
       </Group>
 
       <Group
+        name="appearance.projects"
         title="Color de cada proyecto"
         description="Es el ambiente: tiñe el lienzo y marca foco, selección y enlaces. Hace de acento; no hay otro."
       >
@@ -525,10 +632,10 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
       </Group>
 
       <Group title="Cuando interrumpe" description="Solo si la ventana no tiene foco; con ella delante basta la línea de Phantom.">
-        <Setting label="Sonido">
+        <Setting name="notices.sound" label="Sonido">
           {({ labelId, labelText }) => <Switch aria-labelledby={labelId} aria-label={labelText} isSelected={notices.sound} onChange={(sound) => update({ sound })} />}
         </Setting>
-        <Setting label="Aviso del sistema" description="La insignia cuenta solo lo que interrumpe.">
+        <Setting name="notices.systemNotice" label="Aviso del sistema" description="La insignia cuenta solo lo que interrumpe.">
           {({ labelId, labelText, descriptionId }) => (
             <Switch aria-labelledby={labelId} aria-label={labelText} aria-describedby={descriptionId} isSelected={notices.systemNotice} onChange={(systemNotice) => update({ systemNotice })} />
           )}
@@ -537,6 +644,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
 
       <Group title="Ritmo">
         <Setting
+          name="notices.settle"
           stacked
           label="Tiempo de asiento"
           description="Un estado tiene que durar esto antes de avisar. Un ir y volver más corto no existe para ti."
@@ -554,12 +662,12 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
             />
           )}
         </Setting>
-        <Setting label="Uno por sesión" description="El aviso nuevo sustituye al anterior de la misma sesión; no se apilan.">
+        <Setting name="notices.onePerSession" label="Uno por sesión" description="El aviso nuevo sustituye al anterior de la misma sesión; no se apilan.">
           {({ labelId, labelText, descriptionId }) => (
             <Switch aria-labelledby={labelId} aria-label={labelText} aria-describedby={descriptionId} isSelected={notices.onePerSession} onChange={(onePerSession) => update({ onePerSession })} />
           )}
         </Setting>
-        <Setting label="Subir lo que no avanza" description="Lo que la sesión debía resolver sola y sigue igual pasa a «Te esperan» como «Sin avances».">
+        <Setting name="notices.escalate" label="Subir lo que no avanza" description="Lo que la sesión debía resolver sola y sigue igual pasa a «Te esperan» como «Sin avances».">
           {({ labelId, labelText }) => (
             <Select
               className={styles.selectShort}
@@ -576,6 +684,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
 
       <Group title="No molestar">
         <Setting
+          name="notices.doNotDisturb"
           label="No molestar"
           description={dnd.on ? `Activo ${dnd.label}. Nada suena; lo que te necesita espera en «Te esperan».` : 'Nada suena ni interrumpe. Lo que te necesita espera en «Te esperan».'}
         >
@@ -606,7 +715,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
         </Setting>
       </Group>
 
-      <Group title="Sesiones en pausa" description="Una sesión silenciada no avisa de nada; su estado sigue a la vista. Se silencia desde su menú.">
+      <Group name="notices.muted" title="Sesiones en pausa" description="Una sesión que no se vigila no avisa de nada; su estado sigue a la vista. Se deja de vigilar desde su menú.">
         {notices.muted.length === 0 ? (
           <Setting icon="bell" label="Ninguna" description="Todas tus sesiones pueden avisarte." />
         ) : (
@@ -621,7 +730,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
       </Group>
 
       <Group title="Resumen e historial">
-        <Setting label="Resumen al volver" description="Si estuviste fuera al menos este tiempo, Titi te cuenta lo que pasó.">
+        <Setting name="notices.digest" label="Resumen al volver" description="Si estuviste fuera al menos este tiempo, Titi te cuenta lo que pasó.">
           {({ labelId, labelText }) => (
             <>
               <Select
@@ -639,7 +748,7 @@ function NoticesSection({ draft, set, onAction }: SectionProps) {
             </>
           )}
         </Setting>
-        <Setting label="Historial de avisos" description="Para «¿qué pasó mientras no estaba?».">
+        <Setting name="notices.history" label="Historial de avisos" description="Para «¿qué pasó mientras no estaba?».">
           {({ labelId, labelText }) => (
             <>
               <Select
@@ -734,6 +843,7 @@ function ShortcutsSection({ draft, set }: SectionProps) {
             return (
               <Setting
                 key={entry.id}
+                name="shortcuts.overrides"
                 icon={entry.icon ?? 'keyboard'}
                 label={entry.label}
                 description={changed && entry.registry ? <>Cambiado. En el registro: <ShortcutKeys shortcut={entry.registry} size="sm" /></> : undefined}
@@ -766,6 +876,7 @@ function ShortcutsSection({ draft, set }: SectionProps) {
       ))}
 
       <Group
+        name="shortcuts.autonomy"
         title="Lo que Titi hace sin preguntarte"
         description="Lo que pulsas tú siempre se ejecuta. El nivel rige solo lo que Titi hace por su cuenta."
         footnote={AUTONOMY_ORDER.map((level) => `${AUTONOMY_LABEL[level]}: ${AUTONOMY_HINT[level].toLowerCase()}`).join(' · ')}
@@ -801,6 +912,7 @@ function ShortcutsSection({ draft, set }: SectionProps) {
 }
 
 function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
+  const canSetup = useLive('voice.setup');
   const voice = draft.voice;
   const update = (patch: Partial<SettingsValues['voice']>) => set('voice', { ...voice, ...patch });
   const [word, setWord] = useState('');
@@ -817,17 +929,19 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
         <Setting
           icon="mic"
           label="Modelo de voz"
-          description={facts.voiceInstalled ? 'Instalado en este equipo.' : 'Hace falta instalarlo una vez.'}
+          description={facts.voiceDetail ?? (facts.voiceInstalled ? 'Instalado en este equipo.' : 'Hace falta instalarlo una vez.')}
         >
           {facts.voiceInstalled ? (
             <Status status="done">Instalado</Status>
+          ) : !canSetup ? (
+            <Status status="attention">Falta</Status>
           ) : (
             <Button size="sm" variant="secondary" icon="download" onPress={() => onAction?.({ type: 'voice.setup' })}>
               Instalar
             </Button>
           )}
         </Setting>
-        <Setting label="Idioma">
+        <Setting name="voice.language" label="Idioma">
           {({ labelId, labelText }) => (
             <Select
               className={styles.select}
@@ -840,7 +954,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
             />
           )}
         </Setting>
-        <Setting label="Motor" description="En este equipo no sale nada de tu micrófono.">
+        <Setting name="voice.engine" label="Motor" description="En este equipo no sale nada de tu micrófono.">
           {({ labelId, labelText, descriptionId }) => (
             <Select
               className={styles.select}
@@ -857,7 +971,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
       </Group>
 
       <Group title="Escucha">
-        <Setting stacked label="Pausa que cierra una frase" description="Más larga si piensas en voz alta.">
+        <Setting name="voice.pause" stacked label="Pausa que cierra una frase" description="Más larga si piensas en voz alta.">
           {({ labelText }) => (
             <Slider
               aria-label={labelText}
@@ -871,7 +985,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
             />
           )}
         </Setting>
-        <Setting stacked label="Sensibilidad" description="Más alta oye voces bajas; más baja ignora el ruido de fondo.">
+        <Setting name="voice.sensitivity" stacked label="Sensibilidad" description="Más alta oye voces bajas; más baja ignora el ruido de fondo.">
           {({ labelText }) => (
             <Slider
               aria-label={labelText}
@@ -888,7 +1002,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
       </Group>
 
       <Group title="Vocabulario" description="Palabras que Titi tiene que reconocer aunque no sean del idioma.">
-        <Setting stacked label="Palabras">
+        <Setting name="voice.vocabulary" stacked label="Palabras">
           {({ labelId, labelText }) => (
             <div className={styles.stack}>
               <div className={styles.chips} role="list" aria-labelledby={labelId} aria-label={labelText}>
@@ -915,7 +1029,7 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
         </Setting>
       </Group>
 
-      <Group title="Correcciones" description="Lo que oye mal y lo que querías decir. Se aplica antes de que el texto llegue al campo.">
+      <Group name="voice.corrections" title="Correcciones" description="Lo que oye mal y lo que querías decir. Se aplica antes de que el texto llegue al campo.">
         {voice.corrections.map((fix) => (
           <Setting key={fix.heard} label={<>«{fix.heard}» <span className={styles.arrow}>→</span> {fix.meant}</>}>
             <IconButton
@@ -948,12 +1062,12 @@ function VoiceSection({ draft, set, facts, onAction }: SectionProps) {
       </Group>
 
       <Group title="Audio">
-        <Setting label="Audio nativo" description="Captura directa del sistema, con menos retraso que la del navegador.">
+        <Setting name="voice.nativeAudio" label="Audio nativo" description="Captura directa del sistema, con menos retraso que la del navegador.">
           {({ labelId, labelText, descriptionId }) => (
             <Switch aria-labelledby={labelId} aria-label={labelText} aria-describedby={descriptionId} isSelected={voice.nativeAudio} onChange={(nativeAudio) => update({ nativeAudio })} />
           )}
         </Setting>
-        <Setting label="Carpeta de modelos">
+        <Setting name="voice.modelsPath" label="Carpeta de modelos">
           <PathValue path={voice.modelsPath} onAction={onAction} />
         </Setting>
       </Group>
@@ -1086,6 +1200,7 @@ function DataSection({ draft, set, onAction }: SectionProps) {
     <>
       <Group title="Respaldo">
         <Setting
+          name="data.export"
           icon="download"
           label="Exportar"
           description={data.lastExport ? `Ajustes, proyectos y lienzos en un archivo. El último, el ${data.lastExport}.` : 'Ajustes, proyectos y lienzos en un archivo.'}
@@ -1097,7 +1212,7 @@ function DataSection({ draft, set, onAction }: SectionProps) {
             Exportar…
           </Button>
         </Setting>
-        <Setting icon="database" label="Importar" description="Sustituye todo lo de este equipo por lo del archivo.">
+        <Setting name="data.import" icon="database" label="Importar" description="Sustituye todo lo de este equipo por lo del archivo.">
           <ConfirmDialog
             trigger={<Button size="sm" variant="secondary">Importar…</Button>}
             tone="danger"
@@ -1110,7 +1225,7 @@ function DataSection({ draft, set, onAction }: SectionProps) {
         </Setting>
       </Group>
       <Group title="Dónde vive">
-        <Setting label="Carpeta de datos">
+        <Setting name="data.folder" label="Carpeta de datos">
           <PathValue path={data.folder} onAction={onAction} />
         </Setting>
       </Group>
@@ -1119,13 +1234,14 @@ function DataSection({ draft, set, onAction }: SectionProps) {
 }
 
 function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
+  const showRaw = useLive('advanced.raw');
   const advanced = draft.advanced;
   const update = (patch: Partial<SettingsValues['advanced']>) => set('advanced', { ...advanced, ...patch });
   const raw = useMemo(() => JSON.stringify(draft, null, 2), [draft]);
   return (
     <>
       <Group title="Ventana">
-        <Setting label="Al cerrar la ventana" description="En segundo plano, las sesiones siguen y los avisos llegan.">
+        <Setting name="advanced.onClose" label="Al cerrar la ventana" description="En segundo plano, las sesiones siguen y los avisos llegan.">
           {({ labelId, labelText, descriptionId }) => (
             <Select
               className={styles.select}
@@ -1142,12 +1258,12 @@ function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
       </Group>
 
       <Group title="Recursos">
-        <Setting label="Aceleración por GPU" description="Apágala si el lienzo parpadea con tu controlador. Pide reiniciar.">
+        <Setting name="advanced.gpu" label="Aceleración por GPU" description="Apágala si el lienzo parpadea con tu controlador. Pide reiniciar.">
           {({ labelId, labelText, descriptionId }) => (
             <Switch aria-labelledby={labelId} aria-label={labelText} aria-describedby={descriptionId} isSelected={advanced.gpu} onChange={(gpu) => update({ gpu })} />
           )}
         </Setting>
-        <Setting label="Contexto de Docker" description="Donde se levantan los servicios del proyecto.">
+        <Setting name="advanced.docker" label="Contexto de Docker" description="Donde se levantan los servicios del proyecto.">
           {({ labelId, labelText }) => (
             <TextField
               className={styles.fieldShort}
@@ -1159,7 +1275,7 @@ function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
             />
           )}
         </Setting>
-        <Setting label="Vistas previas" description="Cómo se abre la vista de cada sesión en el navegador.">
+        <Setting name="advanced.routing" label="Vistas previas" description="Cómo se abre la vista de cada sesión en el navegador.">
           {({ labelId, labelText }) => (
             <SegmentedControl
               aria-labelledby={labelId} aria-label={labelText}
@@ -1176,18 +1292,30 @@ function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
         <Setting label="Phantom Workspace" description={`Electron ${facts.version.electron} · harness ${facts.version.harness}`}>
           <code className={styles.code}>{facts.version.app}</code>
         </Setting>
-        <Disclosure className={styles.device} title="Archivo de ajustes" meta="JSON" headingLevel={4}>
-          <div className={styles.deviceBody}>
-            <TextArea aria-label="Ajustes en JSON" mono isReadOnly rows={10} value={raw} />
-            <Button size="sm" variant="ghost" icon="external" onPress={() => onAction?.({ type: 'raw.open' })}>
-              Abrir el archivo
-            </Button>
-          </div>
-        </Disclosure>
+        {facts.diagnostics != null && (
+          <Disclosure className={styles.device} title="Diagnóstico" meta="JSON" headingLevel={4}>
+            <div className={styles.deviceBody}>
+              <TextArea aria-label="Diagnóstico de este equipo" mono isReadOnly rows={10} value={facts.diagnostics} />
+              <Button size="sm" variant="ghost" icon="copy" onPress={() => onAction?.({ type: 'copy', text: facts.diagnostics! })}>
+                Copiar
+              </Button>
+            </div>
+          </Disclosure>
+        )}
+        {showRaw && (
+          <Disclosure className={styles.device} title="Archivo de ajustes" meta="JSON" headingLevel={4}>
+            <div className={styles.deviceBody}>
+              <TextArea aria-label="Ajustes en JSON" mono isReadOnly rows={10} value={raw} />
+              <Button size="sm" variant="ghost" icon="external" onPress={() => onAction?.({ type: 'raw.open' })}>
+                Abrir el archivo
+              </Button>
+            </div>
+          </Disclosure>
+        )}
       </Group>
 
       <Group title="Salir">
-        <Setting label="Detener todo y salir" description="Corta las sesiones, las tareas y los servicios del proyecto, y cierra Phantom.">
+        <Setting name="advanced.quit" label="Detener todo y salir" description="Corta las sesiones, las tareas y los servicios del proyecto, y cierra Phantom.">
           <ConfirmDialog
             trigger={<Button size="sm" variant="danger">Detener todo…</Button>}
             tone="danger"
@@ -1237,6 +1365,8 @@ export function Settings({
   defaultSection = 'agents',
   onSectionChange,
   onClose,
+  message,
+  isBusy = false,
   className,
 }: SettingsProps) {
   const [saved, setSaved] = useState(values);
@@ -1263,6 +1393,11 @@ export function Settings({
   const second = found.filter((s) => !first.includes(s));
   const current = sectionOf(section);
   const Body = SECTION_BODY[section];
+  const isLive = useMemo(() => {
+    const names = facts.live ? new Set(facts.live) : null;
+    return (name: string) => names == null || names.has(name);
+  }, [facts.live]);
+  const about = facts.sections?.[section];
 
   /* La apariencia se ve al momento: la ventana se pinta con el borrador. */
   const theme = draft.appearance.theme === 'system' ? undefined : draft.appearance.theme;
@@ -1322,12 +1457,19 @@ export function Settings({
         </div>
 
         <div className={styles.body}>
-          <Body draft={draft} saved={saved} set={set} facts={facts} onAction={onAction} go={go} />
+          <Live.Provider value={isLive}>
+            {about && (
+              <Notice tone={about.state === 'off' ? 'warning' : 'info'} title={about.state === 'off' ? 'Esta sección no está conectada' : 'A tener en cuenta'}>
+                {about.message}
+              </Notice>
+            )}
+            {about?.state !== 'off' && <Body draft={draft} saved={saved} set={set} facts={facts} onAction={onAction} go={go} />}
+          </Live.Provider>
         </div>
 
         <div className={styles.footer} data-dirty={dirty.length > 0 ? '' : undefined}>
-          <p className={styles.draftState} role="status">
-            {dirty.length === 0 ? 'Todo guardado.' : `Cambios sin guardar en ${list(dirty.map((id) => sectionOf(id).label))}.`}
+          <p className={styles.draftState} role="status" data-tone={dirty.length === 0 ? message?.tone : undefined}>
+            {isBusy ? 'Guardando…' : dirty.length === 0 ? (message?.text ?? 'Todo guardado.') : `Cambios sin guardar en ${list(dirty.map((id) => sectionOf(id).label))}.`}
           </p>
           <Button variant="ghost" size="sm" isDisabled={dirty.length === 0} onPress={() => setDraft(saved)}>
             Descartar
@@ -1335,7 +1477,7 @@ export function Settings({
           <Button
             variant="primary"
             size="sm"
-            isDisabled={dirty.length === 0}
+            isDisabled={dirty.length === 0 || isBusy}
             onPress={() => {
               setSaved(draft);
               onSave?.(draft);

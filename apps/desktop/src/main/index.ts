@@ -24,6 +24,7 @@ import { VoiceBridge } from './voice';
 import { startShell } from './shell';
 import { EnvBridge } from './env';
 import { RepoBridge } from './repo';
+import { registerSettings } from './settings-ipc';
 
 if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
@@ -67,7 +68,11 @@ const ownSender = (event: IpcMainInvokeEvent) => {
   return Boolean(win && windows.has(win) && event.senderFrame === event.sender.mainFrame);
 };
 // Shell de escritorio (instancia única, menú, bandeja, notificaciones, permisos): la lógica vive en ./shell.
-const desktop = startShell({ windows, createWindow: () => createWindow(), openFolder: path => workspace.open(path), isOwnSender: ownSender });
+const desktop = startShell({
+  windows, createWindow: () => createWindow(), openFolder: path => workspace.open(path), isOwnSender: ownSender,
+  // Avisos de Ajustes (perfil): sin «aviso del sistema» o con «no molestar» vigente no hay notificación.
+  preferences: () => { const notices = settings.preferences.notices(); return { doNotDisturb: notices.doNotDisturb || !notices.systemNotice, sound: notices.sound }; },
+});
 ipcMain.handle('harness:snapshot', (event) =>
   ownSender(event) ? harnessState.snapshot() : null,
 );
@@ -146,7 +151,7 @@ registerSessionReview((channel, run) => ipcMain.handle(channel, (event, ...args:
 
 /* ---------- Voz ---------- */
 // El dictado se transcribe con un motor local lanzado desde aquí como proceso aparte; el audio no sale del equipo.
-const voice = new VoiceBridge();
+const voice = new VoiceBridge({ settings: () => settings.preferences.voice() });
 ipcMain.handle('voice:status', event => { requireSender(event); return voice.status(); });
 ipcMain.handle('voice:transcribe', (event, pcm: unknown, final: unknown) => {
   requireSender(event);
@@ -202,6 +207,17 @@ ipcMain.handle('workspace:open-project', async (event, id: unknown) => {
   await workspace.open(path);
 });
 
+/* ---------- Ajustes: host (agentes, integración, datos) y perfil de Electron (escala, atajos, avisos, voz) ---------- */
+// La lógica vive en `settings.ts`, `preferences.ts` y `settings-ipc.ts`; va por el enlace del coordinador.
+const settings = registerSettings({
+  requireSender, windows,
+  request: (method, payload) => { if (!coordinatorLink) throw new Error('El host aún no está conectado'); return coordinatorLink.request(method, payload); },
+  project: () => workspace?.snapshot().project ?? null,
+  voice: () => voice.status(),
+  harness: () => harnessState.snapshot().status,
+  reload: async () => { const path = workspace.snapshot().project?.path; if (path) await workspace.open(path); },
+});
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -236,6 +252,7 @@ function createWindow(): void {
 
   windows.add(win);
   desktop.attach(win);
+  settings.attach(win);
   win.on('closed', () => windows.delete(win));
   win.once('ready-to-show', () => win.show());
 

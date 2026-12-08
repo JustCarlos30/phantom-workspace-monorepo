@@ -90,8 +90,10 @@ export function cleanTranscript(output: string): string {
 }
 
 /** Argumentos de un pase. Un avance acota el contexto de audio a lo grabado (más rápido); el cierre lo usa entero. */
-export function whisperArgs(files: VoiceEngineFiles, wav: string, options: { final: boolean; seconds: number; language: string; threads: number }): string[] {
+export function whisperArgs(files: VoiceEngineFiles, wav: string, options: { final: boolean; seconds: number; language: string; threads: number; vocabulary?: readonly string[] }): string[] {
   const args = ['-m', files.model, '-l', options.language, '-t', String(options.threads), '-nt', '-np', '-sns', '-f', wav];
+  /* El vocabulario de Ajustes va como contexto inicial: whisper tiende a escribir esas palabras tal cual. */
+  if (options.vocabulary?.length) args.push('--prompt', options.vocabulary.join(', '));
   /* 1500 de contexto son 30 s: a un avance le basta lo grabado y un margen. */
   if (!options.final) args.push('-ac', String(Math.min(1500, Math.max(384, Math.ceil(options.seconds * 50) + 128))));
   return args;
@@ -114,6 +116,8 @@ export interface VoiceOptions {
   run?: VoiceRunner;
   /** Dónde se escribe el WAV de cada pase (un directorio privado dentro). */
   tmp?: string;
+  /** Idioma (dos letras) y vocabulario elegidos en Ajustes. Idioma nulo: `PHANTOM_VOICE_LANG` o español. */
+  settings?: () => { language: string | null; vocabulary: readonly string[] };
 }
 
 /**
@@ -124,6 +128,7 @@ export class VoiceBridge {
   private readonly env: NodeJS.ProcessEnv;
   private readonly run: VoiceRunner;
   private readonly tmp: string;
+  private readonly settings: VoiceOptions['settings'];
   private dir: Promise<string> | undefined;
   private current: { abort: AbortController; done: Promise<unknown> } | undefined;
   private serial = 0;
@@ -133,6 +138,7 @@ export class VoiceBridge {
     this.env = options.env ?? process.env;
     this.run = options.run ?? runWhisper;
     this.tmp = options.tmp ?? tmpdir();
+    this.settings = options.settings;
   }
 
   async status(): Promise<VoiceStatus> {
@@ -158,8 +164,9 @@ export class VoiceBridge {
       try {
         abort.signal.throwIfAborted();
         const threads = Math.max(2, Math.min(8, Math.floor(availableParallelism() / 2)));
-        const language = /^[a-z]{2}$/.test(this.env['PHANTOM_VOICE_LANG'] ?? '') ? this.env['PHANTOM_VOICE_LANG']! : 'es';
-        return cleanTranscript(await this.run(found.bin, whisperArgs(found, wav, { final, seconds: pcm.byteLength / 2 / VOICE_RATE, language, threads }), abort.signal));
+        const chosen = this.settings?.();
+        const language = chosen?.language ?? (/^[a-z]{2}$/.test(this.env['PHANTOM_VOICE_LANG'] ?? '') ? this.env['PHANTOM_VOICE_LANG']! : 'es');
+        return cleanTranscript(await this.run(found.bin, whisperArgs(found, wav, { final, seconds: pcm.byteLength / 2 / VOICE_RATE, language, threads, vocabulary: chosen?.vocabulary }), abort.signal));
       } finally {
         await rm(wav, { force: true });
       }

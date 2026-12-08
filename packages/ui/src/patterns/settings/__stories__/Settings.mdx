@@ -68,6 +68,10 @@ Una story por sección, `Draft` (cambios en tres secciones), `GitWithVerify`, `E
 
 <Stories />
 
+### Lo que no está conectado
+
+La ventana no finge que guarda. `facts.live` lista por nombre los ajustes conectados (`agents.shell`, `voice.language`…): una fila o un grupo con nombre que no esté en la lista dice «No conectado» en lugar de su control. `facts.sections` cubre una sección entera: `off` sustituye su contenido por el motivo y `note` lo pone encima. Sin `facts.live` (la demo) todo se ofrece. `message` e `isBusy` llevan al pie lo que pasó al guardar; un fallo no se queda en «Todo guardado». Story: `PartlyConnected`.
+
 ## Accesibilidad
 
 - **Ventana:** `Modal` de React Aria con velo; Esc y pulsar fuera la cierran. Su raíz lleva `data-keys="settings"`: `CommandProvider` no escucha atajos dentro, así se puede grabar G, N sin disparar nada.

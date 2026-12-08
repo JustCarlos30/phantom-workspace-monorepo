@@ -72,6 +72,31 @@ export const Empty: Story = {
   },
 };
 
+/**
+ * Conectada a medias, como en la app: `facts.live` nombra lo que guarda de verdad y el resto dice «No conectado»;
+ * una sección entera fuera (`sections.phone`) explica por qué, y el pie cuenta lo que pasó al guardar.
+ */
+export const PartlyConnected: Story = {
+  args: {
+    defaultSection: 'agents',
+    message: { tone: 'danger', text: 'No se guardó todo. Proveedores y motores: Codex no está habilitado.' },
+    facts: {
+      ...facts,
+      live: ['agents.engines', 'agents.relay', 'agents.shell', 'git.integration', 'appearance.interfaceScale', 'notices.sound', 'notices.systemNotice', 'notices.doNotDisturb', 'shortcuts.overrides', 'voice.language', 'voice.vocabulary', 'data.export', 'data.import', 'data.folder', 'advanced.quit'],
+      sections: {
+        phone: { state: 'off', message: 'El emparejamiento del teléfono sigue en la app anterior; esta mesa aún no lo conecta.' },
+        connections: { state: 'off', message: 'Las conexiones siguen en la app anterior; esta mesa aún no las conecta.' },
+        notices: { state: 'note', message: 'La preferencia se guarda en este equipo; los avisos del sistema los emite otra parte de la app.' },
+      },
+      harness: { connected: false, label: 'Servicio del harness apagado' },
+      enginesNote: 'Sin catálogo de modelos: Codex: no respondió en 20 s',
+      voiceInstalled: false,
+      voiceDetail: 'Falta el modelo de voz. Descarga un modelo ggml de whisper.cpp en ~/.cache/whisper.',
+      diagnostics: JSON.stringify({ app: appVersion, host: { platform: 'linux', pid: 4821 } }, null, 2),
+    },
+  },
+};
+
 /** La ventana sobre la mesa: se abre con «Ajustes» (G, A) y se cierra con Esc, la X o pulsando fuera. */
 export const Window: Story = {
   parameters: { layout: 'fullscreen' },

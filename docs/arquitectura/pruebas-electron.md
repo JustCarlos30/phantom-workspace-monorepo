@@ -35,6 +35,7 @@ flowchart LR
 | Revisión | `e2e/review.spec.mjs`, `e2e/provider-review.mjs` | Sesión con worktree propio (creada por RPC como la app anterior) edita archivos; revisar, descartar un trozo, pedir cambios, `review.open` del coordinador e integrar con el comando de pruebas. Todo sobre el repositorio temporal. |
 | Shell de escritorio | `e2e/shell.spec.mjs` | Versión, menú nativo, permisos de Chromium, segunda invocación con carpeta, cerrar oculta y «Salir» sale, y aviso → notificación → clic → proyecto. Con `PHANTOM_E2E_APP` corre contra el ejecutable empaquetado. La bandeja y las notificaciones se anotan, no se muestran; el aviso se inyecta (`docs/arquitectura/escritorio.md`). |
 | Hojas | `e2e/sheets.spec.mjs`, `e2e/fake-docker.mjs` | Entorno contra el host real con un `docker` de mentira en el PATH del fixture (sin demonio ni contenedores): lectura, registro, iniciar/detener, confirmación para otro proyecto, Docker caído y abrir en el lienzo. Historial contra el repositorio Git temporal: grafo, rama de sesión, detalle, diff y filtro. Fija el viewport a 1280×800: las hojas son de dos columnas. |
+| Ajustes | `e2e/settings.spec.mjs` | Cada sección conectada guarda en el host o en el perfil; exportación con el diálogo del SO sustituido; reinicio de la app con lo guardado; importación y «detener todo» contra el host aislado. |
 | Pruebas rápidas | `test/*.test.mjs` | RPC, promesas, orden de fotos, parámetros, parser y acceso a evidencia sin abrir Electron. |
 
 ## Flujos

@@ -152,7 +152,55 @@ void shortcutsAreUnique;
 
 export const commandIds = Object.keys(COMMANDS) as CommandId[];
 
-export const commandOf = (id: CommandId): Command => ({ id, ...(COMMANDS[id] as CommandSpec) });
+/* Atajos reasignados por quien usa la app (Ajustes → Atajos). Los fija `CommandProvider`; sin él, los del registro. */
+let shortcutOverrides: Partial<Record<CommandId, string>> = {};
+
+/** Sustituye los atajos reasignados. Lo llama `CommandProvider` con su prop `shortcuts`. */
+export function setShortcutOverrides(overrides: Partial<Record<CommandId, string>>) {
+  shortcutOverrides = overrides;
+}
+
+/** El atajo vigente de un comando: el reasignado o, si no hay, el del registro. */
+export const shortcutOf = (id: CommandId): string | undefined => shortcutOverrides[id] ?? (COMMANDS[id] as CommandSpec).shortcut;
+
+/**
+ * Atajos reasignados que valen: comando conocido, combinación con tecla y sin chocar con otro atajo vigente
+ * (el mismo, o uno que es el primer paso del otro). Los que no valen se devuelven aparte, con su motivo.
+ */
+export function validShortcutOverrides(input: Readonly<Record<string, string>>): { overrides: Partial<Record<CommandId, string>>; rejected: { id: string; shortcut: string; reason: string }[] } {
+  const overrides: Partial<Record<CommandId, string>> = {};
+  const rejected: { id: string; shortcut: string; reason: string }[] = [];
+  const norm = (value: string) => parseShortcut(value).map((chord) => JSON.stringify(chord));
+  const clash = (a: string[], b: string[]) => a[0] === b[0] && (a.length === 1 || b.length === 1 || a[1] === b[1]);
+  for (const [id, shortcut] of Object.entries(input)) {
+    if (!(id in COMMANDS)) { rejected.push({ id, shortcut, reason: 'El comando ya no existe' }); continue; }
+    const steps = parseShortcut(shortcut);
+    if (steps.length > 2 || steps.some((step) => !step.key)) { rejected.push({ id, shortcut, reason: 'La combinación no tiene tecla' }); continue; }
+    overrides[id as CommandId] = shortcut;
+  }
+  /* Choques: contra los atajos vigentes de los demás comandos, ya con lo reasignado. Dos reasignados que chocan
+     entre sí caen los dos (quedarse con uno sería arbitrario), y se repite: al caer, un comando vuelve a su
+     atajo del registro, que puede chocar con otro reasignado. */
+  for (;;) {
+    const clashing = (Object.keys(overrides) as CommandId[]).flatMap((id) => {
+      const mine = norm(overrides[id]!);
+      const other = commandIds.find((candidate) => {
+        if (candidate === id) return false;
+        const theirs = overrides[candidate] ?? (COMMANDS[candidate] as CommandSpec).shortcut;
+        return theirs != null && clash(mine, norm(theirs));
+      });
+      return other ? [{ id, other }] : [];
+    });
+    if (clashing.length === 0) break;
+    for (const { id, other } of clashing) {
+      rejected.push({ id, shortcut: overrides[id]!, reason: `Choca con «${(COMMANDS[other] as CommandSpec).label}»` });
+      delete overrides[id];
+    }
+  }
+  return { overrides, rejected };
+}
+
+export const commandOf = (id: CommandId): Command => ({ id, ...(COMMANDS[id] as CommandSpec), shortcut: shortcutOf(id) });
 
 /** El nivel de un comando: lo que Titi hace sin ti. */
 export const autonomyOf = (id: CommandId): CommandAutonomy => (COMMANDS[id] as CommandSpec).autonomy ?? 'auto';
