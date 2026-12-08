@@ -17,7 +17,7 @@ flowchart LR
   C -- "repo.changes / repo.diff" --> Host[host actual]
   C -- "repo.file.read + repo.file.write" --> Host
   C -- "branch.commit / branch.integrate" --> Host
-  C -- "merge.status / merge.submit / merge.configure" --> Host
+  C -- "merge.status / merge.submit" --> Host
   C -- "chat.send" --> Host
   Host -- "git" --> Tree[worktree de la sesión<br/>o carpeta del proyecto]
   R -- "deliverReview / dropReview,<br/>sesiones con changes, integration, chores" --> Mesa
@@ -76,7 +76,7 @@ stateDiagram-v2
 - **La relectura es por turno.** Un cambio hecho fuera de la conversación (tú, otra herramienta) no refresca la hoja hasta el siguiente turno o hasta la orden `review.open`.
 - **Lo visto** se guarda en `localStorage` como ruta → huella del diff; si el archivo cambia, deja de estar visto.
 - **Tope de lectura:** 80 archivos y 2 MiB de diff por revisión; lo omitido queda anotado en el documento (`notes`), que la hoja aún no pinta.
-- **Ajustes de Git:** `review:git-settings` y `review:configure-git` (`merge.status` / `merge.configure`) están en el preload y ninguna pantalla los usa todavía.
+- **Ajustes de Git:** la revisión no configura la integración. `merge.configure` tiene un solo camino, Ajustes → Git (`settings:save` con `integration`, ver [ajustes.md](ajustes.md)); el controlador solo lee `merge.status` al integrar para saber si la cola está activa. Los canales `review:git-settings` y `review:configure-git` se retiraron.
 - El resultado de «en cola sin nadie que integre» solo se ve como estado «En cola»: no hay un aviso informativo que lo explique.
 
 ## Cómo verificarlo

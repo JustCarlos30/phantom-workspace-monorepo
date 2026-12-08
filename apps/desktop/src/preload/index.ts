@@ -7,7 +7,7 @@ import type { DesktopPreferences, ExportResult, ImportResult, NoticePreferences,
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
-import type { DiscardTarget, GitSettings, GitSettingsChange, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
+import type { DiscardTarget, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
 import type { Box, LayoutChange, SessionPlace, SpaceDocument } from '../shared/layout';
 import type { EnvActionName, EnvDocument } from '../shared/environment';
 import type { HistoryCommitDetail, HistoryDiff, HistoryGraph } from '../shared/history';
@@ -104,9 +104,6 @@ const phantom = {
     integrate: (sessionId: string) => ipcRenderer.invoke('review:integrate', sessionId) as Promise<IntegrateResult>,
     requestChanges: (sessionId: string, message: string) => ipcRenderer.invoke('review:request-changes', sessionId, message) as Promise<void>,
     resolve: (sessionId: string) => ipcRenderer.invoke('review:resolve', sessionId) as Promise<void>,
-    /** Ajustes de Git del proyecto en el host: cola de incorporaciones, integrar sola y comando de pruebas. */
-    gitSettings: () => ipcRenderer.invoke('review:git-settings') as Promise<GitSettings>,
-    configureGit: (change: GitSettingsChange) => ipcRenderer.invoke('review:configure-git', change) as Promise<GitSettings>,
   },
   /** Entorno: servicios Docker Compose de los proyectos del host. Leer no cambia nada; `action` sí. */
   env: {

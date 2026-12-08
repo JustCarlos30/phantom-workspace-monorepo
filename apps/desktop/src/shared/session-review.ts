@@ -52,23 +52,6 @@ export interface IntegrateResult {
   document: SessionReviewDocument | null;
 }
 
-/** Ajustes de Git del proyecto en el host (`merge.status` / `merge.configure`). */
-export interface GitSettings {
-  /** La cola de incorporaciones (instala un guard en el `.git` del proyecto al activarla). */
-  enabled: boolean;
-  /** «Integrar sola al terminar»: la cola se vacía sin orquestador. Solo tiene efecto con `enabled`. */
-  auto: boolean;
-  /** Comando de pruebas tras el merge. `configured: false`: detectado (`npm test`) o ninguno. */
-  checks: { command: string; configured: boolean };
-  base: string | null;
-}
-export interface GitSettingsChange {
-  enabled?: boolean;
-  auto?: boolean;
-  /** Un comando, `''` para ninguno o `null` para detectarlo. */
-  checks?: string | null;
-}
-
 export interface DiscardTarget { fileId: string; hunkId?: string }
 
 /* ---------- Diff de un archivo ---------- */

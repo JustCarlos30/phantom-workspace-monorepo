@@ -189,19 +189,18 @@ test('con la cola de incorporaciones activa, integrar la solicita desde la termi
   await assert.rejects(host({ status: { available: false, enabled: false, reason: 'HEAD separado' } }).controller.integrate('s'), /HEAD separado/);
 });
 
-test('pedir cambios y pedir que resuelva van a la conversación; los ajustes de Git pasan validados', async () => {
+test('pedir cambios y pedir que resuelva van a la conversación; los ajustes de Git no pasan por la revisión', async () => {
   const { controller, calls } = host({ overview: { available: true, branches: [{ name: 'phantom/terminal-s', conflicts: ['sum.mjs'], request: null }] } });
   await controller.requestChanges('s', 'Cambia esto'); await controller.askToResolve('s');
   const sent = calls.filter(call => call.method === 'chat.send').map(call => call.payload);
   assert.deepEqual(sent[0], { workspaceId: 'w', nodeId: 's', text: 'Cambia esto' });
   assert.match(sent[1].text, /phantom\/terminal-s choca con main en sum\.mjs/);
-  assert.deepEqual(await controller.gitSettings(), { enabled: false, auto: false, checks: { command: 'npm test', configured: false }, base: 'main' });
   const handlers = new Map(), seen = [];
   registerSessionReview((channel, run) => handlers.set(channel, run), () => ({ project: () => project, node: () => undefined, session: () => undefined, request: async (method, payload) => { seen.push({ method, payload }); return { available: true, enabled: false, checks: { command: 'node check.mjs', configured: true } }; } }));
-  assert.deepEqual([...handlers.keys()].sort(), ['review:commit', 'review:configure-git', 'review:discard', 'review:git-settings', 'review:integrate', 'review:read', 'review:request-changes', 'review:resolve']);
-  assert.equal((await handlers.get('review:configure-git')({ checks: 'node check.mjs' })).checks.command, 'node check.mjs');
-  assert.deepEqual(seen[0], { method: 'merge.configure', payload: { workspaceId: 'w', checks: 'node check.mjs' } });
-  for (const bad of [{}, { checks: 'a\nb' }, { enabled: 'sí' }, { otro: true }]) assert.throws(() => handlers.get('review:configure-git')(bad));
+  assert.deepEqual([...handlers.keys()].sort(), ['review:commit', 'review:discard', 'review:integrate', 'review:read', 'review:request-changes', 'review:resolve'],
+    'un solo camino para merge.configure: Ajustes (settings:save); la revisión no lo expone');
+  assert.equal(typeof controller.configureGit, 'undefined');
+  assert.deepEqual(seen, []);
   assert.throws(() => handlers.get('review:read')('../x'), /Identificador inválido/);
   assert.throws(() => handlers.get('review:discard')('s', { fileId: 'f', path: '/etc/passwd' }));
   assert.throws(() => handlers.get('review:request-changes')('s', ''), /Mensaje inválido/);

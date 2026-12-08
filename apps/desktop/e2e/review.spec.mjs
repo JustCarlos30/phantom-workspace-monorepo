@@ -45,9 +45,11 @@ test('una sesión edita → revisar → descartar un trozo → pedir cambios →
     expect(branch).toBe(`phantom/terminal-${node.id}`);
     expect(node.data.cwd).toBe(tree);
 
-    // El comando de pruebas del proyecto se fija por el puente de ajustes de Git (merge.configure), sin activar la cola.
-    const settings = await page.evaluate(command => window.phantom.review.configureGit({ checks: command }), `"${process.execPath}" check.mjs`);
-    expect(settings).toMatchObject({ enabled: false, auto: false, checks: { configured: true }, base: 'main' });
+    // El comando de pruebas del proyecto se fija por Ajustes (settings:save → merge.configure), sin activar la cola.
+    const command = `"${process.execPath}" check.mjs`;
+    const saved = await page.evaluate(checks => window.phantom.settings.save({ integration: { checks } }), command);
+    expect(saved.errors).toEqual([]);
+    expect(saved.snapshot.integration).toMatchObject({ ok: true, value: { enabled: false, checks: command } });
 
     await rail.getByRole('option', { name: /^Sesión de revisión,/ }).click();
     const message = page.getByRole('textbox', { name: 'Mensaje para Sesión de revisión', exact: true });

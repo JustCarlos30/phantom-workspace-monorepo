@@ -8,7 +8,7 @@ import type { Review } from '@ds/patterns/review';
 import type { ProjectDocument, SessionDocument } from '../shared/workspace';
 import {
   fileId, parseFileDiff, resolveMessage, revertHunks, signature, toReviewFile, touchedPaths,
-  type ChangeEntry, type DiscardTarget, type GitSettings, type GitSettingsChange, type IntegrateResult, type ParsedHunk, type ReviewScope,
+  type ChangeEntry, type DiscardTarget, type IntegrateResult, type ParsedHunk, type ReviewScope,
   type SessionChangeSummary, type SessionIntegration, type SessionReviewDocument,
 } from '../shared/session-review';
 
@@ -47,8 +47,6 @@ const integrateSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('checks-failed'), base: z.string(), checks: z.object({ command: z.string(), code: z.number().nullable().optional(), timedOut: z.boolean().optional(), output: z.string().optional() }).passthrough() }).passthrough(),
 ]);
 export const discardTargetSchema = z.object({ fileId: text.max(200), hunkId: text.max(200).optional() }).strict();
-export const gitSettingsChangeSchema = z.object({ enabled: z.boolean().optional(), auto: z.boolean().optional(), checks: z.string().max(1000).regex(/^[^\0\n\r]*$/).nullable().optional() }).strict()
-  .refine(value => value.enabled !== undefined || value.auto !== undefined || value.checks !== undefined, 'Nada que configurar');
 
 interface Place { project: ProjectDocument; session: SessionDocument; title: string; scope: ReviewScope; tree: string; branch: string | null; terminalSession: string | null }
 interface Served { tree: string; files: Map<string, { path: string; kind: string; hunks: ParsedHunk[]; complete: boolean }> }
@@ -231,20 +229,6 @@ export class SessionReviewController {
     const conflicts = document.review?.files.filter(file => file.conflict).map(file => file.path) ?? [];
     await this.link.request('chat.send', { workspaceId: place.project.id, nodeId: sessionId, text: resolveMessage(place.branch, document.base, conflicts, document.queue) });
   }
-
-  async gitSettings(): Promise<GitSettings> {
-    return toGitSettings(await this.link.request('merge.status', { workspaceId: this.link.project().id }));
-  }
-  /** `merge.configure`. Activar la cola instala un guard en el `.git` del proyecto: es una decisión del operador. */
-  configureGit(change: GitSettingsChange): Promise<GitSettings> {
-    return this.serial(async () => toGitSettings(await this.link.request('merge.configure', { workspaceId: this.link.project().id, ...change })));
-  }
-}
-
-function toGitSettings(value: unknown): GitSettings {
-  const status = statusSchema.parse(value);
-  if (!status.available) throw new Error(status.reason || 'El host no puede leer el repositorio del proyecto');
-  return { enabled: status.enabled, auto: status.auto ?? false, checks: status.checks ?? { command: '', configured: false }, base: status.base?.branch ?? null };
 }
 
 /**
@@ -264,6 +248,4 @@ export function registerSessionReview(handle: (channel: string, run: (...args: u
   handle('review:integrate', sessionId => now().integrate(id(sessionId)));
   handle('review:request-changes', (sessionId, text) => now().requestChanges(id(sessionId), message(text)));
   handle('review:resolve', sessionId => now().askToResolve(id(sessionId)));
-  handle('review:git-settings', () => now().gitSettings());
-  handle('review:configure-git', change => now().configureGit(gitSettingsChangeSchema.parse(change)));
 }
