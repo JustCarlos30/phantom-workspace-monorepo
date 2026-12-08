@@ -216,6 +216,8 @@ en esa zona IANA, o `null` si no hay hora o la zona no es válida (nunca se inve
 
 Estados honestos: al bloquearse, la tarea y su run guardan `cause` (la misma clasificación de
 `board`; `blockAdmission` sin causa reconocida usa `contract`) y se elimina al dejar `blocked`.
+El bloqueo que deja `phantom recover` también los guarda: `cause: "interrupted"` y un `next` que
+propone `verify` (intento reconciliado) o `cancel` (intento abandonado), no repetir `recover`.
 `phantom create CONTRATO.json --supersedes ID` registra que la tarea nueva sustituye a una
 `blocked` o `cancelled` del mismo proyecto; solo cuando la nueva llega a `completed`, la anterior
 pasa a `superseded` (terminal, evento `task.superseded`) y `board` las cuenta como un objetivo.

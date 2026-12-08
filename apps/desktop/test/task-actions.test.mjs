@@ -34,10 +34,11 @@ test('la ficha ofrece la acción que pide el `next` de cada estado, con su motiv
     const offer = offerTaskActions(document('t', { status: 'blocked', cause }));
     assert.deepEqual(offer.choices.filter(choice => choice.primary), []); assert.match(offer.note, /revise/);
   }
-  // Tras `phantom recover` el harness deja la causa en `unknown`: manda el intento reconciliado, no la causa.
-  const reconciled = { status: 'blocked', cause: 'unknown', contract: { ...document('t').contract, checks: [check] }, run: { id: 'run_1', status: 'interrupted', evidence: [], recovery: { state: 'reconciled' } } };
+  // Tras `phantom recover` la causa es `interrupted` (con un harness anterior a 0.11.0, `unknown`): manda el intento reconciliado, no la causa.
+  const reconciled = { status: 'blocked', cause: 'interrupted', contract: { ...document('t').contract, checks: [check] }, run: { id: 'run_1', status: 'interrupted', evidence: [], recovery: { state: 'reconciled' } } };
   assert.deepEqual(primary(reconciled), ['verify']);
   assert.deepEqual(actions(reconciled), ['verify', 'run', 'cancel']);
+  assert.deepEqual(primary({ ...reconciled, cause: 'unknown' }), ['verify'], 'harness anterior: misma oferta');
   assert.deepEqual(primary({ ...reconciled, cause: 'work', run: { id: 'run_2', status: 'failed', evidence: [], recoveryOf: 'run_1' } }), ['run'], 'ya verificada: lo siguiente es un intento nuevo');
   assert.deepEqual(primary({ ...reconciled, contract: document('t').contract }), ['run'], 'sin checks, verify no comprueba nada');
   assert.deepEqual(primary({ status: 'blocked', cause: 'interrupted' }), ['run']);

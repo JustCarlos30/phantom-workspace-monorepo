@@ -37,7 +37,8 @@ export function classifyBlock(reason) {
   if (/EISDIR|El verificador no terminó de forma controlada|process_guard/.test(text)) return 'harness';
   if (/PHANTOM_GATE_REFUSED|Check inicial no ejecutable|regresión previa|unauthorized_request|admisi[oó]n|no acreditan pruebas suficientes|comprobaciones iniciales modificaron|checks modificaron el artefacto|git_dirty/i.test(text)) return 'contract';
   if (/Verificación fallida|No hay un cambio atribuible|verificación conjunta falló/i.test(text)) return 'work';
-  if (/recovery|recuperaci[oó]n|controlador (perdido|muerto)|controlador.*perdid/i.test(text)) return 'interrupted';
+  // Incluye los motivos que deja `phantom recover` (store.finishRecovery / abandonRecovery).
+  if (/recovery|recuperaci[oó]n|controlador (perdido|muerto|interrumpido)|controlador.*perdid|workspace desaparecido/i.test(text)) return 'interrupted';
   return 'unknown';
 }
 

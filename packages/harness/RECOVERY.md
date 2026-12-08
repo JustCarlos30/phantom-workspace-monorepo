@@ -26,6 +26,8 @@ Conserva el `--data` del intento original.
   y acciones cuya intención no tuvo confirmación. No vuelve a ejecutar acciones
   del agente ni checks. El intento queda `interrupted`, la tarea `blocked`, y
   se libera su lease solo con procesos reconciliados y observación estable.
+  Tarea e intento guardan `cause: "interrupted"` y un `next` que propone
+  `verify` o un `run` nuevo (tras `--abandon`, `cancel`).
 - **`verify`:** crea un intento nuevo, sin modelo, y vuelve a ejecutar los checks
   declarados sobre el artefacto recuperado. Comprueba alcance, índice/HEAD,
   políticas, skills y estabilidad. Puede cerrar como `completed` sin gastar otro

@@ -16,6 +16,9 @@ export function nextStep(cause, task, reason = '') {
     case 'harness':
       return `Fallo interno del harness: inspecciona con \`phantom show ${id}\` y reintenta con \`phantom run ${id}\`.`;
     case 'interrupted':
+      // Motivos que deja `phantom recover`: el intento ya está reconciliado (o abandonado) y repetir recover no hace nada.
+      if (/controlador interrumpido/i.test(why)) return `Intento recuperado: comprueba el artefacto que dejó con \`phantom verify ${id}\`, o inicia un intento nuevo con \`phantom run ${id}\`.`;
+      if (/workspace desaparecido/i.test(why)) return `Intento abandonado sin evidencia (su workspace ya no existe): no hay artefacto que verificar; cierra la tarea con \`phantom cancel ${id}\`.`;
       return `Ejecución interrumpida: reconcilia con \`phantom recover ${id}\` y comprueba el artefacto con \`phantom verify ${id}\`.`;
     default:
       return `Causa desconocida${why ? ` (${why})` : ''}: inspecciona con \`phantom show ${id}\` y reintenta con \`phantom run ${id}\`.`;

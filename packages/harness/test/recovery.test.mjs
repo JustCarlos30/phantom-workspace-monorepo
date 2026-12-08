@@ -12,6 +12,7 @@ import { processTracker } from '../src/managed-process.mjs';
 import { check } from '../src/checks.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
 import { worker } from './recovery-helpers.mjs';
+import { classifyBlock } from '../src/board.mjs';
 
 test('recuperar un efecto sin confirmación conserva el cambio; verify comprueba sin modelo ni replay', async t => {
   const f = await fixture(t), task = f.store.create(f.spec);
@@ -24,6 +25,11 @@ test('recuperar un efecto sin confirmación conserva el cambio; verify comprueba
   assert.equal(receipt.effectsReplayed, false); assert.equal(receipt.modelsCalled, 0);
   assert.equal(receipt.reports[0].unconfirmedActions.length, 1); assert.deepEqual(receipt.reports[0].changed, ['sum.mjs']);
   assert.equal(f.store.run(oldId).status, 'interrupted');
+  // El bloqueo que deja recover lleva causa y siguiente paso, como los de finish: verify, no «causa desconocida».
+  assert.equal(result.task.cause, 'interrupted'); assert.equal(f.store.run(oldId).cause, 'interrupted');
+  assert.equal(classifyBlock(result.task.reason), 'interrupted');
+  assert.match(result.task.next, new RegExp(`phantom verify ${task.id}`)); assert.doesNotMatch(result.task.next, /desconocida|phantom recover/);
+  assert.equal(f.store.run(oldId).next, result.task.next);
   assert.equal((await recover(f.store, task.id)).status, 'already_recovered');
   const verified = await verifyRecovered(f.store, task.id, { artifacts: path.join(f.home, 'artifacts') });
   assert.equal(verified.status, 'completed', verified.reason);
@@ -146,6 +152,8 @@ for (const unresolved of [false, true]) test(`abandonar workspace borrado desde 
   assert.equal(result.task.reason, 'Workspace desaparecido; sin evidencia observable');
   const run = f.store.run(runId), receipt = JSON.parse(await readFile(result.evidence, 'utf8'));
   assert.equal(run.status, 'interrupted'); assert.equal(run.reason, result.task.reason);
+  assert.equal(result.task.cause, 'interrupted'); assert.equal(run.cause, 'interrupted');
+  assert.match(result.task.next, new RegExp(`phantom cancel ${task.id}`)); assert.doesNotMatch(result.task.next, /phantom verify/);
   assert.equal(run.recovery.state, 'abandoned'); assert.equal(run.recovery.previous, previousClaim);
   assert.equal(result.evidence, path.join(run.artifacts, 'recoveries', run.recovery.id, 'report.json'));
   assert.equal(receipt.state, 'abandoned'); assert.equal(receipt.effectsReplayed, false); assert.equal(receipt.modelsCalled, 0);

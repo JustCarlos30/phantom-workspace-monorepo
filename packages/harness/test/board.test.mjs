@@ -20,7 +20,7 @@ test('classifyBlock covers every cause and unwraps prefixes', () => {
     judge: ['judge_rejected: x', 'judge_failed', 'judge_invalid_verdict'],
     contract: ['PHANTOM_GATE_REFUSED', 'Check inicial no ejecutable', 'regresión previa', 'unauthorized_request'],
     work: ['Verificación fallida', 'No hay un cambio atribuible', 'la verificación conjunta falló'],
-    interrupted: ['recovery abandonado', 'controlador perdido'],
+    interrupted: ['recovery abandonado', 'controlador perdido', 'Controlador interrumpido; efectos observados sin repetir acciones', 'Workspace desaparecido; sin evidencia observable'],
     unknown: ['otra cosa', undefined],
   };
   for (const [cause, reasons] of Object.entries(cases)) for (const reason of reasons) assert.equal(classifyBlock(reason), cause, String(reason));

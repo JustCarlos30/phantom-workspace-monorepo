@@ -12,6 +12,14 @@ const reasons = {
   provider: '5-hour limit reached', harness: 'EISDIR', interrupted: 'recovery pendiente', unknown: 'zzz'
 };
 
+test('interrupted tras recover: verify si se reconcilió, cancel si se abandonó; nunca repetir recover', () => {
+  const reconciled = nextStep('interrupted', { id: 'task_r' }, 'Controlador interrumpido; efectos observados sin repetir acciones');
+  assert.match(reconciled, /phantom verify task_r/); assert.match(reconciled, /phantom run task_r/); assert.doesNotMatch(reconciled, /phantom recover/);
+  const abandoned = nextStep('interrupted', { id: 'task_a' }, 'Workspace desaparecido; sin evidencia observable');
+  assert.match(abandoned, /phantom cancel task_a/); assert.doesNotMatch(abandoned, /phantom (verify|recover)/);
+  assert.match(nextStep('interrupted', { id: 'task_p' }, 'recovery pendiente'), /phantom recover task_p/);
+});
+
 for (const [cause, reason] of Object.entries(reasons)) {
   test(`causa ${cause}: paso con el ID y comandos phantom existentes`, () => {
     const id = `task_${cause}`;

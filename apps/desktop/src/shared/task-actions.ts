@@ -65,7 +65,8 @@ export function offerTaskActions(document: HarnessTaskDocument): TaskActionOffer
   if (status !== 'blocked') return { choices: [] };
 
   // Recién recuperada (`phantom recover` reconcilió su último intento): lo que toca es comprobar lo que dejó. Se mira
-  // el intento y no la causa: el harness clasifica hoy ese bloqueo como `unknown`, no como `interrupted`.
+  // el intento y no la causa: `interrupted` también cubre un intento abandonado (`recover --abandon`), que no deja
+  // artefacto que verificar, y `reconciled` es justo lo que exige `phantom verify`.
   if (run?.recovery?.state === 'reconciled' && contract.lane !== 'inspect' && contract.checks.length > 0) {
     return { choices: [
       { action: 'verify', label: 'Verificar', primary: true, why: 'El intento se recuperó: verificar comprueba el artefacto que dejó, sin llamar al modelo.' },

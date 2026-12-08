@@ -603,6 +603,11 @@ export class Store {
       }
     });
   }
+  /** Causa y siguiente paso de un bloqueo que no pasa por finish (recuperación): los mismos campos que deja finish. */
+  blockCause(task, run) {
+    const cause = classifyBlock(run.reason), next = nextStep(cause, task, run.reason);
+    task.cause = cause; run.cause = cause; task.next = next; run.next = next;
+  }
   abandonRecovery(taskId, claimId, reports, file) {
     return this.transaction(() => {
       const tree = this.recoveryTree(taskId);
@@ -630,6 +635,7 @@ export class Store {
         }
         run.result = { artifacts: run.artifacts, recovery: file, workspace: report.workspace };
         task.status = 'blocked'; task.reason = run.reason;
+        this.blockCause(task, run);
         this.saveRun(run); this.saveTask(task);
         this.db.prepare('DELETE FROM leases WHERE run_id=?').run(run.id);
         this.event(task.id, run.id, 'recovery.abandoned', { file, reason: run.reason, workspace: report.workspace, processes: report.processes, unconfirmedActions: report.unconfirmedActions });
@@ -658,6 +664,7 @@ export class Store {
         }
         member.run.result = { artifacts: member.run.artifacts, recovery: file, observedSnapshot: report.snapshot.hash, changed: report.changed, patch: report.patch };
         member.task.status = 'blocked'; member.task.reason = member.run.reason;
+        this.blockCause(member.task, member.run);
         this.saveRun(member.run); this.saveTask(member.task);
         this.db.prepare('DELETE FROM leases WHERE run_id=?').run(member.run.id);
         this.event(member.task.id, member.run.id, 'recovery.reconciled', { file, snapshot: report.snapshot.hash, changed: report.changed, unconfirmedActions: report.unconfirmedActions });
