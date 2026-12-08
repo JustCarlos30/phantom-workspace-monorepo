@@ -1110,9 +1110,9 @@ export const input = style({
   font: vars.typeBody,
   letterSpacing: vars.trackingBody,
   resize: 'none',
-  // Crece con lo escrito hasta ocho líneas y, pasado el tope, hace scroll por dentro.
+  // Crece con lo escrito para que se vea todo; el tope es la ventana (60vh) y pasado él hay scroll por dentro.
   fieldSizing: 'content',
-  maxHeight: `calc(8lh + ${vars.space6} * 2)`,
+  maxHeight: '60vh',
   overflowY: 'auto',
   overflowWrap: 'anywhere',
   overscrollBehavior: 'contain',
