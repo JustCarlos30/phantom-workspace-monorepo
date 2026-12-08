@@ -9,7 +9,9 @@ import { route } from '../src/routing.mjs';
 import { contract } from '../src/contract.mjs';
 import { execute } from '../src/runtime.mjs';
 import { snapshot } from '../src/workspace.mjs';
-import { assignModels, parseModelPlan, LIGHT_JUDGE_BUDGET } from '../src/model-routing.mjs';
+import { assignModels, parseModelPlan, LIGHT_JUDGE_BUDGET, LIGHT_JUDGE_THRESHOLD } from '../src/model-routing.mjs';
+import { patchSize, lightJudgeSkip } from '../src/runtime.mjs';
+import { phantomRecords } from '../src/ledger.mjs';
 
 // Judge ligero automático de lanes.direct.judge.auto.
 const CHECK = [process.execPath, 'check.mjs'];
@@ -144,22 +146,24 @@ test('route direct: plan judge false recibe el ligero; plan judge true conserva 
 });
 
 // Recorrido completo de un do: contrato como lo crea la CLI, motor Claude Code falso y judge inyectado.
-async function doRun(t, doc, verdicts) {
+async function doRun(t, doc, verdicts, { prepare, steps } = {}) {
   const f = await fixture(t);
   await writeModels(f.root, doc);
+  await prepare?.(f);
   const { budget, ...spec } = f.spec;
   const created = assignModels({ ...spec, budget: { ...budget, maxTurns: 8 } }, { plan: parseModelPlan(doc) });
   const task = f.store.create(contract(created));
   const fix = { type: 'tool', tool: 'Edit', args: { file_path: 'sum.mjs', old_string: 'a - b', new_string: 'a + b' } };
-  const rounds = [[fix], []].map((steps, i) => ({ capture: path.join(f.home, `capture-${i}.json`), steps: [{ type: 'turn', message: { id: `m${i}`, model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } }, ...steps] }));
+  const rounds = (steps ?? [[fix], []]).map((steps, i) => ({ capture: path.join(f.home, `capture-${i}.json`), steps: [{ type: 'turn', message: { id: `m${i}`, model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } }, ...steps] }));
   const calls = [];
   const result = await execute(f.store, task.id, { knowledge: false, skills: false, artifacts: path.join(f.home, 'artifacts'), binary: fakeBinary,
     env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ counter: path.join(f.home, 'counter'), rounds, result: { result: 'Listo' } }) },
-    judge: async args => { calls.push(args); return { verdicts: args.items.map(({ id }) => ({ id, status: verdicts[calls.length - 1], evidence: 'sum.mjs:1' })), summary: 'x' }; } });
+    judge: async args => { calls.push(args); return { verdicts: args.items.map(({ id }) => ({ id, status: verdicts[calls.length - 1], evidence: 'sum.mjs:1' })), summary: 'x',
+      usage: { reports: [{ messageId: `judge-${calls.length}`, provider: 'fixture', model: 'judge', tokens: { input: 100 * calls.length, output: 1 }, cost: 0.01 }] } }; } });
   const captures = [];
   for (const round of rounds) captures.push(await readFile(round.capture, 'utf8').then(JSON.parse, () => null));
   const events = f.store.events(task.id);
-  return { task: f.store.task(task.id), result, calls, captures, of: type => events.filter(event => event.type === type).map(event => event.data) };
+  return { f, task: f.store.task(task.id), result, calls, captures, of: type => events.filter(event => event.type === type).map(event => event.data) };
 }
 const argModel = capture => { const a = capture.argv; return [a[a.indexOf('--model') + 1], a[a.indexOf('--effort') + 1]]; };
 
@@ -180,4 +184,91 @@ test('do completo: sin peldaño disponible el rechazo del judge ligero bloquea c
   assert.match(r.result.reason, /judge_rejected: requisitos sin acreditar: goal/);
   assert.deepEqual(r.of('model.escalation_denied').map(e => [e.trigger, e.reason]), [['judge_rejected', 'no_rung']]);
   assert.equal(r.captures[1], null, 'no hubo segunda ronda');
+});
+
+// Judge ligero proporcional: lanes.direct.judge.auto como objeto { minChangedLines, minFiles }.
+const sized = auto => models({ model: 'sonnet', variant: 'low', auto });
+
+test('archivo: auto como umbral se valida y completa con los valores por defecto', () => {
+  assert.deepEqual(parseModelPlan(sized({})).lanes.direct.judge.auto, { ...LIGHT_JUDGE_THRESHOLD });
+  assert.deepEqual(parseModelPlan(sized({ minChangedLines: 5 })).lanes.direct.judge.auto, { minChangedLines: 5, minFiles: LIGHT_JUDGE_THRESHOLD.minFiles });
+  for (const [auto, key] of [[{ minChangedLines: 0 }, 'auto.minChangedLines'], [{ minFiles: 1.5 }, 'auto.minFiles'], [{ lines: 3 }, 'auto.lines'], [[], 'lanes.direct.judge.auto']]) {
+    assert.throws(() => parseModelPlan(sized(auto)), error => error.message.startsWith('models_invalid') && error.message.includes(key), key);
+  }
+  const coordinated = models(); coordinated.lanes.coordinated.judge.auto = { minFiles: 2 };
+  assert.throws(() => parseModelPlan(coordinated), /solo se aplica en direct/);
+});
+
+test('assignModels: auto objeto escribe judge.auto en el contrato; auto true no lo escribe (como hoy)', () => {
+  const judge = assignModels(direct(), { plan: parseModelPlan(sized({ minChangedLines: 8 })) }).judge;
+  assert.deepEqual(judge, { ...light('claude-code/sonnet', 'low'), auto: { minChangedLines: 8, minFiles: 3 } });
+  assert.deepEqual(contract(assignModels(direct(), { plan: parseModelPlan(sized({ minChangedLines: 8 })) })).judge.auto, { minChangedLines: 8, minFiles: 3 });
+  assert.equal(assignModels(direct(), { plan: parseModelPlan(models()) }).judge.auto, undefined);
+  assert.equal(assignModels(direct(), { plan: parseModelPlan(sized({})), autoJudge: false }).judge, undefined, '--no-judge sigue ganando');
+  assert.throws(() => contract({ ...direct(), judge: { auto: { minChangedLines: 1 } } }), /minFiles/);
+  assert.throws(() => contract({ goal: 'x', lane: 'inspect', workspace: '/tmp/x', scope: [], checks: [], judge: { auto: { minChangedLines: 1, minFiles: 1 } } }), Error);
+});
+
+test('patchSize y lightJudgeSkip: cuenta líneas +/- sin cabeceras; omite solo por debajo de ambos umbrales; binario nunca', () => {
+  const patch = 'diff --git before/sum.mjs after/sum.mjs\n--- before/sum.mjs\n+++ after/sum.mjs\n@@ -1 +1 @@\n-export const sum = (a, b) => a - b;\n+export const sum = (a, b) => a + b;\n';
+  assert.deepEqual(patchSize(patch, ['sum.mjs']), { changedLines: 2, files: 1, binary: false });
+  assert.equal(lightJudgeSkip({ minChangedLines: 3, minFiles: 2 }, { changedLines: 2, files: 1, binary: false }), true);
+  assert.equal(lightJudgeSkip({ minChangedLines: 2, minFiles: 2 }, { changedLines: 2, files: 1, binary: false }), false);
+  assert.equal(lightJudgeSkip({ minChangedLines: 30, minFiles: 1 }, { changedLines: 2, files: 1, binary: false }), false);
+  assert.equal(lightJudgeSkip({ minChangedLines: 30, minFiles: 5 }, { changedLines: 0, files: 1, binary: true }), false);
+  assert.equal(lightJudgeSkip(undefined, { changedLines: 0, files: 0, binary: false }), false);
+});
+
+test('do: parche por debajo del umbral omite el judge ligero, completa y queda registrado en evento, run y ledger', async t => {
+  const r = await doRun(t, sized({ minChangedLines: 20, minFiles: 3 }), []);
+  assert.equal(r.result.status, 'completed', r.result.reason);
+  assert.equal(r.calls.length, 0);
+  const run = r.f.store.run(r.task.latestRun);
+  const expected = { reason: 'below_threshold', snapshot: run.result.snapshot, changedLines: 2, files: 1, threshold: { minChangedLines: 20, minFiles: 3 } };
+  assert.deepEqual(r.of('judge.skipped'), [expected]);
+  assert.deepEqual(run.judgeSkipped, expected);
+  assert.equal(run.judge, undefined);
+  assert.deepEqual(r.of('judge.started'), []);
+  assert.equal(phantomRecords(r.f.store).find(row => row.sessionId === run.id).judge, 'skipped_size');
+});
+
+test('do: parche que alcanza el umbral ejecuta el judge ligero como hoy', async t => {
+  const r = await doRun(t, sized({ minChangedLines: 2, minFiles: 3 }), ['met']);
+  assert.equal(r.result.status, 'completed', r.result.reason);
+  assert.equal(r.calls.length, 1);
+  assert.deepEqual(r.of('judge.skipped'), []);
+  const run = r.f.store.run(r.task.latestRun);
+  assert.equal(phantomRecords(r.f.store).find(row => row.sessionId === run.id).judge, 'ran');
+});
+
+test('do: la política judgeRequired nunca se omite por tamaño aunque el contrato traiga el ligero proporcional', async t => {
+  const r = await doRun(t, sized({ minChangedLines: 50, minFiles: 9 }), ['met'], {
+    prepare: f => writeFile(path.join(f.root, 'phantom.policy.json'), JSON.stringify({ judgeRequired: ['sum.mjs'] })) });
+  assert.equal(r.result.status, 'completed', r.result.reason);
+  assert.equal(r.calls.length, 1);
+  assert.deepEqual(r.of('judge.skipped'), []);
+});
+
+test('do: auto true conserva el judge en un parche pequeño; el ledger cuenta también el veredicto que rechazó', async t => {
+  const small = await doRun(t, models(), ['met']);
+  assert.equal(small.calls.length, 1);
+  assert.deepEqual(small.of('judge.skipped'), []);
+  // Rechazo, escalado y aceptación: los dos veredictos quedan en run.judges y en el ledger.
+  const r = await doRun(t, models(), ['unmet', 'met']);
+  assert.equal(r.result.status, 'completed', r.result.reason);
+  const run = r.f.store.run(r.task.latestRun);
+  assert.deepEqual(run.judges.map(j => [j.round, j.passed, j.unmet]), [[0, false, ['goal']], [1, true, []]]);
+  const record = phantomRecords(r.f.store).find(row => row.sessionId === run.id);
+  const judgeTokens = record.tokens.input - run.usage.reports.reduce((sum, report) => sum + (report.tokens?.input ?? 0), 0);
+  assert.equal(judgeTokens, 100 + 200);
+});
+
+test('do: tras un rechazo del judge, una reparación por debajo del umbral no omite el segundo veredicto', async t => {
+  // Ronda 0: 4 líneas (alcanza el umbral 3, el judge rechaza). Ronda 1: la reparación deja 2 líneas (por debajo).
+  const edit = (from, to) => ({ type: 'tool', tool: 'Edit', args: { file_path: 'sum.mjs', old_string: from, new_string: to } });
+  const steps = [[edit('a - b;', 'a + b;\n// 1\n// 2')], [edit('a + b;\n// 1\n// 2', 'a + b;')]];
+  const r = await doRun(t, sized({ minChangedLines: 3, minFiles: 3 }), ['unmet', 'met'], { steps });
+  assert.equal(r.result.status, 'completed', r.result.reason);
+  assert.equal(r.calls.length, 2);
+  assert.deepEqual(r.of('judge.skipped'), []);
 });

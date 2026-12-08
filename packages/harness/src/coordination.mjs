@@ -39,7 +39,9 @@ export async function executeCoordinated(store, taskId, options) {
   const deadline = AbortSignal.timeout(spec.budget.timeoutMs), cancelled = new AbortController();
   const stopSignal = AbortSignal.any([deadline, cancelled.signal, ...(signal ? [signal] : [])]);
   const clock = performance.now(), timings = { mode: 'coordinated', phases: [] };
-  const active = new Map(), children = new Map(), deliveries = new Map();
+  const active = new Map(), children = new Map(), deliveries = new Map(), inputs = new Map();
+  // Historial de veredictos del judge del padre (cada ronda de rechazo dirigido), para usage y ledger.
+  const judges = [];
   const ordered = [], seen = new Set(), byKey = new Map(plan.children.map(c => [c.key, c]));
   const visit = key => { if (seen.has(key)) return; seen.add(key); byKey.get(key).dependencies.forEach(visit); ordered.push(byKey.get(key)); };
   plan.children.forEach(c => visit(c.key));
@@ -120,10 +122,16 @@ export async function executeCoordinated(store, taskId, options) {
           estimatedCost: own?.length && own.every(r => Number.isFinite(r.cost)) ? own.reduce((n, r) => n + r.cost, 0) : null });
         continue;
       }
-      if (attempt?.turns && !attempt.usage?.reports?.length) missing.push(child.id);
-      for (const report of attempt?.usage?.reports ?? []) reports.push({ ...report, taskId: child.id, runId: attempt.id });
+      // Un hijo repetido por rechazo dirigido cuenta todos sus intentos de esta card, no solo el último.
+      const attempts = current.childRetries?.[link.key] ? store.previousRuns(child.id, null) : attempt ? [attempt] : [];
+      for (const item of attempts) {
+        if (item.turns && !item.usage?.reports?.length) missing.push(child.id);
+        for (const report of item.usage?.reports ?? []) reports.push({ ...report, taskId: child.id, runId: item.id });
+      }
     }
-    for (const report of current.judge?.usage?.reports ?? []) reports.push({ ...report, role: 'judge', taskId, runId: run.id });
+    for (const verdict of current.judges?.length ? current.judges : current.judge ? [current.judge] : []) {
+      for (const report of verdict.usage?.reports ?? []) reports.push({ ...report, role: 'judge', taskId, runId: run.id });
+    }
     // Gasto de intentos anteriores de la card, incluida la labor fallida; lo desconocido queda en null.
     const history = store.previousRuns(taskId, run.id).map(prior => ({ runId: prior.id, status: prior.status, startedAt: prior.startedAt, endedAt: prior.endedAt ?? null,
       turns: prior.turns ?? null, tools: prior.tools ?? null, tokensSpent: prior.childTokens ? Object.values(prior.childTokens).reduce((sum, value) => sum + value, 0) : null,
@@ -144,6 +152,7 @@ export async function executeCoordinated(store, taskId, options) {
     await createWorktree(root, workspace, base, initialFiles, stopSignal, tracker);
     let input = base;
     for (const delivery of required) input = await applyFiles(workspace, delivery.files, { expected: input, signal: stopSignal });
+    inputs.set(child.key, input);
     const inherited = knowledge ? await knowledge.prepareContext(root, child) : null;
     const shared = sharedContext && deliveryFor(sharedContext, child.key, input);
     const delegation = { parentTaskId: taskId, parentRunId: run.id, key: child.key, base: base.hash, input: input.hash,
@@ -165,6 +174,78 @@ export async function executeCoordinated(store, taskId, options) {
     await save(`delivery-${child.key}.json`, delivery);
     store.event(taskId, run.id, 'child.delivery_accepted', receiptOf(delivery));
     return delivery;
+  };
+  // Rechazo dirigido: modelo de la repetición. Se aplica la misma regla que direct ante judge_rejected: si al peldaño
+  // alcanzado le quedan rondas (1 + maxRepairs en el inicial, roundsPerStep en uno escalado), se repite ahí; si no y la
+  // escalera admite judge_rejected con subida disponible (maxSteps cuenta las subidas del intento anterior), sube un
+  // peldaño; si no, repite en el alcanzado. Sin escalera, el modelo del contrato.
+  const retryRoute = (contract, previousRun) => {
+    const ladder = contract.escalation, rung = previousRun.rung ?? 0, used = previousRun.escalations ?? 0;
+    if (!ladder) return { model: contract.model ?? model ?? null, variant: contract.variant ?? null, rung: null, decision: 'same_model', options: {} };
+    const roundsInRung = rung === 0 ? contract.budget.maxRepairs + 1 : ladder.roundsPerStep;
+    const roundsUsed = (previousRun.models ?? []).filter(item => item.rung === rung).length;
+    let target = rung, decision = 'same_rung';
+    if (roundsUsed >= roundsInRung) {
+      if (ladder.on.includes('judge_rejected') && used < ladder.maxSteps && rung + 1 < ladder.ladder.length) { target = rung + 1; decision = 'next_rung'; }
+      else decision = 'no_rung';
+    }
+    const step = ladder.ladder[target];
+    return { model: step.model, variant: step.variant ?? null, rung: target, decision, options: { startRung: target, priorEscalations: used + (target > rung ? 1 : 0) } };
+  };
+  // Decide qué hijos repetir tras un judge_rejected o lanza `rejected` (la razón de hoy). Sin la opción no emite nada.
+  const retryTargets = (verdicts, round, rejected) => {
+    const limit = plan.retryChildren?.maxRounds ?? 0;
+    if (!limit) throw new Error(rejected);
+    const unmet = verdicts.filter(verdict => verdict.status !== 'met');
+    const keys = unmet.filter(verdict => verdict.id.startsWith('child:')).map(verdict => verdict.id.slice(6)).filter(key => byKey.has(key));
+    const deny = (reason, extra = {}) => { store.event(taskId, run.id, 'coordination.retry_denied', { reason, round, keys, ...extra }); throw new Error(rejected); };
+    if (round > limit) deny('rounds_exhausted', { maxRounds: limit });
+    if (!keys.length) deny('no_child');
+    if (keys.length === ordered.length) deny('all_children');
+    const reused = keys.filter(key => deliveries.get(key)?.reused || !inputs.has(key));
+    if (reused.length) deny('reused_child', { children: reused });
+    const upstream = keys.filter(key => dependentsOf(key).length);
+    if (upstream.length) deny('has_dependents', { children: upstream });
+    const growth = keys.filter(key => byKey.get(key).checks.some(item => item.minNewPassedTests !== undefined));
+    if (growth.length) deny('tdd_growth', { children: growth });
+    const parent = store.run(run.id), limits = spec.budget;
+    const spent = Object.values(parent.childTokens ?? {}).reduce((sum, value) => sum + value, 0);
+    if (stopSignal.aborted || parent.turns >= limits.maxTurns || parent.tools >= limits.maxTools || (limits.maxTokens !== undefined && spent >= limits.maxTokens) || Date.now() - Date.parse(parent.startedAt) >= limits.timeoutMs) deny('budget');
+    return ordered.filter(child => keys.includes(child.key)).map(child => ({ child, objection: unmet.find(verdict => verdict.id === `child:${child.key}`).evidence }));
+  };
+  // Repite un hijo señalado partiendo de su entrega (su worktree la conserva), con la objeción del judge en el prompt.
+  // La nueva entrega se mide contra la entrada original del hijo, así que sustituye a la anterior en la integración.
+  const rerunChild = async ({ child, objection }, round, rejected) => {
+    const previous = deliveries.get(child.key), record = children.get(child.key), input = inputs.get(child.key), workspace = previous.workspace;
+    await authority(); await assertSnapshot(root, base); await assertDelivery(previous);
+    const required = ancestors(child.key);
+    for (const delivery of required) await assertDelivery(delivery);
+    const route = retryRoute(store.task(record.id).contract, store.run(previous.runId));
+    store.reopenChild(run.id, child.key, { round, rung: route.rung });
+    const inherited = knowledge ? await knowledge.prepareContext(root, child) : null;
+    const shared = sharedContext && deliveryFor(sharedContext, child.key, previous.snapshot);
+    const delegation = { parentTaskId: taskId, parentRunId: run.id, key: child.key, base: base.hash, input: previous.snapshot.hash,
+      dependencies: required.map(receiptOf), rules: inherited?.profile.knowledge.memory.rules.filter(rule => rule.space === 'workspace') ?? [], ...(shared ? { context: shared } : {}),
+      retry: { round, objection, input: input.hash, previousRunId: previous.runId }, assertAuthority: authority };
+    await authority(); await assertSnapshot(root, base);
+    store.event(taskId, run.id, 'child.retry_started', { key: child.key, taskId: record.id, round, previousRunId: previous.runId, model: route.model, variant: route.variant, rung: route.rung, decision: route.decision, objection });
+    const result = await executeChild(record.id, { signal: stopSignal, artifacts: path.join(directory, 'children'), delegation, ...route.options,
+      env: { ...env, OPENCODE_DB: path.join(directory, 'engines', `${child.key}-retry-${round}.sqlite`) } });
+    store.event(taskId, run.id, 'child.retry_settled', { key: child.key, taskId: record.id, round, status: result.status, runId: result.latestRun, reason: result.reason });
+    if (result.status !== 'completed') throw new Error(`${rejected}; repetición dirigida de ${child.key} sin entrega: ${result.reason ?? result.status}`);
+    const childRun = store.run(result.latestRun), final = await snapshot(workspace);
+    // Procedencia en el intento del padre (estado del store, no del ejecutor): la reutilización posterior de la card
+    // valida esta entrega contra su entrada asignada (base + antecesores), no contra la entrega anterior de la que partió.
+    store.patchRun(run.id, { retriedInputs: { ...store.run(run.id).retriedInputs, [childRun.id]: input.hash } });
+    const changed = changes(input, final);
+    if (childRun.base.hash !== previous.snapshot.hash || final.hash !== childRun.result.snapshot || !childRun.evidence.at(-1)?.passed || final.index !== childRun.base.index || final.revision !== childRun.base.revision || !changed.length || changed.some(file => !child.scope.includes(file))) throw new Error(`stale_delivery: resultado inválido del hijo ${child.key}`);
+    assertNoLinkChanges(input, final, changed, `stale_delivery: resultado inválido del hijo ${child.key}`);
+    const files = await captureFiles(workspace, final, changed, stopSignal);
+    const delivery = { key: child.key, taskId: record.id, runId: childRun.id, workspace, input: input.hash, snapshot: final, changed, files, summary: childRun.result.summary };
+    await assertDelivery(delivery);
+    await save(`delivery-${child.key}.json`, delivery);
+    store.event(taskId, run.id, 'child.delivery_accepted', { ...receiptOf(delivery), retry: round });
+    deliveries.set(child.key, delivery);
   };
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 }); await mkdir(path.join(directory, 'engines'));
@@ -262,78 +343,94 @@ export async function executeCoordinated(store, taskId, options) {
       }
       if (failures.size) throw new Error(`continue-independent: ${childStates().filter(s => ['failed', 'skipped'].includes(s.status)).map(s => `${s.key} (${s.status}: ${s.reason})`).join('; ')}; las entregas válidas se conservan para reintentar`);
     });
-    await authority(); await assertSnapshot(root, base);
-    const receipts = ordered.map(child => receiptOf(deliveries.get(child.key))), combined = {};
-    for (const child of ordered) {
-      const delivery = deliveries.get(child.key); await assertDelivery(delivery);
-      for (const [file, value] of Object.entries(delivery.files)) {
-        if (Object.hasOwn(combined, file)) throw new Error(`Conflicto de integración: ${file}`);
-        combined[file] = value;
-      }
-    }
-    store.phase(run.id, 'verifying');
-    const integrated = await timed('integration', () => applyFiles(integrationRoot, combined, { expected: base, signal: stopSignal }));
-    const expected = afterFiles(base, combined);
-    await assertSnapshot(integrationRoot, expected);
-    const recheckRoot = path.join(directory, 'workspaces', 'base-recheck');
-    let recheck = null;
-    const runBase = async item => {
-      recheck ??= createWorktree(root, recheckRoot, base, initialFiles, stopSignal, tracker);
-      return check(await recheck, item, stopSignal, tracker);
-    };
-    let combinedChecks;
-    try { combinedChecks = await timed('integration_verification', () => performChecks(integrationRoot, spec.checks, true, runBase)); }
-    finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* retire() retira el resto */ }); }
-    const integrationDependencies = (() => { try { return JSON.stringify(spec.checks.map(item => dependencyFingerprint(integrationRoot, item.cwd))); } catch { return null; } })();
-    const stable = (await snapshot(integrationRoot)).hash === integrated.hash;
-    const integrationProof = { stage: 'integration', passed: stable && combinedChecks.every(r => r.passed), stable, snapshot: integrated.hash, children: receipts, checks: combinedChecks };
-    await save('integration-checks.json', integrationProof); store.evidence(run.id, integrationProof);
-    if (!integrationProof.passed) throw new Error(`La verificación conjunta falló; las entregas permanecen aisladas: ${stable ? checkFailureReason(combinedChecks) : 'los checks modificaron el conjunto integrado'}`);
-    for (const delivery of deliveries.values()) await assertDelivery(delivery);
-    await authority(); await assertSnapshot(root, base);
-    const patch = await writeTaskPatch(path.join(directory, 'revision-0'), integrationRoot, spec, originals, base, integrated);
-    if (spec.judge) {
-      const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
-      const judge = options.judge ?? runJudge, items = judgeItems(spec);
-      const verification = verificationSummary({ root: integrationRoot, snapshot: integrationProof.snapshot, checks: integrationProof.checks });
-      const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
-      // Judge del padre: como mínimo el tier máximo alcanzado por cualquier hijo con escalera (peldaño final de su intento).
-      const ladders = [];
-      let floor = null;
+    // Integración, verificación conjunta y judge. Con coordination.retryChildren, un rechazo que señala hijos concretos
+    // repite solo esos hijos y vuelve aquí (mismo run, lease y presupuesto del padre); sin la opción, una sola pasada como siempre.
+    let receipts, combined, expected, combinedChecks, integrationDependencies, patch;
+    for (let retryRound = 0; ; retryRound++) {
+      await authority(); await assertSnapshot(root, base);
+      receipts = ordered.map(child => receiptOf(deliveries.get(child.key))); combined = {};
       for (const child of ordered) {
-        const delivery = deliveries.get(child.key), childTask = store.task(delivery.taskId), ladder = childTask.contract.escalation?.ladder;
-        if (!ladder) continue;
-        ladders.push(ladder);
-        const attempt = store.run(delivery.runId ?? childTask.latestRun), step = ladder[attempt.rung ?? 0];
-        if (step && (!floor || step.tier > floor.tier)) floor = step;
+        const delivery = deliveries.get(child.key); await assertDelivery(delivery);
+        for (const [file, value] of Object.entries(delivery.files)) {
+          if (Object.hasOwn(combined, file)) throw new Error(`Conflicto de integración: ${file}`);
+          combined[file] = value;
+        }
       }
-      const effective = await escalatedJudge({ root, ladders, floor, model: spec.judge.model ?? model,
-        variant: spec.judge.variant ?? (spec.judge.model ? undefined : variant), declaredVariant: spec.judge.variant });
-      const judgeModel = effective.model, judgeSpec = judgeSpecFor(spec, effective);
-      store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
-      let result;
-      try {
-        result = await timed('judge', () => judge({ root: integrationRoot, spec: judgeSpec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
-          model: judgeModel, variant: effective.variant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
-      } catch (error) {
-        if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
-        if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
-        const message = error instanceof Error ? error.message : String(error);
-        throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+      store.phase(run.id, 'verifying');
+      if (retryRound) {
+        // El worktree de integración vuelve a la base: la entrega repetida sustituye a la anterior, no se apila sobre ella.
+        await removeWorktree(root, integrationRoot, tracker);
+        await createWorktree(root, integrationRoot, base, initialFiles, stopSignal, tracker);
       }
-      const { passed, verdicts, summary } = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
-      try { await assertSnapshot(integrationRoot, expected); }
-      catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
-      const { usage, sessionId } = result;
-      // Variante realmente ejecutada según runJudge (en Claude Code solo la declarada), no la heredada.
-      const executedVariant = result.variant ?? null;
-      const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
-      if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
-      if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
-      store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
-      const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
-      store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet, model: judgeModel, variant: executedVariant });
-      if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
+      const integrated = await timed('integration', () => applyFiles(integrationRoot, combined, { expected: base, signal: stopSignal }));
+      expected = afterFiles(base, combined);
+      await assertSnapshot(integrationRoot, expected);
+      const recheckRoot = path.join(directory, 'workspaces', 'base-recheck');
+      let recheck = null;
+      const runBase = async item => {
+        recheck ??= createWorktree(root, recheckRoot, base, initialFiles, stopSignal, tracker);
+        return check(await recheck, item, stopSignal, tracker);
+      };
+      try { combinedChecks = await timed('integration_verification', () => performChecks(integrationRoot, spec.checks, true, runBase)); }
+      finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* retire() retira el resto */ }); }
+      integrationDependencies = (() => { try { return JSON.stringify(spec.checks.map(item => dependencyFingerprint(integrationRoot, item.cwd))); } catch { return null; } })();
+      const stable = (await snapshot(integrationRoot)).hash === integrated.hash;
+      const integrationProof = { stage: 'integration', passed: stable && combinedChecks.every(r => r.passed), stable, snapshot: integrated.hash, children: receipts, checks: combinedChecks, ...(retryRound ? { retryRound } : {}) };
+      await save(retryRound ? `integration-checks-${retryRound}.json` : 'integration-checks.json', integrationProof); store.evidence(run.id, integrationProof);
+      if (!integrationProof.passed) throw new Error(`La verificación conjunta falló; las entregas permanecen aisladas: ${stable ? checkFailureReason(combinedChecks) : 'los checks modificaron el conjunto integrado'}`);
+      for (const delivery of deliveries.values()) await assertDelivery(delivery);
+      await authority(); await assertSnapshot(root, base);
+      patch = await writeTaskPatch(path.join(directory, `revision-${retryRound}`), integrationRoot, spec, originals, base, integrated);
+      if (!spec.judge) break;
+      // Judge del conjunto.
+      {
+        const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
+        const judge = options.judge ?? runJudge, items = judgeItems(spec);
+        const verification = verificationSummary({ root: integrationRoot, snapshot: integrationProof.snapshot, checks: integrationProof.checks });
+        const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
+        // Judge del padre: como mínimo el tier máximo alcanzado por cualquier hijo con escalera (peldaño final de su intento).
+        const ladders = [];
+        let floor = null;
+        for (const child of ordered) {
+          const delivery = deliveries.get(child.key), childTask = store.task(delivery.taskId), ladder = childTask.contract.escalation?.ladder;
+          if (!ladder) continue;
+          ladders.push(ladder);
+          const attempt = store.run(delivery.runId ?? childTask.latestRun), step = ladder[attempt.rung ?? 0];
+          if (step && (!floor || step.tier > floor.tier)) floor = step;
+        }
+        const effective = await escalatedJudge({ root, ladders, floor, model: spec.judge.model ?? model,
+          variant: spec.judge.variant ?? (spec.judge.model ? undefined : variant), declaredVariant: spec.judge.variant });
+        const judgeModel = effective.model, judgeSpec = judgeSpecFor(spec, effective);
+        store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
+        let result;
+        try {
+          result = await timed('judge', () => judge({ root: integrationRoot, spec: judgeSpec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
+            model: judgeModel, variant: effective.variant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
+        } catch (error) {
+          if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
+          if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
+          const message = error instanceof Error ? error.message : String(error);
+          throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+        }
+        const { passed, verdicts, summary } = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+        try { await assertSnapshot(integrationRoot, expected); }
+        catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
+        const { usage, sessionId } = result;
+        // Variante realmente ejecutada según runJudge (en Claude Code solo la declarada), no la heredada.
+        const executedVariant = result.variant ?? null;
+        const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
+        if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
+        if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
+        const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
+        judges.push({ round: retryRound, passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, unmet, usage: usage ?? null });
+        store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file }, judges });
+        store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet, model: judgeModel, variant: executedVariant, ...(retryRound ? { retryRound } : {}) });
+        if (passed) break;
+        const rejected = `judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`;
+        const targets = retryTargets(verdicts, retryRound + 1, rejected);
+        store.phase(run.id, 'running');
+        for (const target of targets) await rerunChild(target, retryRound + 1, rejected);
+      }
     }
     await save('publication.json', { status: 'intended', base: base.hash, expected: expected.hash, changed: Object.keys(combined), children: receipts, patch });
     store.event(taskId, run.id, 'integration.publication_intended', { base: base.hash, expected: expected.hash, changed: Object.keys(combined), patch });

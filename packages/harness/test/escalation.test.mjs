@@ -28,7 +28,7 @@ const verdicts = status => args => ({ verdicts: args.items.map(({ id }) => ({ id
 const argModel = capture => { const a = capture.argv; return [a[a.indexOf('--model') + 1], a.includes('--effort') ? a[a.indexOf('--effort') + 1] : null]; };
 const normalized = capture => capture.argv.map((arg, i) => capture.argv[i - 1] === '--plugin-dir' ? '<plugin>' : arg);
 
-async function run(t, { spec = {}, rounds, judge, budget = {}, prepare } = {}) {
+async function run(t, { spec = {}, rounds, judge, budget = {}, prepare, options = {} } = {}) {
   const f = await fixture(t);
   await prepare?.(f);
   const task = f.store.create({ ...f.spec, model: HAIKU.model, variant: HAIKU.variant, escalation: escalation(), ...spec, budget: { ...f.spec.budget, maxTurns: 8, ...budget } });
@@ -37,7 +37,7 @@ async function run(t, { spec = {}, rounds, judge, budget = {}, prepare } = {}) {
   const calls = [];
   const result = await execute(f.store, task.id, { knowledge: false, skills: false, artifacts: path.join(f.home, 'artifacts'), binary: fakeBinary,
     env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ counter: path.join(f.home, 'counter'), rounds: scripted, result: { result: 'Listo' } }) },
-    ...(judge ? { judge: async args => { calls.push(args); return judge(args, calls.length); } } : {}) });
+    ...(judge ? { judge: async args => { calls.push(args); return judge(args, calls.length); } } : {}), ...options });
   const captures = [];
   for (const round of scripted) captures.push(await readFile(round.capture, 'utf8').then(JSON.parse, () => null));
   const events = f.store.events(task.id);
@@ -270,4 +270,17 @@ test('coordinated: el judge del padre usa como mínimo el tier máximo alcanzado
     assert.deepEqual([seen[0].model, seen[0].spec.judge.variant], escalated ? [SONNET.model, 'high'] : [HAIKU.model, 'low']);
     assert.equal(f.store.events(task.id).find(e => e.type === 'judge.verdict').data.model, seen[0].model);
   }
+});
+
+test('startRung/priorEscalations (repetición dirigida): arranca en el peldaño indicado y maxSteps cuenta las subidas previas', async t => {
+  const r = await run(t, { rounds: [[partial], [finish]], options: { startRung: 1, priorEscalations: 1 } });
+  assert.equal(r.result.status, 'blocked');
+  assert.deepEqual(argModel(r.captures[0]), ['sonnet', 'high']);
+  assert.equal(r.captures[1], null, 'sin subida disponible no hay segunda ronda');
+  assert.deepEqual(r.of('model.escalation_denied').map(e => [e.trigger, e.reason, e.rung]), [['checks_exhausted', 'no_rung', 1]]);
+  assert.deepEqual([r.run.rung, r.run.escalations, r.run.finalModel, r.run.models[0].rung], [1, 1, SONNET.model, 1]);
+  // Sin escalera las opciones no tienen efecto: el run es el de siempre.
+  const plain = await run(t, { spec: { escalation: undefined }, rounds: [[fix]], options: { startRung: 1, priorEscalations: 1 } });
+  assert.equal(plain.result.status, 'completed', plain.result.reason);
+  assert.deepEqual(argModel(plain.captures[0]), ['haiku', 'medium']);
 });

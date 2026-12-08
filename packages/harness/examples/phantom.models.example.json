@@ -21,11 +21,11 @@
         "ladder": [ { "model": "haiku", "variant": "medium" }, { "model": "sonnet", "variant": "medium" }, { "model": "opus", "variant": "high" } ],
         "start": { "complexity": { "simple": 0, "complex": 1 }, "risk": { "high": 1 } }
       },
-      "judge": { "model": "sonnet", "variant": "low", "auto": true }
+      "judge": { "model": "sonnet", "variant": "low", "auto": { "minChangedLines": 20, "minFiles": 3 } }
     },
     "coordinated": {
       "children": { "ladder": [ { "model": "haiku", "variant": "medium" }, { "model": "sonnet", "variant": "medium" } ] },
-      "judge": { "model": "sonnet", "variant": "high" }
+      "judge": { "model": "sonnet", "variant": "high", "retryChildren": { "maxRounds": 1 } }
     },
     "live": { "judge": { "model": "sonnet", "variant": "medium" } }
   },

@@ -22,6 +22,11 @@ const LADDER_ROLES = ['executor', 'children'];
 const DEFAULT_ESCALATION = { maxSteps: 0, on: [...ESCALATION_TRIGGERS], roundsPerStep: 1, carry: 'patch' };
 // Judge ligero (lanes.direct.judge.auto): presupuesto por defecto si el archivo no declara budget. Topes = los de judge.budget del contrato.
 export const LIGHT_JUDGE_BUDGET = Object.freeze({ timeoutMs: 120000, maxTurns: 6, maxTokens: 40000 });
+// Judge ligero proporcional (lanes.direct.judge.auto como objeto): corre solo si el parche verificado alcanza
+// alguno de los umbrales; por debajo se omite y queda registrado. Valores por defecto de las claves omitidas.
+export const LIGHT_JUDGE_THRESHOLD = Object.freeze({ minChangedLines: 20, minFiles: 3 });
+// Rechazo dirigido en coordinated (lanes.coordinated.judge.retryChildren): rondas por defecto y tope.
+export const RETRY_CHILDREN_DEFAULT = 1, RETRY_CHILDREN_MAX = 2;
 const JUDGE_BUDGET_LIMITS = { timeoutMs: 900000, maxTurns: 50, maxTokens: 100000000 };
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -91,15 +96,29 @@ function parseLadder(value, models, where) {
   return { ladder, ...(start ? { start } : {}) };
 }
 
-// Judge de un carril: modelo y variante, más `auto` (judge ligero solo en direct) y su `budget` opcional.
+// Judge de un carril: modelo y variante, más `auto` (judge ligero solo en direct: booleano o umbral de tamaño),
+// su `budget` opcional y `retryChildren` (rechazo dirigido, solo en coordinated).
 function parseJudge(value, models, where, lane) {
-  object(value, where, ['model', 'variant', 'auto', 'budget']);
-  const { auto, budget, ...ref } = value;
+  object(value, where, ['model', 'variant', 'auto', 'budget', 'retryChildren']);
+  const { auto, budget, retryChildren, ...ref } = value;
   const judge = parseRef(ref, models, where);
   if (auto !== undefined) {
-    if (typeof auto !== 'boolean') fail(`${where}.auto`, 'se requiere un booleano');
-    if (auto && lane !== 'direct') fail(`${where}.auto`, 'el judge automático solo se aplica en direct; inspect, coordinated y live aún no lo usan');
-    judge.auto = auto;
+    if (typeof auto !== 'boolean' && !record(auto)) fail(`${where}.auto`, 'se requiere un booleano o un objeto { minChangedLines, minFiles }');
+    if (auto !== false && lane !== 'direct') fail(`${where}.auto`, 'el judge automático solo se aplica en direct; inspect, coordinated y live aún no lo usan');
+    if (typeof auto === 'boolean') judge.auto = auto;
+    else {
+      object(auto, `${where}.auto`, Object.keys(LIGHT_JUDGE_THRESHOLD));
+      judge.auto = {};
+      for (const [key, fallback] of Object.entries(LIGHT_JUDGE_THRESHOLD)) judge.auto[key] = auto[key] === undefined ? fallback : integer(auto[key], `${where}.auto.${key}`, 1, 100000);
+    }
+  }
+  if (retryChildren !== undefined) {
+    if (lane !== 'coordinated') fail(`${where}.retryChildren`, 'el rechazo dirigido solo se aplica en coordinated');
+    if (typeof retryChildren === 'boolean') { if (retryChildren) judge.retryChildren = { maxRounds: RETRY_CHILDREN_DEFAULT }; }
+    else {
+      object(retryChildren, `${where}.retryChildren`, ['maxRounds']);
+      judge.retryChildren = { maxRounds: retryChildren.maxRounds === undefined ? RETRY_CHILDREN_DEFAULT : integer(retryChildren.maxRounds, `${where}.retryChildren.maxRounds`, 1, RETRY_CHILDREN_MAX) };
+    }
   }
   if (budget !== undefined) {
     object(budget, `${where}.budget`, Object.keys(JUDGE_BUDGET_LIMITS));
@@ -276,7 +295,13 @@ export function assignModels(input, { plan = null, cli = {}, complexity, autoJud
   const spec = structuredClone(input), risk = spec.classification?.risk;
   const light = plan.lanes.direct?.judge;
   // Judge ligero: sin requirements (evalúa goal, y tests si los toca) y con presupuesto acotado. Lo explícito nunca se toca.
-  if (autoJudge && spec.lane === 'direct' && spec.judge === undefined && spec.git === undefined && light?.auto) spec.judge = { requirements: [], budget: { ...LIGHT_JUDGE_BUDGET, ...light.budget } };
+  // `auto: true` conserva el ligero de siempre; un objeto lo hace proporcional: el contrato lleva judge.auto con el umbral.
+  if (autoJudge && spec.lane === 'direct' && spec.judge === undefined && spec.git === undefined && light?.auto) {
+    spec.judge = { requirements: [], budget: { ...LIGHT_JUDGE_BUDGET, ...light.budget }, ...(light.auto === true ? {} : { auto: { ...light.auto } }) };
+  }
+  // Rechazo dirigido: solo en una card con plan y judge; lo declarado en el contrato se respeta.
+  const retry = plan.lanes.coordinated?.judge?.retryChildren;
+  if (retry && spec.coordination && spec.judge !== undefined && spec.coordination.retryChildren === undefined) spec.coordination.retryChildren = { ...retry };
   const role = (lane, name) => resolveRole({ plan, lane, role: name, complexity, risk, cli });
   let executors;
   if (spec.coordination?.children) {

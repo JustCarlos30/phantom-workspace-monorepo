@@ -151,7 +151,7 @@ Opciones:
   --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
   --json               Salida estructurada
   --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
-  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated (default day)
+  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated|judge (default day)
   --since YYYY-MM-DD   ledger, board: fecha inicial inclusiva (default hace 30 días)
   --alerts             ledger: listar alertas en lugar de agregados
   --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db
@@ -363,11 +363,13 @@ try {
               if (!claude) excludeSessionIds.add(run.sessionId);
               else if (selected.includes('phantom')) excludeClaudeSessionIds.add(run.sessionId);
             }
-            if (selected.includes('phantom') && run.judge?.sessionId) {
-              const ids = run.judge.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
-              ids.add(run.judge.sessionId);
+            // Todos los veredictos del run (judges), no solo el último, para no contar dos veces sesiones de judge.
+            const verdicts = [run.judge, ...(Array.isArray(run.judges) ? run.judges : [])].filter(Boolean);
+            for (const verdict of verdicts) if (selected.includes('phantom') && verdict.sessionId) {
+              const ids = verdict.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
+              ids.add(verdict.sessionId);
             }
-            for (const usage of [run.usage, run.judge?.usage]) {
+            for (const usage of [run.usage, ...verdicts.map(verdict => verdict.usage)]) {
               if (usage?.source !== 'claude_code_stream_usage' || !Array.isArray(usage.nativeSessionIds)) continue;
               for (const id of usage.nativeSessionIds) if (typeof id === 'string' && id.trim()) excludeClaudeSessionIds.add(id);
             }
@@ -554,8 +556,18 @@ try {
           if (!result.ok) process.exitCode = 1;
         } else if (command === 'create') {
           if (!argument) throw new Error('Falta el archivo del contrato');
-          const input = JSON.parse(await readFile(argument, 'utf8'));
-          const lint = values.models === undefined ? undefined : { models: await modelPlan(input?.workspace) };
+          const raw = JSON.parse(await readFile(argument, 'utf8'));
+          // Con phantom.models.json (raíz del workspace o --models) y sin `model` en el contrato, create escribe lo mismo que
+          // do/card: model, variant, escalation (ejecutor o cada hijo sin model propio) y judge del carril, incluido el ligero
+          // en direct salvo que la política exija judge. Lo declarado se respeta; sin archivo el contrato no cambia.
+          const plan = typeof raw?.workspace === 'string' || values.models !== undefined ? await modelPlan(typeof raw?.workspace === 'string' ? path.resolve(raw.workspace) : undefined) : null;
+          let input = raw;
+          if (plan && raw?.model === undefined) {
+            let required = true;
+            try { required = judgeRequiredFiles(await judgePolicy(path.resolve(raw.workspace)), (raw.scope ?? []).map(relativeFile)).length > 0; } catch { /* sin política legible no se añade el ligero */ }
+            input = assignModels(raw, { plan, autoJudge: !required });
+          }
+          const lint = plan ? { models: plan } : undefined;
           output(await admit(input, values.supersedes === undefined ? undefined : { supersedes: values.supersedes }, lint));
         } else if (command === 'expire') {
           const days = /^[1-9]\d*d$/.test(values['older-than'] ?? '') ? Number(values['older-than'].slice(0, -1)) : NaN;
@@ -668,6 +680,9 @@ try {
             const plan = await modelPlan(declared.workspace);
             const resolved = resolveRole({ plan, lane: declared.lane, role: declared.lane === 'coordinated' ? 'children' : 'executor', risk: declared.classification?.risk, cli: { variant } });
             if (resolved.model) { model = resolved.model; variant ??= resolved.variant ?? undefined; }
+            // No se completa la escalera de un contrato ya registrado (cambiaría su comportamiento sin revisión ni admisión): solo se avisa.
+            const missing = declared.lane === 'coordinated' ? (declared.coordination?.children ?? []).some(child => child.model === undefined && !child.escalation) : !declared.escalation;
+            if (resolved.ladder.length > 1 && missing) console.error('Phantom: aviso: el contrato no lleva escalation y phantom.models.json declara una escalera para este carril; este run usa solo el primer peldaño. Incorpórala con phantom revise ID --from CONTRATO.json (o vuelve a crearlo con create/do/card).');
           }
           const task = await execute(store, argument, { model, variant: defaultVariant(declared.lane, variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;

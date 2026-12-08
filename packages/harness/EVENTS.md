@@ -160,6 +160,36 @@ ninguno de estos eventos y el run se comporta como siempre.
 - Son eventos del journal (`phantom events`, `store.events`); la proyección MCP
   `phantom.task.activity` aún no los incluye en su lista blanca.
 
+### Judge ligero proporcional y rechazo dirigido
+
+```ts
+// judge.skipped (direct con judge.auto; el run guarda lo mismo en judgeSkipped)
+{ reason: 'below_threshold', snapshot: string, changedLines: number, files: number,
+  threshold: { minChangedLines: number, minFiles: number } }
+// coordination.retry_denied (solo con coordination.retryChildren; el run se bloquea con judge_rejected)
+{ reason: 'no_child' | 'all_children' | 'rounds_exhausted' | 'budget' | 'reused_child' | 'has_dependents' | 'tdd_growth',
+  round: number, keys: string[], children?: string[], maxRounds?: number }
+// child.retry_started
+{ key: string, taskId: string, round: number, previousRunId: string, model: string | null, variant: string | null,
+  rung: number | null, decision: 'same_rung' | 'next_rung' | 'no_rung' | 'same_model', objection: string }
+// child.retry_settled
+{ key: string, taskId: string, round: number, status: string, runId: string, reason: string | null }
+// task.reopened (en el hijo)
+{ parentRunId: string, key: string, round: number, rung: number | null }
+```
+
+- `judge.skipped`: el parche final verificado (líneas `+`/`-` sin cabeceras y
+  archivos cambiados) no alcanza ninguno de los umbrales de `judge.auto`. No se
+  omite con un parche binario, si la política exige judge para el alcance, ni si
+  el judge ya dictó en ese run. El ledger lo expone como `judge: 'skipped_size'`
+  (`'ran'` si hubo veredicto; `--by judge`).
+- `judge.verdict` añade `retryRound` en las rondas de rechazo dirigido y
+  `child.delivery_accepted` añade `retry`. Detalle en COORDINATION.md.
+- Los runs guardan `judges: [{ round, passed, snapshot, model, variant, sessionId,
+  unmet, usage }]` con todos los veredictos (`judge` sigue siendo el último); el
+  ledger suma el `usage` de todos, también de los que rechazaron.
+- No están en la lista blanca de `phantom.task.activity`.
+
 ### `events/poll`
 
 `params: { name, arguments, cursor, maxAgeMs?, maxEvents? }` (`maxEvents` 1–500,

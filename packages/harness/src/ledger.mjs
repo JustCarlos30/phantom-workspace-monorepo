@@ -5,10 +5,12 @@ import { listCost, priceTable } from './pricing.mjs';
 const sources = ['phantom', 'opencode', 'codex', 'claude'];
 const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
 const tokenFields = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'];
+// Judge del run: 'ran' (al menos un veredicto), 'skipped_size' (judge ligero proporcional omitido por tamaño) o null.
+const judgeStates = ['ran', 'skipped_size'];
 // Cada valor es el campo del registro o una función que lo convierte en clave de grupo (cadena o null).
 const groupFields = {
   day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode',
-  lane: 'lane', finalModel: 'finalModel', escalated: record => record.escalated === null ? null : record.escalated ? 'sí' : 'no',
+  lane: 'lane', finalModel: 'finalModel', escalated: record => record.escalated === null ? null : record.escalated ? 'sí' : 'no', judge: 'judge',
 };
 const groupKey = (record, by) => typeof groupFields[by] === 'function' ? groupFields[by](record) : record[groupFields[by]];
 const emptyTokens = () => Object.fromEntries(tokenFields.map(key => [key, 0]));
@@ -84,6 +86,7 @@ export function normalizeRecord(obj) {
     risk: nullableString(obj.risk, 'risk'), mode: nullableString(obj.mode, 'mode'),
     lane: nullableString(obj.lane, 'lane'), finalModel: nullableString(obj.finalModel, 'finalModel'),
     escalated: obj.escalated == null ? null : typeof obj.escalated === 'boolean' ? obj.escalated : (() => { throw new Error('escalated debe ser boolean o null'); })(),
+    judge: obj.judge == null ? null : judgeStates.includes(obj.judge) ? obj.judge : (() => { throw new Error(`judge debe ser ${judgeStates.join('|')} o null`); })(),
   };
 }
 
@@ -120,8 +123,10 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
     for (const id of ids) {
       const run = store.run(id);
       let reports = [...(run.usage?.reports ?? [])];
+      // Todos los veredictos del run (`judges`, también los que rechazaron); los runs anteriores solo traen el último.
+      const verdicts = Array.isArray(run.judges) && run.judges.length ? run.judges : run.judge ? [run.judge] : [];
       if (!reports.some(report => report.role === 'judge' && report.runId === run.id)) {
-        reports.push(...(run.judge?.usage?.reports ?? []));
+        for (const verdict of verdicts) reports.push(...(verdict.usage?.reports ?? []));
       }
       const reported = reports.length;
       if (owners) reports = reports.filter(report => {
@@ -153,7 +158,7 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
       const model = models.size ? [...models].sort().join(', ') : null;
       const reportedCost = (reports.length || reported !== reports.length) && reports.every(report => Number.isFinite(report.cost))
         ? reports.reduce((sum, report) => sum + report.cost, 0) : null;
-      const cost = run.judge?.usage || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
+      const cost = verdicts.some(verdict => verdict.usage) || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
       const runListCost = prices ? (priced && measured ? sum : null) : undefined;
       records.push(normalizeRecord({
         source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
@@ -168,6 +173,7 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
         // Runs anteriores al ruteo no tienen finalModel ni escalations: modelo final = pedido, sin escalado.
         lane: task.contract?.lane ?? null, finalModel: run.finalModel ?? run.requestedModel ?? null,
         escalated: (run.escalations ?? 0) > 0,
+        judge: verdicts.length ? 'ran' : run.judgeSkipped ? 'skipped_size' : null,
       }));
     }
   }

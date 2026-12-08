@@ -147,7 +147,15 @@ export function contract(input) {
     if (maxRepairs) throw new Error('Las reparaciones se declaran por hijo; el padre requiere maxRepairs: 0');
     const plan = input.coordination;
     if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Plan de coordinación inválido');
-    for (const key of Object.keys(plan)) if (!['children', 'maxConcurrency', 'failureMode', 'context'].includes(key)) throw new Error(`Campo de coordinación desconocido: ${key}`);
+    for (const key of Object.keys(plan)) if (!['children', 'maxConcurrency', 'failureMode', 'context', 'retryChildren'].includes(key)) throw new Error(`Campo de coordinación desconocido: ${key}`);
+    // retryChildren: rondas de rechazo dirigido tras un judge_rejected que señala hijos (ver COORDINATION.md).
+    let retryChildren;
+    if (plan.retryChildren !== undefined) {
+      if (input.judge === undefined) throw new Error('coordination.retryChildren requiere judge');
+      if (!plan.retryChildren || typeof plan.retryChildren !== 'object' || Array.isArray(plan.retryChildren)) throw new Error('coordination.retryChildren requiere { maxRounds }');
+      for (const key of Object.keys(plan.retryChildren)) if (key !== 'maxRounds') throw new Error(`Campo de coordination.retryChildren desconocido: ${key}`);
+      retryChildren = { maxRounds: positive(plan.retryChildren.maxRounds ?? 1, 'coordination.retryChildren.maxRounds', 2) };
+    }
     if (plan.failureMode !== undefined && !['fail-fast', 'continue-independent'].includes(plan.failureMode)) throw new Error('coordination.failureMode debe ser fail-fast o continue-independent');
     if (!Array.isArray(plan.children) || !plan.children.length || plan.children.length > MAX_CHILDREN) throw new Error(`La coordinación admite de 1 a ${MAX_CHILDREN} hijos directos`);
     const keys = new Set(), owners = new Map();
@@ -179,7 +187,7 @@ export function contract(input) {
     };
     children.forEach(c => visit(c.key));
     result.coordination = { maxConcurrency: positive(plan.maxConcurrency ?? 2, 'maxConcurrency', 4), ...(plan.failureMode !== undefined ? { failureMode: plan.failureMode } : {}),
-      ...(plan.context !== undefined ? { context: normalizeContext(plan.context, keys) } : {}), children };
+      ...(plan.context !== undefined ? { context: normalizeContext(plan.context, keys) } : {}), ...(retryChildren ? { retryChildren } : {}), children };
     // Sin límite explícito, el padre admite la capacidad local total de sus hijos; uno explícito es un tope global intencional.
     if (b.maxTurns === undefined) result.budget.maxTurns = positive(children.reduce((sum, c) => sum + c.budget.maxTurns, 0), 'maxTurns', ceiling.maxTurns);
     if (b.maxTools === undefined) result.budget.maxTools = positive(children.reduce((sum, c) => sum + c.budget.maxTools, 0), 'maxTools', ceiling.maxTools);
@@ -187,7 +195,15 @@ export function contract(input) {
   if (input.judge !== undefined) {
     const judge = input.judge;
     if (!judge || typeof judge !== 'object' || Array.isArray(judge)) throw new Error('judge inválido');
-    for (const key of Object.keys(judge)) if (!['requirements', 'model', 'variant', 'budget'].includes(key)) throw new Error(`Campo de judge desconocido: ${key}`);
+    for (const key of Object.keys(judge)) if (!['requirements', 'model', 'variant', 'budget', 'auto'].includes(key)) throw new Error(`Campo de judge desconocido: ${key}`);
+    // judge.auto: umbral del judge ligero proporcional (lo escribe phantom.models.json); solo en direct.
+    let auto;
+    if (judge.auto !== undefined) {
+      if (input.lane !== 'direct') throw new Error('judge.auto solo se admite en un contrato direct');
+      if (!judge.auto || typeof judge.auto !== 'object' || Array.isArray(judge.auto)) throw new Error('judge.auto requiere { minChangedLines, minFiles }');
+      for (const key of Object.keys(judge.auto)) if (!['minChangedLines', 'minFiles'].includes(key)) throw new Error(`Campo de judge.auto desconocido: ${key}`);
+      auto = { minChangedLines: positive(judge.auto.minChangedLines, 'judge.auto.minChangedLines', 100000), minFiles: positive(judge.auto.minFiles, 'judge.auto.minFiles', 100000) };
+    }
     const requirements = judge.requirements === undefined ? [] : judge.requirements;
     if (!Array.isArray(requirements) || requirements.length > 20 || requirements.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 2000)) throw new Error('judge.requirements requiere hasta 20 strings no vacíos de hasta 2000 caracteres');
     const trimmed = requirements.map(item => item.trim());
@@ -203,7 +219,7 @@ export function contract(input) {
       // maxTools es opcional y no se normaliza con default: los contratos históricos no cambian; el judge aplica JUDGE_MAX_TOOLS.
       ...(budget.maxTools !== undefined ? { maxTools: positive(budget.maxTools, 'judge.maxTools', 500) } : {}),
       ...(budget.maxTokens !== undefined ? { maxTokens: positive(budget.maxTokens, 'judge.maxTokens', 100000000) } : {}),
-    }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}) };
+    }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}), ...(auto ? { auto } : {}) };
   }
   if (input.shell !== undefined) {
     const shell = input.shell;

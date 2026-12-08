@@ -380,7 +380,7 @@ Declara modelos con `tier` y precio, el planificador y, por carril, el ejecutor 
 [examples/phantom.models.example.json](examples/phantom.models.example.json). `engines` de la política
 sigue acotando qué modelos se pueden pedir.
 
-- Se resuelve **al crear el contrato** (`route`, `do`, `inspect`, `card`) y se escribe en él: `model`,
+- Se resuelve **al crear el contrato** (`route`, `do`, `inspect`, `card`, `create`) y se escribe en él: `model`,
   `variant`, `judge.{model,variant}` y `escalation` `{ ladder: [{model, variant, tier}], maxSteps,
   roundsPerStep, on, carry }` (también por hijo). `ladder[0]` coincide con `model`/`variant`. El runtime
   escala dentro del mismo run según `escalation`. `run ID` sobre un contrato sin `model` toma el ejecutor del archivo
@@ -399,6 +399,18 @@ sigue acotando qué modelos se pueden pedir.
   (flags, card, plan) ni al que exige `judgeRequired` de la política. `--model` no lo desactiva; `--no-judge`
   (do/route) lo omite en esa ejecución. Si `escalation.on` incluye `judge_rejected`, su rechazo escala el
   ejecutor como cualquier otro judge. `auto: true` fuera de `direct` se rechaza al cargar el archivo.
+- **Judge ligero proporcional** (`auto: { minChangedLines, minFiles }`, por defecto `20` y `3`): el contrato lleva
+  `judge.auto` con el umbral y el judge ligero solo corre si el parche final verificado (tras los checks) tiene al menos
+  `minChangedLines` líneas cambiadas (añadidas + eliminadas) **o** toca al menos `minFiles` archivos; un parche binario
+  siempre se juzga. Por debajo se omite: evento `judge.skipped`, campo `judgeSkipped` en el run y `judge: 'skipped_size'`
+  en el ledger. `auto: true` conserva el comportamiento de siempre; `--no-judge` sigue ganando; un judge exigido por
+  `judgeRequired` nunca se omite por tamaño, ni se omite si el judge ya rechazó en ese run.
+- **Rechazo dirigido** (`lanes.coordinated.judge.retryChildren: true | { maxRounds: 1..2 }`): las cards con judge
+  reciben `coordination.retryChildren`; si el judge del conjunto señala hijos concretos, se repiten solo esos con la
+  objeción en su prompt y se vuelve a integrar y juzgar (véase COORDINATION.md).
+- `create` aplica el archivo igual que `do`/`card` cuando el contrato no declara `model` (ejecutor o cada hijo sin
+  `model` propio, judge del carril, judge ligero en direct y `retryChildren`). `run ID` no reescribe un contrato ya
+  registrado: si le falta la escalera que declara el archivo, avisa y usa solo el primer peldaño (`revise` la incorpora).
 - **Sin archivo nada cambia**: planificador `claude-code/haiku`, `low` en direct, judge = ejecutor y
   `--model` obligatorio donde lo era.
 

@@ -405,6 +405,47 @@ bloquean un veredicto inválido (`judge_invalid_verdict`), un fallo del judge
 `judge-prompt.txt` y `judge-response.txt`, y en los eventos `judge.started` y
 `judge.verdict`.
 
+### Rechazo dirigido (`coordination.retryChildren`)
+
+Opcional: `"coordination": { ..., "retryChildren": { "maxRounds": 1 } }` (1–2, por
+defecto 1; requiere `judge`). `phantom.models.json` lo escribe en las cards con
+judge si declara `lanes.coordinated.judge.retryChildren: true | { maxRounds }`.
+Sin el campo, el rechazo bloquea exactamente como siempre.
+
+Cuando el judge del conjunto rechaza y algún ítem `child:<key>` no es `met`, en
+vez de bloquear se repiten **solo esos hijos**, en orden del plan y uno tras otro,
+dentro del mismo run y lease del padre:
+
+- Cada hijo señalado vuelve a `ready` (`task.reopened` en el hijo) y corre un
+  intento nuevo en su worktree, que conserva su entrega anterior. Su prompt lleva
+  la objeción textual del judge sobre ese hijo (`delegation.retry.objection`). La
+  nueva entrega se mide contra la entrada original del hijo y sustituye a la
+  anterior; el worktree de integración se recrea desde la base, se integra todo,
+  se reverifica el conjunto (`integration-checks-N.json`) y se vuelve a juzgar.
+- Modelo: la misma regla que direct ante `judge_rejected`. Si al peldaño que
+  alcanzó el hijo le quedan rondas (`1 + maxRepairs` en el inicial,
+  `roundsPerStep` en uno escalado, contadas en `models` de su intento), se repite
+  en ese peldaño; si no y su `escalation.on` incluye `judge_rejected` con subida
+  disponible (`maxSteps` cuenta las subidas del intento anterior), sube uno; si
+  no, repite en el alcanzado. Sin escalera, el modelo del contrato.
+- Los hijos no señalados no se ejecutan y conservan entrega e intento.
+- Se bloquea como hoy, con la misma razón `judge_rejected: …`, y se registra
+  `coordination.retry_denied` con `reason`: `no_child` (solo `goal`, `req:*` o
+  `tests`), `all_children`, `rounds_exhausted` (más de `maxRounds`),
+  `budget` (turnos, herramientas, tokens agregados o tiempo del padre agotados),
+  `reused_child` (entrega reutilizada de otro intento), `has_dependents` (otro
+  hijo partió de su entrega) o `tdd_growth` (checks con `minNewPassedTests`, que no
+  se pueden volver a medir sobre la entrega anterior).
+- Si la repetición de un hijo no entrega, la card se bloquea con
+  `judge_rejected: …; repetición dirigida de <key> sin entrega: <motivo>`.
+- Eventos: `child.retry_started` `{ key, taskId, round, previousRunId, model,
+  variant, rung, decision: same_rung|next_rung|no_rung|same_model, objection }`,
+  `child.retry_settled`, `child.delivery_accepted` con `retry` y `judge.verdict`
+  con `retryRound`. El run del padre guarda `childRetries`, `retriedInputs` (para
+  reutilizar la entrega repetida en un intento posterior) y `judges` (todos los
+  veredictos, con su `usage`); `usage.json` y el ledger suman todos los
+  veredictos y todos los intentos del hijo repetido.
+
 `verify` (recuperación) no llama al ejecutor. Reutiliza un veredicto aprobado
 vigente para el mismo snapshot; si falta, bloquea con `judge_required`, salvo con
 `verify ID --judge [--model P/M]`, que invoca solo al judge (véase [RECOVERY.md](RECOVERY.md)). El judge
