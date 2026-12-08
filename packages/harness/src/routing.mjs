@@ -163,12 +163,23 @@ function validateInput(input, models = null, profile) {
   claudeEffort(input.judgeVariant ?? undefined);
   const budget = splitBudget(input.maxTokens);
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
-  const checks = (input.checks ?? []).map((argv, i) => {
+  const checks = (input.checks ?? []).map((value, i) => {
+    // --check admite un array argv o un objeto { kind: "visual", argv, screenshots, baseline?, timeoutMs?, cwd?, protect? }.
+    const visual = value && typeof value === 'object' && !Array.isArray(value) ? routeVisualCheck(value, i) : null;
+    const argv = visual ? visual.argv : value;
     if (!Array.isArray(argv) || !argv.length || argv.some(arg => typeof arg !== 'string' || !arg || arg.includes('\0'))) throw new Error(`--check ${i + 1} debe ser un array argv de strings no vacíos`);
-    return { name: `check-${i + 1}`, argv };
+    return { name: `check-${i + 1}`, argv, ...(visual ? visual.fields : {}) };
   });
   return { request, workspace: path.resolve(input.workspace), model: input.model, variant: input.variant ?? undefined, plannerModel, plannerVariant,
     judgeModel: input.judgeModel ?? undefined, judgeVariant: input.judgeVariant ?? undefined, budget, scope, checks, execute: input.execute === true, autoJudge: input.autoJudge !== false };
+}
+
+// Check visual declarado por el operador en route (`--check '{"kind":"visual",...}'`); el contrato lo valida a fondo.
+function routeVisualCheck(value, i) {
+  for (const key of Object.keys(value)) if (!['kind', 'argv', 'screenshots', 'baseline', 'timeoutMs', 'cwd', 'protect'].includes(key)) throw new Error(`--check ${i + 1}: campo desconocido: ${key}`);
+  if (value.kind !== 'visual') throw new Error(`--check ${i + 1}: un objeto solo admite kind "visual"; para otros checks usa un array argv`);
+  const { argv, ...fields } = value;
+  return { argv, fields };
 }
 
 async function buildContract(plan, input, policyFiles, models = null) {
@@ -178,7 +189,7 @@ async function buildContract(plan, input, policyFiles, models = null) {
   if (judgeRequired && !plan.requirements.length) throw new Error('invalid_plan: el judge requerido o solicitado necesita requirements concretos del cambio');
   const judge = judgeRequired ? { requirements: plan.requirements, model: input.judgeModel ?? model, ...(input.judgeVariant !== undefined ? { variant: input.judgeVariant } : {}),
     budget: { timeoutMs: L.judgeTimeoutMs, maxTurns: L.judgeMaxTurns, maxTokens: L.judgeMaxTokens } } : undefined;
-  const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv }) => ({ name, argv }));
+  const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv, ...visual }) => ({ name, argv, ...visual }));
   if (plan.lane === 'direct') {
     return { goal: goalOf(request, plan), lane: 'direct', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
       budget: { timeoutMs: 900000, maxTurns: 40, maxTools: 150, maxRepairs: 1, maxTokens: budget.execution },
@@ -210,7 +221,7 @@ async function buildRoutedContract(plan, input, policyFiles, models) {
   const preset = covered ? {} : { model: legacy };
   const judge = judgeRequired ? { requirements: plan.requirements, ...(input.judgeModel !== undefined ? { model: input.judgeModel } : {}),
     ...(input.judgeVariant !== undefined ? { variant: input.judgeVariant } : {}), budget: { timeoutMs: L.judgeTimeoutMs, maxTurns: L.judgeMaxTurns, maxTokens: L.judgeMaxTokens } } : undefined;
-  const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv }) => ({ name, argv }));
+  const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv, ...visual }) => ({ name, argv, ...visual }));
   let spec;
   if (plan.lane === 'direct') {
     spec = { goal: goalOf(request, plan), lane: 'direct', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
@@ -246,7 +257,7 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
   let decided;
   try {
     decided = await resolveProfile({ plan: models, declared: rawInput.profile,
-      target: { goal: input.request, scope: input.scope, checks: input.checks.map(({ argv }) => ({ argv })), requirements: [] },
+      target: { goal: input.request, scope: input.scope, checks: input.checks.map(({ argv, kind }) => ({ argv, ...(kind ? { kind } : {}) })), requirements: [] },
       classify: classifierRunner(store, { workspace: input.workspace, executor, run }) });
   } catch (error) { return { stage: signal?.aborted ? 'cancelled' : 'planning_failed', ok: false, reason: error.message, budget: { ...input.budget } }; }
   if (decided?.profile === 'abstract') input = validateInput(rawInput, models, 'abstract');

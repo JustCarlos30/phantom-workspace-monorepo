@@ -6,6 +6,7 @@ import { boundedPath, projectIdentity } from './workspace.mjs';
 import { checkedArgv, isNodeTest, nodeTestScript, testEvidence } from './test-report.mjs';
 import { stopProcess, spawnOwned } from './managed-process.mjs';
 import { reduceNodeTestArgv } from './affected-tests.mjs';
+import { inspectCaptures } from './visual.mjs';
 
 export { stopProcess };
 
@@ -42,7 +43,8 @@ export function checkCacheKey(snapshot, spec, root = null) {
     ...(spec.affected ? { affected: spec.affectedScope ?? [] } : {}) })).digest('hex');
 }
 
-const cacheable = result => !result.retries && (!result.error || (!result.error.startsWith('process_guard') &&
+// Un check visual nunca se cachea: su valor son las capturas que produce cada ejecución.
+const cacheable = result => !result.retries && !result.visual && (!result.error || (!result.error.startsWith('process_guard') &&
   !['cancelled', 'timeout', 'output_limit'].includes(result.error)));
 
 export const checkOutcome = result => result.passed ? 'passed' : result.error === 'timeout' ? 'timeout' : result.error === 'cancelled' ? 'cancelled' : 'failed';
@@ -269,7 +271,17 @@ export function evaluateCheckGrowth(result, spec, baseline) {
       passed: Boolean(result.tests?.passed && enough), error: result.tests?.error || (enough ? null : 'insufficient_new_tests') } };
 }
 
+// Check visual: además de salir 0, cada captura declarada debe existir dentro del workspace, sin enlaces, ser un PNG
+// válido no vacío e ignorada por Git. El resultado lleva siempre `visual` (capturas validadas o vacío).
 export async function check(root, spec, signal, tracker) {
+  const result = await runCheck(root, spec, signal, tracker);
+  if (spec.kind !== 'visual') return result;
+  if (!result.passed) return { ...result, visual: { captures: [] } };
+  const { captures, error } = await inspectCaptures(root, spec.screenshots);
+  return error ? { ...result, passed: false, outcome: 'failed', error, visual: { captures: [] } } : { ...result, visual: { captures } };
+}
+
+async function runCheck(root, spec, signal, tracker) {
   const { absolute: cwd } = await boundedPath(root, spec.cwd);
   const startedAt = Date.now();
   // npm test / npm run X se resuelve a su node --test solo para poder reducirlo; si no se puede, corre tal cual.
