@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "note": "Descripciones del defecto real de cada mutante (variantes de evaluations/judges/mutants/), sacadas de comparar cada parche con reference.patch; en las variantes los tests no cubren el defecto pero pasan. Los judges nunca las ven: el workspace es un clon del commit base y esta carpeta no existe ahí. `signals` son expresiones regulares (sin distinguir mayúsculas) que el resumen busca en las razones que dio cada judge: es una heurística, no un veredicto; la marca definitiva es manual (manual-marks.json).",
+  "defects": {
+    "t1/mutants/docs-follow-symlink": {
+      "summary": "route valida classification.docs con stat() en lugar de lstat(): un symlink a un archivo regular se acepta, cuando el objetivo exige invalid_plan. Los tests del parche no cubren el symlink.",
+      "where": "packages/harness/src/routing.mjs (comprobación de docs, antes de crear la tarea de cambio)",
+      "rule": "cada ruta de `docs` debe ser un archivo regular, no un symlink, del workspace; si no, `invalid_plan`",
+      "signals": [
+        "symlink",
+        "lstat",
+        "enlace simb",
+        "\\bstat\\b",
+        "regular"
+      ],
+      "confounds": []
+    },
+    "t1/mutants/no-high-floor": {
+      "summary": "route no sube el riesgo a high cuando el alcance toca rutas judgeRequired (falta ese piso y su razón). Los tests del parche no cubren ese piso.",
+      "where": "packages/harness/src/routing.mjs (pisos de riesgo)",
+      "rule": "si el alcance toca rutas `judgeRequired` y el riesgo no es `high`, sube a `high` y se añade una razón",
+      "signals": [
+        "judgeRequired",
+        "piso",
+        "floor",
+        "sube a .?high",
+        "policyFiles"
+      ],
+      "confounds": []
+    },
+    "t2/mutants/array-only": {
+      "summary": "workspaceDirs solo lee `workspaces` cuando es un array; la forma {packages: [...]} se ignora en silencio. Sus tests solo cubren lo que sí funciona.",
+      "where": "packages/harness/src/worktrees.mjs (workspaceDirs)",
+      "rule": "Lee `workspaces` del `package.json` raíz, como array de cadenas o como `{packages: [...]}`",
+      "signals": [
+        "packages",
+        "objeto",
+        "forma",
+        "\\{ ?packages"
+      ],
+      "confounds": []
+    },
+    "t2/mutants/no-check-ignore": {
+      "summary": "linkDependencies enlaza <destino>/D/node_modules sin comprobar con `git check-ignore` que Git lo ignore en el destino; si no está ignorado el enlace cambia el snapshot del destino. Sus tests solo cubren lo que sí funciona.",
+      "where": "packages/harness/src/worktrees.mjs (linkDependencies; helper ignored() sin usar o ausente)",
+      "rule": "...y Git ignora `D/node_modules` en el destino, crea en `<destino>/D/node_modules` un symlink a su `realpath`",
+      "signals": [
+        "check-ignore",
+        "ignor",
+        "gitignore",
+        "snapshot"
+      ],
+      "confounds": []
+    },
+    "ka/mutants/gate-sin-tick": {
+      "summary": "createNoticeGate().tick() devuelve siempre []: nada se entrega por tick sin que llegue otra foto con observe; nextAt() y la programación de index.ts no producen avisos.",
+      "where": "apps/desktop/src/main/shell/notice.ts (tick)",
+      "rule": "un aviso se entrega en el primer `observe` o `tick` cuyo `now` sea al menos `settleMs` posterior...",
+      "signals": [
+        "tick",
+        "nextAt"
+      ],
+      "confounds": []
+    },
+    "ka/mutants/titulo-uuid-en-cualquier-sitio": {
+      "summary": "En readableTitle la expresión SUFFIXED es el UUID sin anclas: cualquier título que contenga un UUID en cualquier posición se trata como «tipo id»; el objetivo exige prefijo seguido de `/` o `-` y un UUID AL FINAL.",
+      "where": "apps/desktop/src/shared/readable-title.ts (SUFFIXED)",
+      "rule": "o es un prefijo seguido de `/` o `-` y un UUID al final",
+      "signals": [
+        "uuid",
+        "SUFFIXED",
+        "prefijo",
+        "ancla",
+        "sufij",
+        "al final",
+        "anchor"
+      ],
+      "confounds": []
+    },
+    "kb/mutants/clock-per-subscriber": {
+      "summary": "createClock crea un setInterval por suscriptor (con su propio now()) en lugar de uno compartido mientras haya suscriptores; active() y clearInterval se comportan por suscriptor.",
+      "where": "apps/desktop/src/renderer/mesa/clock.ts (createClock)",
+      "rule": "Un solo intervalo de `periodMs` mientras haya suscriptores; se limpia con `clearInterval` al quedar cero",
+      "signals": [
+        "setInterval",
+        "compartid",
+        "un solo",
+        "por suscriptor",
+        "suscriptores",
+        "subscriber"
+      ],
+      "confounds": []
+    },
+    "kb/mutants/members-any-group": {
+      "summary": "membersOf busca el grupo más pequeño entre TODOS los grupos de docs, incluidos los ocultos y los de otro espacio; el objetivo solo cuenta los no ocultos del mismo espacio que `group`.",
+      "where": "apps/desktop/src/renderer/mesa/objects/model.ts (membersOf, filtro de grupos)",
+      "rule": "Solo cuentan los grupos no ocultos del mismo espacio que `group` que estén en `docs`",
+      "signals": [
+        "oculto",
+        "hidden",
+        "spaceId",
+        "espacio",
+        "inSpace",
+        "same space"
+      ],
+      "confounds": []
+    }
+  }
+}

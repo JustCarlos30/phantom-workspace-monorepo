@@ -1,0 +1,324 @@
+diff --git a/apps/desktop/src/renderer/mesa/clock.ts b/apps/desktop/src/renderer/mesa/clock.ts
+new file mode 100644
+index 0000000..ff06db4
+--- /dev/null
++++ b/apps/desktop/src/renderer/mesa/clock.ts
+@@ -0,0 +1,52 @@
++/**
++ * Un solo reloj compartido (ADR 0010 §7): un intervalo mientras alguien lo escucha, ninguno cuando nadie.
++ * Lo que muestra «hace 5 min» se suscribe aquí en vez de poner su propio `setInterval`.
++ */
++import { useSyncExternalStore } from 'react';
++
++export interface ClockTimers {
++  setInterval: (fn: () => void, ms: number) => unknown;
++  clearInterval: (handle: unknown) => void;
++  now: () => number;
++}
++
++export interface Clock {
++  /** Avisa en cada marca; devuelve la baja. */
++  subscribe(fn: () => void): () => void;
++  /** El instante de la última marca (o del arranque del intervalo). Entre marcas no cambia: `useSyncExternalStore` lo exige. */
++  now(): number;
++  /** Hay un intervalo en marcha. */
++  active(): boolean;
++}
++
++const SYSTEM: ClockTimers = {
++  setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
++  clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof globalThis.setInterval>),
++  now: () => Date.now(),
++};
++
++export function createClock(periodMs: number, timers: ClockTimers = SYSTEM): Clock {
++  const handles = new Map<() => void, unknown>();
++  let last = timers.now();
++  return {
++    subscribe(fn) {
++      const listener = () => { last = timers.now(); fn(); };
++      handles.set(listener, timers.setInterval(listener, periodMs));
++      return () => {
++        if (!handles.has(listener)) return;
++        timers.clearInterval(handles.get(listener));
++        handles.delete(listener);
++      };
++    },
++    now: () => last,
++    active: () => handles.size > 0,
++  };
++}
++
++/** El reloj de minuto de la mesa: edades de objetos y comentarios. */
++export const minuteClock = createClock(60_000);
++
++/** La hora del reloj, que repinta en cada marca. */
++export function useNow(clock: Clock = minuteClock): number {
++  return useSyncExternalStore(clock.subscribe, clock.now);
++}
+diff --git a/apps/desktop/src/renderer/mesa/comments/useCanvasComments.tsx b/apps/desktop/src/renderer/mesa/comments/useCanvasComments.tsx
+index c1082e0..9525d16 100644
+--- a/apps/desktop/src/renderer/mesa/comments/useCanvasComments.tsx
++++ b/apps/desktop/src/renderer/mesa/comments/useCanvasComments.tsx
+@@ -17,6 +17,7 @@ import { ASSIGN_AUTHOR, assigneeOf, COMMENT_LIMITS, commentAge, type CanvasComme
+ import type { CommentsSource } from '../../data/source';
+ import * as styles from './comments.css';
+ import { placedComments, toThread, type NodeLookup, type PlacedComment } from './model';
++import { useNow } from '../clock';
+ 
+ export interface CanvasCommentsOptions {
+   /** Dónde se guardan. Sin ella, no hay comentarios ni herramienta. */
+@@ -119,12 +120,7 @@ export function useCanvasComments({ source, comments, canvas, canvasKey, spaceId
+   const [draft, setDraft] = useState<Draft | null>(null);
+   const [busy, setBusy] = useState(false);
+   const [showResolved, setShowResolved] = useState(false);
+-  const [now, setNow] = useState(() => Date.now());
+-  useEffect(() => {
+-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+-    return () => window.clearInterval(timer);
+-  }, []);
+-
++  const now = useNow();
+   /* La capa sigue a la cámara: variables CSS por fotograma, sin estado. */
+   useEffect(() => {
+     const handle = canvas.current;
+diff --git a/apps/desktop/src/renderer/mesa/objects/model.ts b/apps/desktop/src/renderer/mesa/objects/model.ts
+index 2355780..d28684d 100644
+--- a/apps/desktop/src/renderer/mesa/objects/model.ts
++++ b/apps/desktop/src/renderer/mesa/objects/model.ts
+@@ -4,7 +4,7 @@
+  * qué recibió el agente, qué encierra un grupo). Sin React ni DOM: se prueba con `node --test`.
+  */
+ import { contains, type CanvasGroup, type GroupMember } from '@ds/patterns/canvas/group';
+-import { noteTitle, OBJECT_GAP, ownerOf, type BrowserObject, type Box, type ImageObject, type NoteObject } from '@ds/patterns/canvas/objects';
++import { noteTitle, OBJECT_GAP, ownerOf, type BrowserObject, type Box, type ImageObject, type NoteObject, type OwnerView } from '@ds/patterns/canvas/objects';
+ import type { MapItem } from '@ds/patterns/mesa/model';
+ import { attachmentStage, deliveryMessage, sessionState, type Session, type SessionAttachment } from '@ds/patterns/session/model';
+ import type { CanvasObjectDocument, GroupDocument, ImageDocument, NoteDocument } from '../../../shared/canvas-objects';
+@@ -72,9 +72,11 @@ export function ageOf(iso: string | undefined, now: number): string {
+ 
+ /* ---------- Documento → nodo ---------- */
+ 
+-const owner = (doc: { owner?: string }, sessions: readonly Session[]) => {
+-  const session = doc.owner ? sessions.find((item) => item.id === doc.owner) : undefined;
+-  return session ? { owner: ownerOf(session) } : {};
++/** La sesión dueña. Si ya no está, el objeto sigue siendo suyo pero se ve como «Sesión cerrada»: no pasa a sin dueño. */
++const owner = (doc: { owner?: string }, sessions: readonly Session[]): { owner?: OwnerView } => {
++  if (!doc.owner) return {};
++  const session = sessions.find((item) => item.id === doc.owner);
++  return { owner: session ? ownerOf(session) : { id: doc.owner, title: 'Sesión cerrada', tone: 'paused', word: 'Cerrada', closed: true } };
+ };
+ 
+ /** Los hilos de comentarios aún no se leen del host (`comment.*`): la lista va vacía, no inventada. */
+@@ -130,17 +132,31 @@ export function toBrowser(doc: { id: string; title: string; url: string; owner?:
+ 
+ /* ---------- Grupos ---------- */
+ 
+-/** Lo que el marco encierra: sesiones y objetos cuyo centro cae dentro. Sale de las cajas reales, no de una lista guardada. */
++const area = (box: Box) => box.width * box.height;
++
++/** El grupo al que pertenece una caja: el más pequeño de los visibles del espacio que la contienen; si empatan, el primero. */
++function ownGroup(box: Box, groups: readonly GroupDocument[]): GroupDocument | undefined {
++  let best: GroupDocument | undefined;
++  for (const group of groups) if (contains(group, box) && (!best || area(group) < area(best))) best = group;
++  return best;
++}
++
++/**
++ * Lo que el marco encierra: sesiones y objetos cuyo centro cae dentro. Sale de las cajas reales, no de una lista guardada.
++ * Con grupos anidados, cada cosa es solo del más pequeño que la contiene: el grande no repite lo del subgrupo.
++ */
+ export function membersOf(group: GroupDocument, docs: readonly CanvasObjectDocument[], sessions: readonly Session[], sessionBoxes: ReadonlyMap<string, Box>): GroupMember[] {
++  const groups = docs.filter((doc): doc is GroupDocument => doc.kind === 'group' && !doc.hidden && inSpace(doc, group.spaceId));
++  const mine = (box: Box) => (ownGroup(box, groups) ?? group).id === group.id;
+   const inside: GroupMember[] = [];
+   for (const session of sessions) {
+     const box = sessionBoxes.get(session.id);
+-    if (!box || !contains(group, box)) continue;
++    if (!box || !contains(group, box) || !mine(box)) continue;
+     const state = sessionState(session);
+     inside.push({ id: session.id, kind: 'session', title: session.title, tone: state.tone, needsYou: state.needsYou });
+   }
+   for (const doc of docs) {
+-    if (doc.id === group.id || doc.kind === 'group' || doc.hidden || !inSpace(doc, group.spaceId) || !contains(group, doc)) continue;
++    if (doc.id === group.id || doc.kind === 'group' || doc.hidden || !inSpace(doc, group.spaceId) || !contains(group, doc) || !mine(doc)) continue;
+     inside.push({ id: doc.id, kind: doc.kind, title: objectTitle(doc) });
+   }
+   return inside;
+diff --git a/apps/desktop/src/renderer/mesa/objects/useCanvasObjects.tsx b/apps/desktop/src/renderer/mesa/objects/useCanvasObjects.tsx
+index 3b536a9..93ec692 100644
+--- a/apps/desktop/src/renderer/mesa/objects/useCanvasObjects.tsx
++++ b/apps/desktop/src/renderer/mesa/objects/useCanvasObjects.tsx
+@@ -20,6 +20,7 @@ import { agentBrowser } from '../agent-browser/store';
+ import { attachableFor, attachmentsOf, centered, confirmedDeliveries, deliveryKey, deliveryOf, dueDeliveries, inSpace, mapItemsOf, membersOf, objectTitle, settle, shownObjects, type BrowserLive, type DeliveryLocal } from './model';
+ import { nodeBox, ObjectsContext, ObjectView, type LiveControls, type ObjectActions, type ObjectsContextValue } from './ObjectView';
+ import * as styles from './objects.css';
++import { useNow } from '../clock';
+ 
+ export interface CanvasObjectsOptions {
+   /** De dónde salen y dónde se guardan. Sin ella no se ofrece crear nada. */
+@@ -130,16 +131,11 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
+   const [pendingFocus, setPendingFocus] = useState<{ id: string; edit: boolean } | null>(null);
+   const [removed, setRemoved] = useState<Removed | null>(null);
+   const [local, setLocal] = useState<DeliveryLocal>({ sent: new Set(), failed: new Map() });
+-  const [now, setNow] = useState(() => Date.now());
++  const now = useNow();
+   const pasteSpot = useRef<{ at: { x: number; y: number }; asked: number } | null>(null);
+   const controls = useRef(new Map<string, LiveControls>());
+   const loadingImages = useRef(new Set<string>());
+ 
+-  useEffect(() => {
+-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+-    return () => window.clearInterval(timer);
+-  }, []);
+-
+   /* Lo que se ve: lo guardado con los cambios en viaje encima, sin lo que se está borrando. */
+   const all = useMemo(
+     () =>
+diff --git a/apps/desktop/test/clock.test.mjs b/apps/desktop/test/clock.test.mjs
+new file mode 100644
+index 0000000..d36be12
+--- /dev/null
++++ b/apps/desktop/test/clock.test.mjs
+@@ -0,0 +1,38 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { loadModule } from './load.mjs';
++
++const { createClock, minuteClock } = await loadModule('../src/renderer/mesa/clock.ts');
++
++function fakeTimers(start = 1000) {
++  const state = { t: start, started: 0, cleared: 0, handlers: new Map(), next: 1 };
++  return {
++    state,
++    setInterval(fn, ms) { state.started += 1; const id = state.next++; state.handlers.set(id, { fn, ms }); return id; },
++    clearInterval(id) { state.cleared += 1; state.handlers.delete(id); },
++    now: () => state.t,
++    fire(t) { state.t = t; for (const { fn } of [...state.handlers.values()]) fn(); },
++  };
++}
++
++test('los suscriptores reciben cada marca y el reloj se para al quedar ninguno', () => {
++  const timers = fakeTimers();
++  const clock = createClock(60_000, timers);
++  assert.equal(clock.active(), false);
++  const seen = [];
++  const offs = ['a', 'b', 'c'].map((name) => clock.subscribe(() => seen.push(name)));
++  assert.equal([...timers.state.handlers.values()][0].ms, 60_000);
++  assert.equal(clock.active(), true);
++  timers.fire(61_000);
++  assert.deepEqual(seen.sort(), ['a', 'b', 'c']);
++  assert.equal(clock.now(), 61_000);
++  offs[0](); offs[1]();
++  offs[2]();
++  assert.equal(clock.active(), false);
++  clock.subscribe(() => {});
++  assert.equal(clock.active(), true, 'vuelve a arrancar con un suscriptor nuevo');
++});
++
++test('el reloj de minuto no arranca hasta que alguien escucha', () => {
++  assert.equal(minuteClock.active(), false);
++});
+diff --git a/apps/desktop/test/objects-members.test.mjs b/apps/desktop/test/objects-members.test.mjs
+new file mode 100644
+index 0000000..c953db1
+--- /dev/null
++++ b/apps/desktop/test/objects-members.test.mjs
+@@ -0,0 +1,38 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { loadModule } from './load.mjs';
++
++const model = await loadModule('../src/renderer/mesa/objects/model.ts');
++
++const group = (id, box, fields = {}) => ({ id, kind: 'group', title: id, tone: 'blue', collapsed: false, ...box, ...fields });
++const note = (id, x, y, fields = {}) => ({ id, kind: 'note', x, y, width: 100, height: 100, markdown: `# ${id}`, version: 1, ...fields });
++const session = (id) => ({ id, title: id, messages: [], queue: [] });
++const ids = (members) => members.map((member) => member.id);
++
++test('con grupos anidados, cada cosa es solo del grupo más pequeño que la contiene', () => {
++  const big = group('grande', { x: 0, y: 0, width: 1000, height: 1000 });
++  const small = group('pequeño', { x: 0, y: 0, width: 400, height: 400 });
++  const docs = [big, small, note('dentro', 100, 100), note('fuera', 600, 600)];
++  const boxes = new Map([['s1', { x: 50, y: 50, width: 100, height: 100 }], ['s2', { x: 700, y: 700, width: 100, height: 100 }]]);
++  const sessions = [session('s1'), session('s2')];
++  assert.deepEqual(ids(model.membersOf(small, docs, sessions, boxes)), ['s1', 'dentro']);
++  assert.deepEqual(ids(model.membersOf(big, docs, sessions, boxes)), ['s2', 'fuera']);
++});
++
++test('un subgrupo cerrado o de otro espacio no se queda con nada; si empatan, gana el primero', () => {
++  const big = group('grande', { x: 0, y: 0, width: 1000, height: 1000 });
++  const hidden = group('cerrado', { x: 0, y: 0, width: 400, height: 400 }, { hidden: true });
++  const other = group('otro', { x: 0, y: 0, width: 300, height: 300 }, { spaceId: 'b' });
++  assert.deepEqual(ids(model.membersOf(big, [big, hidden, other, note('n', 100, 100)], [], new Map())), ['n']);
++  const twin = group('gemelo', { x: 0, y: 0, width: 1000, height: 1000 });
++  const docs = [big, twin, note('n', 100, 100)];
++  assert.deepEqual(ids(model.membersOf(big, docs, [], new Map())), ['n']);
++  assert.deepEqual(ids(model.membersOf(twin, docs, [], new Map())), []);
++});
++
++test('si la sesión dueña ya no está, el objeto se ve de una sesión cerrada', () => {
++  const doc = note('n', 0, 0, { owner: 'ida' });
++  assert.deepEqual(model.toNote(doc, [], 0).owner, { id: 'ida', title: 'Sesión cerrada', tone: 'paused', word: 'Cerrada', closed: true });
++  assert.equal(model.toNote(doc, [session('ida')], 0).owner.closed, undefined);
++  assert.equal(model.toBrowser({ id: 'b', title: 'B', url: 'https://a.test', owner: 'ida' }, undefined, 0).owner.closed, true);
++});
+diff --git a/packages/ui/src/patterns/canvas/ObjectNode.tsx b/packages/ui/src/patterns/canvas/ObjectNode.tsx
+index dad44ec..6ac0ae3 100644
+--- a/packages/ui/src/patterns/canvas/ObjectNode.tsx
++++ b/packages/ui/src/patterns/canvas/ObjectNode.tsx
+@@ -8,7 +8,7 @@ import { Menu, type MenuEntry } from '../../components/Menu/Menu';
+ import { StatusDot } from '../../components/Status/Status';
+ import { cx } from '../../internal/cx';
+ import { NodeHead, type NodeHeadState } from './NodeHead';
+-import { ASKABLE_WORD, liveThreads, threadStage, threadSummary, type AskableKind, type CommentThread, type OwnerView } from './objects';
++import { ASKABLE_WORD, liveThreads, ownerChipOf, threadStage, threadSummary, type AskableKind, type CommentThread, type OwnerView } from './objects';
+ import type { CanvasDetail } from './types';
+ import * as styles from './ObjectNode.css';
+ 
+@@ -22,16 +22,17 @@ export interface OwnerChipProps {
+   onLink?: (on: boolean) => void;
+ }
+ 
+-/** «de <sesión>», con el punto de su estado: de quién es este objeto. Pulsarlo lleva a la sesión. */
++/** «de <sesión>», con el punto de su estado: de quién es este objeto. Pulsarlo lleva a la sesión; cerrada, solo informa. */
+ export function OwnerChip({ owner, onPress, onLink }: OwnerChipProps) {
++  const chip = ownerChipOf(owner);
+   const content = (
+     <>
+-      <StatusDot status={owner.tone} live className={styles.ownerdot} />
++      <StatusDot status={owner.tone} live={chip.live} className={styles.ownerdot} />
+       <span className={styles.ownerof}>de</span>{' '}
+       <span className={styles.ownername}>{owner.title}</span>
+     </>
+   );
+-  if (!onPress) {
++  if (!onPress || !chip.navigable) {
+     return (
+       <span className={styles.owner} title={`De ${owner.title} · ${owner.word}`}>
+         {content}
+diff --git a/packages/ui/src/patterns/canvas/objects.ts b/packages/ui/src/patterns/canvas/objects.ts
+index 6d7297d..48f1b4c 100644
+--- a/packages/ui/src/patterns/canvas/objects.ts
++++ b/packages/ui/src/patterns/canvas/objects.ts
+@@ -71,6 +71,8 @@ export interface OwnerView {
+   title: string;
+   tone: StatusKey;
+   word: string;
++  /** La sesión ya no está: el objeto sigue siendo suyo, pero no hay a dónde ir ni estado vivo que mostrar. */
++  closed?: boolean;
+ }
+ 
+ export const ownerOf = (session: Session): OwnerView => {
+@@ -78,6 +80,11 @@ export const ownerOf = (session: Session): OwnerView => {
+   return { id: session.id, title: session.title, tone: state.tone, word: state.word };
+ };
+ 
++/** Cómo se pinta el chip «de <sesión>»: con la sesión cerrada, sin punto vivo y sin llevar a ella. */
++export function ownerChipOf(owner: OwnerView): { live: boolean; navigable: boolean } {
++  return owner.closed ? { live: false, navigable: false } : { live: true, navigable: true };
++}
++
+ /* ---------- Comentarios ---------- */
+ 
+ /** Un hilo: dónde se clavó, qué se pidió, a quién se encargó y cómo acabó. Uno solo para todo el lienzo. */

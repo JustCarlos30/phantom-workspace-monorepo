@@ -1,0 +1,392 @@
+diff --git a/apps/desktop/src/main/attention.ts b/apps/desktop/src/main/attention.ts
+index 42682cb..96c2772 100644
+--- a/apps/desktop/src/main/attention.ts
++++ b/apps/desktop/src/main/attention.ts
+@@ -7,6 +7,7 @@
+ import { z } from 'zod';
+ import type { AttentionItem, AttentionSnapshot } from '../shared/coordinator';
+ import type { HostStatus } from '../shared/workspace';
++import { readableTitle } from '../shared/readable-title';
+ 
+ const text = z.string().min(1);
+ const provider = z.enum(['claude', 'codex', 'opencode']);
+@@ -89,8 +90,8 @@ export function deriveAttention({ state, terminals, chats, feed }: AttentionInpu
+     const sessions = terminals.get(workspace.id) ?? [];
+     for (const node of workspace.nodes) {
+       if (node.type !== 'terminal') continue;
+-      const title = clean(node.title || 'Sin título', 80);
+       const chatProvider = node.data.chat?.provider;
++      const title = clean(readableTitle(node.title, { id: node.id, kind: chatProvider ? 'chat' : 'terminal' }), 80);
+       if (chatProvider) {
+         const chat = chats.get(node.id), ask = chat && chatAsk(chat);
+         if (ask) items.push({ id: `chat:${node.id}`, ...project, nodeId: node.id, source: 'chat', notice: 'interrupt', title, provider: chatProvider, ...ask });
+@@ -103,7 +104,7 @@ export function deriveAttention({ state, terminals, chats, feed }: AttentionInpu
+     const latest = open.reduce<typeof open[number] | undefined>((best, item) => !best || (item.at ?? '') > (best.at ?? '') ? item : best, undefined);
+     if (latest) items.push({
+       id: `feed:${workspace.id}`, ...project, source: 'feed', kind: 'blocked', notice: 'waits',
+-      title: open.length === 1 ? clean(latest.title || latest.entityId || 'Tarea sin atender', 80) : `${open.length} tareas sin atender`,
++      title: open.length === 1 ? clean(readableTitle(latest.title, { id: latest.entityId, kind: 'task' }), 80) : `${open.length} tareas sin atender`,
+       ask: clean(latest.reason || 'El host la dejó para ti'), at: iso(latest.at),
+     });
+   }
+diff --git a/apps/desktop/src/main/shell/index.ts b/apps/desktop/src/main/shell/index.ts
+index ddbc6a6..5ad626e 100644
+--- a/apps/desktop/src/main/shell/index.ts
++++ b/apps/desktop/src/main/shell/index.ts
+@@ -11,7 +11,7 @@ import type { ShellInfo } from '../../shared/shell';
+ import { hostService, startHostService } from './host-service';
+ import { folderFromArgv } from './instance';
+ import { appMenu, trayMenu } from './menu';
+-import { arrivals, DEFAULT_PREFERENCES, needCount, planNotice, trayTooltip, type Seen, type ShellPreferences, type SystemNotice } from './notice';
++import { createNoticeGate, DEFAULT_PREFERENCES, needCount, planNotice, trayTooltip, type Arrival, type ShellPreferences, type SystemNotice } from './notice';
+ import { guardPermissions } from './permissions';
+ 
+ export type { ShellPreferences } from './notice';
+@@ -69,11 +69,14 @@ export function startShell(deps: ShellDeps): Shell {
+   /** La app sigue viva sin ventana: hay bandeja (o su doble de pruebas) o es macOS. */
+   let background = process.platform === 'darwin';
+   let latest: AttentionSnapshot | null = null;
+-  let seen: Seen | null = null;
++  const gate = createNoticeGate();
++  let gateTimer: ReturnType<typeof setTimeout> | undefined;
+   let trayKey = '';
+   /** Aviso al que ir cuando la ventana termine de cargar. */
+   let pendingOpen: string | null = null;
++  /** Notificación visible por sesión (`nodeId ?? id`): la siguiente de la misma sesión la sustituye. */
+   const shown = new Map<string, Notification>();
++  const sessionOf = (itemId: string) => latest?.items.find(item => item.id === itemId)?.nodeId ?? itemId;
+   const recorded: SystemNotice[] = [];
+ 
+   const ownWindow = () => [...deps.windows].find(win => !win.isDestroyed());
+@@ -111,7 +114,7 @@ export function startShell(deps: ShellDeps): Shell {
+     if (folder) openFolder(folder); else showWindow();
+   });
+   app.on('before-quit', () => { quitting = true; });
+-  app.on('will-quit', () => { tray?.destroy(); tray = undefined; for (const notification of shown.values()) notification.close(); shown.clear(); });
++  app.on('will-quit', () => { clearTimeout(gateTimer); tray?.destroy(); tray = undefined; for (const notification of shown.values()) notification.close(); shown.clear(); });
+ 
+   const refreshTray = () => {
+     const count = needCount(latest);
+@@ -130,22 +133,44 @@ export function startShell(deps: ShellDeps): Shell {
+     if (mode !== 'on' || !Notification.isSupported()) return;
+     const icon = nativeImage.createFromPath(iconPath());
+     const notification = new Notification({ title: notice.title, body: notice.body, silent: notice.silent, ...(icon.isEmpty() ? {} : { icon }) });
++    const key = sessionOf(notice.itemId);
+     // Se guarda la referencia: sin ella el recolector se lleva la notificación y su clic.
+-    shown.get(notice.itemId)?.close();
+-    shown.set(notice.itemId, notification);
+-    notification.on('click', () => { shown.delete(notice.itemId); openItem(notice.itemId); });
+-    notification.on('close', () => { if (shown.get(notice.itemId) === notification) shown.delete(notice.itemId); });
++    shown.get(key)?.close();
++    shown.set(key, notification);
++    notification.on('click', () => { shown.delete(key); openItem(notice.itemId); });
++    notification.on('close', () => { if (shown.get(key) === notification) shown.delete(key); });
+     notification.show();
+   };
+ 
++  /** Lo que la puerta da por asentado: lo nuevo, junto; lo que sustituye a un aviso reciente de su sesión, en silencio y por separado. */
++  const deliver = (arrived: readonly Arrival[]) => {
++    const context = { focused: focused(), preferences: deps.preferences?.() ?? DEFAULT_PREFERENCES };
++    const fresh = planNotice(arrived.filter(entry => !entry.replaces).map(entry => entry.item), context);
++    if (fresh) present(fresh);
++    for (const entry of arrived) {
++      if (!entry.replaces) continue;
++      const notice = planNotice([entry.item], context);
++      if (notice) present({ ...notice, silent: true });
++    }
++  };
++  /** El asiento no depende de que llegue otra foto: se programa la siguiente comprobación. */
++  const schedule = () => {
++    clearTimeout(gateTimer); gateTimer = undefined;
++    const at = gate.nextAt();
++    if (at === null) return;
++    gateTimer = setTimeout(() => { gateTimer = undefined; deliver(gate.tick(Date.now())); schedule(); }, Math.max(0, at - Date.now()));
++  };
++
+   const attention = (snapshot: AttentionSnapshot) => {
+     latest = snapshot;
+-    const result = arrivals(seen, snapshot);
+-    seen = result.seen;
++    const arrived = gate.observe(snapshot, Date.now());
+     // Lo que ya se resolvió no deja su notificación colgada.
+-    if (snapshot.status.state === 'connected') for (const [id, notification] of shown) if (!result.seen.has(id)) { notification.close(); shown.delete(id); }
+-    const notice = planNotice(result.fresh, { focused: focused(), preferences: deps.preferences?.() ?? DEFAULT_PREFERENCES });
+-    if (notice) present(notice);
++    if (snapshot.status.state === 'connected') {
++      const live = new Set(snapshot.items.filter(item => item.notice === 'interrupt').map(item => item.nodeId ?? item.id));
++      for (const [key, notification] of shown) if (!live.has(key)) { notification.close(); shown.delete(key); }
++    }
++    deliver(arrived);
++    schedule();
+     refreshTray();
+   };
+ 
+diff --git a/apps/desktop/src/main/shell/notice.ts b/apps/desktop/src/main/shell/notice.ts
+index 123d5e3..290e780 100644
+--- a/apps/desktop/src/main/shell/notice.ts
++++ b/apps/desktop/src/main/shell/notice.ts
+@@ -74,6 +74,80 @@ export function arrivals(seen: Seen | null, snapshot: AttentionSnapshot): { fres
+   return { fresh, seen: next };
+ }
+ 
++/** Cuánto tiene que durar un aviso sin cambiar para merecer notificación (ADR 0008 §Avisos: el asiento). */
++export const SETTLE_MS = 20_000;
++/** Tras avisar de una sesión, lo siguiente de esa sesión en este plazo sustituye su notificación en silencio. */
++export const COOLDOWN_MS = 600_000;
++
++/** Un aviso asentado que toca notificar. `replaces`: la misma sesión ya avisó hace menos de la pausa. */
++export interface Arrival { item: AttentionItem; replaces: boolean }
++
++export interface NoticeGate {
++  /** Cada foto de avisos, con la hora en que llega. Devuelve lo que ya está asentado. */
++  observe(snapshot: AttentionSnapshot, now: number): Arrival[];
++  /** Sin foto nueva: entrega lo que se asentó hasta `now`. */
++  tick(now: number): Arrival[];
++  /** Cuándo se asienta lo siguiente pendiente; `null` si no hay nada pendiente. */
++  nextAt(): number | null;
++}
++
++/** La sesión de un aviso: su nodo, o el propio aviso si no tiene nodo. */
++const sessionOf = (item: AttentionItem) => item.nodeId ?? item.id;
++
++/**
++ * La puerta de las notificaciones (ADR 0008 §Avisos 2-5): un aviso que interrumpe solo se notifica cuando
++ * lleva `settleMs` sin cambiar lo que pide, una vez mientras siga presente, y si su sesión ya avisó hace menos
++ * de `cooldownMs` la entrega sustituye la notificación previa. Sin conexión no se entrega nada: lo entregado se
++ * recuerda y lo pendiente vuelve a asentarse desde que se reconecta. El reloj lo pone quien llama.
++ */
++export function createNoticeGate({ settleMs = SETTLE_MS, cooldownMs = COOLDOWN_MS }: { settleMs?: number; cooldownMs?: number } = {}): NoticeGate {
++  /** Pendiente por id de aviso: su firma, desde cuándo la tiene y el aviso más reciente. */
++  let pending = new Map<string, { signature: string; since: number; item: AttentionItem }>();
++  /** Entregado por id de aviso, con la firma que se entregó. */
++  let delivered = new Map<string, string>();
++  /** Última entrega por sesión. */
++  const lastBySession = new Map<string, number>();
++  let connected = false;
++
++  const ripe = (now: number): Arrival[] => {
++    if (!connected) return [];
++    const out: Arrival[] = [];
++    for (const [id, entry] of pending) {
++      if (now - entry.since < settleMs) continue;
++      pending.delete(id);
++      delivered.set(id, entry.signature);
++      const session = sessionOf(entry.item), last = lastBySession.get(session);
++      out.push({ item: entry.item, replaces: last !== undefined && now - last < cooldownMs });
++      lastBySession.set(session, now);
++    }
++    return out;
++  };
++
++  return {
++    observe(snapshot, now) {
++      if (snapshot.status.state !== 'connected') { connected = false; return []; }
++      const resumed = !connected;
++      connected = true;
++      const nextPending = new Map<string, { signature: string; since: number; item: AttentionItem }>();
++      const nextDelivered = new Map<string, string>();
++      for (const item of snapshot.items) {
++        if (item.notice !== 'interrupt') continue;
++        const sign = signature(item);
++        if (delivered.get(item.id) === sign) { nextDelivered.set(item.id, sign); continue; }
++        const before = pending.get(item.id);
++        nextPending.set(item.id, { signature: sign, since: before && before.signature === sign && !resumed ? before.since : now, item });
++      }
++      pending = nextPending; delivered = nextDelivered;
++      return ripe(now);
++    },
++    tick: () => [],
++    nextAt() {
++      if (!connected || pending.size === 0) return null;
++      return Math.min(...[...pending.values()].map(entry => entry.since + settleMs));
++    },
++  };
++}
++
+ export interface SystemNotice {
+   title: string;
+   body: string;
+diff --git a/apps/desktop/src/renderer/coordinator/alerts.ts b/apps/desktop/src/renderer/coordinator/alerts.ts
+index a9bd9f1..8749e9b 100644
+--- a/apps/desktop/src/renderer/coordinator/alerts.ts
++++ b/apps/desktop/src/renderer/coordinator/alerts.ts
+@@ -31,6 +31,21 @@ export interface AlertScope {
+   now?: number;
+ }
+ 
++const rank = (item: AttentionItem) => (item.notice === 'interrupt' ? 1 : 0);
++const time = (item: AttentionItem) => { const at = item.at ? Date.parse(item.at) : NaN; return Number.isNaN(at) ? -Infinity : at; };
++/** `item` desplaza a `held` solo si interrumpe y el otro no, o si es estrictamente más reciente con el mismo rango. */
++const wins = (item: AttentionItem, held: AttentionItem) => rank(item) !== rank(held) ? rank(item) > rank(held) : time(item) > time(held);
++
++function alertOf(item: AttentionItem, here: boolean, scope: AlertScope): PhantomAlert {
++  return {
++    id: `${PREFIX}${item.id}`, notice: item.notice, sessionId: item.nodeId ?? item.id, project: item.projectName,
++    title: item.title, status: 'attention', word: WORD[item.kind], ask: item.ask, action: here ? 'Ver' : 'Ir al proyecto',
++    icon: item.provider ? SESSION_PROVIDER_ICON[item.provider] : item.source === 'terminal' ? 'terminal' : 'inbox',
++    agent: item.provider ? SESSION_PROVIDER_LABEL[item.provider] : item.source === 'terminal' ? 'Terminal' : 'Tareas',
++    at: ago(item.at, scope.now),
++  };
++}
++
+ export function attentionAlerts(attention: AttentionSnapshot | null, coordinator: CoordinatorSnapshot | null, scope: AlertScope): PhantomAlert[] {
+   const alerts: PhantomAlert[] = [];
+   const own = coordinatorPending(coordinator);
+@@ -39,16 +54,16 @@ export function attentionAlerts(attention: AttentionSnapshot | null, coordinator
+     word: own.type === 'permission' ? 'Permiso' : 'Pregunta', ask: own.ask, action: own.type === 'permission' ? 'Permitir' : 'Responder',
+     ...(own.type === 'permission' ? { choices: [...(own.danger ? [] : [{ id: 'always', label: 'Siempre', aria: 'Permitir siempre en esta conversación' }]), { id: 'deny', label: 'No', aria: 'No permitir' }] } : {}),
+   });
++  // Un aviso por sesión: gana lo que interrumpe, luego lo más reciente, luego lo primero; ocupa el sitio del primero.
++  const slots = new Map<string, { index: number; item: AttentionItem }>();
+   for (const item of attention?.items ?? []) {
+     const here = item.projectId === scope.activeProjectId;
+     if (here && item.nodeId && scope.liveIds.has(item.nodeId)) continue;
+-    alerts.push({
+-      id: `${PREFIX}${item.id}`, notice: item.notice, sessionId: item.nodeId ?? item.id, project: item.projectName,
+-      title: item.title, status: 'attention', word: WORD[item.kind], ask: item.ask, action: here ? 'Ver' : 'Ir al proyecto',
+-      icon: item.provider ? SESSION_PROVIDER_ICON[item.provider] : item.source === 'terminal' ? 'terminal' : 'inbox',
+-      agent: item.provider ? SESSION_PROVIDER_LABEL[item.provider] : item.source === 'terminal' ? 'Terminal' : 'Tareas',
+-      at: ago(item.at, scope.now),
+-    });
++    const sessionId = item.nodeId ?? item.id, slot = slots.get(sessionId);
++    if (!slot) { slots.set(sessionId, { index: alerts.length, item }); alerts.push(alertOf(item, here, scope)); continue; }
++    if (!wins(item, slot.item)) continue;
++    slot.item = item;
++    alerts[slot.index] = alertOf(item, here, scope);
+   }
+   return alerts;
+ }
+diff --git a/apps/desktop/src/shared/readable-title.ts b/apps/desktop/src/shared/readable-title.ts
+new file mode 100644
+index 0000000..30b70fe
+--- /dev/null
++++ b/apps/desktop/src/shared/readable-title.ts
+@@ -0,0 +1,26 @@
++/**
++ * Un título que se pueda leer. El host a veces titula una sesión con su id, un UUID o una rama con el UUID al
++ * final («phantom/terminal-704de060-…»): eso no dice nada a Carlos. En ese caso vale el objetivo, si lo hay, o
++ * un nombre genérico según el tipo.
++ */
++const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
++const BARE = new RegExp(`^${UUID}$`, 'i');
++const SUFFIXED = new RegExp(`^.+[/-]${UUID}$`, 'i');
++const GOAL_MAX = 80;
++const UNTITLED = { chat: 'Sesión sin título', terminal: 'Terminal sin título', task: 'Tarea sin título' } as const;
++
++export interface TitleFacts {
++  id?: string;
++  kind: 'chat' | 'terminal' | 'task';
++  goal?: string;
++}
++
++/** El título tal cual si se puede leer; si es «tipo id», el objetivo (hasta 80 caracteres) o «… sin título». */
++export function readableTitle(title: string | undefined, f: TitleFacts): string {
++  const trimmed = (title ?? '').trim();
++  const idLike = !trimmed || trimmed === f.id || BARE.test(trimmed) || SUFFIXED.test(trimmed);
++  if (!idLike) return title as string;
++  const goal = f.goal?.trim();
++  if (goal) return goal.length > GOAL_MAX ? `${goal.slice(0, GOAL_MAX - 1)}…` : goal;
++  return UNTITLED[f.kind];
++}
+diff --git a/apps/desktop/test/alerts-per-session.test.mjs b/apps/desktop/test/alerts-per-session.test.mjs
+new file mode 100644
+index 0000000..b14ea33
+--- /dev/null
++++ b/apps/desktop/test/alerts-per-session.test.mjs
+@@ -0,0 +1,13 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { loadModule } from './load.mjs';
++
++const { attentionAlerts } = await loadModule('../src/renderer/coordinator/alerts.ts');
++const item = (id, fields = {}) => ({ id, projectId: 'p2', projectName: 'Otro', nodeId: id, source: 'terminal', kind: 'permission', notice: 'interrupt', title: id, ask: 'pide', ...fields });
++const run = items => attentionAlerts({ revision: 1, status: { state: 'connected' }, projects: [], items }, null, { activeProjectId: 'p1', liveIds: new Set() }).map(alert => alert.id);
++
++test('una sesión da un solo aviso: el que interrumpe, luego el más reciente, luego el primero', () => {
++  assert.deepEqual(run([item('r', { nodeId: 's', notice: 'waits', at: '2026-12-07T11:00:00Z' }), item('o'), item('i', { nodeId: 's', at: '2026-12-07T09:00:00Z' })]), ['x-i', 'x-o']);
++  assert.deepEqual(run([item('a', { nodeId: 's', at: '2026-12-07T09:00:00Z' }), item('b', { nodeId: 's', at: '2026-12-07T10:00:00Z' })]), ['x-b']);
++  assert.deepEqual(run([item('a', { nodeId: 's' }), item('b', { nodeId: 's' })]), ['x-a']);
++});
+diff --git a/apps/desktop/test/notice-gate.test.mjs b/apps/desktop/test/notice-gate.test.mjs
+new file mode 100644
+index 0000000..db02d6d
+--- /dev/null
++++ b/apps/desktop/test/notice-gate.test.mjs
+@@ -0,0 +1,50 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { loadModule } from './load.mjs';
++
++const { createNoticeGate } = await loadModule('../src/main/shell/notice.ts');
++const item = (id, fields = {}) => ({ id, projectId: 'p', projectName: 'P', nodeId: id, source: 'chat', kind: 'permission', notice: 'interrupt', title: id, ask: 'Bash: ls', ...fields });
++const snap = (items, state = 'connected') => ({ revision: 1, status: state === 'connected' ? { state } : { state, message: 'corte' }, projects: [], items });
++const ids = arrived => arrived.map(entry => entry.item.id);
++
++test('un aviso solo sale cuando lleva el asiento sin cambiar, aunque no llegue otra foto', () => {
++  const gate = createNoticeGate();
++  assert.deepEqual(gate.observe(snap([item('a')]), 0), []);
++  assert.equal(gate.nextAt(), 20_000);
++  assert.deepEqual(gate.tick(19_999), []);
++  assert.deepEqual(gate.tick(20_000).map(entry => [entry.item.id, entry.replaces]), [['a', false]]);
++  assert.equal(gate.nextAt(), null);
++  assert.deepEqual(gate.observe(snap([item('a')]), 50_000), [], 'lo entregado no se repite');
++});
++
++test('si cambia lo que pide o desaparece, el asiento empieza de nuevo', () => {
++  const gate = createNoticeGate({ settleMs: 100 });
++  gate.observe(snap([item('a')]), 0);
++  gate.observe(snap([item('a', { ask: 'otra cosa' })]), 50);
++  assert.deepEqual(gate.tick(100), []);
++  gate.observe(snap([]), 120);
++  gate.observe(snap([item('a', { ask: 'otra cosa' })]), 130);
++  assert.deepEqual(gate.tick(229), []);
++  assert.deepEqual(ids(gate.tick(230)), ['a']);
++});
++
++test('dentro de la pausa la misma sesión sustituye su aviso; otra sesión no', () => {
++  const gate = createNoticeGate({ settleMs: 10, cooldownMs: 1_000 });
++  gate.observe(snap([item('chat:n', { nodeId: 'n' })]), 0);
++  gate.tick(10);
++  gate.observe(snap([item('terminal:n', { nodeId: 'n' }), item('m')]), 20);
++  assert.deepEqual(gate.tick(30).map(entry => [entry.item.id, entry.replaces]), [['terminal:n', true], ['m', false]]);
++  gate.observe(snap([item('terminal:n', { nodeId: 'n', ask: 'tarde' })]), 2_000);
++  assert.equal(gate.tick(2_010)[0].replaces, false);
++});
++
++test('sin conexión no sale nada; al volver no se repite lo avisado y lo pendiente se vuelve a asentar', () => {
++  const gate = createNoticeGate({ settleMs: 10 });
++  gate.observe(snap([item('a')]), 0);
++  gate.tick(10);
++  gate.observe(snap([item('a'), item('b')]), 11);
++  gate.observe(snap([], 'off'), 15);
++  assert.deepEqual(gate.tick(100), []);
++  assert.deepEqual(gate.observe(snap([item('a'), item('b')]), 200), []);
++  assert.deepEqual(ids(gate.tick(210)), ['b']);
++});
+diff --git a/apps/desktop/test/readable-title.test.mjs b/apps/desktop/test/readable-title.test.mjs
+new file mode 100644
+index 0000000..507a1a7
+--- /dev/null
++++ b/apps/desktop/test/readable-title.test.mjs
+@@ -0,0 +1,21 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { loadModule } from './load.mjs';
++
++const { readableTitle } = await loadModule('../src/shared/readable-title.ts');
++const UUID = '704de060-db10-44ee-adbf-265cbf3b5094';
++
++test('un título legible se queda como está', () => {
++  assert.equal(readableTitle('Arreglar login', { id: 'n1', kind: 'chat' }), 'Arreglar login');
++  assert.equal(readableTitle(`${UUID} y más`, { kind: 'chat' }), `${UUID} y más`);
++});
++
++test('un título que es un id o un UUID se cambia por el objetivo o por un nombre genérico', () => {
++  for (const title of [undefined, ' ', 'n1', UUID, `phantom/terminal-${UUID}`, `rama/${UUID.toUpperCase()}`]) {
++    assert.equal(readableTitle(title, { id: 'n1', kind: 'terminal' }), 'Terminal sin título', String(title));
++  }
++  assert.equal(readableTitle(UUID, { kind: 'chat' }), 'Sesión sin título');
++  assert.equal(readableTitle('', { kind: 'task' }), 'Tarea sin título');
++  assert.equal(readableTitle(UUID, { kind: 'task', goal: 'Sumar bien' }), 'Sumar bien');
++  assert.equal(readableTitle(UUID, { kind: 'task', goal: 'x'.repeat(200) }).length, 80);
++});
