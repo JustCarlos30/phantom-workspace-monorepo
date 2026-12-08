@@ -13,6 +13,7 @@ import { SessionHost } from './session-host';
 import { SESSION_PTY_SIZE } from '../shared/worktree-setup';
 import { readComments } from './canvas-comments';
 import { ChatFeed } from './chat-feed';
+import { DEFAULT_SESSION_TITLE, proposeTitle } from './session-title';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
@@ -96,6 +97,7 @@ export class WorkspaceController {
   private sessionsTimer: ReturnType<typeof setTimeout> | undefined;
   /** La última lectura falló: el siguiente evento relee todo en vez de fiarse de lo guardado. */
   private failed = false;
+  private readonly naming = new Set<string>();
   private closed = false;
   private desired: string | undefined;
   constructor(private readonly publish: (state: WorkspaceSnapshot) => void, private readonly projectChanged: (project: ProjectDocument) => Promise<void>) {
@@ -447,11 +449,25 @@ export class WorkspaceController {
     if (epoch !== this.epoch) throw new Error('El proyecto cambió; la sesión creada se conserva en su proyecto original');
     await this.read({ ...noWork(), state: true, chats: new Set([node.id]) }); return { id: node.id, title: node.title, chat };
   }
+  /**
+   * El primer mensaje de una sesión que aún se llama «Nueva sesión» le da nombre (`claude -p`, en segundo plano).
+   * Una vez por sesión y por arranque; si entretanto la renombraste, no se toca. Un fallo deja el nombre como está.
+   */
+  private nameSession(id: string, message: string) {
+    const session = this.current.sessions.find(item => item.id === id);
+    if (!session || session.title !== DEFAULT_SESSION_TITLE || this.naming.has(id) || !message.trim()) return;
+    this.naming.add(id);
+    const epoch = this.epoch, projectId = this.selected().id;
+    void proposeTitle(message).then(async title => {
+      if (epoch !== this.epoch || this.current.sessions.find(item => item.id === id)?.title !== DEFAULT_SESSION_TITLE) return;
+      await this.rpc.request('node.update', { workspaceId: projectId, id, patch: { title } });
+    }).catch(error => console.warn(`No se pudo nombrar la sesión ${id}:`, error instanceof Error ? error.message : error));
+  }
   async command(id: string, command: SessionCommand) {
     const project = this.selected();
     if (!this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
     const base = { workspaceId: project.id, nodeId: id };
-    if (command.type === 'send') await this.rpc.request('chat.send', { ...base, text: command.text });
+    if (command.type === 'send') { await this.rpc.request('chat.send', { ...base, text: command.text }); this.nameSession(id, command.text); }
     else if (command.type === 'stop') await this.rpc.request('chat.stop', base);
     // `terminal.close` y no `node.remove`: termina antes el PTY que acompaña al worktree (con él en marcha el host
     // rechaza quitar el nodo) y libera la copia y la rama solo si no se pierde nada.
