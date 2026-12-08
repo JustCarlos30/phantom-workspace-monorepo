@@ -14,7 +14,7 @@ import type { HistoryCommitDetail, HistoryDiff, HistoryGraph } from '../shared/h
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 import type { TaskAction, TaskActionOffer } from '../shared/task-actions';
-import type { ContextDocument, MemoryHistoryDocument } from '../shared/context';
+import type { ContextDocument, MemoryEditRequest, MemoryHistoryDocument, MemoryRetireRequest, MemoryWriteResult } from '../shared/context';
 import { terminalBridge } from './terminal';
 import { setupBridge } from './worktree-setup';
 import { agentBrowserBridge } from './agent-browser';
@@ -95,6 +95,9 @@ const phantom = {
   context: {
     read: () => ipcRenderer.invoke('context:read') as Promise<ContextDocument>,
     history: (id: string) => ipcRenderer.invoke('context:history', id) as Promise<MemoryHistoryDocument>,
+    /** Corregir o retirar una memoria con la revisión que se leyó. Un choque de revisión vuelve como `conflict`. */
+    editMemory: (request: MemoryEditRequest) => ipcRenderer.invoke('context:memory-edit', request) as Promise<MemoryWriteResult>,
+    retireMemory: (request: MemoryRetireRequest) => ipcRenderer.invoke('context:memory-retire', request) as Promise<MemoryWriteResult>,
   },
   /** Revisión de los cambios de una sesión (archivos y diff del host) y lo que se decide sobre ellos. */
   review: {

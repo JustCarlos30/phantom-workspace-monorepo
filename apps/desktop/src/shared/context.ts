@@ -57,6 +57,16 @@ export interface ContextDocument {
   skills: ContextSection<{ entries: SkillDocument[]; total: number; truncated: boolean }>;
 }
 
+/** Corregir una memoria: título y texto nuevos sobre la revisión que se leyó, con el motivo. */
+export interface MemoryEditRequest { id: string; revision: number; title: string; body: string; reason: string }
+/** Retirar una memoria en la revisión que se leyó, con el motivo. */
+export interface MemoryRetireRequest { id: string; revision: number; reason: string }
+/**
+ * Resultado de una escritura de memoria. `conflict`: la revisión ya no es la que se leyó (otra sesión la cambió);
+ * no se escribió nada y hay que volver a leer.
+ */
+export type MemoryWriteResult = { ok: true; revision: number } | { ok: false; conflict: true; message: string };
+
 /** `memory_query history`: cada revisión con el motivo escrito al crearla, corregirla o retirarla. */
 export interface MemoryHistoryDocument {
   id: string;

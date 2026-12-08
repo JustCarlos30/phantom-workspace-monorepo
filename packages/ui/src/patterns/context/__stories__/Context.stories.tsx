@@ -11,6 +11,8 @@ const DATA = { todos: context, propuestas: withProposals, vacio: emptyRepo } sat
 const NOW = new Date('2026-12-04T23:00:00Z');
 
 interface FrameProps {
+  /** Con escritura: cada memoria vigente ofrece corregir y retirar. `conflicto` rechaza como cuando otra sesión la cambió antes. */
+  writes?: 'ok' | 'conflicto';
   data: keyof typeof DATA;
   project: string;
   tab: ContextTab;
@@ -18,7 +20,8 @@ interface FrameProps {
 }
 
 /** La mesa reducida a lo que abre la hoja: el comando de Phantom («/contexto»). */
-function Frame({ data, project, tab, open: initial }: FrameProps) {
+function Frame({ data, project, tab, open: initial, writes }: FrameProps) {
+  const write = () => new Promise<void>((resolve, reject) => setTimeout(() => (writes === 'conflicto' ? reject(new Error('Otra sesión cambió esta memoria antes: no se guardó. Vuelve a leerla.')) : resolve()), 400));
   const [open, setOpen] = useState(initial);
   useEffect(() => setOpen(initial), [initial]);
   return (
@@ -34,6 +37,7 @@ function Frame({ data, project, tab, open: initial }: FrameProps) {
         isOpen={open}
         onClose={() => setOpen(false)}
         onOpenAgentSettings={() => undefined}
+        {...(writes ? { onEditMemory: write, onRetireMemory: write } : {})}
         now={NOW}
       />
     </div>
@@ -84,3 +88,9 @@ export const SkillsDeProyecto: Story = { args: { project: 'phantom-workspace', t
 
 /** Cerrada: pulsa «Contexto». */
 export const Cerrada: Story = { args: { open: false } };
+
+/** Con escritura conectada: al abrir una memoria vigente se puede corregir o retirar, con motivo y confirmación. */
+export const Editable: Story = { args: { project: 'phantom-workspace', writes: 'ok' } };
+
+/** La escritura se rechaza (otra sesión cambió la memoria): el motivo se dice en el formulario y lo escrito sigue ahí. */
+export const EscrituraRechazada: Story = { args: { project: 'phantom-workspace', writes: 'conflicto' } };

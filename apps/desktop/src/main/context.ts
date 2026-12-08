@@ -1,10 +1,11 @@
 /**
  * Lectura del contexto del proyecto abierto por el MCP HTTP del harness: memoria (`memory_query`), documentos con
- * `sources:` (`docs`) y skills (`skills_resolve`). Solo lectura: aquí no hay ninguna llamada que escriba. Cada
- * respuesta se valida antes de salir del main; el renderer no carga Zod ni conoce el token.
+ * `sources:` (`docs`) y skills (`skills_resolve`). Las únicas escrituras son corregir y retirar una memoria
+ * (`memory_edit`, `memory_retire`), siempre con la revisión que se leyó y un motivo. Cada respuesta se valida
+ * antes de salir del main; el renderer no carga Zod ni conoce el token.
  */
 import { z } from 'zod';
-import type { ContextDocument, ContextSection, DocDriftDocument, MemoryDocument, MemoryHistoryDocument, SkillDocument } from '../shared/context';
+import type { ContextDocument, ContextSection, DocDriftDocument, MemoryDocument, MemoryEditRequest, MemoryHistoryDocument, MemoryRetireRequest, MemoryWriteResult, SkillDocument } from '../shared/context';
 import type { ProjectDocument } from '../shared/workspace';
 import { location } from './harness';
 import { McpSession } from './mcp-session';
@@ -19,6 +20,10 @@ const memorySchema = z.object({
   origin: z.object({ kind: z.string(), declared: z.boolean() }),
   createdAt: text, updatedAt: text, expiresAt: z.string().nullable().default(null),
 });
+const memoryId = z.string().regex(/^[\w:-]{1,120}$/), revision = z.number().int().positive(), reason = z.string().trim().min(1).max(2000);
+export const memoryEditSchema = z.object({ id: memoryId, revision, title: z.string().trim().min(1).max(200), body: z.string().trim().min(1).max(6000), reason }).strict();
+export const memoryRetireSchema = z.object({ id: memoryId, revision, reason }).strict();
+const writtenSchema = z.object({ id: text, revision: count.positive() }).passthrough();
 const paging = { total: count, offset: count, truncated: z.boolean() };
 const memoryPage = z.object({ memories: z.array(memorySchema), ...paging });
 const historyPage = z.object({ history: z.array(z.object({ revision: count.positive(), reason: z.string(), at: text, record: z.object({ title: z.string() }) })), ...paging });
@@ -57,6 +62,17 @@ async function pages<T>(name: string, read: (offset: number) => Promise<{ items:
     if (!result.truncated) return all;
   }
   throw new Error(`${name} devolvió más de ${PAGE * MAX_PAGES} entradas`);
+}
+
+const conflict = (message: string): MemoryWriteResult => ({ ok: false, conflict: true, message });
+/** Una escritura de Knowledge: el rechazo por revisión (`memory_conflict`) es un resultado, no un error. */
+async function written(work: () => Promise<unknown>): Promise<MemoryWriteResult> {
+  try { return { ok: true, revision: writtenSchema.parse(await work()).revision }; }
+  catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/memory_conflict/.test(message)) return conflict('Otra sesión la cambió antes.');
+    throw error;
+  }
 }
 
 /** Una sesión MCP por lectura: la hoja se abre de vez en cuando y no mantiene una conexión propia. */
@@ -110,6 +126,35 @@ export class ContextReader {
       });
       return { id, revisions: rows.map(row => ({ revision: row.revision, reason: row.reason, at: row.at, title: row.record.title })) };
     });
+  }
+
+  /**
+   * Corrige título y texto. `memory_edit` exige la memoria entera: lo demás (clave, tipo, alcance, espacio, fuentes,
+   * caducidad) se toma del registro vigente, leído en esta misma sesión, y solo si sigue en la revisión esperada.
+   */
+  edit(project: ProjectDocument, request: MemoryEditRequest): Promise<MemoryWriteResult> {
+    return this.session(project, async tool => {
+      const current = await this.find(tool, request.id);
+      if (!current || current.revision !== request.revision) return conflict(current ? `Otra sesión la cambió (ahora va por la revisión ${current.revision}).` : 'La memoria ya no está en la lista.');
+      if (current.state !== 'active') return conflict('La memoria ya está retirada.');
+      const memory = {
+        key: current.key, kind: current.kind, title: request.title, body: request.body, scope: current.scope, space: current.space,
+        evidence: current.evidence.map(item => item.path), expiresAt: current.expiresAt,
+      };
+      return written(() => tool('memory_edit', { id: request.id, revision: request.revision, memory, reason: request.reason }));
+    });
+  }
+
+  retire(project: ProjectDocument, request: MemoryRetireRequest): Promise<MemoryWriteResult> {
+    return this.session(project, tool => written(() => tool('memory_retire', { id: request.id, revision: request.revision, reason: request.reason })));
+  }
+
+  private async find(tool: Tool, id: string): Promise<MemoryDocument | undefined> {
+    const all = await pages('la memoria', async offset => {
+      const result = memoryPage.parse(await tool('memory_query', { operation: 'list', limit: PAGE, offset }));
+      return { items: result.memories, offset: result.offset, truncated: result.truncated };
+    });
+    return all.find(memory => memory.id === id);
   }
 
   close() { this.abort.abort(); }

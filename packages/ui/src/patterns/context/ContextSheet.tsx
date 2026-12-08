@@ -10,6 +10,8 @@ import { ProjectMark } from '../../components/ProjectMark/ProjectMark';
 import { RowItem, RowList, RowSection } from '../../components/Row/Row';
 import { StatusDot, type StatusKey } from '../../components/Status/Status';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/Tabs/Tabs';
+import { TextArea } from '../../components/TextArea/TextArea';
+import { TextField } from '../../components/TextField/TextField';
 import { ToggleButton } from '../../components/ToggleButton/ToggleButton';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import {
@@ -74,10 +76,25 @@ export interface ContextSheetProps {
   onOpenAgentSettings?: () => void;
   /** Se abrió una memoria: la fuente puede traer entonces su historial (`record.history`). */
   onOpenMemory?: (record: MemoryRecord, project: ContextProject) => void;
+  /**
+   * Corregir una memoria vigente (`memory_edit` con la revisión que se ve). Sin esta función la hoja no ofrece
+   * corregir. Si rechaza, el motivo se enseña en el formulario y lo escrito no se pierde.
+   */
+  onEditMemory?: (record: MemoryRecord, project: ContextProject, change: MemoryCorrection) => Promise<void>;
+  /** Retirar una memoria vigente (`memory_retire`): deja de recuperarse y conserva su historial. */
+  onRetireMemory?: (record: MemoryRecord, project: ContextProject, reason: string) => Promise<void>;
   /** Una parte que no se pudo leer: se dice en su pestaña, y las demás siguen a la vista. */
   problems?: Partial<Record<ContextTab, { title: string; text: string }>>;
   /** Hoy, para fechas relativas. */
   now?: Date;
+}
+
+/** Lo que se corrige de una memoria y por qué. La clave, el tipo y el alcance no cambian. */
+export interface MemoryCorrection { title: string; body: string; reason: string }
+
+interface MemoryWrites {
+  onEdit?: ContextSheetProps['onEditMemory'];
+  onRetire?: ContextSheetProps['onRetireMemory'];
 }
 
 const FRESHNESS_TONE: Record<Freshness, StatusKey> = { current: 'done', changed: 'attention', missing: 'error', retired: 'paused' };
@@ -99,6 +116,8 @@ export function ContextSheet({
   onProposeDocument,
   onOpenAgentSettings,
   onOpenMemory,
+  onEditMemory,
+  onRetireMemory,
   problems,
   now = new Date(),
 }: ContextSheetProps) {
@@ -210,6 +229,7 @@ export function ContextSheet({
                 {problems?.memory && <Problem {...problems.memory} />}
                 <MemoryPanel
                   onOpenMemory={onOpenMemory}
+                  writes={{ onEdit: onEditMemory, onRetire: onRetireMemory }}
                   name={name}
                   all={!project}
                   memories={memories}
@@ -260,10 +280,11 @@ interface MemoryPanelProps {
   onResolve: (proposal: MemoryProposal, verdict: 'save' | 'discard') => void;
   onShowDocuments: () => void;
   onOpenMemory?: (record: MemoryRecord, project: ContextProject) => void;
+  writes?: MemoryWrites;
   now: Date;
 }
 
-function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, onResolve, onShowDocuments, onOpenMemory, now }: MemoryPanelProps) {
+function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, onResolve, onShowDocuments, onOpenMemory, writes, now }: MemoryPanelProps) {
   const [kinds, setKinds] = useState<ReadonlySet<MemoryKind>>(new Set());
   const counts = kindCounts(memories);
   const groups = memoryGroups(memories, kinds);
@@ -363,14 +384,14 @@ function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, on
             groups.map((group) =>
               group.folded ? (
                 <Disclosure key={group.id} title={group.title} meta={group.items.length} headingLevel={3} inset="none">
-                  <MemoryList items={group.items} all={all} now={now} onOpen={onOpenMemory} />
+                  <MemoryList items={group.items} all={all} now={now} onOpen={onOpenMemory} writes={writes} />
                 </Disclosure>
               ) : (
                 <section key={group.id} className={styles.block} aria-labelledby={`context-group-${group.id}`}>
                   <h3 id={`context-group-${group.id}`} className={styles.blocktitle}>
                     {group.title} <span className={styles.count}>{group.items.length}</span>
                   </h3>
-                  <MemoryList items={group.items} all={all} now={now} onOpen={onOpenMemory} />
+                  <MemoryList items={group.items} all={all} now={now} onOpen={onOpenMemory} writes={writes} />
                 </section>
               ),
             )
@@ -381,7 +402,7 @@ function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, on
   );
 }
 
-function MemoryList({ items, all, now, onOpen }: { items: ScopedMemory[]; all: boolean; now: Date; onOpen?: (record: MemoryRecord, project: ContextProject) => void }) {
+function MemoryList({ items, all, now, onOpen, writes }: { items: ScopedMemory[]; all: boolean; now: Date; onOpen?: (record: MemoryRecord, project: ContextProject) => void; writes?: MemoryWrites }) {
   return (
     <DisclosureGroup variant="divided" allowsMultipleExpanded>
       {items.map(({ project, record }) => {
@@ -457,10 +478,113 @@ function MemoryList({ items, all, now, onOpen }: { items: ScopedMemory[]; all: b
                 )}
               </dd>
             </dl>
+            {record.state === 'active' && (writes?.onEdit || writes?.onRetire) ? <MemoryEditor record={record} project={project} writes={writes} /> : null}
           </Disclosure>
         );
       })}
     </DisclosureGroup>
+  );
+}
+
+/**
+ * Corregir o retirar una memoria desde su entrada. Las dos escriben en Knowledge con la revisión que se está
+ * viendo: piden un motivo (queda en el historial) y una confirmación antes de enviar. Si la escritura falla, el
+ * motivo se dice aquí y lo escrito sigue en el formulario.
+ */
+function MemoryEditor({ record, project, writes }: { record: MemoryRecord; project: ContextProject; writes: MemoryWrites }) {
+  const [mode, setMode] = useState<'edit' | 'retire'>();
+  const [title, setTitle] = useState(record.title);
+  const [body, setBody] = useState(record.body ?? '');
+  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const start = (next: 'edit' | 'retire') => {
+    setMode(next); setTitle(record.title); setBody(record.body ?? ''); setReason(''); setConfirming(false); setError(undefined);
+  };
+  if (!mode) {
+    return (
+      <div className={styles.cardactions}>
+        {writes.onRetire && (
+          <Button size="sm" variant="ghost" onPress={() => start('retire')}>
+            Retirar…
+          </Button>
+        )}
+        {/* Sin el texto de la memoria no hay qué corregir: se sobrescribiría con un cuerpo vacío. */}
+        {writes.onEdit && record.body !== undefined && (
+          <Button size="sm" variant="secondary" onPress={() => start('edit')}>
+            Corregir…
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  const editing = mode === 'edit';
+  const changed = title.trim() !== record.title || body.trim() !== (record.body ?? '').trim();
+  const missing = !reason.trim() ? 'Escribe el motivo: queda en el historial.' : editing && (!title.trim() || !body.trim()) ? 'El título y el texto no pueden quedar vacíos.' : editing && !changed ? 'No has cambiado nada.' : undefined;
+  const send = () => {
+    setBusy(true); setError(undefined);
+    const work = editing ? writes.onEdit!(record, project, { title: title.trim(), body: body.trim(), reason: reason.trim() }) : writes.onRetire!(record, project, reason.trim());
+    work.then(
+      () => { setBusy(false); setMode(undefined); },
+      (cause: unknown) => { setBusy(false); setConfirming(false); setError(cause instanceof Error ? cause.message : String(cause)); },
+    );
+  };
+
+  return (
+    <form className={styles.editor} aria-label={editing ? `Corregir «${record.title}»` : `Retirar «${record.title}»`} onSubmit={(event) => { event.preventDefault(); if (!missing) setConfirming(true); }}>
+      {editing && (
+        <>
+          <TextField label="Título" value={title} onChange={setTitle} isDisabled={busy || confirming} maxLength={200} />
+          <TextArea label="Texto" value={body} onChange={setBody} isDisabled={busy || confirming} rows={5} autoResize maxLength={6000} />
+        </>
+      )}
+      <TextField
+        label={editing ? 'Motivo de la corrección' : 'Motivo para retirarla'}
+        description="Obligatorio. Se guarda en el historial de la memoria."
+        value={reason}
+        onChange={setReason}
+        isDisabled={busy || confirming}
+        maxLength={2000}
+      />
+      {error && (
+        <Notice tone="danger" title={editing ? 'No se guardó la corrección' : 'No se retiró la memoria'}>
+          {error}
+        </Notice>
+      )}
+      {confirming ? (
+        <Notice
+          tone="warning"
+          title={editing ? `¿Guardar la corrección como revisión ${record.revision + 1}?` : `¿Retirar esta memoria (rev. ${record.revision})?`}
+          actions={
+            <>
+              <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => setConfirming(false)}>
+                Volver
+              </Button>
+              <Button size="sm" variant={editing ? 'primary' : 'danger'} isDisabled={busy} onPress={send}>
+                {busy ? 'Enviando…' : editing ? 'Sí, guardar' : 'Sí, retirar'}
+              </Button>
+            </>
+          }
+        >
+          {editing
+            ? 'La revisión anterior queda en el historial. Sus fuentes se vuelven a observar con el contenido que tienen ahora.'
+            : 'Los agentes dejan de recuperarla. Su historial se conserva y no se reactiva sola.'}
+        </Notice>
+      ) : (
+        <div className={styles.cardactions}>
+          <span className={styles.meta}>{missing ?? `Sobre la revisión ${record.revision}.`}</span>
+          <Button size="sm" variant="ghost" onPress={() => setMode(undefined)}>
+            Cancelar
+          </Button>
+          <Button size="sm" variant="secondary" type="submit" isDisabled={missing !== undefined}>
+            {editing ? 'Guardar corrección' : 'Retirar'}
+          </Button>
+        </div>
+      )}
+    </form>
   );
 }
 

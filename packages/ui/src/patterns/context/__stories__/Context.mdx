@@ -75,3 +75,13 @@ No se tocó `src/patterns/settings/`. Hoy el grupo Skills de Ajustes lista cuatr
 6. Documentos: tarjetas con la propuesta y «Proponer».
 
 <Stories />
+
+## Corregir y retirar una memoria
+
+Con `onEditMemory` y `onRetireMemory`, cada memoria vigente ofrece «Corregir…» y «Retirar…» al desplegarla. Las dos
+piden un motivo, que queda en el historial, y una confirmación antes de enviar. Se corrigen el título y el texto; la
+clave, el tipo y el alcance no cambian. Si la función rechaza (otra sesión cambió la memoria, una fuente ya no
+existe), el motivo sale en el formulario y lo escrito sigue ahí. Sin esas funciones la hoja no ofrece ninguno de los
+dos controles: no hay botón que no escriba.
+
+Historias: `Editable` y `EscrituraRechazada`.

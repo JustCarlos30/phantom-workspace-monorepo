@@ -8,8 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { Knowledge } from '../../../packages/harness/src/knowledge.mjs';
 import { serveToolkitHttp } from '../../../packages/harness/src/toolkit-http.mjs';
 import { loadModule } from './load.mjs';
-const { ContextReader } = await loadModule('../src/main/context.ts');
-const { toContextView } = await loadModule('../src/renderer/data/context.ts');
+const { ContextReader, memoryEditSchema, memoryRetireSchema } = await loadModule('../src/main/context.ts');
+const { toContextView, conflictNotice } = await loadModule('../src/renderer/data/context.ts');
 const { freshness, memoryGroups, memoriesIn, needsUpdate, skillsFor } = await loadModule('../../../packages/ui/src/patterns/context/model.ts');
 
 const project = { id: 'w', name: 'repo', path: '/repo', branch: 'main' };
@@ -171,4 +171,50 @@ test('servidor MCP real: vigencia por evidencia, retiro con historial y document
   assert.deepEqual(document.skills.value, { entries: [], total: 0, truncated: false });
   const history = await reader.history({ id: 'w', name: 'repo', path: root, branch: 'main' }, gone.id);
   assert.deepEqual(history.revisions.map(item => [item.revision, item.reason]), [[1, 'created'], [2, 'Ya no aplica']]);
+});
+
+test('servidor MCP real: corregir y retirar con la revisión leída; un choque de revisión no escribe y se dice', async t => {
+  const home = await mkdtemp(path.join(tmpdir(), 'phantom-desktop-context-write-'));
+  const root = path.join(home, 'repo'), data = path.join(home, 'data');
+  await mkdir(root, { recursive: true }); await mkdir(data);
+  execFileSync('git', ['init', '-q', '-b', 'main', root]);
+  await writeFile(path.join(root, 'a.txt'), 'uno');
+  execFileSync('git', ['-C', root, '-c', 'user.name=prueba', '-c', 'user.email=prueba@example.invalid', 'add', '.']);
+  execFileSync('git', ['-C', root, '-c', 'user.name=prueba', '-c', 'user.email=prueba@example.invalid', 'commit', '-qm', 'base']);
+  const knowledge = new Knowledge(path.join(data, 'knowledge.sqlite'));
+  const fact = await knowledge.add(root, { key: 'bug.a', kind: 'fact', title: 'Hecho sobre a', body: 'a.txt dice uno.', evidence: ['a.txt'], space: 'project', scope: 'a.txt' });
+  const rule = await knowledge.add(root, { key: 'regla.x', kind: 'rule', title: 'Regla', body: 'Así se trabaja.', space: 'project' });
+  knowledge.close();
+  await writeFile(path.join(root, 'a.txt'), 'dos');
+  const served = await serveToolkitHttp({ data, port: 0, token: 'test-token-'.repeat(4), discovery: false });
+  const reader = new ContextReader({ locate: async () => ({ url: served.url, token: 'test-token-'.repeat(4), workspace: root }) });
+  t.after(async () => { reader.close(); await served.close(); await rm(home, { recursive: true, force: true }); });
+  const repo = { id: 'w', name: 'repo', path: root, branch: 'main' };
+  const record = async id => (await reader.read(repo)).memory.value.find(item => item.id === id);
+  assert.equal((await record(fact.id)).validity.status, 'stale');
+
+  // Corregir: cambia título y texto; clave, tipo, alcance, espacio y fuentes se conservan; la fuente se vuelve a observar.
+  assert.deepEqual(await reader.edit(repo, { id: fact.id, revision: 1, title: 'Hecho corregido', body: 'a.txt dice dos.', reason: 'El archivo cambió' }), { ok: true, revision: 2 });
+  const edited = await record(fact.id);
+  assert.deepEqual([edited.title, edited.body, edited.key, edited.kind, edited.scope, edited.space, edited.revision, edited.validity.status, edited.evidence.map(item => item.path)],
+    ['Hecho corregido', 'a.txt dice dos.', 'bug.a', 'fact', 'a.txt', 'project', 2, 'current', ['a.txt']]);
+  assert.deepEqual((await reader.history(repo, fact.id)).revisions.map(item => [item.revision, item.reason]), [[1, 'created'], [2, 'El archivo cambió']]);
+
+  // Con la revisión vieja (otra sesión escribió antes): no se escribe nada y vuelve como conflicto, al corregir y al retirar.
+  const stale = await reader.edit(repo, { id: fact.id, revision: 1, title: 'Pisa', body: 'Pisa lo de otro.', reason: 'Llego tarde' });
+  assert.deepEqual(stale, { ok: false, conflict: true, message: 'Otra sesión la cambió (ahora va por la revisión 2).' });
+  assert.deepEqual(await reader.retire(repo, { id: fact.id, revision: 1, reason: 'Llego tarde' }), { ok: false, conflict: true, message: 'Otra sesión la cambió antes.' });
+  assert.equal((await record(fact.id)).title, 'Hecho corregido');
+  assert.match(conflictNotice('Hecho corregido', stale.message).text, /«Hecho corregido» no se tocó\. Otra sesión la cambió \(ahora va por la revisión 2\)\. La lista se recargó/);
+
+  // Retirar: queda retirada con su motivo en el historial; una retirada ya no se corrige ni se retira otra vez.
+  assert.deepEqual(await reader.retire(repo, { id: rule.id, revision: 1, reason: 'Ya no aplica' }), { ok: true, revision: 2 });
+  assert.equal((await record(rule.id)).state, 'retired');
+  assert.deepEqual((await reader.history(repo, rule.id)).revisions.at(-1).reason, 'Ya no aplica');
+  assert.deepEqual(await reader.edit(repo, { id: rule.id, revision: 2, title: 'Revive', body: 'No debe.', reason: 'Intento' }), { ok: false, conflict: true, message: 'La memoria ya está retirada.' });
+  await assert.rejects(reader.retire(repo, { id: rule.id, revision: 2, reason: 'Otra vez' }), /ya está retirada/);
+
+  // Lo que entra del renderer se valida: motivo obligatorio, revisión entera, sin campos de más.
+  for (const bad of [{ id: fact.id, revision: 2, title: 'T', body: 'B', reason: '  ' }, { id: fact.id, revision: 2, title: '', body: 'B', reason: 'r' }, { id: '../x', revision: 2, title: 'T', body: 'B', reason: 'r' }, { id: fact.id, revision: 2, title: 'T', body: 'B', reason: 'r', key: 'otra' }]) assert.throws(() => memoryEditSchema.parse(bad));
+  for (const bad of [{ id: fact.id, revision: 0, reason: 'r' }, { id: fact.id, revision: 2 }, { id: fact.id, revision: 2.5, reason: 'r' }]) assert.throws(() => memoryRetireSchema.parse(bad));
 });

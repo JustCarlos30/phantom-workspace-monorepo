@@ -115,6 +115,53 @@ test('contexto real del proyecto y ficha que recupera, verifica y cancela una ta
     await expect(sheet.getByText('docs/suma.md', { exact: true })).toBeVisible();
     await expect(sheet.getByText('Su código cambió', { exact: true })).toBeVisible();
     await expect(sheet.getByText('1 fuente con cambios sin commit.', { exact: true })).toBeVisible();
+
+    /* ---------- Corregir y retirar memoria desde la hoja: revisión esperada, motivo y confirmación ---------- */
+    await sheet.getByRole('tab', { name: /Memoria/ }).click();
+    await sheet.getByRole('button', { name: /La suma resta en vez de sumar/ }).click();
+    await sheet.getByRole('button', { name: 'Corregir…', exact: true }).click();
+    const correction = sheet.getByRole('form', { name: 'Corregir «La suma resta en vez de sumar»' });
+    await correction.getByRole('textbox', { name: 'Título' }).fill('La suma ya suma');
+    await correction.getByRole('textbox', { name: 'Texto' }).fill('sum.mjs devuelve a + b.');
+    // Sin motivo no se puede guardar.
+    await expect(correction.getByRole('button', { name: 'Guardar corrección', exact: true })).toBeDisabled();
+    await correction.getByRole('textbox', { name: 'Motivo de la corrección' }).fill('La tarea corrigió la suma');
+    await correction.getByRole('button', { name: 'Guardar corrección', exact: true }).click();
+    await expect(correction.getByText('¿Guardar la corrección como revisión 2?', { exact: true })).toBeVisible();
+    await correction.getByRole('button', { name: 'Sí, guardar', exact: true }).click();
+    // La hoja se vuelve a leer: la memoria corregida es vigente otra vez y su historial trae el motivo.
+    sheet = page.getByRole('dialog', { name: 'Contexto', exact: true });
+    await expect(sheet.getByRole('button', { name: /La suma ya suma/ })).toBeVisible();
+    await expect(sheet.getByRole('heading', { name: /^Revisar la fuente/ })).toHaveCount(0);
+    const memories = () => { const listed = phantom('memory-list', '--workspace', f.project); return Array.isArray(listed) ? listed : listed.memories ?? listed.items; };
+    expect(memories().find(memory => memory.key === 'bug.suma.resta')).toMatchObject({ title: 'La suma ya suma', body: 'sum.mjs devuelve a + b.', revision: 2, state: 'active' });
+    await sheet.getByRole('button', { name: /La suma ya suma/ }).click();
+    await expect(sheet.getByText('La tarea corrigió la suma', { exact: false })).toBeVisible();
+
+    // Conflicto: otra terminal retira la regla mientras la hoja la enseña en su revisión 1. No se escribe y se dice.
+    const rule = memories().find(memory => memory.key === 'regla.checks');
+    await sheet.getByRole('button', { name: /Las sumas se comprueban con check\.mjs/ }).click();
+    await sheet.getByRole('button', { name: 'Retirar…', exact: true }).last().click();
+    const retiring = sheet.getByRole('form', { name: 'Retirar «Las sumas se comprueban con check.mjs»' });
+    await retiring.getByRole('textbox', { name: 'Motivo para retirarla' }).fill('Ya no hace falta');
+    const note2 = path.join(f.home, 'regla.json');
+    await writeFile(note2, JSON.stringify({ key: 'regla.checks', kind: 'rule', title: 'Las sumas se comprueban con check.mjs y a mano', body: rule.body, space: 'project' }));
+    phantom('memory-edit', rule.id, '--from', note2, '--workspace', f.project, '--revision', '1', '--reason', 'Otra terminal');
+    await retiring.getByRole('button', { name: 'Retirar', exact: true }).click();
+    await retiring.getByRole('button', { name: 'Sí, retirar', exact: true }).click();
+    sheet = page.getByRole('dialog', { name: 'Contexto', exact: true });
+    await expect(sheet.getByText('La memoria cambió mientras la veías', { exact: true })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /Las sumas se comprueban con check\.mjs y a mano/ })).toBeVisible();
+    expect(memories().find(memory => memory.key === 'regla.checks')).toMatchObject({ revision: 2, state: 'active' });
+    // Con la lista recargada, retirar sobre la revisión nueva sí pasa.
+    await sheet.getByRole('button', { name: /Las sumas se comprueban con check\.mjs y a mano/ }).click();
+    await sheet.getByRole('button', { name: 'Retirar…', exact: true }).last().click();
+    const again = sheet.getByRole('form', { name: /^Retirar «Las sumas/ });
+    await again.getByRole('textbox', { name: 'Motivo para retirarla' }).fill('Ya no hace falta');
+    await again.getByRole('button', { name: 'Retirar', exact: true }).click();
+    await again.getByRole('button', { name: 'Sí, retirar', exact: true }).click();
+    await expect.poll(() => memories().find(memory => memory.key === 'regla.checks')?.state).toBe('retired');
+    await expect(page.getByRole('dialog', { name: 'Contexto', exact: true }).getByText('La memoria cambió mientras la veías')).toHaveCount(0);
     await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
     const process_ = app.process();

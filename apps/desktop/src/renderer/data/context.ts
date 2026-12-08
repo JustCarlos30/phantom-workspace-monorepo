@@ -4,16 +4,28 @@
  * guarda (propuestas por consolidar, quién lee cada documento, de qué tarea salió una memoria) va vacío.
  */
 import type { ContextData, ContextTab, SkillEntry } from '@ds/patterns/context';
-import type { ContextDocument, MemoryHistoryDocument } from '../../shared/context';
+import type { ContextDocument, MemoryEditRequest, MemoryHistoryDocument, MemoryRetireRequest, MemoryWriteResult } from '../../shared/context';
 
 export interface ContextSource {
   /** Memoria, documentos y skills del proyecto abierto, leídos ahora. */
   read(): Promise<ContextDocument>;
   /** Las revisiones de una memoria: se piden al abrirla. */
   history(id: string): Promise<MemoryHistoryDocument>;
+  /** Escrituras de memoria. Faltan con un preload anterior: la hoja entonces no ofrece corregir ni retirar. */
+  editMemory?(request: MemoryEditRequest): Promise<MemoryWriteResult>;
+  retireMemory?(request: MemoryRetireRequest): Promise<MemoryWriteResult>;
 }
 
-export const createContextSource = (bridge: NonNullable<Window['phantom']>['context']): ContextSource => ({ read: bridge.read, history: bridge.history });
+export const createContextSource = (bridge: NonNullable<Window['phantom']>['context']): ContextSource => ({
+  read: bridge.read, history: bridge.history,
+  ...(bridge.editMemory ? { editMemory: bridge.editMemory } : {}), ...(bridge.retireMemory ? { retireMemory: bridge.retireMemory } : {}),
+});
+
+/** Texto del aviso tras un choque de revisión: no se escribió nada y la lista ya se recargó. */
+export const conflictNotice = (title: string, message: string) => ({
+  title: 'La memoria cambió mientras la veías',
+  text: `«${title}» no se tocó. ${message} La lista se recargó: revisa cómo quedó y vuelve a intentarlo si hace falta.`,
+});
 
 export interface ContextView {
   data: ContextData;

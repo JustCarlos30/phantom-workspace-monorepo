@@ -402,6 +402,13 @@ export const body = style({
   overflowWrap: 'anywhere',
 });
 
+/** Corregir o retirar una memoria: el formulario se abre dentro de su entrada. */
+export const editor = style({
+  display: 'grid',
+  gap: vars.gapRelated,
+  marginBlockStart: vars.gapGroup,
+});
+
 /** El aviso de una parte que no se pudo leer, sobre su pestaña. */
 export const problem = style({
   marginBlockEnd: vars.gapSection,

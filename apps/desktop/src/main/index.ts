@@ -20,7 +20,7 @@ import { registerSessionReview } from './session-review';
 import { toTaskRecord } from './task-record';
 import { taskControlPayload } from './task-actions';
 import { offerTaskActions } from '../shared/task-actions';
-import { ContextReader } from './context';
+import { ContextReader, memoryEditSchema, memoryRetireSchema } from './context';
 import type { WorkspaceSnapshot } from '../shared/workspace';
 import { VoiceBridge } from './voice';
 import { startShell } from './shell';
@@ -144,6 +144,8 @@ const context = new ContextReader();
 const contextProject = () => { const project = workspace.snapshot().project; if (!project) throw new Error('No hay proyecto abierto'); return project; };
 ipcMain.handle('context:read', (event) => { requireSender(event); return context.read(contextProject()); });
 ipcMain.handle('context:history', (event, id: unknown) => { requireSender(event); return context.history(contextProject(), identifier(id)); });
+ipcMain.handle('context:memory-edit', (event, request: unknown) => { requireSender(event); return context.edit(contextProject(), memoryEditSchema.parse(request)); });
+ipcMain.handle('context:memory-retire', (event, request: unknown) => { requireSender(event); return context.retire(contextProject(), memoryRetireSchema.parse(request)); });
 ipcMain.handle('workspace:run-task', async (event, id: unknown) => {
   requireSender(event);
   const task = currentTask(id);
