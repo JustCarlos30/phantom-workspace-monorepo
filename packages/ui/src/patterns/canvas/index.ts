@@ -19,7 +19,7 @@ export { BrowserNode, PreviewRow, type BrowserAction, type BrowserNodeProps, typ
 export { COMPARE_MAX, CompareNode, type CompareNodeProps } from './CompareNode';
 export { GroupNode, type GroupNodeProps } from './GroupNode';
 export { OwnerLine, type OwnerLineProps } from './OwnerLine';
-export { Markdown, parseMarkdown } from './markdown';
+export { InlineMarkdown, Markdown, parseMarkdown } from './markdown';
 
 /* Modelo sin React. */
 export * from './objects';
