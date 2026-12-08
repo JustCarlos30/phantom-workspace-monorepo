@@ -4,18 +4,22 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { HostRpc } from './host-rpc';
-import type { ChatDocument, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { ChatDocument, ChatProvider, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 const run = promisify(execFile);
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
 const stateSchema = z.object({ workspaces: z.array(workspaceSchema) }).passthrough();
 const chatSchema = z.object({
-  provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), mode: z.enum(['ask', 'auto', 'full']).optional(),
+  provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), reasoning: z.record(z.string(), z.string()).optional(), mode: z.enum(['ask', 'auto', 'full']).optional(),
   meta: z.object({ model: z.string().optional(), contextTokens: z.number().nonnegative().optional(), contextWindow: z.number().positive().optional() }).passthrough().optional(),
   messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())) })),
   queue: z.array(z.object({ id: text, text: z.string() })),
 });
+/** `chat.models`: el catálogo del proveedor de un chat. Solo se conservan los ids. */
+const modelsSchema = z.object({ items: z.array(z.object({ id: text.max(200) }).passthrough()).max(2000) }).passthrough();
+/** Un catálogo leído vale 5 min (lo mismo que lo guarda el host); uno fallido se reintenta al minuto. */
+const CATALOG_TTL = 5 * 60_000, CATALOG_RETRY = 60_000;
 export const sessionCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('send'), text: text.max(2_000_000) }).strict(),
   z.object({ type: z.literal('stop') }).strict(),
@@ -29,7 +33,8 @@ export const sessionCommandSchema = z.discriminatedUnion('type', [
 /** Proyecto y sesiones del host. La conexión nunca posee ni apaga el daemon compartido. */
 export class WorkspaceController {
   private readonly rpc: HostRpc;
-  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [] };
+  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {} };
+  private readonly catalogs = new Map<ChatProvider, { at: number; ok: boolean }>();
   private epoch = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private refreshing: Promise<void> | undefined;
@@ -74,7 +79,8 @@ export class WorkspaceController {
     const { stdout: branch } = await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, timeout: 5000 });
     if (epoch !== this.epoch || this.closed) return;
     const project = { id: workspace.id, name: workspace.name, path: root, branch: branch.trim() };
-    this.emit({ project, sessions: [], status: { state: 'connected' } });
+    this.catalogs.clear();
+    this.emit({ project, sessions: [], models: {}, status: { state: 'connected' } });
     await this.projectChanged(project);
     if (epoch === this.epoch) await this.refresh();
   }
@@ -94,7 +100,30 @@ export class WorkspaceController {
       const chat: ChatDocument = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
       sessions.push({ id: node.id, title: node.title, chat });
     }
-    if (epoch === this.epoch && revision === this.readRevision && !this.closed) this.emit({ sessions, status: { state: 'connected' } });
+    if (epoch === this.epoch && revision === this.readRevision && !this.closed) { this.emit({ sessions, status: { state: 'connected' } }); this.readModels(sessions); }
+  }
+  /**
+   * Catálogo de modelos por proveedor, con `chat.models` de una de sus sesiones. No frena la foto de sesiones
+   * (Codex y OpenCode lanzan su CLI para listarlo) y un fallo deja al proveedor sin lista: no se inventa.
+   */
+  private readModels(sessions: SessionDocument[]) {
+    const project = this.current.project, epoch = this.epoch, now = Date.now();
+    if (!project) return;
+    for (const session of sessions) {
+      const provider = session.chat.provider, known = this.catalogs.get(provider);
+      if (known && now - known.at < (known.ok ? CATALOG_TTL : CATALOG_RETRY)) continue;
+      this.catalogs.set(provider, { at: now, ok: known?.ok ?? false });
+      void this.rpc.request('chat.models', { workspaceId: project.id, nodeId: session.id }).then(value => {
+        if (epoch !== this.epoch || this.closed) return;
+        const ids = [...new Set(modelsSchema.parse(value).items.map(item => item.id))];
+        this.catalogs.set(provider, { at: Date.now(), ok: true });
+        if (JSON.stringify(this.current.models[provider]) !== JSON.stringify(ids)) this.emit({ models: { ...this.current.models, [provider]: ids } });
+      }).catch(() => {
+        if (epoch !== this.epoch || this.closed) return;
+        this.catalogs.set(provider, { at: Date.now(), ok: false });
+        if (this.current.models[provider]) { const { [provider]: _gone, ...models } = this.current.models; this.emit({ models }); }
+      });
+    }
   }
   async createSession(title: string): Promise<SessionDocument> {
     const project = this.selected(), epoch = this.epoch;
