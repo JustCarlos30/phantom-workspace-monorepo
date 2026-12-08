@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { fn } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { CANVAS_ZOOM_STEP } from '../../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../../canvas/engine/camera';
 import { projects, spacesOf } from './fixtures';
 import { MATERIALS, Mesa, onMesa, TONES } from './Mesa.decorators';
+import { CommandProvider } from '../CommandProvider';
 import { TopBar, type TopBarProps, type TopBarViewAction } from '../TopBar';
 
 const meta = {
@@ -96,6 +97,24 @@ export const LongNames: Story = {
   args: {
     projects: [{ id: 'largo', name: 'phantom_workspace_refactor_con_un_nombre_muy_largo', branch: 'feature/rediseño-de-la-barra-superior-de-la-mesa', ambient: 'pink' }],
     activeProjectId: 'largo',
+  },
+};
+
+const openEnvironment = fn();
+const SHEET_HANDLERS = { 'environment.open': openEnvironment, 'history.open': fn() };
+
+/** Las hojas (Entorno, Historial) salen del registro: aparecen solo si quien monta la mesa les puso manejador. */
+export const Sheets: Story = {
+  render: (args) => (
+    <CommandProvider handlers={SHEET_HANDLERS}>
+      <TopBar {...args} />
+    </CommandProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const bar = within(canvasElement);
+    await userEvent.click(bar.getByRole('button', { name: 'Entorno' }));
+    await expect(openEnvironment).toHaveBeenCalled();
+    await expect(bar.getByRole('button', { name: 'Historial' })).toBeVisible();
   },
 };
 

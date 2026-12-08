@@ -36,11 +36,17 @@ export const overlay = style({
   },
 });
 
+/** Las medidas del diff. Las fija la hoja; `diffScope` las da a quien pinta `DiffFile` fuera de ella. */
+const diffVars = {
+  [num]: `calc(${vars.space32} + ${vars.space4})`,
+  [edge]: vars.space2,
+};
+
+/** Ámbito para pintar `DiffFile` fuera de la hoja de revisión (el historial Git). */
+export const diffScope = style({ vars: diffVars });
+
 export const sheet = style({
-  vars: {
-    [num]: `calc(${vars.space32} + ${vars.space4})`,
-    [edge]: vars.space2,
-  },
+  vars: diffVars,
   display: 'flex',
   flex: 1,
   minWidth: 0,

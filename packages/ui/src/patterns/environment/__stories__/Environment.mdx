@@ -1,0 +1,59 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as EnvironmentStories from './Environment.stories';
+
+<Meta of={EnvironmentStories} />
+
+<Title />
+
+## Propósito y estado
+
+La hoja «Entorno» enseña los servicios Docker Compose de cada proyecto que el host conoce: estado, direcciones, registro y lo que se puede pedir (iniciar, detener, reiniciar). Sustituye a las pestañas «Docker» y «Todos los proyectos» del hub Entorno de la app anterior (DESIGN.md, «Tres decisiones», 3): es una lista entera, así que se abre como hoja desde la barra superior, no como panel.
+
+**Estado:** `alpha`. El modelo (`model.ts`) es puro. Los datos salen de `docker.list {scope:'sites'}` y `services.list` del host; cómo llegan está en `docs/arquitectura/hojas-entorno-historial.md`.
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Dos columnas**, como «Contexto». A la izquierda, «Todos» y cada proyecto con «en marcha / servicios»; un punto amarillo si no se pudo consultar. Abre en el proyecto de la mesa.
+- **Una fila por servicio.** Nombre, punto y palabra de estado, y a la derecha lo que se puede pedir según el estado: nunca «Iniciar» lo que ya corre. Debajo, sus direcciones, cada una con «abrir en el lienzo» (crea un navegador) y «abrir en tu navegador».
+- **El registro se abre debajo de su fila**, en el plano hundido, por el final. Uno a la vez.
+- **Otro proyecto pide tu sí.** Iniciar, detener o reiniciar un servicio que no es del proyecto abierto pasa por una confirmación que dice de quién es. Detener y reiniciar llevan el botón en rojo: cortan algo que otra sesión puede estar usando.
+- **Puertos y sitios del proyecto abierto**: lo que abrió un proceso de una sesión, los sitios fijados y los contenedores, con el resultado de un HEAD.
+
+## Estados
+
+| Estado de Docker | Punto | Palabra | Se puede pedir |
+| --- | --- | --- | --- |
+| `running` | verde | En marcha | Detener, Reiniciar, Registro |
+| `exited`, `created`, `dead` | neutro | Detenido | Iniciar, Registro |
+| `not created` | neutro | Sin crear | Iniciar |
+| cualquier otro (`restarting`, mezcla de varios contenedores) | amarillo | el de Docker, tal cual | Iniciar, Detener, Reiniciar, Registro |
+
+- **Vacío honesto.** Un proyecto sin `compose.yaml` lo dice; en «Todos» se nombran al pie, sin sección propia.
+- **Error honesto.** Si Docker no responde, cada proyecto trae el motivo que dio el host. Si falla la lectura entera (host desconectado), la hoja lo dice y ofrece «Reintentar»; no enseña una lista anterior.
+- **Acción fallida:** el motivo arriba, y el estado no cambia hasta la lectura siguiente.
+- **Sin acciones conectadas** (`onAction` ausente), la hoja solo lee: no pinta botones que no hacen nada.
+
+## Decisiones de este patrón
+
+1. **El estado de un servicio usa los puntos de sesión**: verde para «En marcha» (algo trabaja), neutro para parado o sin crear, amarillo para lo que pide mirar. No hay rojo: Docker no dice «falló», solo «exited».
+2. **Las acciones son botones con palabra**, no iconos sueltos: detener un servicio no se adivina.
+3. **No se actualiza sola.** Leer todos los proyectos lanza varios comandos de Docker por proyecto: se lee al abrir, tras cada acción y con «Actualizar».
+4. **Lo que el host no da no se pinta:** CPU y memoria, salud por servicio, quién lo levantó, y la URL de un puerto que Compose no declara como http (el host solo deduce 80 y 443).
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** quieres ver qué servicios hay en marcha en tus proyectos, leer un registro o parar uno.
+- **No usar cuando:** buscas el proceso que lanzó una sesión (vive en su sesión) o quieres levantar un entorno nuevo (se lo pides a una sesión: las skills `env.*`).
+
+## Anatomía
+
+1. Barra de proyectos: `RowList` con «Todos» y un `RowItem` por proyecto.
+2. Cabecera: nombre, resumen, «Actualizar» y cerrar.
+3. Por proyecto: carpeta y tabla de servicios (`StatusDot`, `Button`, `IconButton`), o `Notice` / `EmptyState`.
+4. Registro: `pre` en `--ph-well`, con «Actualizar» y cerrar.
+5. Confirmación: `ConfirmDialog`.
+
+<Stories />

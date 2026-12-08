@@ -57,6 +57,12 @@ export interface DiffFileProps {
   agent: string;
   /** Solo se lee: sin elegir líneas para comentar ni descartar. */
   readOnly?: boolean;
+  /** `false`: sin «Visto» (el historial Git no lleva la cuenta de lo leído). */
+  viewable?: boolean;
+  /** Cuentas conocidas antes de tener los trozos (un commit las trae aparte del diff). */
+  stats?: { added: number; removed: number };
+  /** Abre el archivo en el editor del sistema. `null` quita la entrada del menú. */
+  onOpenInEditor?: (() => void) | null;
   onToggleOpen: () => void;
   onToggleViewed: (viewed: boolean) => void;
   onSelectLine: (hunkId: string, index: number, extend: boolean) => void;
@@ -133,6 +139,9 @@ export function DiffFile({
   comments,
   agent,
   readOnly = false,
+  viewable = true,
+  stats,
+  onOpenInEditor,
   onToggleOpen,
   onToggleViewed,
   onSelectLine,
@@ -144,7 +153,7 @@ export function DiffFile({
   onDiscard,
 }: DiffFileProps) {
   const language = languageOf(file.path);
-  const { added, removed } = fileStats(file);
+  const { added, removed } = stats ?? fileStats(file);
   const whole = file.kind === 'new' || file.kind === 'deleted';
   const name = fileName(file.path);
 
@@ -159,7 +168,7 @@ export function DiffFile({
 
   const menu = [
     { id: 'copy', label: 'Copiar ruta', icon: 'copy' as const },
-    { id: 'open', label: 'Abrir en el editor', icon: 'external' as const },
+    ...(onOpenInEditor === null ? [] : [{ id: 'open', label: 'Abrir en el editor', icon: 'external' as const }]),
     ...(readOnly ? [] : [{ id: 'discard-section', items: [{ id: 'discard', label: 'Descartar cambios del archivo', icon: 'trash' as const, tone: 'danger' as const, isDisabled: discarded }] }]),
   ];
 
@@ -178,15 +187,18 @@ export function DiffFile({
           {added ? <span className={styles.add}>+{added}</span> : null}
           {removed ? <span className={styles.del}>−{removed}</span> : null}
         </span>
-        <Checkbox className={styles.seen} isSelected={viewed} isDisabled={discarded} onChange={onToggleViewed}>
-          Visto
-        </Checkbox>
+        {viewable ? (
+          <Checkbox className={styles.seen} isSelected={viewed} isDisabled={discarded} onChange={onToggleViewed}>
+            Visto
+          </Checkbox>
+        ) : null}
         <Menu
           placement="bottom end"
           items={menu}
           onAction={(key) => {
             if (key === 'discard') onDiscard();
             if (key === 'copy') void navigator.clipboard?.writeText(file.path);
+            if (key === 'open') onOpenInEditor?.();
           }}
           trigger={<IconButton icon="more" size="sm" aria-label={`Acciones de ${name}`} />}
         />

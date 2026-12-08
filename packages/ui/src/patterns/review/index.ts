@@ -4,4 +4,5 @@
  */
 export { ReviewSheet, type ReviewSheetProps } from './ReviewSheet';
 export { DiffFile, type DiffFileProps, type DiffMode, type LineSelection, type ReviewComment } from './DiffFile';
+export { diffScope } from './Review.css';
 export * from './model';

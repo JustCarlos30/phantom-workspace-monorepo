@@ -13,7 +13,8 @@ import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../internal/cx';
 import { CANVAS_ZOOM_STEP, type CanvasHandle } from '../canvas/Canvas';
 import { MAX_Z, MIN_Z } from '../canvas/engine/camera';
-import { commandOf, SPACE_COMMANDS } from './commands';
+import { commandOf, commandsFor, SPACE_COMMANDS } from './commands';
+import { useCommands } from './CommandProvider';
 import { spaceSummary, type MesaSpace, type SidebarProject } from './model';
 import { instrument } from './Instrument.css';
 import * as styles from './TopBar.css';
@@ -98,6 +99,9 @@ export function TopBar({
   ...rest
 }: TopBarProps) {
   const project = projects.find((item) => item.id === activeProjectId) ?? projects[0];
+  /* Las hojas (Entorno, Historial) salen del registro y solo si quien monta la mesa les puso manejador. */
+  const commands = useCommands();
+  const sheets = commands ? commandsFor('top-bar').filter((command) => commands.can(command.id)) : [];
   const zoomText = zoom == null ? '—' : percent.format(zoom);
   const onSelect = (keys: Selection) => {
     const id = keys === 'all' ? undefined : [...keys][0];
@@ -159,6 +163,18 @@ export function TopBar({
       )}
       {spaces && spaces.length > 0 && (
         <SpaceSwitcher spaces={spaces} activeSpaceId={activeSpaceId} onSpaceChange={onSpaceChange} onNewSpace={onNewSpace} onRenameSpace={onRenameSpace} />
+      )}
+      {sheets.length > 0 && (
+        <>
+          <Separator orientation="vertical" className={styles.sep} />
+          <div className={styles.view} role="group" aria-label="Hojas">
+            {sheets.map((sheet) => (
+              <Tooltip key={sheet.id} content={sheet.label} shortcut={sheet.shortcut} placement="bottom">
+                <IconButton icon={sheet.icon!} size="sm" aria-label={sheet.label} onPress={() => commands?.run(sheet.id)} />
+              </Tooltip>
+            ))}
+          </div>
+        </>
       )}
       {onViewAction && (
         <>

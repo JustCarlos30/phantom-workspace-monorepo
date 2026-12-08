@@ -14,9 +14,9 @@ import type { StatusKey } from '../../components/Status/Status';
  * Dónde aparece un comando además de su atajo. `dock`: las herramientas de crear. `composer`: la lista de `/`
  * del campo de Phantom, que es también
  * lo que Phantom puede hacer en la mesa (sus pasos son estos mismos ids). `canvas-bar`: la barra del lienzo
- * (herramientas, minimapa y ayuda).
+ * (herramientas, minimapa y ayuda). `top-bar`: las hojas que se abren desde la barra superior.
  */
-export type CommandSurface = 'dock' | 'row-menu' | 'composer' | 'canvas-bar';
+export type CommandSurface = 'dock' | 'row-menu' | 'composer' | 'canvas-bar' | 'top-bar';
 
 /** Lo que el comando necesita saber del momento para decidir si vale. */
 export interface CommandContext {
@@ -71,6 +71,9 @@ export const COMMANDS = {
   'settings.open': { label: 'Ajustes', icon: 'settings', shortcut: 'G, A', surfaces: ['composer'] },
   /* Lo que sabe cada proyecto (memoria, skills y documentos): Patterns/Context. */
   'context.open': { label: 'Contexto', icon: 'database', shortcut: 'G, C', surfaces: ['composer'] },
+  /* Las hojas de la barra superior (DESIGN.md, «Tres decisiones», 3): listas enteras, de solo mirar para Titi. */
+  'environment.open': { label: 'Entorno', icon: 'plug', shortcut: 'G, E', surfaces: ['top-bar', 'composer'], autonomy: 'view' },
+  'history.open': { label: 'Historial', icon: 'clock', shortcut: 'G, H', surfaces: ['top-bar', 'composer'], autonomy: 'view' },
   /* Crear en el lienzo: las herramientas del dock, en este orden; «Nueva sesión» es la acción principal. */
   'canvas.terminal': { label: 'Terminal', icon: 'terminal', shortcut: 'T', surfaces: ['dock', 'composer'] },
   'canvas.browser': { label: 'Navegador', icon: 'browser', shortcut: 'B', surfaces: ['dock', 'composer'] },

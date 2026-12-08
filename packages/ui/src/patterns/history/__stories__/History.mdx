@@ -1,0 +1,53 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as HistoryStories from './History.stories';
+
+<Meta of={HistoryStories} />
+
+<Title />
+
+## Propósito y estado
+
+La hoja «Historial» enseña los commits del repositorio del proyecto: la rama en la que está y las ramas de sus sesiones, con su grafo; el detalle de un commit y el diff de sus archivos. Sustituye a la pestaña «Historial» del hub Git de la app anterior (DESIGN.md, «Tres decisiones», 3: una hoja desde la barra superior).
+
+**Solo lectura.** No cambia de rama, no revierte, no hace cherry-pick y no edita: el explorador de archivos y el editor de la app anterior no se traen. Lo único que sale de la hoja es «Abrir en el editor», que abre el archivo de hoy con la aplicación del sistema.
+
+**Estado:** `alpha`. El modelo (`model.ts`) es puro. Los datos salen de `repo.graph`, `repo.commit` y `repo.diff` del host; cómo llegan está en `docs/arquitectura/hojas-entorno-historial.md`.
+
+<Primary />
+<Controls />
+
+## Concepto
+
+- **Dos columnas.** A la izquierda, la lista de commits con su grafo y el filtro de rama; a la derecha, el commit elegido. Abre con todas las ramas y el commit más reciente elegido.
+- **Una fila, un commit:** grafo, asunto, sus refs y la fecha (la hora si es de hoy, el día si es de este año). Se recorre con las flechas.
+- **Las ramas de sesión llevan el nombre de su sesión.** El host las llama `phantom/terminal-<id>`; la hoja las pinta con el título de la sesión y el icono de agente. Si la sesión ya no existe, «Sesión cerrada».
+- **Filtro de rama:** «Todas las ramas», la del proyecto y las de sesiones. Una rama enseña lo que alcanza su punta.
+- **El diff es el de la revisión** (`DiffFile` en modo de solo lectura, unificado): misma tipografía, mismo plano hundido, mismas marcas de Nuevo, Borrado y Renombrado. Sin «Visto», sin comentar y sin descartar.
+- **Un commit pequeño (hasta 3 archivos) abre sus diff solo;** uno grande trae los archivos plegados con sus cuentas, y cada diff se lee al desplegarlo.
+- **Una mezcla se compara con su primer padre**, y lo dice.
+
+## Decisiones de este patrón
+
+1. **El grafo es neutro.** Las líneas van en el gris de los bordes y solo la línea de la rama del proyecto (HEAD y sus primeros padres) lleva el color del proyecto. No hay un color por rama: los ocho tonos de sistema significan estado, y un grafo arcoíris rompería «calma en lo grande, color fuerte en lo pequeño». Una mezcla es un punto hueco.
+2. **Las refs son etiquetas neutras con icono**, no chips de color; la del proyecto, en el color del proyecto.
+3. **No se distingue rama local de remota:** el host da los nombres cortos (`origin/main`) y la hoja los enseña tal cual.
+4. **Sin vista dividida.** El historial se lee; quien quiere comparar lado a lado tiene la hoja de revisión.
+5. **Los errores van donde fallan:** la lectura entera en la columna de commits, el detalle sobre los archivos y cada diff debajo de su archivo, todos con «Reintentar».
+
+## Cuándo usar / cuándo no
+
+- **Usar cuando:** quieres saber qué entró en la rama del proyecto, qué lleva hecho una sesión o qué cambió un commit.
+- **No usar cuando:** quieres decidir sobre los cambios de una sesión (hoja de revisión) o cambiar algo (se lo pides a una sesión).
+
+## Anatomía
+
+1. Cabecera de la lista: título, «Actualizar», `Select` de rama y cuántos commits hay.
+2. Lista: `ListBox` con una fila por commit (grafo en SVG, asunto, refs y fecha) y «Leer más commits».
+3. Cabecera del commit: asunto, autoría, fecha, identificador (con copiar), padres (llevan a su commit), cuentas, refs y cuerpo del mensaje.
+4. Archivos: `DiffFile` por archivo, en `--ph-well`.
+
+## Lo que el host no da (y no se pinta)
+
+Firma del commit, estado de CI, quién revisó, cuánto va una rama por delante de su remota y el diff de una mezcla contra su segundo padre.
+
+<Stories />
