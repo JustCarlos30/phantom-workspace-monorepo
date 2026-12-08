@@ -30,6 +30,14 @@ export function sessionsView(state: Pick<WorkspaceSnapshot, 'sessions' | 'extras
   };
 }
 
+/** Vigilar o dejar de vigilar una sesión (preferencia del perfil): una sesión sin vigilar no avisa. */
+export interface SessionWatching {
+  /** Ids de las sesiones que no se vigilan. */
+  muted(): Promise<string[]>;
+  /** Devuelve la lista que quedó guardada. */
+  watch(id: string, title: string, watch: boolean): Promise<string[]>;
+}
+
 export interface SessionOps {
   /** Una orden fuera del turno. Se confirma por promesa; el estado llega por la foto. */
   act(id: string, action: SessionAction): Promise<SessionActionResult>;

@@ -24,6 +24,7 @@ import { ContextReader } from './context';
 import type { WorkspaceSnapshot } from '../shared/workspace';
 import { VoiceBridge } from './voice';
 import { startShell } from './shell';
+import { shellPreferences } from './shell/notice';
 import { EnvBridge } from './env';
 import { RepoBridge } from './repo';
 import { registerSettings } from './settings-ipc';
@@ -78,8 +79,8 @@ const ownSender = (event: IpcMainInvokeEvent) => {
 // Shell de escritorio (instancia única, menú, bandeja, notificaciones, permisos): la lógica vive en ./shell.
 const desktop = startShell({
   windows, createWindow: () => createWindow(), openFolder: path => workspace.open(path), isOwnSender: ownSender,
-  // Avisos de Ajustes (perfil): sin «aviso del sistema» o con «no molestar» vigente no hay notificación.
-  preferences: () => { const notices = settings.preferences.notices(); return { doNotDisturb: notices.doNotDisturb || !notices.systemNotice, sound: notices.sound }; },
+  // Avisos de Ajustes (perfil): «aviso del sistema», «no molestar» y las sesiones sin vigilar (`shell/notice.ts`).
+  preferences: () => shellPreferences(settings.preferences.notices()),
 });
 ipcMain.handle('harness:snapshot', (event) =>
   ownSender(event) ? harnessState.snapshot() : null,

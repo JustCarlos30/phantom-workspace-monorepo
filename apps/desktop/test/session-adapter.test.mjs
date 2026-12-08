@@ -86,6 +86,9 @@ test('esfuerzo de OpenCode = variantes del modelo elegido; el motivo de un catá
 
 test('el menú de la sesión no ofrece lo que el host rechazaría', () => {
   const ids = (session, facts = { compaction: true, archived: 0 }) => sessionMenu({ provider: 'claude', messages: [{}], queue: [], ...session }, facts).filter(item => !item.isDisabled).map(item => item.id);
+  // Vigilar: sin dato de la preferencia no se ofrece; con él, el texto dice lo que hará.
+  const watch = watched => sessionMenu({ provider: 'claude', messages: [], queue: [] }, { compaction: true, archived: 0, ...(watched === undefined ? {} : { watched }) }).find(item => item.id === 'watch')?.label;
+  assert.deepEqual([watch(undefined), watch(true), watch(false)], [undefined, 'Dejar de vigilar', 'Volver a vigilar']);
   assert.deepEqual(ids({}), ['rename', 'clear', 'compact', 'archive']);
   assert.deepEqual(ids({ running: true }), ['rename', 'archive']);
   assert.deepEqual(ids({ messages: [] }), ['rename', 'archive']);

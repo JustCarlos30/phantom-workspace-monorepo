@@ -76,7 +76,7 @@ No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite d
 - **Atajos que chocan.** Dos reasignados que chocan entre sí se descartan los dos, y se repite la comprobación: al caer uno, su comando vuelve al atajo del registro. Intercambiar dos atajos sí vale.
 - **Archivo dañado.** `preferences.json` inválido se aparta como `preferences.json.invalido`, la app arranca con los valores por defecto y la ventana lo dice.
 - **Idioma de voz.** El de Ajustes manda sobre `PHANTOM_VOICE_LANG`; sin elegir («automático») vale la variable y, sin ella, `es`. El vocabulario llega a whisper como `--prompt`.
-- **Avisos.** Sonido, aviso del sistema y «no molestar» los lee el shell de escritorio en cada aviso (`preferences` de `startShell`, con `Preferences.notices()`, que ya resuelve la caducidad): ver [escritorio.md](escritorio.md). Las sesiones sin vigilar (`muted`) se guardan y se leen por `settings:notices`, pero nadie filtra aún por ellas.
+- **Avisos.** Sonido, aviso del sistema y «no molestar» los lee el shell de escritorio en cada aviso (`preferences` de `startShell`, con `Preferences.notices()`, que ya resuelve la caducidad): ver [escritorio.md](escritorio.md). Las sesiones sin vigilar (`muted`) filtran: `shellPreferences` las pasa al shell, que no notifica lo que llega de ellas, y la mesa no las enseña en «Te esperan» (`useSessionDesk().muted`). Se dejan de vigilar desde el menú «Más» de la sesión («Dejar de vigilar», `settings:watch-session`) y se vuelven a vigilar ahí o en Ajustes → Avisos. La bandeja las sigue contando. Un aviso que llegó con la sesión en pausa no salta al volver a vigilarla.
 - **Tema y densidad** no están en `preferences.json`: borrar el perfil los pierde igual, pero el main no los conoce.
 
 ## Cómo verificarlo

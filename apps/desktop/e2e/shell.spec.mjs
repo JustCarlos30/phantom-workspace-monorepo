@@ -80,6 +80,18 @@ test('una sola instancia, menú, permisos, bandeja y notificación que lleva al 
     await app.evaluate((_electron, value) => globalThis.__phantomShell.attention({ ...value, revision: value.revision + 1 }), snapshot);
     expect((await shell()).notices).toHaveLength(1);
 
+    // Una sesión que se dejó de vigilar (preferencia del perfil) no notifica; la bandeja sí la cuenta.
+    await page.evaluate(() => window.phantom.settings.watchSession('nodo-en-pausa', 'Sesión en pausa', false));
+    const paused = { id: 'chat:nodo-en-pausa', projectId: first.id, projectName: first.name, nodeId: 'nodo-en-pausa', source: 'chat', kind: 'permission', notice: 'interrupt', title: 'Sesión en pausa', ask: 'Bash: npm test' };
+    await app.evaluate((_electron, value) => globalThis.__phantomShell.attention(value), { ...snapshot, revision: snapshot.revision + 2, items: [item, paused] });
+    expect((await shell()).notices).toHaveLength(1);
+    expect((await shell()).tray.tooltip).toBe('Phantom Workspace · 2 te necesitan');
+    // Al volver a vigilarla, un aviso nuevo suyo sí notifica.
+    await page.evaluate(() => window.phantom.settings.watchSession('nodo-en-pausa', 'Sesión en pausa', true));
+    await app.evaluate((_electron, value) => globalThis.__phantomShell.attention(value), { ...snapshot, revision: snapshot.revision + 3, items: [item, { ...paused, ask: 'Bash: git push' }] });
+    expect((await shell()).notices.at(-1)).toEqual({ title: 'inicio-e2e · Sesión en pausa', body: 'Permiso: Bash: git push', silent: false, itemId: paused.id });
+    await app.evaluate((_electron, value) => globalThis.__phantomShell.attention(value), { ...snapshot, revision: snapshot.revision + 4 });
+
     // Clic en la notificación: la ventana vuelve y la mesa cambia al proyecto del aviso.
     await app.evaluate((_electron, id) => globalThis.__phantomShell.openItem(id), item.id);
     await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true);

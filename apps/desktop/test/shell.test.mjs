@@ -164,3 +164,30 @@ test('el host se arranca pidiéndoselo a systemd, y solo si su unidad está inst
   assert.equal(calls.some(call => call.includes('start')), false, 'sin unidad no se intenta arrancar nada');
   await assert.rejects(service.startHostService('linux', systemd({ load: 'loaded', active: 'failed' }, { code: 1, stdout: '', stderr: 'Job for phantom-workspace-host.service failed.\n' })), /Job for phantom-workspace-host.service failed/);
 });
+
+test('«no molestar» y «aviso del sistema» de Ajustes apagan la notificación; el sonido solo la silencia', () => {
+  const one = [item('a')];
+  const from = notices => notice.planNotice(one, { focused: false, preferences: notice.shellPreferences({ sound: true, systemNotice: true, doNotDisturb: false, muted: [], ...notices }) });
+  assert.equal(from({}).itemId, 'a', 'con todo encendido se notifica');
+  assert.equal(from({ doNotDisturb: true }), null, '«no molestar» vigente: sin notificación');
+  assert.equal(from({ systemNotice: false }), null, 'sin «aviso del sistema»: sin notificación');
+  assert.equal(from({ systemNotice: false, doNotDisturb: true }), null);
+  assert.equal(from({ sound: false }).silent, true, 'sin sonido se notifica en silencio');
+  assert.deepEqual(notice.shellPreferences({ sound: false, systemNotice: true, doNotDisturb: false, muted: ['s1'] }), { doNotDisturb: false, sound: false, muted: ['s1'] });
+});
+
+test('una sesión sin vigilar no notifica; las demás sí, y la bandeja la sigue contando', () => {
+  const preferences = notice.shellPreferences({ sound: true, systemNotice: true, doNotDisturb: false, muted: ['a', 'c'] });
+  const arrived = [item('a'), item('b', { kind: 'question', ask: '¿Sigo?' }), item('c')];
+  assert.equal(notice.planNotice([item('a')], { focused: false, preferences }), null, 'solo llegó la que está en pausa');
+  assert.deepEqual(notice.planNotice(arrived, { focused: false, preferences }), { title: 'Proyecto · Sesión b', body: 'Pregunta: ¿Sigo?', silent: false, itemId: 'b' }, 'una sola notificación, la de la sesión vigilada');
+  // El aviso agregado de tareas del proyecto no tiene nodo: no se puede pausar.
+  const feed = item('feed:p1', { nodeId: undefined, source: 'feed' });
+  assert.equal(notice.planNotice([feed], { focused: false, preferences: { ...preferences, muted: ['feed:p1'] } }).itemId, 'feed:p1');
+  assert.deepEqual(notice.watched(arrived, ['a', 'c']).map(entry => entry.id), ['b']);
+  assert.deepEqual(notice.watched(arrived).map(entry => entry.id), ['a', 'b', 'c']);
+  // Lo que ya se vio en pausa no salta al volver a vigilar: `arrivals` lo dio por visto.
+  const first = notice.arrivals(null, snapshot(arrived));
+  assert.equal(notice.arrivals(first.seen, snapshot(arrived)).fresh.length, 0);
+  assert.equal(notice.needCount(snapshot(arrived)), 3, 'la bandeja cuenta todo lo que te necesita');
+});

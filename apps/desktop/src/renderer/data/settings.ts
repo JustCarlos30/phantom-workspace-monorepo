@@ -148,7 +148,7 @@ export function settingsFacts(snapshot: SettingsSnapshot, reading: ProvidersRead
   const sections: Partial<Record<SettingsSectionId, { state: 'off' | 'note'; message: string }>> = {
     phone: { state: 'off', message: 'El emparejamiento del teléfono sigue en la app anterior; esta mesa aún no lo conecta.' },
     connections: { state: 'off', message: 'Las conexiones (bitácora de videos, convenciones) siguen en la app anterior; esta mesa aún no las conecta.' },
-    notices: { state: 'note', message: 'Sonido, aviso del sistema, no molestar y sesiones sin vigilar se guardan en este equipo. Las notificaciones del sistema respetan sonido, aviso del sistema y no molestar; las sesiones sin vigilar aún no filtran avisos.' },
+    notices: { state: 'note', message: 'Sonido, aviso del sistema, no molestar y sesiones sin vigilar se guardan en este equipo. Las notificaciones del sistema respetan sonido, aviso del sistema y no molestar. Una sesión sin vigilar no notifica ni sale en los avisos de la isla; la bandeja la sigue contando.' },
     ...(off ? { agents: { state: 'note' as const, message: off }, data: { state: 'note' as const, message: off } } : {}),
     ...(off || integrationProblem ? { git: { state: 'note' as const, message: (off ?? integrationProblem)! } } : {}),
     ...(snapshot.preferencesProblem ? { appearance: { state: 'note' as const, message: snapshot.preferencesProblem } } : {}),

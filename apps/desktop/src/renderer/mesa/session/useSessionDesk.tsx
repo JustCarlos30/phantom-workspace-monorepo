@@ -11,28 +11,43 @@ import { TextArea } from '@ds/components/TextArea';
 import { TextField } from '@ds/components/TextField';
 import type { CommandHandlers } from '@ds/patterns/mesa';
 import { PROVIDER_CAPS, SESSION_PROVIDER_LABEL, SessionTree, type Session, type SessionNodeProps, type SessionProvider } from '@ds/patterns/session';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { effortsFor, EMPTY_SESSIONS_VIEW, modelsNote, type MesaSource, type SessionsView } from '../../data';
 import { sessionMenu, type SessionMenuId } from './model';
 
 interface Args {
-  source: Pick<MesaSource, 'sessionOps' | 'mode'>;
+  source: Pick<MesaSource, 'sessionOps' | 'mode' | 'watching'>;
+  /** Cambia cuando la lista de sesiones sin vigilar pudo cambiar fuera de aquí (se cerró Ajustes): se relee. */
+  watchingEpoch?: unknown;
   live: readonly Session[];
   /** Lanza una orden y enseña su error si falla. */
   act(work: Promise<unknown>): void;
   fail(error: unknown): void;
 }
 
+const NONE: readonly string[] = [];
+
 type Asking = { kind: 'rename'; id: string; text: string } | { kind: 'continue'; id: string; text: string } | { kind: 'archived' };
 
-export function useSessionDesk({ source, live, act, fail }: Args) {
+export function useSessionDesk({ source, live, act, fail, watchingEpoch }: Args) {
   const ops = source.sessionOps;
+  const watching = source.watching;
+  /* Sesiones sin vigilar: `null` mientras no se ha leído (el menú aún no ofrece cambiarlo). */
+  const [muted, setMuted] = useState<readonly string[] | null>(null);
+  useEffect(() => {
+    if (!watching) return;
+    let live = true;
+    watching.muted().then((ids) => { if (live) setMuted(ids); }, fail);
+    return () => { live = false; };
+  }, [watching, watchingEpoch, fail]);
   const [view, setView] = useState<SessionsView>(EMPTY_SESSIONS_VIEW);
   const [asking, setAsking] = useState<Asking | null>(null);
   /* Borradores por sesión: fuera del nodo, que se desmonta al salir de pantalla o al alejar el zoom. */
   const drafts = useRef(new Map<string, string>());
   const liveRef = useRef(live);
   liveRef.current = live;
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
 
   const run = useCallback((id: string, action: SessionMenuId) => {
     if (!ops) return fail(new Error('Las órdenes de sesión no están conectadas en esta versión de la app'));
@@ -40,9 +55,13 @@ export function useSessionDesk({ source, live, act, fail }: Args) {
     if (action === 'rename') return setAsking({ kind: 'rename', id, text: session?.title ?? '' });
     if (action === 'continue') return setAsking({ kind: 'continue', id, text: '' });
     if (action === 'archived') return setAsking({ kind: 'archived' });
+    if (action === 'watch') {
+      if (!watching || !session) return;
+      return act(watching.watch(id, session.title, mutedRef.current?.includes(id) === true).then(setMuted));
+    }
     if (action === 'resume') return act(ops.act(id, { type: 'queueSend' }));
     act(ops.act(id, { type: action }));
-  }, [ops, act, fail]);
+  }, [ops, act, fail, watching]);
 
   /** Lo que el nodo de una sesión recibe de más. */
   const nodeProps = useCallback((session: Session): Partial<SessionNodeProps> => {
@@ -66,7 +85,7 @@ export function useSessionDesk({ source, live, act, fail }: Args) {
   /** El menú «Más» de la cabecera del nodo. Sin órdenes conectadas, no hay menú. */
   const menu = useCallback((session: Session): ReactNode => {
     if (!ops) return null;
-    const items: MenuEntry[] = sessionMenu(session, { compaction: PROVIDER_CAPS[session.provider].compaction, archived: view.archived.length });
+    const items: MenuEntry[] = sessionMenu(session, { compaction: PROVIDER_CAPS[session.provider].compaction, archived: view.archived.length, ...(watching && muted ? { watched: !muted.includes(session.id) } : {}) });
     return (
       <Menu
         aria-label={`Acciones de la sesión ${session.title}`}
@@ -75,7 +94,7 @@ export function useSessionDesk({ source, live, act, fail }: Args) {
         trigger={<IconButton icon="more" size="sm" aria-label={`Acciones de la sesión ${session.title}`} />}
       />
     );
-  }, [ops, run, view.archived.length]);
+  }, [ops, run, view.archived.length, watching, muted]);
 
   /** Comandos del registro (`row-menu` de la barra): renombrar, archivar y reanudar la cola. */
   const handlers = useMemo<CommandHandlers>(() => (ops ? {
@@ -155,5 +174,5 @@ export function useSessionDesk({ source, live, act, fail }: Args) {
     )
   ) : null;
 
-  return { sink: setView, view, nodeProps, menu, handlers, overlays, archivedButton };
+  return { sink: setView, view, nodeProps, menu, handlers, overlays, archivedButton, muted: muted ?? NONE };
 }

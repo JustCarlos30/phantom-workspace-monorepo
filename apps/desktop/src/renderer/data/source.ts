@@ -24,7 +24,7 @@ import type { TaskAction, TaskActionOffer } from '../../shared/task-actions';
 import type { ContextSource } from './context';
 import type { ProjectLayout, RecentProject, SessionPlace } from '../../shared/layout';
 import type { LayoutSource } from './layout';
-import type { SessionOps, SessionsView } from './session-ops';
+import type { SessionOps, SessionsView, SessionWatching } from './session-ops';
 import type { TerminalSource } from './terminal';
 import type { SetupSource } from './worktree-setup';
 
@@ -172,6 +172,8 @@ export interface MesaSource {
   createSession(title: string, place?: SessionPlace, provider?: SessionProvider): Promise<Session>;
   /** Órdenes de sesión fuera del turno: renombrar, archivar, cola, contexto. Sin ellas, la mesa no las ofrece. */
   sessionOps?: SessionOps;
+  /** Sesiones sin vigilar (perfil de la app). Sin ella, el menú no ofrece pausar los avisos de una sesión. */
+  watching?: SessionWatching;
   send(id: string, text: string): Promise<void>;
   stop(id: string): Promise<void>;
   closeSession?(id: string): Promise<void>;

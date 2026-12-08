@@ -57,6 +57,10 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     layout: createLayoutSource(bridge.workspace),
     setups: createSetupSource(bridge.setup),
     ...(bridge.workspace.sessionAction ? { sessionOps: { act: bridge.workspace.sessionAction, setDefaultPermissionMode: bridge.workspace.setSessionDefaults } } : {}),
+    ...(bridge.settings?.watchSession ? { watching: {
+      muted: () => bridge.settings.notices().then(notices => notices.muted),
+      watch: (id, title, watch) => bridge.settings.watchSession(id, title, watch).then(notices => notices.muted),
+    } } : {}),
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),
     stop: id => bridge.workspace.command(id, { type: 'stop' }),
     closeSession: id => bridge.workspace.command(id, { type: 'close' }),

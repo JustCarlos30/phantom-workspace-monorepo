@@ -148,13 +148,14 @@ export function Mesa() {
   const [snoozed, setSnoozed] = useState<string[]>([]);
   const patch = useCallback((id: string, change: (session: Session) => Session) => setLive((all) => all.map((session) => (session.id === id ? change(session) : session))), []);
   /* La sesión completa (menú, cola, borradores, árbol, archivadas): la lógica vive en `./session`. */
-  const sessionDesk = useSessionDesk({ source: data, live, act, fail });
+  const sessionDesk = useSessionDesk({ source: data, live, act, fail, watchingEpoch: settings.isOpen });
   const list = useMemo<SidebarSession[]>(() => live.map((session) => railSession(session, activeProjectId)), [live, activeProjectId]);
   const alerts = useMemo<PhantomAlert[]>(() => {
-    const all = live.flatMap((session) => sessionAlert(session) ?? []);
+    /* Una sesión sin vigilar no avisa; su estado sigue a la vista en el nodo y en la barra. */
+    const all = live.flatMap((session) => (sessionDesk.muted.includes(session.id) ? [] : sessionAlert(session) ?? []));
     const ordered = [...all.filter((alert) => !snoozed.includes(alert.id)), ...snoozed.flatMap((id) => all.find((alert) => alert.id === id) ?? [])];
     return [...ordered.filter((alert) => alert.notice === 'interrupt'), ...ordered.filter((alert) => alert.notice !== 'interrupt')];
-  }, [live, snoozed]);
+  }, [live, snoozed, sessionDesk.muted]);
   const [turns, setTurns] = useState<PhantomTurn[]>([]);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -525,9 +526,10 @@ export function Mesa() {
   useShellNavigation(desk.onAlert);
   const hostStart = useHostStart(host?.state === 'off', fail);
   const allAlerts = useMemo(() => {
-    const merged = [...alerts, ...desk.alerts.filter((alert) => !snoozed.includes(alert.id)), ...desk.alerts.filter((alert) => snoozed.includes(alert.id))];
+    const watchedAlerts = desk.alerts.filter((alert) => !sessionDesk.muted.includes(alert.sessionId));
+    const merged = [...alerts, ...watchedAlerts.filter((alert) => !snoozed.includes(alert.id)), ...watchedAlerts.filter((alert) => snoozed.includes(alert.id))];
     return [...merged.filter((alert) => alert.notice === 'interrupt'), ...merged.filter((alert) => alert.notice !== 'interrupt')];
-  }, [alerts, desk.alerts, snoozed]);
+  }, [alerts, desk.alerts, snoozed, sessionDesk.muted]);
 
   /* ---------- El lienzo ---------- */
 

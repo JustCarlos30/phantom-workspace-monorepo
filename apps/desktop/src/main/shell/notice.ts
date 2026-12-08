@@ -4,15 +4,31 @@
  * habla con Electron es `./index.ts`.
  */
 import type { AttentionItem, AttentionSnapshot } from '../../shared/coordinator';
+import type { NoticePreferences } from '../../shared/settings';
 
-/** Preferencias de avisos. Las da Ajustes cuando esté conectado; mientras tanto vale el valor por defecto. */
+/** Preferencias de avisos, como las necesita el shell. Salen de Ajustes (`shellPreferences`); sin él vale el valor por defecto. */
 export interface ShellPreferences {
   /** No molestar: no hay notificaciones del sistema. La bandeja y la insignia siguen contando. */
   doNotDisturb: boolean;
   /** La notificación suena. */
   sound: boolean;
+  /** Sesiones (nodos del host) que no se vigilan: sus avisos no producen notificación. */
+  muted?: readonly string[];
 }
 export const DEFAULT_PREFERENCES: ShellPreferences = { doNotDisturb: false, sound: true };
+
+/**
+ * De los avisos de Ajustes (perfil) a lo que decide el shell: sin «aviso del sistema» o con «no molestar»
+ * vigente no hay notificación; las sesiones sin vigilar no avisan.
+ */
+export function shellPreferences(notices: NoticePreferences): ShellPreferences {
+  return { doNotDisturb: notices.doNotDisturb || !notices.systemNotice, sound: notices.sound, muted: notices.muted };
+}
+
+/** Lo que sí se vigila: fuera los avisos de las sesiones en pausa. Un aviso sin nodo (tareas del proyecto) no se puede pausar. */
+export function watched<T extends Pick<AttentionItem, 'nodeId'>>(items: readonly T[], muted: readonly string[] = []): T[] {
+  return muted.length ? items.filter(item => !item.nodeId || !muted.includes(item.nodeId)) : [...items];
+}
 
 const WORD: Record<AttentionItem['kind'], string> = { permission: 'Permiso', question: 'Pregunta', review: 'Para revisar', blocked: 'Bloqueada' };
 const TITLE_MAX = 120, BODY_MAX = 300;
@@ -74,9 +90,11 @@ export interface NoticeContext {
 
 /**
  * La notificación del sistema que corresponde a lo recién llegado: ninguna con la ventana enfocada o en «no
- * molestar»; una por aviso si llegó uno, y una sola que los resume si llegaron varios a la vez.
+ * molestar»; una por aviso si llegó uno, y una sola que los resume si llegaron varios a la vez. Lo que llega
+ * de una sesión sin vigilar no cuenta.
  */
-export function planNotice(fresh: readonly AttentionItem[], { focused, preferences }: NoticeContext): SystemNotice | null {
+export function planNotice(arrived: readonly AttentionItem[], { focused, preferences }: NoticeContext): SystemNotice | null {
+  const fresh = watched(arrived, preferences.muted);
   const [first] = fresh;
   if (!first || focused || preferences.doNotDisturb) return null;
   const silent = !preferences.sound;
