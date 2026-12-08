@@ -77,6 +77,11 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(page.getByText('Eco: segundo', { exact: true })).toBeVisible();
     await expect(queue).toHaveCount(0);
 
+    // A 1440×900 la sesión enfocada no cabe entre la barra superior y el centro de mandos: el lienzo deja libre el pie
+    // (donde se escribe) y la cabecera queda bajo la barra. Como una persona: se baja el lienzo con la rueda para alcanzarla.
+    const revealHeader = async () => { await page.mouse.move(440, 450); await page.mouse.wheel(0, -160); };
+    await revealHeader();
+
     // Compactación fallida: el doble no compacta, el host deja el fallo en `compactions` y el hilo lo dice al final;
     // en cuanto la conversación sigue, el aviso se retira.
     await page.getByRole('button', { name: 'Acciones de la sesión Suma del proyecto', exact: true }).click();
@@ -90,10 +95,6 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(failed).toHaveCount(0);
 
     // Conversación nueva (`chat.clear`): el hilo queda vacío en el mismo nodo.
-    // A 1440×900 la sesión enfocada no cabe entre la barra superior y el centro de mandos: el lienzo deja libre el pie
-    // (donde se escribe) y la cabecera queda bajo la barra. Como una persona: se baja el lienzo con la rueda para alcanzarla.
-    const revealHeader = async () => { await page.mouse.move(440, 450); await page.mouse.wheel(0, -160); };
-    await revealHeader();
     await page.getByRole('button', { name: 'Acciones de la sesión Suma del proyecto', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Conversación nueva', exact: true }).click();
     await expect(page.getByText('Eco: segundo', { exact: true })).toHaveCount(0);
