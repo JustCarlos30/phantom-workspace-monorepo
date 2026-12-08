@@ -409,6 +409,19 @@ sigue acotando qué modelos se pueden pedir.
 - **Rechazo dirigido** (`lanes.coordinated.judge.retryChildren: true | { maxRounds: 1..2 }`): las cards con judge
   reciben `coordination.retryChildren`; si el judge del conjunto señala hijos concretos, se repiten solo esos con la
   objeción en su prompt y se vuelve a integrar y juzgar (véase COORDINATION.md).
+- **Judge en cascada** (`lanes.direct|coordinated.judge.cascade: { first: { model, variant? } }`, `first` de tier <=
+  al judge del carril): el contrato lleva `judge.cascade.first` `{ model, variant?, tier }` cuando el judge sale del
+  archivo (no con `--judge-model` ni judge explícito, ni en perfil `abstract`). En cada ronda corre primero el judge
+  barato; si **aprueba todos** los ítems, ese es el veredicto y el judge del carril no corre. Si deja algo `unmet` o
+  `unverifiable`, corre el judge del carril (elevado como siempre) con las objeciones del barato **como datos** y su
+  veredicto decide: el bloqueo, la reparación, el escalado y el rechazo dirigido (las objeciones que viajan al hijo
+  son las del fuerte) los decide siempre el fuerte. La cascada se salta (corre solo el fuerte) si la política exige
+  judge para el alcance (`judgeRequired`, salvo `"judgeRequiredCascade": true` en `phantom.policy.json`), con perfil
+  `abstract`, si hay ítem `visual`, si algún tier es desconocido o si el ejecutor que produjo la ronda tiene tier
+  mayor que el barato (`executor_above_first`: tras escalar, o en coordinated el hijo más fuerte). Trazabilidad:
+  `run.judges[].role` (`first`/`final`) y `cascade` (`saved|confirmed|overturned|skipped`), evento `judge.cascade`,
+  archivos `judge-first*.json|txt` y en el ledger `judgeCascade` (conteo por desenlace; `saved` = judges fuertes
+  ahorrados, `overturned` = falsos rechazos del barato) y `judgeCost: { first, final }`. Sin `cascade`, nada cambia.
 - `create` aplica el archivo igual que `do`/`card` cuando el contrato no declara `model` (ejecutor o cada hijo sin
   `model` propio, judge del carril, judge ligero en direct y `retryChildren`). `run ID` no reescribe un contrato ya
   registrado: si le falta la escalera que declara el archivo, avisa y usa solo el primer peldaño (`revise` la incorpora).
@@ -471,7 +484,36 @@ Efectos de `abstract`:
 - Trazabilidad: el contrato lleva `profile` y `profileDecision` `{ via: declared|signals|classifier|default, reasons,
   score?, classifier?: { taskId, runId, model, outcome: scored|invalid|failed } }`; evento `profile.decided` (EVENTS.md);
   `route` lo añade a su resultado y a `routing.decision` (`profile`, `profileVia`).
-- Sin verificación visual: el judge lee el parche y los requisitos, no ve la interfaz renderizada.
+- Sin un check `visual` el judge lee el parche y los requisitos, no ve la interfaz renderizada: `create` y `route`
+  avisan (`visual_check_missing`, aviso, no error). Véase "Verificación visual".
+
+### Verificación visual (checks `kind: "visual"`)
+
+Un check visual ejecuta un comando del repo que renderiza y escribe PNG; Phantom no renderiza, no compara píxeles ni
+conoce frameworks:
+
+```json
+{ "name": "Render estado vacío", "kind": "visual", "argv": ["node", "scripts/render.mjs"], "cwd": ".", "timeoutMs": 120000,
+  "screenshots": [".phantom-visual/empty-light.png", ".phantom-visual/empty-dark.png"], "baseline": true }
+```
+
+- `screenshots`: 1 a 8 rutas exactas relativas al workspace, `.png`, fuera del `scope`, **ignoradas por Git** (si no, el
+  run se bloquea antes del ejecutor con `visual_not_ignored`); así no entran en el snapshot, el alcance ni el parche.
+  `*.baseline.png` está reservado. Una captura no se declara en dos checks.
+- Pasa solo si el comando sale 0 y cada captura existe, es un archivo regular (sin enlaces simbólicos en la ruta), es un
+  PNG con cabecera válida, no vacío, de hasta 8 MiB, y sigue ignorada. Si no, falla con `visual_capture: <ruta>: <motivo>`
+  y entra en la reparación como cualquier check. Nunca se cachea.
+- Evidencia: cada ronda archiva las capturas fuera del workspace en `<artefactos>/<run>/visual/round-N/` (coordinated:
+  `visual/integration-N/`) y el recibo lleva `visual.captures: [{ path, bytes, sha256, width, height, artifact }]`.
+- `baseline: true`: el preflight ya ejecuta cada check sobre el árbol base; sus capturas se archivan en `visual/base/` y,
+  antes del judge, se copian junto a la final como `<nombre>.baseline.png` (solo si esa ruta también está ignorada).
+- Judge: con capturas, `judgeItems` añade el ítem `visual` y el prompt lista cada captura (y su base) para que la lea con
+  `Read` (Claude Code muestra imágenes), la contraste con objetivo y requisitos y la cite. Antes del judge se comprueba
+  que el sha256 de cada captura no cambió. Con capturas, "no puedo ver el render" deja de ser motivo de `unverifiable`.
+  Con `readScope`, las capturas entregadas se añaden a las lecturas del judge. En cascada, un judge con ítem `visual`
+  va directo al fuerte.
+- `route`: `--check` admite, además de un argv, el objeto visual (`kind`, `argv`, `screenshots`, `baseline`, `timeoutMs`, `cwd`, `protect`; sin `name`, que será `check-N`):
+  `--check '{"kind":"visual","argv":["node","scripts/render.mjs"],"screenshots":[".phantom-visual/a.png"],"baseline":true,"timeoutMs":120000}'`.
 
 ## Precarga del alcance
 

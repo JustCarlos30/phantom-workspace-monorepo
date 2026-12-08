@@ -76,6 +76,10 @@ export async function lintContract(input, normalized = contract(input), { models
     await inspect(input.coordination.children.find(item => item.key === child.key), child, `${child.key}: `);
   }
   const children = normalized.coordination?.children ?? [];
+  // Perfil abstract sin check visual: el judge solo podrá leer el parche, no ver el resultado renderizado.
+  if (normalized.profile === 'abstract' && ![...normalized.checks, ...children.flatMap(child => child.checks)].some(check => check.kind === 'visual')) {
+    warnings.push('visual_check_missing: perfil abstract sin ningún check kind "visual"; el judge no podrá ver el resultado renderizado y juzgará el diseño leyendo el parche (declara un check visual con screenshots)');
+  }
   if (normalized.judge && normalized.goal.length > LINT_LIMITS.goalChars) warnings.push(`long_goal: el goal tiene ${normalized.goal.length} caracteres (más de ${LINT_LIMITS.goalChars}); el judge puede no verificar entero un objetivo largo: pasa el detalle a judge.requirements o referencia archivos`);
   if (normalized.lane === 'direct' && normalized.budget.maxTokens > LINT_LIMITS.maxTokens) warnings.push(`budget_oversized: budget.maxTokens ${normalized.budget.maxTokens} supera ${LINT_LIMITS.maxTokens}`);
   for (const child of children) {

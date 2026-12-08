@@ -92,7 +92,39 @@ export function normalizeRecord(obj) {
     judge: obj.judge == null ? null : judgeStates.includes(obj.judge) ? obj.judge : (() => { throw new Error(`judge debe ser ${judgeStates.join('|')} o null`); })(),
     // Perfil de tarea (abstract|spec) o 'classifier' para el run del clasificador; solo aparece si el registro lo trae.
     ...(obj.profile == null ? {} : { profile: profileStates.includes(obj.profile) ? obj.profile : (() => { throw new Error(`profile debe ser ${profileStates.join('|')} o null`); })() }),
+    // Judge en cascada: rondas por desenlace y costo de cada rol; solo aparece si el run usó la cascada.
+    ...(obj.judgeCascade == null ? {} : { judgeCascade: Object.fromEntries(cascadeOutcomes.map(key => [key, count(object(obj.judgeCascade, 'judgeCascade')[key], `judgeCascade.${key}`)])) }),
+    ...(obj.judgeCost == null ? {} : { judgeCost: Object.fromEntries(['first', 'final'].map(key => [key, nullableNumber(object(obj.judgeCost, 'judgeCost')[key], `judgeCost.${key}`)])) }),
   };
+}
+
+// saved: el barato aprobó y el fuerte no corrió; confirmed: ambos rechazaron; overturned: el fuerte aprobó lo que el barato
+// rechazó (falso rechazo del barato); skipped: la cascada no se aplicó en esa ronda y corrió solo el fuerte.
+const cascadeOutcomes = ['saved', 'confirmed', 'overturned', 'skipped'];
+
+// Costo de los veredictos de un rol: el estimado del motor o la suma de reports; con `prices`, a precio de lista. null si falta alguno.
+function roleCost(verdicts, role, prices) {
+  const selected = verdicts.filter(verdict => verdict.role === role);
+  if (!selected.length) return 0;
+  let total = 0;
+  for (const verdict of selected) {
+    const reports = verdict.usage?.reports ?? [];
+    let value = null;
+    if (prices) {
+      value = 0;
+      for (const report of reports) {
+        const raw = report.tokens ?? {};
+        const price = prices.get(report.model?.includes('/') || !report.provider ? report.model : `${report.provider}/${report.model}`) ?? prices.get(report.model);
+        const cost = listCost({ input: raw.input ?? 0, cacheRead: raw.cache?.read ?? 0, cacheWrite: raw.cache?.write ?? 0, output: raw.output ?? 0, reasoning: raw.reasoning ?? 0 }, price);
+        if (cost === null) { value = null; break; }
+        value += cost;
+      }
+    } else if (Number.isFinite(verdict.usage?.estimatedCost)) value = verdict.usage.estimatedCost;
+    else if (reports.length && reports.every(report => Number.isFinite(report.cost))) value = reports.reduce((sum, report) => sum + report.cost, 0);
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
 }
 
 /**
@@ -180,6 +212,10 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
         escalated: (run.escalations ?? 0) > 0,
         judge: verdicts.length ? 'ran' : run.judgeSkipped ? 'skipped_size' : null,
         profile: task.contract?.profile ?? task.profileTag ?? null,
+        ...(verdicts.some(verdict => verdict.cascade) ? {
+          judgeCascade: Object.fromEntries(cascadeOutcomes.map(key => [key, verdicts.filter(verdict => verdict.cascade === key).length])),
+          judgeCost: { first: roleCost(verdicts, 'first', prices), final: roleCost(verdicts, 'final', prices) },
+        } : {}),
       }));
     }
   }
@@ -205,7 +241,9 @@ export function aggregate(records, { by, since, project } = {}) {
     // listCost solo aparece si algún miembro lo trae; un miembro sin costo (null o ausente) lo vuelve null, nunca una suma parcial.
     const withCost = members.some(record => record.listCost !== undefined);
     let listCostSum = 0, listCostKnown = true;
+    const cascade = members.some(record => record.judgeCascade) ? Object.fromEntries(cascadeOutcomes.map(key => [key, 0])) : null;
     for (const record of members) {
+      if (cascade && record.judgeCascade) for (const key of cascadeOutcomes) cascade[key] += record.judgeCascade[key];
       if (typeof record.listCost === 'number') listCostSum += record.listCost; else listCostKnown = false;
       calls += record.calls;
       completed += Number(record.outcome === 'completed');
@@ -227,6 +265,7 @@ export function aggregate(records, { by, since, project } = {}) {
       medianDurationMs: durations.length ? (durations[middle] + durations[Math.floor((durations.length - 1) / 2)]) / 2 : null,
       maxContext,
       ...(withCost ? { listCost: listCostKnown ? listCostSum : null } : {}),
+      ...(cascade ? { judgeCascade: cascade } : {}),
     };
   }).sort((a, b) => a.key === b.key ? 0 : a.key === null ? -1 : b.key === null ? 1 : a.key.localeCompare(b.key));
 }

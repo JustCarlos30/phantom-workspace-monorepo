@@ -190,6 +190,23 @@ ninguno de estos eventos y el run se comporta como siempre.
   ledger suma el `usage` de todos, también de los que rechazaron.
 - No están en la lista blanca de `phantom.task.activity`.
 
+### Judge en cascada
+
+```ts
+// judge.cascade (solo con judge.cascade en el contrato; una vez por ronda de judge)
+{ round: number, outcome: 'saved' | 'confirmed' | 'overturned' | 'skipped',
+  reason?: 'policy_required' | 'abstract_profile' | 'visual' | 'tier_unknown' | 'executor_above_first', // con skipped
+  first?: { model: string, unmet: string[] },   // saved, confirmed, overturned
+  final?: { model: string, unmet: string[] } }  // confirmed, overturned
+```
+
+- Con cascada, `judge.started`, `judge.verdict` y `judge.retry` llevan `role: 'first' | 'final'`; sin ella no cambian.
+- `run.judges[]` añade `role` y, en el veredicto que decide la ronda, `cascade` (el desenlace); `run.judge` es el
+  decisivo (el barato si aprobó, si no el fuerte). Archivos del barato: `judge-first.json`, `judge-first-prompt.txt`,
+  `judge-first-response.txt`; `judge.json` es siempre el decisivo.
+- Ledger: `judgeCascade: { saved, confirmed, overturned, skipped }` y `judgeCost: { first, final }` (estimado del
+  motor o suma de `cost`; con tabla de precios, precio de lista); `aggregate` suma `judgeCascade` por grupo.
+
 ### Perfil de tarea
 
 ```ts

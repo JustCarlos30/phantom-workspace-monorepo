@@ -107,11 +107,19 @@ function parseLadder(value, models, where) {
 }
 
 // Judge de un carril: modelo y variante, más `auto` (judge ligero solo en direct: booleano o umbral de tamaño),
-// su `budget` opcional y `retryChildren` (rechazo dirigido, solo en coordinated).
+// su `budget` opcional, `retryChildren` (rechazo dirigido, solo en coordinated) y `cascade` (judge barato primero).
 function parseJudge(value, models, where, lane) {
-  object(value, where, ['model', 'variant', 'auto', 'budget', 'retryChildren']);
-  const { auto, budget, retryChildren, ...ref } = value;
+  object(value, where, ['model', 'variant', 'auto', 'budget', 'retryChildren', 'cascade']);
+  const { auto, budget, retryChildren, cascade, ...ref } = value;
   const judge = parseRef(ref, models, where);
+  if (cascade !== undefined) {
+    // Judge en cascada: `first` (barato) corre antes; solo su aprobación puede evitar el judge del carril.
+    if (!['direct', 'coordinated'].includes(lane)) fail(`${where}.cascade`, 'la cascada solo se aplica en direct y coordinated');
+    object(cascade, `${where}.cascade`, ['first']);
+    const first = parseRef(cascade.first, models, `${where}.cascade.first`);
+    if (models[first.model].tier > models[judge.model].tier) fail(`${where}.cascade.first.model`, `el judge barato (tier ${models[first.model].tier}) no puede ser más fuerte que el judge del carril (tier ${models[judge.model].tier})`);
+    judge.cascade = { first };
+  }
   if (auto !== undefined) {
     if (typeof auto !== 'boolean' && !record(auto)) fail(`${where}.auto`, 'se requiere un booleano o un objeto { minChangedLines, minFiles }');
     if (auto !== false && lane !== 'direct') fail(`${where}.auto`, 'el judge automático solo se aplica en direct; inspect, coordinated y live aún no lo usan');
@@ -261,7 +269,10 @@ function usedModels(plan) {
   for (const [lane, roles] of Object.entries(plan.lanes)) {
     for (const [role, value] of Object.entries(roles)) {
       if (value.ladder) value.ladder.forEach((rung, index) => used.push([`lanes.${lane}.${role}.ladder[${index}].model`, rung.model]));
-      else used.push([`lanes.${lane}.${role}.model`, value.model]);
+      else {
+        used.push([`lanes.${lane}.${role}.model`, value.model]);
+        if (value.cascade) used.push([`lanes.${lane}.${role}.cascade.first.model`, value.cascade.first.model]);
+      }
     }
   }
   return used;
@@ -399,6 +410,13 @@ export function assignModels(input, { plan = null, cli = {}, complexity, autoJud
       // En Claude Code el judge solo usa la variante declarada: con judge del archivo se escribe siempre explícita.
       const variant = spec.judge.variant ?? picked.variant;
       spec.judge = { ...spec.judge, model: picked.model, ...(variant ? { variant } : {}) };
+      // Cascada del carril: solo con el judge resuelto por el archivo y nunca en perfil abstract. El runtime decide en
+      // cada ronda si se aplica (política, tier del ejecutor, ítem visual); aquí solo viaja el judge barato con su tier.
+      const cascade = plan.lanes[spec.lane]?.judge?.cascade;
+      if (cascade && profile !== 'abstract' && spec.judge.cascade === undefined) {
+        const first = plan.models[cascade.first.model];
+        spec.judge.cascade = { first: { model: first.id, ...(cascade.first.variant ? { variant: cascade.first.variant } : {}), tier: first.tier } };
+      }
     }
   }
   return spec;

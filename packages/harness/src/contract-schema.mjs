@@ -92,6 +92,39 @@ function normalizeProfileDecision(value) {
   return { via: value.via, reasons: value.reasons.map(item => item.trim()), ...(value.score !== undefined ? { score: value.score } : {}), ...(classifier ? { classifier } : {}) };
 }
 
+// Check visual (README "Verificación visual"): el argv escribe PNG en `screenshots`, rutas exactas del workspace ignoradas
+// por Git, fuera del scope y con extensión .png. `baseline: true` pide también la captura del árbol base (preflight).
+function normalizeVisual(check, scope) {
+  const fail = message => { throw new Error(`check visual ${check.name}: ${message}`); };
+  if (check.minNewPassedTests !== undefined || check.affected === true) fail('no admite minNewPassedTests ni affected');
+  if (!Array.isArray(check.screenshots) || !check.screenshots.length || check.screenshots.length > 8) fail('screenshots requiere de 1 a 8 rutas relativas');
+  const screenshots = check.screenshots.map(file => {
+    relativeFile(file);
+    if (!/\.png$/i.test(file) || /\.baseline\.png$/i.test(file)) fail(`la captura ${file} debe terminar en .png (y no en .baseline.png, reservado a la base)`);
+    if (scope.some(entry => file === entry || file.startsWith(`${entry}/`) || entry.startsWith(`${file}/`))) fail(`la captura ${file} no puede estar en el scope`);
+    return file;
+  });
+  if (new Set(screenshots).size !== screenshots.length) fail('screenshots no admite duplicados');
+  if (check.baseline !== undefined && typeof check.baseline !== 'boolean') fail('baseline debe ser booleano');
+  return { screenshots, ...(check.baseline ? { baseline: true } : {}) };
+}
+
+// judge.cascade (lo escribe phantom.models.json): judge barato `first` antes del judge del contrato. Solo direct y coordinated.
+function normalizeCascade(value, lane) {
+  const fail = message => { throw new Error(`judge.cascade: ${message}`); };
+  if (!['direct', 'coordinated'].includes(lane)) fail('solo se admite en direct y coordinated');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('se requiere { first: { model, variant?, tier? } }');
+  for (const key of Object.keys(value)) if (key !== 'first') fail(`campo desconocido: ${key}`);
+  const first = value.first;
+  if (!first || typeof first !== 'object' || Array.isArray(first)) fail('first requiere un objeto');
+  for (const key of Object.keys(first)) if (!['model', 'variant', 'tier'].includes(key)) fail(`first: campo desconocido: ${key}`);
+  if (typeof first.model !== 'string' || !/^[^/]+\/.+$/.test(first.model)) fail('first.model requiere proveedor/modelo');
+  if (first.variant !== undefined && (typeof first.variant !== 'string' || !first.variant.trim())) fail('first.variant requiere un string no vacío');
+  if (first.variant !== undefined && first.model.startsWith('claude-code/') && !CLAUDE_EFFORTS.includes(first.variant)) fail(`first.variant para ${first.model} debe ser ${CLAUDE_EFFORTS.join('|')}`);
+  if (first.tier !== undefined && (!Number.isSafeInteger(first.tier) || first.tier < 1)) fail('first.tier requiere un entero >= 1');
+  return { first: { model: first.model, ...(first.variant !== undefined ? { variant: first.variant } : {}), ...(first.tier !== undefined ? { tier: first.tier } : {}) } };
+}
+
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
   const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'escalation', 'classification', 'readScope', 'profile', 'profileDecision'];
@@ -107,12 +140,14 @@ export function contract(input) {
   if (input.lane === 'inspect' && scope.length) throw new Error('La inspección no tiene alcance de escritura');
   if (input.lane !== 'inspect' && !scope.length) throw new Error('Falta el alcance de escritura');
   const checks = (input.checks ?? []).map((check, i) => {
-    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests', 'affected', 'affectedScope'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
+    for (const key of Object.keys(check)) if (!['name', 'kind', 'argv', 'cwd', 'protect', 'timeoutMs', 'minPassedTests', 'minNewPassedTests', 'affected', 'affectedScope', 'screenshots', 'baseline'].includes(key)) throw new Error(`Campo de check desconocido: ${key}`);
     if (!check.name || !Array.isArray(check.argv) || !check.argv.length || check.argv.some(a => typeof a !== 'string' || a.includes('\0'))) {
       throw new Error(`Check ${i}: se requieren name y argv`);
     }
     const kind = check.kind ?? 'acceptance';
-    if (!['acceptance', 'regression'].includes(kind)) throw new Error('Check kind: acceptance o regression');
+    if (!['acceptance', 'regression', 'visual'].includes(kind)) throw new Error('Check kind: acceptance, regression o visual');
+    if (kind !== 'visual' && (check.screenshots !== undefined || check.baseline !== undefined)) throw new Error(`Check ${check.name}: screenshots y baseline requieren kind "visual"`);
+    const visual = kind === 'visual' ? normalizeVisual(check, scope) : null;
     const cwd = check.cwd ?? '.';
     if (cwd !== '.') relativeFile(cwd);
     if (check.minPassedTests !== undefined && !isNodeTest(check.argv)) throw new Error('minPassedTests requiere ejecutar node --test directamente');
@@ -121,13 +156,15 @@ export function contract(input) {
     if (check.affected && !isNodeTest(check.argv) && !isNpmScript(check.argv)) throw new Error('affected requiere node --test, npm test o npm run SCRIPT');
     // Por defecto los tests se reducen a los que tocan el scope; affected: false fuerza la suite completa.
     const affected = check.affected ?? (isNodeTest(check.argv) || isNpmScript(check.argv));
-    return { name: check.name, kind, argv: check.argv,
-      ...(affected ? { affected: true, affectedScope: scope } : {}), cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
+    return { name: check.name, kind, argv: check.argv, ...(visual ?? {}),
+      ...(affected && !visual ? { affected: true, affectedScope: scope } : {}), cwd, protect: (check.protect ?? []).map(relativeFile), timeoutMs: positive(check.timeoutMs ?? 30000, 'check.timeoutMs', 300000),
       ...(isNodeTest(check.argv) ? { minPassedTests: positive(check.minPassedTests ?? 1, 'check.minPassedTests', 1000000) } : {}),
       ...(check.minNewPassedTests !== undefined ? { minNewPassedTests: positive(check.minNewPassedTests, 'check.minNewPassedTests', Number.MAX_SAFE_INTEGER) } : {}),
     };
   });
   if (new Set(checks.map(c => c.name)).size !== checks.length) throw new Error('Los nombres de checks deben ser únicos');
+  const screenshots = checks.flatMap(c => c.screenshots ?? []);
+  if (new Set(screenshots).size !== screenshots.length) throw new Error('check visual: cada captura debe declararse una sola vez entre los checks');
   if (input.lane === 'direct' && !checks.length) throw new Error('Un cambio directo requiere comprobaciones de aceptación');
   if (input.lane === 'inspect' && checks.length) throw new Error('La inspección usa herramientas de lectura; no ejecuta comandos');
   const protectedFiles = new Set(checks.flatMap(c => c.protect));
@@ -223,7 +260,8 @@ export function contract(input) {
   if (input.judge !== undefined) {
     const judge = input.judge;
     if (!judge || typeof judge !== 'object' || Array.isArray(judge)) throw new Error('judge inválido');
-    for (const key of Object.keys(judge)) if (!['requirements', 'model', 'variant', 'budget', 'auto'].includes(key)) throw new Error(`Campo de judge desconocido: ${key}`);
+    for (const key of Object.keys(judge)) if (!['requirements', 'model', 'variant', 'budget', 'auto', 'cascade'].includes(key)) throw new Error(`Campo de judge desconocido: ${key}`);
+    const cascade = judge.cascade === undefined ? undefined : normalizeCascade(judge.cascade, input.lane);
     // judge.auto: umbral del judge ligero proporcional (lo escribe phantom.models.json); solo en direct.
     let auto;
     if (judge.auto !== undefined) {
@@ -247,7 +285,7 @@ export function contract(input) {
       // maxTools es opcional y no se normaliza con default: los contratos históricos no cambian; el judge aplica JUDGE_MAX_TOOLS.
       ...(budget.maxTools !== undefined ? { maxTools: positive(budget.maxTools, 'judge.maxTools', 500) } : {}),
       ...(budget.maxTokens !== undefined ? { maxTokens: positive(budget.maxTokens, 'judge.maxTokens', 100000000) } : {}),
-    }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}), ...(auto ? { auto } : {}) };
+    }, ...(judge.model !== undefined ? { model: judge.model } : {}), ...(judge.variant !== undefined ? { variant: judge.variant } : {}), ...(auto ? { auto } : {}), ...(cascade ? { cascade } : {}) };
   }
   if (input.shell !== undefined) {
     const shell = input.shell;

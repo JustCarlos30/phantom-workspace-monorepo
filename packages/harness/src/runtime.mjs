@@ -22,6 +22,7 @@ import { judgePolicy, judgeRequiredFiles, engineDenial, declaredModels } from '.
 import { assertQuotaDataOutside, createQuotaController, executionRoute } from './quota-controller.mjs';
 import { classifyBlocker } from './run-blockers.mjs';
 import { loadModelPlan, modelTier, VARIANTS } from './model-routing.mjs';
+import { archiveCaptures, assertCapturesIgnored, judgeCaptures } from './visual.mjs';
 
 /**
  * "El judge nunca es más débil que el ejecutor" con escalado: `floor` es el peldaño alcanzado ({ model, variant, tier })
@@ -253,6 +254,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   const bootstrapSignal = AbortSignal.any([stopSignal, bootstrapAbort.signal]);
   let gitPrepared = base;
   const baseline = [];
+  // Capturas base de los checks visuales con baseline: true (nombre de check -> capturas archivadas del preflight).
+  const baselineCaptures = new Map();
   let gate, engine, sessionId, skillSession, startupJob, blocker, repairs = 0, stopped = false;
   // Escalado dentro del run: mismo lease, base, originales, baseline, gate y contador de tokens.
   // `rung` es el peldaño actual, `stepRound` la ronda dentro de él y `current` el modelo que recibe el siguiente mensaje.
@@ -321,6 +324,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       ...(claudeModel(model) !== null ? { dialect: claudeCodeDialect } : {}) });
     if (startupMode === 'overlap' && !origin) start();
     await timed('preflight', async () => {
+      // Las capturas de un check visual viven en rutas ignoradas por Git: si no, ensuciarían snapshot y alcance.
+      assertCapturesIgnored(root, spec.checks);
       const rawResults = [], hits = [], keys = [];
       for (const item of spec.checks) {
         stopSignal.throwIfAborted();
@@ -333,6 +338,14 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         baseline.push(evaluateCheckBaseline(cached ? { ...raw, cached: { key, runId: cached.provenance.runId, at: cached.provenance.at } } : raw, item));
       }
       if (hits.length) store.event(taskId, run.id, 'checks.cache_hit', { stage: 'preflight', checks: hits });
+      // Captura base: el preflight ya ejecuta cada check sobre el árbol base; con baseline: true se archivan sus PNG.
+      for (const [index, item] of spec.checks.entries()) {
+        const captures = baseline[index].visual?.captures;
+        if (item.kind !== 'visual' || !item.baseline || !baseline[index].passed || !captures?.length) continue;
+        const archived = await archiveCaptures(root, captures, path.join(directory, 'visual', 'base'), `c${index}`);
+        baseline[index] = { ...baseline[index], visual: { captures: archived } };
+        baselineCaptures.set(item.name, archived);
+      }
       await save('baseline-checks.json', baseline);
       stopSignal.throwIfAborted();
       if ((await snapshot(root)).hash !== base.hash) throw new Error('Las comprobaciones iniciales modificaron el workspace; revisa sus efectos');
@@ -487,6 +500,13 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           results.push(evaluateCheckGrowth(raw, item, quotaContext?.baseline ?? baseline));
         }
       } finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* sin efecto en el veredicto */ }); }
+      // Capturas de los checks visuales: se archivan por ronda fuera del workspace (ruta y sha256 en la evidencia).
+      for (const [index, item] of spec.checks.entries()) {
+        const captures = results[index].visual?.captures;
+        if (item.kind !== 'visual' || !captures?.length) continue;
+        try { results[index] = { ...results[index], visual: { captures: await archiveCaptures(root, captures, path.join(directory, 'visual', `round-${round}`), `c${index}`) } }; }
+        catch (error) { results[index] = { ...results[index], passed: false, outcome: 'failed', error: error.message, visual: { captures: [] } }; }
+      }
       const verified = await snapshot(root);
       const stable = verified.hash === beforeChecks.hash;
       if (stable) await cacheResults(verified, rawResults);
@@ -525,8 +545,10 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           }
         }
         if (spec.judge && !skipJudge) {
-          const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
-          const items = judgeItems(spec, changed);
+          const { judgeItems, parseVerdict, runJudge, verificationSummary, cascadeSkipReason, cascadeObjections } = await import('./judge.mjs');
+          // Capturas de los checks visuales de esta ronda (y su base): el judge las lee dentro del workspace.
+          const { visual, notes: visualNotes } = await judgeCaptures(root, spec.checks, results, baselineCaptures);
+          const items = judgeItems(spec, changed, { visual });
           const verification = verificationSummary({ root, snapshot: verified.hash, checks: results });
           const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
           if (origin) await quotaContext.authorize(run.id);
@@ -535,45 +557,89 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
             model: origin ? quotaContext.judgeModel : spec.judge.model ?? model,
             variant: origin ? quotaContext.judgeVariant : spec.judge.variant ?? (spec.judge.model ? undefined : variant), declaredVariant: spec.judge.variant });
           const judgeModel = effective.model, judgeVariant = effective.variant, judgeSpec = judgeSpecFor(spec, effective);
-          store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
-          let result, parsed;
-          const judgeBudget = spec.judge.budget, judgeStart = Date.now();
-          let judgeSpent = 0, attemptSpec = judgeSpec;
-          for (let attempt = 0; ; attempt++) {
-            try {
-              result = await timed('judge', () => (judge ?? runJudge)({ root, spec: attemptSpec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-                model: judgeModel, variant: judgeVariant, provider, binary: origin && executionRoute(judgeModel)?.client !== executionRoute(model)?.client ? undefined : binary, env, signal: stopSignal, tracker, store, runId: run.id }));
-              parsed = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
-              break;
-            } catch (error) {
-              if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
-              if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
-              const message = error instanceof Error ? error.message : String(error);
-              const remaining = judgeBudget.timeoutMs - (Date.now() - judgeStart);
-              if (Number.isFinite(error?.spent)) judgeSpent += error.spent;
-              const tokensLeft = judgeBudget.maxTokens === undefined ? Infinity : Number.isFinite(error?.spent) ? judgeBudget.maxTokens - judgeSpent : 0;
-              if (attempt === 0 && message.startsWith('judge_invalid_verdict') && remaining > 0 && tokensLeft > 0) {
-                attemptSpec = { ...judgeSpec, judge: { ...judgeSpec.judge, budget: { ...judgeBudget, timeoutMs: remaining, ...(judgeBudget.maxTokens === undefined ? {} : { maxTokens: tokensLeft }) } } };
-                store.event(taskId, run.id, 'judge.retry', { reason: 'invalid_verdict' });
-                continue;
-              }
-              throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
-            }
+          // Judge en cascada: el barato solo corre si nada lo impide en esta ronda (política, perfil, ítem visual, tier del ejecutor).
+          const cascade = spec.judge.cascade;
+          let cascadeSkip = null;
+          if (cascade) {
+            const policy = await judgePolicy(root);
+            let executorTier = escalation ? escalation.ladder[rung].tier : null;
+            if (!escalation) { try { executorTier = modelTier(await loadModelPlan(root), current.model); } catch { executorTier = null; } }
+            cascadeSkip = cascadeSkipReason({ cascade, profile: spec.profile, required: judgeRequiredFiles(policy, spec.scope), allowRequired: policy.judgeRequiredCascade === true, items, executorTier });
           }
-          const { passed, verdicts, summary } = parsed;
-          try {
-            if ((await snapshot(root)).hash !== verified.hash) throw new Error('El workspace cambió después de verificar');
-          } catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
-          const { usage, sessionId } = result;
-          // Se registra la variante que runJudge dice haber ejecutado, no la heredada que pudo ignorarse.
-          const executedVariant = result.variant ?? null;
-          const file = await save('judge.json', { passed, snapshot: verified.hash, model: judgeModel, variant: executedVariant, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
-          if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
-          if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
+          const judgeBudget = spec.judge.budget;
+          // Una llamada al judge con un reintento ante un veredicto inválido (como siempre); `suffix` separa los archivos del barato.
+          const callJudge = async ({ callModel, callVariant, callSpec, objections, role, suffix = '' }) => {
+            const judgeStart = Date.now();
+            let judgeSpent = 0, attemptSpec = callSpec, result, parsed;
+            for (let attempt = 0; ; attempt++) {
+              try {
+                result = await timed(role === 'first' ? 'judge_first' : 'judge', () => (judge ?? runJudge)({ root, spec: attemptSpec, items, changed, patch: text.slice(0, 60000), truncated, verification,
+                  ...(visual.length ? { visual, visualNotes } : {}), ...(objections ? { objections } : {}), ...(role ? { role } : {}),
+                  model: callModel, variant: callVariant, provider, binary: origin && executionRoute(callModel)?.client !== executionRoute(model)?.client ? undefined : binary, env, signal: stopSignal, tracker, store, runId: run.id }));
+                parsed = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+                break;
+              } catch (error) {
+                if (typeof error?.prompt === 'string') await writeFile(path.join(directory, `judge${suffix}-prompt.txt`), error.prompt, { mode: 0o600 });
+                if (typeof error?.response === 'string') await writeFile(path.join(directory, `judge${suffix}-response.txt`), error.response, { mode: 0o600 });
+                const message = error instanceof Error ? error.message : String(error);
+                const remaining = judgeBudget.timeoutMs - (Date.now() - judgeStart);
+                if (Number.isFinite(error?.spent)) judgeSpent += error.spent;
+                const tokensLeft = judgeBudget.maxTokens === undefined ? Infinity : Number.isFinite(error?.spent) ? judgeBudget.maxTokens - judgeSpent : 0;
+                if (attempt === 0 && message.startsWith('judge_invalid_verdict') && remaining > 0 && tokensLeft > 0) {
+                  attemptSpec = { ...callSpec, judge: { ...callSpec.judge, budget: { ...judgeBudget, timeoutMs: remaining, ...(judgeBudget.maxTokens === undefined ? {} : { maxTokens: tokensLeft }) } } };
+                  store.event(taskId, run.id, 'judge.retry', { reason: 'invalid_verdict', ...(role ? { role } : {}) });
+                  continue;
+                }
+                throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+              }
+            }
+            try {
+              if ((await snapshot(root)).hash !== verified.hash) throw new Error('El workspace cambió después de verificar');
+            } catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
+            return { result, parsed };
+          };
+          // Registro de un veredicto: archivos, run.judges, run.judge (el decisivo) y evento. Sin cascada, idéntico a antes.
+          const recordVerdict = async ({ result, parsed, recordModel, role, decisive, suffix = '', outcome }) => {
+            const { passed, verdicts, summary } = parsed;
+            const { usage, sessionId } = result;
+            // Se registra la variante que runJudge dice haber ejecutado, no la heredada que pudo ignorarse.
+            const executedVariant = result.variant ?? null;
+            const tag = role ? { role } : {};
+            const body = { passed, snapshot: verified.hash, model: recordModel, variant: executedVariant, ...tag, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null };
+            const file = await save(`judge${suffix}.json`, body);
+            if (decisive && suffix) await save('judge.json', body);
+            if (result.prompt !== undefined) await writeFile(path.join(directory, `judge${suffix}-prompt.txt`), result.prompt, { mode: 0o600 });
+            if (result.response !== undefined) await writeFile(path.join(directory, `judge${suffix}-response.txt`), result.response, { mode: 0o600 });
+            const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
+            judges.push({ round, ...tag, passed, snapshot: verified.hash, model: recordModel, variant: executedVariant, sessionId: sessionId ?? null, unmet, usage: usage ?? null, ...(outcome ? { cascade: outcome } : {}) });
+            store.patchRun(run.id, { ...(decisive ? { judge: { passed, snapshot: verified.hash, model: recordModel, variant: executedVariant, ...tag, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file, ...(outcome ? { cascade: outcome } : {}) } } : {}), judges });
+            store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet, model: recordModel, variant: executedVariant, ...tag });
+            return unmet;
+          };
+          let parsed, objections;
+          if (cascade && !cascadeSkip) {
+            const firstSpec = { ...spec, judge: { ...spec.judge, model: cascade.first.model } };
+            if (cascade.first.variant !== undefined) firstSpec.judge.variant = cascade.first.variant; else delete firstSpec.judge.variant;
+            store.event(taskId, run.id, 'judge.started', { model: cascade.first.model, items: items.map(item => item.id), snapshot: verified.hash, role: 'first' });
+            const first = await callJudge({ callModel: cascade.first.model, callVariant: cascade.first.variant, callSpec: firstSpec, role: 'first', suffix: '-first' });
+            const saved = first.parsed.passed;
+            await recordVerdict({ ...first, recordModel: cascade.first.model, role: 'first', decisive: saved, suffix: '-first', outcome: saved ? 'saved' : undefined });
+            if (saved) {
+              parsed = first.parsed;
+              store.event(taskId, run.id, 'judge.cascade', { round, outcome: 'saved', first: { model: cascade.first.model, unmet: [] } });
+            } else objections = cascadeObjections(first.parsed.verdicts);
+          } else if (cascade) store.event(taskId, run.id, 'judge.cascade', { round, outcome: 'skipped', reason: cascadeSkip });
+          if (!parsed) {
+            const role = cascade ? 'final' : undefined;
+            store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash, ...(role ? { role } : {}), ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
+            const strong = await callJudge({ callModel: judgeModel, callVariant: judgeVariant, callSpec: judgeSpec, objections, role });
+            parsed = strong.parsed;
+            const outcome = objections ? (parsed.passed ? 'overturned' : 'confirmed') : cascade ? 'skipped' : undefined;
+            const unmet = await recordVerdict({ ...strong, recordModel: judgeModel, role, decisive: true, outcome });
+            if (objections) store.event(taskId, run.id, 'judge.cascade', { round, outcome, first: { model: cascade.first.model, unmet: objections.map(item => item.id) }, final: { model: judgeModel, unmet } });
+          }
+          const { passed, verdicts } = parsed;
           const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
-          judges.push({ round, passed, snapshot: verified.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, unmet, usage: usage ?? null });
-          store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file }, judges });
-          store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet, model: judgeModel, variant: executedVariant });
           const rejected = `judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`;
           if (!passed && repairable) {
             const note = lastInRung() ? escalateOrFail('judge_rejected', rejected) : '';

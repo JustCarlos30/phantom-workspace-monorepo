@@ -13,6 +13,9 @@ import { modelRef } from './opencode.mjs';
 import { responsePolicy, encodeContext } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { escalatedJudge, judgeSpecFor } from './runtime.mjs';
+import { archiveCaptures, assertCapturesIgnored, judgeCaptures } from './visual.mjs';
+import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
+import { loadModelPlan, modelTier } from './model-routing.mjs';
 
 const tools = ['read', 'glob', 'grep', 'list', 'edit', 'write', 'apply_patch', 'phantom_context', 'phantom_source', 'phantom_skills_resolve', 'phantom_skills_load', 'phantom_skills_resource'];
 const within = (root, target) => { const relative = path.relative(root, target); return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
@@ -47,6 +50,19 @@ export async function executeCoordinated(store, taskId, options) {
   plan.children.forEach(c => visit(c.key));
   let parentSkills, initialFiles, integrationRoot, sharedContext = null, published = false;
   let baseline = [];
+  // Capturas base de los checks visuales con baseline: true, archivadas en el preflight del conjunto.
+  const baselineCaptures = new Map();
+  // Archiva las capturas visuales de unos resultados (fuera del workspace) y devuelve los resultados con `artifact`.
+  const archiveVisual = async (workspace, checks, results, folder) => {
+    const archived = [];
+    for (const [index, result] of results.entries()) {
+      const captures = result.visual?.captures;
+      if (checks[index].kind !== 'visual' || !captures?.length) { archived.push(result); continue; }
+      try { archived.push({ ...result, visual: { captures: await archiveCaptures(workspace, captures, path.join(directory, 'visual', folder), `c${index}`) } }); }
+      catch (error) { archived.push({ ...result, passed: false, outcome: 'failed', error: error.message, visual: { captures: [] } }); }
+    }
+    return archived;
+  };
   const save = async (name, value) => { const file = path.join(directory, name); await writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 }); return file; };
   const retire = async mode => {
     try {
@@ -283,7 +299,11 @@ export async function executeCoordinated(store, taskId, options) {
     store.event(taskId, run.id, 'worktree.intended', { key: 'integration', workspace: integrationRoot, base: base.hash });
     await timed('integration_workspace', () => createWorktree(root, integrationRoot, base, initialFiles, stopSignal, tracker));
     await timed('preflight', async () => {
+      assertCapturesIgnored(integrationRoot, spec.checks);
       baseline = (await performChecks(integrationRoot, spec.checks)).map((result, i) => evaluateCheckBaseline(result, spec.checks[i]));
+      // Captura base del conjunto: el preflight corre sobre el árbol base; con baseline: true se archivan sus PNG.
+      baseline = await archiveVisual(integrationRoot, spec.checks, baseline.map((result, i) => spec.checks[i].baseline && result.passed ? result : { ...result, ...(result.visual ? { visual: { captures: [] } } : {}) }), 'base');
+      for (const [i, item] of spec.checks.entries()) if (item.baseline && baseline[i].visual?.captures?.length) baselineCaptures.set(item.name, baseline[i].visual.captures);
       await save('baseline-checks.json', baseline);
       await assertSnapshot(integrationRoot, base); await assertSnapshot(root, base);
       const uncontrolled = baseline.find(r => r.error?.startsWith('process_guard:'));
@@ -373,6 +393,7 @@ export async function executeCoordinated(store, taskId, options) {
       };
       try { combinedChecks = await timed('integration_verification', () => performChecks(integrationRoot, spec.checks, true, runBase)); }
       finally { if (recheck) await recheck.then(() => removeWorktree(root, recheckRoot, tracker), () => {}).catch(() => { /* retire() retira el resto */ }); }
+      combinedChecks = await archiveVisual(integrationRoot, spec.checks, combinedChecks, `integration-${retryRound}`);
       integrationDependencies = (() => { try { return JSON.stringify(spec.checks.map(item => dependencyFingerprint(integrationRoot, item.cwd))); } catch { return null; } })();
       const stable = (await snapshot(integrationRoot)).hash === integrated.hash;
       const integrationProof = { stage: 'integration', passed: stable && combinedChecks.every(r => r.passed), stable, snapshot: integrated.hash, children: receipts, checks: combinedChecks, ...(retryRound ? { retryRound } : {}) };
@@ -384,8 +405,9 @@ export async function executeCoordinated(store, taskId, options) {
       if (!spec.judge) break;
       // Judge del conjunto.
       {
-        const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
-        const judge = options.judge ?? runJudge, items = judgeItems(spec);
+        const { judgeItems, parseVerdict, runJudge, verificationSummary, cascadeSkipReason, cascadeObjections } = await import('./judge.mjs');
+        const { visual, notes: visualNotes } = await judgeCaptures(integrationRoot, spec.checks, combinedChecks, baselineCaptures);
+        const judge = options.judge ?? runJudge, items = judgeItems(spec, undefined, { visual });
         const verification = verificationSummary({ root: integrationRoot, snapshot: integrationProof.snapshot, checks: integrationProof.checks });
         const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
         // Judge del padre: como mínimo el tier máximo alcanzado por cualquier hijo con escalera (peldaño final de su intento).
@@ -401,30 +423,81 @@ export async function executeCoordinated(store, taskId, options) {
         const effective = await escalatedJudge({ root, ladders, floor, model: spec.judge.model ?? model,
           variant: spec.judge.variant ?? (spec.judge.model ? undefined : variant), declaredVariant: spec.judge.variant });
         const judgeModel = effective.model, judgeSpec = judgeSpecFor(spec, effective);
-        store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
-        let result;
-        try {
-          result = await timed('judge', () => judge({ root: integrationRoot, spec: judgeSpec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
-            model: judgeModel, variant: effective.variant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
-        } catch (error) {
-          if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
-          if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
-          const message = error instanceof Error ? error.message : String(error);
-          throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+        // Cascada del conjunto: el ejecutor de la ronda es el hijo más fuerte (peldaño alcanzado o modelo del archivo).
+        const cascade = spec.judge.cascade;
+        let cascadeSkip = null;
+        if (cascade) {
+          const policy = await judgePolicy(root);
+          let executorTier = null;
+          try {
+            const plan = ordered.some(child => !store.task(deliveries.get(child.key).taskId).contract.escalation) ? await loadModelPlan(root) : null;
+            const tiers = ordered.map(child => {
+              const delivery = deliveries.get(child.key), contract = store.task(delivery.taskId).contract;
+              if (contract.escalation) return contract.escalation.ladder[store.run(delivery.runId ?? store.task(delivery.taskId).latestRun).rung ?? 0]?.tier ?? null;
+              return modelTier(plan, contract.model ?? model);
+            });
+            executorTier = tiers.some(tier => tier === null || tier === undefined) ? null : Math.max(...tiers);
+          } catch { executorTier = null; }
+          cascadeSkip = cascadeSkipReason({ cascade, profile: spec.profile, required: judgeRequiredFiles(policy, spec.scope), allowRequired: policy.judgeRequiredCascade === true, items, executorTier });
         }
-        const { passed, verdicts, summary } = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
-        try { await assertSnapshot(integrationRoot, expected); }
-        catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
-        const { usage, sessionId } = result;
-        // Variante realmente ejecutada según runJudge (en Claude Code solo la declarada), no la heredada.
-        const executedVariant = result.variant ?? null;
-        const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
-        if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
-        if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
+        const callJudge = async ({ callModel, callVariant, callSpec, objections, role, suffix = '' }) => {
+          let result;
+          try {
+            result = await timed(role === 'first' ? 'judge_first' : 'judge', () => judge({ root: integrationRoot, spec: callSpec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
+              ...(visual.length ? { visual, visualNotes } : {}), ...(objections ? { objections } : {}), ...(role ? { role } : {}),
+              model: callModel, variant: callVariant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
+          } catch (error) {
+            if (typeof error?.prompt === 'string') await writeFile(path.join(directory, `judge${suffix}-prompt.txt`), error.prompt, { mode: 0o600 });
+            if (typeof error?.response === 'string') await writeFile(path.join(directory, `judge${suffix}-response.txt`), error.response, { mode: 0o600 });
+            const message = error instanceof Error ? error.message : String(error);
+            throw new Error(message.startsWith('judge_') ? message : `judge_failed: ${message}`);
+          }
+          const parsed = parseVerdict(JSON.stringify({ verdicts: result?.verdicts, summary: result?.summary }), items);
+          try { await assertSnapshot(integrationRoot, expected); }
+          catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
+          return { result, parsed };
+        };
+        const recordVerdict = async ({ result, parsed, recordModel, role, decisive, suffix = '', outcome }) => {
+          const { passed, verdicts, summary } = parsed;
+          const { usage, sessionId } = result;
+          // Variante realmente ejecutada según runJudge (en Claude Code solo la declarada), no la heredada.
+          const executedVariant = result.variant ?? null;
+          const tag = role ? { role } : {};
+          const body = { passed, snapshot: expected.hash, model: recordModel, variant: executedVariant, ...tag, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null };
+          const file = await save(`judge${suffix}.json`, body);
+          if (decisive && suffix) await save('judge.json', body);
+          if (result.prompt !== undefined) await writeFile(path.join(directory, `judge${suffix}-prompt.txt`), result.prompt, { mode: 0o600 });
+          if (result.response !== undefined) await writeFile(path.join(directory, `judge${suffix}-response.txt`), result.response, { mode: 0o600 });
+          const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
+          judges.push({ round: retryRound, ...tag, passed, snapshot: expected.hash, model: recordModel, variant: executedVariant, sessionId: sessionId ?? null, unmet, usage: usage ?? null, ...(outcome ? { cascade: outcome } : {}) });
+          store.patchRun(run.id, { ...(decisive ? { judge: { passed, snapshot: expected.hash, model: recordModel, variant: executedVariant, ...tag, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file, ...(outcome ? { cascade: outcome } : {}) } } : {}), judges });
+          store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet, model: recordModel, variant: executedVariant, ...tag, ...(retryRound ? { retryRound } : {}) });
+          return unmet;
+        };
+        let parsed, objections;
+        if (cascade && !cascadeSkip) {
+          const firstSpec = { ...spec, judge: { ...spec.judge, model: cascade.first.model } };
+          if (cascade.first.variant !== undefined) firstSpec.judge.variant = cascade.first.variant; else delete firstSpec.judge.variant;
+          store.event(taskId, run.id, 'judge.started', { model: cascade.first.model, items: items.map(item => item.id), snapshot: expected.hash, role: 'first' });
+          const first = await callJudge({ callModel: cascade.first.model, callVariant: cascade.first.variant, callSpec: firstSpec, role: 'first', suffix: '-first' });
+          const saved = first.parsed.passed;
+          await recordVerdict({ ...first, recordModel: cascade.first.model, role: 'first', decisive: saved, suffix: '-first', outcome: saved ? 'saved' : undefined });
+          if (saved) {
+            parsed = first.parsed;
+            store.event(taskId, run.id, 'judge.cascade', { round: retryRound, outcome: 'saved', first: { model: cascade.first.model, unmet: [] } });
+          } else objections = cascadeObjections(first.parsed.verdicts);
+        } else if (cascade) store.event(taskId, run.id, 'judge.cascade', { round: retryRound, outcome: 'skipped', reason: cascadeSkip });
+        if (!parsed) {
+          const role = cascade ? 'final' : undefined;
+          store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash, ...(role ? { role } : {}), ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
+          const strong = await callJudge({ callModel: judgeModel, callVariant: effective.variant, callSpec: judgeSpec, objections, role });
+          parsed = strong.parsed;
+          const outcome = objections ? (parsed.passed ? 'overturned' : 'confirmed') : cascade ? 'skipped' : undefined;
+          const unmet = await recordVerdict({ ...strong, recordModel: judgeModel, role, decisive: true, outcome });
+          if (objections) store.event(taskId, run.id, 'judge.cascade', { round: retryRound, outcome, first: { model: cascade.first.model, unmet: objections.map(item => item.id) }, final: { model: judgeModel, unmet } });
+        }
+        const { passed, verdicts } = parsed;
         const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
-        judges.push({ round: retryRound, passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, unmet, usage: usage ?? null });
-        store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file }, judges });
-        store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet, model: judgeModel, variant: executedVariant, ...(retryRound ? { retryRound } : {}) });
         if (passed) break;
         const rejected = `judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`;
         const targets = retryTargets(verdicts, retryRound + 1, rejected);
