@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | Transporte al host | `main/host-rpc.ts` | Correlaciona peticiones, limita mensajes y tiempos, reintenta conexiones y rechaza operaciones de resultado ambiguo sin repetirlas. |
 | Proyecto y sesiones | `main/workspace.ts` | Valida respuestas del host, abre la raíz Git, crea sesiones canónicas y traduce órdenes al RPC público del host. |
-| IPC | `main/index.ts`, `preload/index.ts` | Solo acepta frames propios. Expone operaciones concretas, no un `invoke` genérico, comandos de shell ni lectura arbitraria de archivos. |
+| IPC | `main/index.ts`, `preload/index.ts` | Solo acepta frames propios. Expone operaciones concretas, no un `invoke` genérico, comandos de shell ni lectura arbitraria de archivos. Los canales `voice:*` del dictado son aparte: [voz.md](voz.md). |
 | Documentos | `shared/workspace.ts` | Foto con revisión, proyecto, estado del host, conversaciones y catálogos de modelos por proveedor. No contiene credenciales del host. |
 | Modelo y esfuerzo | `main/workspace.ts`, `patterns/session/SessionNode.tsx` | El main lee `chat.models` por proveedor y lo publica en la foto; el nodo ofrece dos menús, modelo y esfuerzo, con lo elegido marcado. |
 | Adaptador | `renderer/data/workspace.ts` | Convierte chat a Session, informa desconexiones y descarta fotos antiguas. Los estados desconocidos no se convierten en permisos pendientes. |

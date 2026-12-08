@@ -69,6 +69,7 @@ flowchart LR
 - **El uso de proveedores depende del servicio instalado.** La herramienta `limits` existe desde el commit b28db94; un servicio del harness arrancado con un paquete anterior responde «Unknown tool» y la barra se queda en «Sin dato del harness» aunque diga la misma versión (0.10.1). Hay que reinstalar y reiniciar el servicio.
 - **`limits` es una lectura lenta.** Recorre las transcripciones de Claude de la semana (medido 2,7–13,5 s con 2 GB, 2026-12-07); por eso `main/limits.ts` espera hasta 60 s y no los 15 s del transporte.
 - **La barra de la app abre también «En reposo».** Con el `defaultExpanded` de Storybook (solo lo que te necesita y lo que trabaja), una mesa real con sesiones en reposo parecía vacía.
+- **La voz no es un dato de la fuente.** `data/voice.ts` solo crea el motor que `Mesa.tsx` inyecta en `useVoice`; el dictado está en [voz.md](voz.md).
 - **La fuente real es una vertical acotada**, descrita en [sesiones-host.md](sesiones-host.md); la demo permanece solo para Storybook y no acredita capacidades del host.
 
 ## Cómo verificarlo

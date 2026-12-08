@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { VoiceStatus } from '../shared/voice';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 
@@ -35,6 +36,12 @@ const phantom = {
     /** Uso de proveedores que el main leyó del harness; null si no hay dato. */
     snapshot: () => ipcRenderer.invoke('limits:snapshot') as Promise<HarnessProviders | null>,
     onUpdate: (listener: (providers: HarnessProviders | null) => void) => on('limits:update', listener),
+  },
+  voice: {
+    /** ¿Hay motor de voz local? Sin él, el mensaje dice qué falta. */
+    status: () => ipcRenderer.invoke('voice:status') as Promise<VoiceStatus>,
+    /** Texto de un dictado (PCM16 mono a 16 kHz). El audio va al main y de ahí al motor local; no sale del equipo. */
+    transcribe: (pcm: ArrayBuffer, final: boolean) => ipcRenderer.invoke('voice:transcribe', pcm, final) as Promise<string>,
   },
   workspace: {
     snapshot: () => ipcRenderer.invoke('workspace:snapshot') as Promise<WorkspaceSnapshot>,

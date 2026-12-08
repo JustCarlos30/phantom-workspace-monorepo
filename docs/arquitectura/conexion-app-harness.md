@@ -31,7 +31,7 @@ flowchart LR
 | Transporte | `apps/desktop/src/main/mcp-session.ts` | JSON-RPC, sesión HTTP, JSON/SSE, timeout y cancelación. Rechaza endpoints externos y redirecciones. |
 | Sincronización | `apps/desktop/src/main/harness.ts` | Descubre servicio y repo; pagina todas las tareas, relee hasta seis en paralelo, aplica replay y reconecta. |
 | Réplica del main | `apps/desktop/src/shared/harness.ts` y `main/index.ts` | Colección, estado y revisión monotónica por lote. La foto sustituye; el delta actualiza. |
-| Puente | `apps/desktop/src/preload/index.ts` | `snapshot()` y `onUpdate()`; el token no cruza. Solo ventanas propias reciben datos. |
+| Puente | `apps/desktop/src/preload/index.ts` | `snapshot()` y `onUpdate()`; el token no cruza. Solo ventanas propias reciben datos. El mismo puente lleva `voice`, que no toca al harness ([voz.md](voz.md)). |
 | Réplica de vista | `apps/desktop/src/renderer/data/harness.ts` | Ordena foto y eventos de IPC por revisión y traduce documentos ya validados. |
 
 ## Flujos

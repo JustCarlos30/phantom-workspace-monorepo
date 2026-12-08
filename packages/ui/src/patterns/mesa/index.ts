@@ -28,7 +28,8 @@ export {
   type MinimapViewSource,
 } from './Minimap';
 export { VoiceAura, type VoiceAuraProps } from './VoiceAura';
-export { useTranscript, useVoice, type TranscriptSource, type Voice } from './useVoice';
+export { useDictationField, useTranscript, useVoice, type TranscriptSource, type Voice } from './useVoice';
+export { mergeDictation, type VoiceEngine, type VoiceEngineStatus } from './dictation';
 export { CommandProvider, useCommands, useRunCommand, type CommandHandlers, type CommandProviderProps } from './CommandProvider';
 export * from './commands';
 export * from './model';
