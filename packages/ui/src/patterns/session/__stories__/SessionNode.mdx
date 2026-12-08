@@ -80,6 +80,8 @@ Cada estado dice además hasta dónde sube (`notice`, ADR 0008): solo interrumpe
 - Codex no pregunta, no compacta y no da diffs; OpenCode no da razonamiento y entrega el texto entero al final.
 - Los mensajes no traen imágenes ni la lista de tareas del agente.
 
+**Lo que existe y no se pinta:** el cierre `memoria: noop (motivo)` que cada agente escribe para la compuerta del harness. `withoutMemoryNoop` lo quita al pintar el hilo y el resumen, solo si es la última línea del mensaje; `memoria: add` y `memoria: edit` se quedan como texto. El mensaje guardado no cambia (story `MemoryClosing`).
+
 ## Contexto: lo colgado
 
 La sección «Contexto» (cerca, bajo los archivos modificados) lista las notas e imágenes que cuelgan de la sesión. Por cada pieza dice **qué recibió el agente y en qué turno**, **qué está pendiente** y **qué cambió desde que lo leyó**. A media distancia queda el resumen junto a archivos y cola («4 colgadas · 1 no llegó · 1 cambió»). El modelo es puro: `attachmentStage`, `attachmentDetail` y `contextSummary` en `model.ts`.

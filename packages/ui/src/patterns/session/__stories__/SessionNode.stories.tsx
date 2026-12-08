@@ -40,6 +40,7 @@ const SESSIONS = {
   review: fixtures.review,
   finished: fixtures.finished,
   markdown: fixtures.markdown,
+  memoryClosing: fixtures.memoryClosing,
   stalled: fixtures.stalled,
   idle: fixtures.idle,
   loop: fixtures.loop,
@@ -170,6 +171,11 @@ export const Review: Story = { args: { state: 'review' } };
 /** Terminó sin nada pendiente: neutro, sin amarillo. */
 /** El texto del agente se pinta como Markdown: negrita, listas, tareas, código, cita y enlace. */
 export const Markdown: Story = { args: { state: 'markdown' } };
+/**
+ * El cierre `memoria: noop (motivo)` no se pinta: la segunda respuesta acaba en «`npm run verify` pasa» y el
+ * resumen del nodo tampoco lo trae. `memoria: add <key>` y `memoria: edit <key>` se quedan como texto.
+ */
+export const MemoryClosing: Story = { args: { state: 'memoryClosing' } };
 
 export const Finished: Story = { args: { state: 'finished' } };
 /** Su turno terminó y espera a la tarea que delegó (ADR 0008). */
