@@ -30,6 +30,7 @@ function fakeHost(answer) {
     if (method === 'chat.get') return structuredClone({ provider: 'claude', running: host.running, mode: 'ask', meta: host.meta, messages: host.messages, queue: host.queue });
     if (method === 'chat.send') { if (host.running) host.queue.push({ id: `q${++host.seq}`, text: payload.text }); else start(payload.text); return { ok: true }; }
     if (method === 'chat.clear') { assert.equal(host.running, false, 'el host rechaza reiniciar con un turno vivo'); host.messages = []; host.queue = []; host.meta = {}; return { ok: true }; }
+    if (method === 'chat.configure') { host.configured = [...(host.configured ?? []), payload.model]; return { ok: true }; }
     if (method === 'chat.permission.answer' || method === 'chat.stop') return { ok: true };
     throw new Error(`RPC inesperado ${method}`);
   };
@@ -75,6 +76,7 @@ test('el primer mensaje de un hilo lleva las reglas, la memoria MCP y el catálo
   assert.deepEqual(published.at(-1).context, { tokens: 20_000, window: 200_000, ratio: 0.1 });
   await controller.send('Sigue');
   assert.equal(sends()[1], 'Sigue');
+  assert.deepEqual(host.configured, ['haiku'], 'solo el primer mensaje fija el modelo de la isla');
   controller.close();
 });
 
@@ -92,8 +94,9 @@ test('al pasar el umbral guarda en memoria, resume, reinicia el hilo y arranca c
   assert.ok(!host.calls.some(([method]) => method === 'chat.clear'), 'el hilo no se toca hasta tener el resumen');
   host.finish();
   await until(() => controller.snapshot().compactions === 1 && controller.snapshot().phase === 'running');
-  const order = host.calls.filter(([method]) => method !== 'chat.get').map(([method]) => method);
+  const order = host.calls.filter(([method]) => method !== 'chat.get' && method !== 'chat.configure').map(([method]) => method);
   assert.deepEqual(order, ['chat.send', 'chat.send', 'chat.clear', 'chat.send']);
+  assert.deepEqual(host.configured, ['haiku', 'haiku'], 'el hilo reiniciado vuelve a Haiku');
   const restart = sends()[2];
   assert.ok(restart.startsWith(preamble(project)), 'el hilo nuevo vuelve a traer las reglas');
   assert.match(restart, /<resumen-hilo>\nObjetivo: publicar la 1\.2\. Pendiente: sesión s1\.\n<\/resumen-hilo>/);

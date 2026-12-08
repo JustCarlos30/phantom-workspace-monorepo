@@ -195,7 +195,7 @@ export const talk = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.gapRelated,
-  paddingBottom: vars.gapRelated,
+  paddingBottom: vars.gapGroup,
 });
 
 export const scroll = style({
@@ -205,6 +205,8 @@ export const scroll = style({
   maxHeight: '56vh',
   overflowY: 'auto',
   overscrollBehavior: 'contain',
+  // Aire al pie: la última línea no queda bajo el desvanecido.
+  paddingBottom: vars.gapGroup,
   // Sin barra a la vista (como las pestañas): que hay más lo dice el contenido, que se desvanece en los
   // bordes. Se desplaza con rueda, gesto y teclado.
   scrollbarWidth: 'none',

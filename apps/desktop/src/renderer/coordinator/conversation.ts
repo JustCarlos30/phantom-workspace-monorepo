@@ -3,6 +3,7 @@
  * respuesta real del host y la entrega como pasos de Phantom (herramientas que usó y órdenes de mesa).
  * No fabrica texto del agente: si no está conectado o la respuesta se pierde, lo dice.
  */
+import { withoutMemoryNoop } from '@ds/patterns/session/model';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../../shared/coordinator';
 import { parseReply } from '../../shared/mesa-orders';
 import type { ChatDocument } from '../../shared/workspace';
@@ -116,7 +117,7 @@ export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
     const last = chat.messages.at(-1) === answer;
     if (answer.status === 'streaming' || (answer.status === undefined && chat.running && last)) return;
 
-    const parsed = parseReply(textOf(answer)), problems = [...parsed.problems];
+    const parsed = parseReply(withoutMemoryNoop(textOf(answer))), problems = [...parsed.problems];
     // Cada orden queda anotada con lo que le pase: el agente lo lee en su siguiente turno (`outcomes`).
     for (const problem of parsed.problems) outcomes.add(watcher.projectId, watcher.turn, 'invalid', undefined, problem);
     const desk = port;
