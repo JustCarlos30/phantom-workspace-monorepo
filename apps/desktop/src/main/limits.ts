@@ -46,7 +46,12 @@ export interface LimitsListener {
   /** `null`: el harness no da el uso (sin conexión o sin la herramienta); la barra no pinta límites. */
   providers(providers: HarnessProviders | null): void;
 }
-interface LimitsOptions { workspace?: string; locate?: typeof location; fetch?: typeof fetch; refreshMs?: number; retryMs?: number }
+interface LimitsOptions { workspace?: string; locate?: typeof location; fetch?: typeof fetch; refreshMs?: number; retryMs?: number; requestTimeoutMs?: number }
+/**
+ * `limits` recorre las transcripciones de Claude de la semana: medido entre 2,7 y 13,5 s con 2 GB (2026-12-07).
+ * Con los 15 s por defecto de `McpSession` la lectura caducaba bajo carga y la barra se quedaba sin uso.
+ */
+const LIMITS_TIMEOUT_MS = 60_000;
 
 export function watchLimits(listener: LimitsListener, options: LimitsOptions = {}) {
   const abort = new AbortController(), signal = abort.signal;
@@ -55,7 +60,7 @@ export function watchLimits(listener: LimitsListener, options: LimitsOptions = {
       let session: McpSession | undefined;
       try {
         const { url, token, workspace } = await (options.locate ?? location)(signal, options.workspace);
-        session = new McpSession(url, token, signal, undefined, options.fetch);
+        session = new McpSession(url, token, signal, options.requestTimeoutMs ?? LIMITS_TIMEOUT_MS, options.fetch);
         await session.open();
         while (!signal.aborted) {
           signal.throwIfAborted();
