@@ -1,4 +1,4 @@
-# Host de Phantom Workspace como servicio de usuario (ADR 0017, propuesta).
+# Host de Phantom Workspace como servicio de usuario (ADR 0018, propuesta).
 # Lo instala packaging/install-host-service.sh; la app solo pide `systemctl --user start` de esta unidad.
 [Unit]
 Description=Host compartido Phantom Workspace

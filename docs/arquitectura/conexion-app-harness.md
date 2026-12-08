@@ -63,6 +63,7 @@ flowchart LR
 
 ## Límites y trampas
 
+- `main/index.ts` y el preload también enganchan el shell de escritorio (`startShell`, `phantom.shell`); no cambia nada de la conexión con el harness (`docs/arquitectura/escritorio.md`).
 - El servicio instalado debe publicar `readVersion: 1`; una forma incompatible se rechaza, no se traduce a un estado inventado. Cambiar el código del checkout no actualiza por sí solo el servicio global.
 - El protocolo de lectura es aditivo; no cambia documentos guardados ni el esquema SQLite. Los campos extra de `full` se conservan.
 - `tokensSpent: null` es consumo desconocido. Ausencia de `maxTokens` es sin tope declarado. Ninguno se convierte en cero ni produce una barra ficticia.

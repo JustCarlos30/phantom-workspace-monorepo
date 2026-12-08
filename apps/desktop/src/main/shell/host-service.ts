@@ -1,5 +1,5 @@
 /**
- * Arranque del host como servicio de usuario de systemd (ADR 0017, propuesta). La app no lanza el host: le
+ * Arranque del host como servicio de usuario de systemd (ADR 0018, propuesta). La app no lanza el host: le
  * pide a systemd que arranque una unidad que Carlos instaló, así el proceso es de systemd y no un proceso
  * detached de la app (ADR 0010 §2). Sin systemd de usuario o sin la unidad, no se ofrece arrancarlo.
  */

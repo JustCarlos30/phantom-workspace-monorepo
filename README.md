@@ -26,6 +26,7 @@ npm run storybook        # Storybook en http://127.0.0.1:6006
 npm run verify           # tokens + lint + tipos + pruebas de integración/arquitectura de desktop
 npm run test:desktop     # pruebas sin abrir Electron, con servidor MCP aislado
 npm run test:e2e         # Electron real; requiere PHANTOM_E2E_HOST_ROOT (ver docs/arquitectura/pruebas-electron.md)
+npm run package -w phantom-desktop   # paquete de escritorio en apps/desktop/dist (ver apps/desktop/packaging/README.md)
 npm run test:harness     # pruebas del harness
 npm run phantom -- help  # la CLI del harness de este repo
 ```

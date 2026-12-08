@@ -33,6 +33,7 @@ flowchart LR
 | Objetos | `e2e/objects.spec.mjs` | Nota, imagen pegada, grupo y navegador (`<webview>` real contra un servidor local) guardados en el host; mover, cerrar/reabrir y reinicio de host y app. |
 | Contexto y acciones | `e2e/task-context.spec.mjs` | Hoja de Contexto contra el harness aislado (memoria, historial, documento que queda viejo) y una tarea cuyo controlador se mata: Detener → Recuperar → Verificar → Cancelar con confirmación. Crea sus datos con la CLI del harness y usa un `claude` que no responde. |
 | Revisión | `e2e/review.spec.mjs`, `e2e/provider-review.mjs` | Sesión con worktree propio (creada por RPC como la app anterior) edita archivos; revisar, descartar un trozo, pedir cambios, `review.open` del coordinador e integrar con el comando de pruebas. Todo sobre el repositorio temporal. |
+| Shell de escritorio | `e2e/shell.spec.mjs` | Versión, menú nativo, permisos de Chromium, segunda invocación con carpeta, cerrar oculta y «Salir» sale, y aviso → notificación → clic → proyecto. Con `PHANTOM_E2E_APP` corre contra el ejecutable empaquetado. La bandeja y las notificaciones se anotan, no se muestran; el aviso se inyecta (`docs/arquitectura/escritorio.md`). |
 | Pruebas rápidas | `test/*.test.mjs` | RPC, promesas, orden de fotos, parámetros, parser y acceso a evidencia sin abrir Electron. |
 
 ## Flujos
@@ -47,6 +48,7 @@ flowchart LR
 
 ## Límites y trampas
 
+- El fixture pone `PHANTOM_DESKTOP_SHELL=off`: la app bajo prueba no crea bandeja ni notificaciones en el escritorio de quien corre la suite, y cerrar su última ventana sale. Solo `shell.spec.mjs` lo cambia a `test`.
 - Requiere Linux, Node del monorepo, Electron y una sesión gráfica o Xvfb. En CI debe proporcionarse el checkout compatible del host mediante `PHANTOM_E2E_HOST_ROOT`; si falta, el test falla explícitamente, no se omite.
 - El smoke lanza Electron con `--no-sandbox` para el entorno de automatización. No acredita el sandbox del SO. La configuración de producción del renderer conserva `sandbox`, `contextIsolation` y `nodeIntegration: false`.
 - La IA es un doble y el diálogo del SO devuelve una selección determinista. No se acredita calidad de respuesta de un modelo real ni automatización del diálogo nativo de cada escritorio.

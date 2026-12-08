@@ -60,6 +60,7 @@ stateDiagram-v2
 
 ## Límites y trampas
 
+- Cada foto de avisos va también al shell de escritorio, que cuenta «N te necesitan» en la bandeja y notifica lo que interrumpe; el clic vuelve a la isla por `desk.onAlert` (`attentionAlertId`, `docs/arquitectura/escritorio.md`).
 - **Qué no está comprobado con un modelo real:** que Claude siga el preámbulo (escribir el bloque de órdenes, guardar en memoria antes del resumen) y que el MCP `phantom` esté disponible en esa conversación. La E2E usa un modelo determinista; el resto del camino (host, IPC, órdenes, compactación) es real.
 - El coordinador es por proyecto. No hay conversación global: la del host no tiene memoria ni órdenes de mesa.
 - La isla no recupera los turnos anteriores al reabrir la app: el hilo sigue en el host y el agente lo recuerda, pero la lista de la isla empieza vacía.

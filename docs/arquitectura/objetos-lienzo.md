@@ -49,6 +49,7 @@ flowchart LR
 
 ## Límites y trampas
 
+- **Permisos.** Copiar del lienzo necesita `clipboard-sanitized-write`, que el manejador de permisos de la ventana propia concede; leer del portapapeles por la API asíncrona no está concedido (`docs/arquitectura/escritorio.md`).
 - **`node.update` sustituye `data` entero.** `hostUpdate` parte del `data` que ya tenía el nodo para no borrar campos ajenos. `reference.add` no admite campos extra: por eso la imagen necesita un segundo `node.update`.
 - **El host conserva solo los últimos 400 mensajes de un chat.** Por eso la entrega confirmada se anota en el objeto (`delivered`); sin eso se repetiría al reabrir.
 - **Editar una nota colgada entrega la versión nueva**, lo que inicia un turno del agente (o entra en su cola). Una nota vacía no se entrega.

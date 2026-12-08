@@ -51,6 +51,7 @@ flowchart LR
 
 ## Límites y trampas
 
+- Con el host apagado, el aviso ofrece «Iniciar host» solo si su unidad de systemd de usuario está instalada; la app nunca lo lanza (`docs/arquitectura/escritorio.md`, ADR 0018).
 - Se requiere un proyecto Git con commit inicial. El host es una contraparte externa existente, no se carga su implementación dentro de Electron.
 - Socket: `PHANTOM_HOST_SOCKET`; por defecto `<PHANTOM_WORKSPACE_HOME o XDG_STATE_HOME/phantom-workspace>/host.sock`. Si el host no está, se informa el error; el cliente no crea un daemon detached.
 - Harness: `PHANTOM_HOME`/XDG como antes. `PHANTOM_DESKTOP_DATA` permite separar el perfil de Electron.

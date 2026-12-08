@@ -66,6 +66,7 @@ flowchart LR
 
 ## Límites y trampas
 
+- `Mesa.tsx` engancha dos hooks del shell de escritorio (`useShellNavigation`, `useHostStart`) que no pasan por la fuente de datos (`docs/arquitectura/escritorio.md`).
 - **Sin `review` ni `draft` como estado de tarea.** «Esperando revisión» es de las sesiones (`CanvasAttention`), no de las tareas; `failed` es de un run.
 - **Las fixtures llevan ids `task_…` legibles**, no uuids; los `flyTo` de la demo de Phantom apuntan a ellos.
 - **`Mesa.stories.tsx` tiene su propia demo** y no usa `data/`.

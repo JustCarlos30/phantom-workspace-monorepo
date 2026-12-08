@@ -1,6 +1,6 @@
 # Empaquetar e instalar Phantom Workspace (escritorio)
 
-Nada de esto lo ejecuta el repo por su cuenta: cada paso es tuyo. Arquitectura: `docs/arquitectura/escritorio.md`. Decisiones: `docs/adr/0017-escritorio-bandeja-y-host-como-servicio.md`.
+Nada de esto lo ejecuta el repo por su cuenta: cada paso es tuyo. Arquitectura: `docs/arquitectura/escritorio.md`. Decisiones: `docs/adr/0018-escritorio-bandeja-y-host-como-servicio.md`.
 
 ## 1. Generar el paquete
 
@@ -35,7 +35,7 @@ apps/desktop/packaging/install-desktop.sh --remove
 
 La entrada apunta al paquete dentro del checkout: si mueves o borras el checkout, vuelve a generarlo e instalarla. No pisa la entrada de la app anterior (`phantom-workspace.desktop`).
 
-## 4. El host como servicio de usuario (ADR 0017 §3, propuesta)
+## 4. El host como servicio de usuario (ADR 0018 §3, propuesta)
 
 Sin host no hay proyecto ni sesiones, y la app no lo lanza. Para que el botón «Iniciar host» exista:
 
