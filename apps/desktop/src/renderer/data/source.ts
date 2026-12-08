@@ -26,6 +26,7 @@ import type { ProjectLayout, RecentProject, SessionPlace } from '../../shared/la
 import type { LayoutSource } from './layout';
 import type { SessionOps, SessionsView } from './session-ops';
 import type { TerminalSource } from './terminal';
+import type { SetupSource } from './worktree-setup';
 
 export type { HarnessStatus };
 
@@ -151,6 +152,8 @@ export interface MesaSource {
   layout?: LayoutSource;
   /** Terminales (PTY del host). Sin ella, la mesa no ofrece la terminal. */
   terminals?: TerminalSource;
+  /** Preparación de la copia de trabajo de cada nodo (worktree e instalación). Sin ella, no hay banda. */
+  setups?: SetupSource;
 
   /** Hoja «Entorno». Sin ella (la demo), la barra superior no la ofrece. */
   environment?: EnvironmentSource;

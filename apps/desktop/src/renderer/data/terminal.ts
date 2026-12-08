@@ -7,6 +7,7 @@
 import type { Session } from '@ds/patterns/session';
 import type { TerminalBridge } from '../../preload/terminal';
 import type { ProjectDocument } from '../../shared/workspace';
+import type { SessionPlace } from '../../shared/layout';
 import type { TerminalChange, TerminalDecision, TerminalDocument, TerminalSnapshot } from '../../shared/terminal';
 import type { MesaSink, MesaSource } from './source';
 import { createTerminalStream, type TerminalStream, type TerminalStreamOptions } from './terminal-stream';
@@ -17,7 +18,8 @@ export interface TerminalSource {
   /** Documentos del proyecto abierto. La misma lista mientras nada cambie (sirve a `useSyncExternalStore`). */
   documents(): readonly TerminalDocument[];
   subscribe(listener: () => void): () => void;
-  create(size?: Size): Promise<Session>;
+  /** `place`: el hueco del lienzo donde nace (y su espacio). */
+  create(size?: Size, place?: SessionPlace): Promise<Session>;
   /** Sesión nueva en el mismo nodo, cuando la anterior terminó o se perdió. */
   restart(id: string, size?: Size): Promise<void>;
   /** Termina el proceso; el nodo y su historial se quedan. */
@@ -74,7 +76,7 @@ export function withTerminals(source: MesaSource, bridge: TerminalBridge | undef
   const terminals: TerminalSource = {
     documents: () => docs,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    create: async size => toTerminalSession(await bridge.create(size)),
+    create: async (size, place) => toTerminalSession(await bridge.create(size, place)),
     restart: async (id, size) => { await bridge.restart(id, size); },
     stop: bridge.stop, remove: bridge.remove, answerScreen: bridge.answerScreen, configure: bridge.configure,
     answerPermission: bridge.permission, write: bridge.write, resize: bridge.resize, tail: bridge.tail,

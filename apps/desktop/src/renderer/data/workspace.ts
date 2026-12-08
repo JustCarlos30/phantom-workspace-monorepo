@@ -9,6 +9,7 @@ import { createHistorySource } from './history';
 import type { MesaSource } from './source';
 import { isArchived, toSession } from './session-adapter';
 import { sessionsView } from './session-ops';
+import { createSetupSource } from './worktree-setup';
 
 export { toSession };
 
@@ -54,6 +55,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     },
     createSession: async (title, place, provider) => toSession(await bridge.workspace.createSession(title, place, provider === 'terminal' ? undefined : provider)),
     layout: createLayoutSource(bridge.workspace),
+    setups: createSetupSource(bridge.setup),
     ...(bridge.workspace.sessionAction ? { sessionOps: { act: bridge.workspace.sessionAction, setDefaultPermissionMode: bridge.workspace.setSessionDefaults } } : {}),
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),
     stop: id => bridge.workspace.command(id, { type: 'stop' }),

@@ -46,6 +46,7 @@ flowchart LR
 | Objetos del lienzo | host (`MesaSink.objects`) | Notas, imágenes, navegadores y grupos: ver [objetos-lienzo.md](objetos-lienzo.md). En la demo, memoria. |
 | Posiciones, cámara, espacios y proyectos recientes | host (`MesaSink.layout`, `MesaSource.layout`) | Ver [layout-mesa.md](layout-mesa.md). En la demo no hay `layout`: rejilla y espacios de muestra, sin guardar. |
 | Terminales | `terminals` (`withTerminals`, `data/terminal.ts`) | PTY del host; entran como sesiones `provider: 'terminal'`. Ver `terminal.md`. En la demo no hay PTY y no se ofrece. |
+| Copia de trabajo | `setups` (`createSetupSource`, `data/worktree-setup.ts`) | Qué nodos preparan su worktree o instalan dependencias, cuáles fallaron y reintentar. Ver `sesion-worktree.md`. En la demo no existe y no hay banda. |
 | Chats, permisos y preguntas | host | La conversación se relee y sus órdenes esperan confirmación. PTY/xterm sigue pendiente. |
 | Modelos por proveedor | host (`chat.models`) | `MesaSource.models` y el cuarto argumento de `sink.workspace`. Sin catálogo, el nodo no ofrece elegir modelo; la demo trae los alias de Claude. |
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |

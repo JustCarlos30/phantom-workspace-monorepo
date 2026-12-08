@@ -48,6 +48,11 @@ export interface LayoutOptions {
   objects: readonly CanvasObjectDocument[];
   canvas: RefObject<CanvasHandle | null>;
   createSession(title: string, place?: SessionPlace): Promise<Session>;
+  /**
+   * Sitio de un nodo que la foto del layout aún no trae (una terminal llega por su propio canal, con su caja).
+   * Sin él, ese nodo caería un instante en la rejilla y se guardaría ahí.
+   */
+  placeHint?(id: string): SessionPlace | undefined;
   fail(error: unknown): void;
 }
 
@@ -73,6 +78,8 @@ export interface MesaLayout {
   canvas: { key: string; id: string | undefined; store: CanvasStore | undefined; nodeCoordinates: 'zone' | 'plane' };
   /** Crea una sesión en un hueco libre del espacio en pantalla. */
   createSession(title: string): Promise<Session>;
+  /** Hueco libre del espacio en pantalla para una caja de `size` (una terminal nueva). `undefined` en la demo. */
+  spot(size: { width: number; height: number }): SessionPlace | undefined;
   /** Envuelve el nodo de una sesión con su marco (mover, redimensionar, flechas). */
   frame(session: Session, node: ReactNode): ReactNode;
   /** Cambia al espacio donde vive la sesión, si no es el que se ve. */
@@ -111,7 +118,7 @@ const canvasKey = (projectId: string, spaceId: string) => `${projectId}\n${space
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const boxOf = (doc: CanvasObjectDocument): Box => ({ x: doc.x, y: doc.y, width: doc.width, height: doc.height });
 
-export function useLayout({ source, demoSpaces, projectId, project, sessions, objects, canvas, createSession: create, fail }: LayoutOptions): MesaLayout {
+export function useLayout({ source, demoSpaces, projectId, project, sessions, objects, canvas, createSession: create, placeHint, fail }: LayoutOptions): MesaLayout {
   const real = source !== undefined;
   const [doc, setDoc] = useState<ProjectLayout>(EMPTY_LAYOUT);
   const [recents, setRecents] = useState<RecentProject[]>([]);
@@ -143,7 +150,7 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
     [projectId, real],
   );
 
-  const placeOf = useCallback((id: string): SessionPlace | undefined => doc.sessions[id] ?? created.get(id), [doc.sessions, created]);
+  const placeOf = useCallback((id: string): SessionPlace | undefined => doc.sessions[id] ?? created.get(id) ?? placeHint?.(id), [doc.sessions, created, placeHint]);
   const spaceOfSession = useCallback((id: string) => spaceIdOf(placeOf(id)?.spaceId, doc.spaces), [placeOf, doc.spaces]);
 
   const spaces = useMemo<MesaSpace[]>(() => {
@@ -265,23 +272,31 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
 
   /* ---------- Crear una sesión en un hueco ---------- */
 
-  const createSession = useCallback(
-    async (title: string) => {
-      const { source: store, boxes: taken, obstacles: others, activeSpaceId: space, create: make } = state.current;
-      if (!store) return make(title);
+  const spot = useCallback(
+    (size: { width: number; height: number }): SessionPlace | undefined => {
+      const { source: store, boxes: taken, obstacles: others, activeSpaceId: space } = state.current;
+      if (!store) return undefined;
       const all = [...taken.values(), ...others];
       let view: { x: number; y: number; width: number; height: number } | undefined;
       canvas.current?.subscribeView((next) => {
         view = next;
       })();
       /* En un espacio vacío, en el origen; si no, lo más cerca posible del centro de lo que se ve. */
-      const spot = all.length === 0 || !view ? spotAfter(SESSION_SIZE, all, { x: 0, y: 0 }) : spotNear(SESSION_SIZE, all, { x: view.x + view.width / 2, y: view.y + view.height / 2 });
-      const place: SessionPlace = { ...spot, ...(space ? { spaceId: space } : {}) };
-      const session = await make(title, place);
+      const box = all.length === 0 || !view ? spotAfter(size, all, { x: 0, y: 0 }) : spotNear(size, all, { x: view.x + view.width / 2, y: view.y + view.height / 2 });
+      return { ...box, ...(space ? { spaceId: space } : {}) };
+    },
+    [canvas],
+  );
+
+  const createSession = useCallback(
+    async (title: string) => {
+      const place = spot(SESSION_SIZE);
+      if (!place) return state.current.create(title);
+      const session = await state.current.create(title, place);
       setCreated((current) => new Map(current).set(session.id, place));
       return session;
     },
-    [canvas],
+    [spot],
   );
 
   const reveal = useCallback(
@@ -452,6 +467,7 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
     objects: cleanObjects,
     canvas: canvasProps,
     createSession,
+    spot,
     frame,
     reveal,
     moveSessions,

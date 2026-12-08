@@ -1,31 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import net from 'node:net';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
 import { launch } from './launch.mjs';
+import { hostProject } from './host-rpc.mjs';
 
-/** Una orden al host por su socket, como la app anterior: solo para dejar la mesa como la dejaría ella. */
-function hostRpc(socketPath, method, payload) {
-  return new Promise((resolve, reject) => {
-    const socket = net.createConnection(socketPath), id = randomUUID();
-    let buffer = '';
-    const done = (error, value) => { clearTimeout(timer); socket.destroy(); error ? reject(error) : resolve(value); };
-    const timer = setTimeout(() => done(new Error(`El host no respondió a ${method}`)), 20000);
-    socket.setEncoding('utf8');
-    socket.once('error', done);
-    socket.once('connect', () => socket.write(`${JSON.stringify({ id, method, payload })}\n`));
-    socket.on('data', chunk => {
-      buffer += chunk;
-      for (let at; (at = buffer.indexOf('\n')) >= 0;) {
-        const message = JSON.parse(buffer.slice(0, at)); buffer = buffer.slice(at + 1);
-        if (message.id === id) done(message.error ? new Error(message.error.message) : null, message.result);
-      }
-    });
-  });
-}
 const notes = (change = {}) => `${Array.from({ length: 20 }, (_, index) => change[index + 1] ?? `nota ${index + 1}`).join('\n')}\n`;
 
 // Revisión e integración de una sesión contra el host real. Todo lo destructivo (descartar, registrar, integrar)
@@ -50,19 +30,25 @@ test('una sesión edita → revisar → descartar un trozo → pedir cambios →
     await page.getByRole('button', { name: 'Abrir la conversación', exact: true }).click();
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();
 
-    // Una sesión con copia y rama propias, como las crea la app anterior: nodo de chat más su terminal en el host.
-    const socket = f.env.PHANTOM_HOST_SOCKET;
-    const workspace = await hostRpc(socket, 'workspace.open', { path: f.project });
-    const node = await hostRpc(socket, 'node.create', { workspaceId: workspace.id, type: 'terminal', title: 'Sesión de revisión', data: { chat: { provider: 'claude' } } });
-    const { node: launched } = await hostRpc(socket, 'terminal.create', { workspaceId: workspace.id, nodeId: node.id, cols: 80, rows: 24, shell: '/bin/sh' });
-    const tree = launched.data.worktree.path, branch = launched.data.worktree.branch;
+    // La sesión se crea desde la interfaz: nace con copia y rama propias en el host, sin ninguna orden directa.
+    const rail = page.getByRole('navigation', { name: 'Resumen del espacio' });
+    await page.getByRole('region', { name: 'Crear' }).getByRole('button', { name: 'Nueva sesión', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Mensaje para Nueva sesión', exact: true })).toBeVisible();
+    await rail.getByRole('option', { name: /^Nueva sesión,/ }).hover();
+    await page.getByRole('button', { name: 'Más acciones de Nueva sesión', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Renombrar', exact: true }).click();
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Nombre de la sesión', exact: true }).fill('Sesión de revisión');
+    await page.getByRole('dialog').getByRole('button', { name: 'Renombrar', exact: true }).click();
+    await expect(rail.getByRole('option', { name: /^Sesión de revisión,/ })).toBeVisible();
+    const node = (await hostProject(f, 'proyecto-e2e')).nodes.find(item => item.title === 'Sesión de revisión');
+    const tree = node.data.worktree.path, branch = node.data.worktree.branch;
     expect(branch).toBe(`phantom/terminal-${node.id}`);
+    expect(node.data.cwd).toBe(tree);
 
     // El comando de pruebas del proyecto se fija por el puente de ajustes de Git (merge.configure), sin activar la cola.
     const settings = await page.evaluate(command => window.phantom.review.configureGit({ checks: command }), `"${process.execPath}" check.mjs`);
     expect(settings).toMatchObject({ enabled: false, auto: false, checks: { configured: true }, base: 'main' });
 
-    const rail = page.getByRole('navigation', { name: 'Resumen del espacio' });
     await rail.getByRole('option', { name: /^Sesión de revisión,/ }).click();
     const message = page.getByRole('textbox', { name: 'Mensaje para Sesión de revisión', exact: true });
     await expect(message).toBeVisible();

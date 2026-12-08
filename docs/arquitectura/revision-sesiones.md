@@ -39,8 +39,8 @@ flowchart LR
 
 Depende de dónde trabaja, y eso lo decide el host:
 
-- **Con copia propia (`worktree`).** El host crea el worktree y la rama `phantom/terminal-<nodo>` cuando a un nodo se le abre una terminal (`terminal.create` → `prepareTerminalDirectory`), y guarda `data.worktree` y `data.cwd` en el nodo. Sus conversaciones corren ahí. La app anterior lo hacía con cada sesión nueva. Los cambios son todo lo que separa esa rama de la base: commits y archivos sin registrar.
-- **Sin copia propia (`checkout`).** Un nodo creado solo con `node.create` (lo que hace hoy esta app en `createSession`) no tiene `data.cwd`: su conversación corre en la carpeta del proyecto, sobre la rama base, igual que la conversación principal. Ahí no hay rama que integrar y los cambios sin registrar son de todos. A la sesión se le atribuyen solo los archivos que su conversación editó con herramientas (`Edit`, `Write`…); lo cambiado por una orden de shell no se le atribuye.
+- **Con copia propia (`worktree`).** El host crea el worktree y la rama `phantom/terminal-<nodo>` cuando a un nodo se le abre una terminal (`terminal.create` → `prepareTerminalDirectory`), y guarda `data.worktree` y `data.cwd` en el nodo. Sus conversaciones corren ahí. Esta app lo pide al crear cada sesión, como la anterior ([sesion-worktree.md](sesion-worktree.md)). Los cambios son todo lo que separa esa rama de la base: commits y archivos sin registrar.
+- **Sin copia propia (`checkout`).** Un nodo creado solo con `node.create` (las sesiones anteriores a ese cambio, o una a la que el host no pudo dar copia) no tiene `data.cwd`: su conversación corre en la carpeta del proyecto, sobre la rama base, igual que la conversación principal. Ahí no hay rama que integrar y los cambios sin registrar son de todos. A la sesión se le atribuyen solo los archivos que su conversación editó con herramientas (`Edit`, `Write`…); lo cambiado por una orden de shell no se le atribuye.
 
 ## Flujos
 
@@ -72,7 +72,7 @@ stateDiagram-v2
 - **Si el archivo cambió desde la lectura, no se toca.** El trozo se busca por su contenido; si no está, o está dos veces lejos de donde se leyó, la orden falla.
 - **La sesión debe estar quieta** para descartar, registrar o integrar.
 - **Integrar registra antes lo pendiente** con el mensaje «<título>: cambios de la sesión». `branch.commit` registra todo el worktree (`git add -A`).
-- **Las sesiones nuevas de esta app no tienen rama.** Solo se pueden integrar las que ya tienen worktree (creadas con la app anterior o con una terminal del host). Es una decisión abierta: ver el ADR 0017.
+- **Una sesión sin copia propia no tiene rama que integrar.** Las nuevas nacen con ella; las creadas antes, o las que el host dejó sin copia (la banda del nodo lo dice y ofrece reintentar), no ofrecen «Incorporar».
 - **La relectura es por turno.** Un cambio hecho fuera de la conversación (tú, otra herramienta) no refresca la hoja hasta el siguiente turno o hasta la orden `review.open`.
 - **Lo visto** se guarda en `localStorage` como ruta → huella del diff; si el archivo cambia, deja de estar visto.
 - **Tope de lectura:** 80 archivos y 2 MiB de diff por revisión; lo omitido queda anotado en el documento (`notes`), que la hoja aún no pinta.
@@ -88,4 +88,4 @@ PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm run test:e2e
 
 - `test/session-review.test.mjs`: diffs reales de Git deshechos trozo a trozo, y el controlador contra un host de guion (qué RPC, con qué y en qué orden).
 - `test/review-source.test.mjs`: cuándo se relee, vueltas, lo visto, estados de integración.
-- `e2e/review.spec.mjs`: Electron y host reales sobre un repositorio temporal: sesión con worktree edita, revisar, descartar un trozo, pedir cambios, `review.open` del coordinador e integrar con pruebas.
+- `e2e/review.spec.mjs`: Electron y host reales sobre un repositorio temporal: una sesión creada desde el dock (con su worktree) edita, revisar, descartar un trozo, pedir cambios, `review.open` del coordinador e integrar con pruebas.

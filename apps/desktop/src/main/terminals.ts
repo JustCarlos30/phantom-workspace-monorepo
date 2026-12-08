@@ -6,13 +6,14 @@
  */
 import { z } from 'zod';
 import type { HostStatus } from '../shared/workspace';
+import { isBox, type SessionPlace } from '../shared/layout';
 import {
   clampFont, TERMINAL_INPUT_CHUNK, TERMINAL_LIMITS, TERMINAL_SIZE,
   type TerminalAttachment, type TerminalChange, type TerminalDecision, type TerminalDocument, type TerminalProcess, type TerminalSnapshot, type TerminalStreamEvent,
 } from '../shared/terminal';
 
 const text = z.string().min(1);
-const nodeSchema = z.object({ id: text, title: z.string(), type: text, data: z.record(z.string(), z.unknown()) }).passthrough();
+const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.record(z.string(), z.unknown()) }).passthrough();
 const stateSchema = z.object({ workspaces: z.array(z.object({ id: text, nodes: z.array(nodeSchema) }).passthrough()) }).passthrough();
 const permissionSchema = z.object({ id: text, tool: z.string().optional(), detail: z.string().optional(), held: z.boolean().optional(), count: z.number().optional() }).passthrough();
 const sessionSchema = z.object({
@@ -49,6 +50,11 @@ export const isTerminalNode = (node: HostNode): boolean => {
   return node.type === 'terminal' && !(chat && typeof chat === 'object' && (chat as Record<string, unknown>)['provider']);
 };
 
+const placeOf = (node: HostNode): SessionPlace | null => {
+  const box = { x: node.x, y: node.y, width: node.width, height: node.height }, space = node.data['spaceId'];
+  return isBox(box) ? { ...box, ...(typeof space === 'string' && space ? { spaceId: space } : {}) } : null;
+};
+
 /** Del nodo y sus sesiones a lo que pinta la mesa. Función pura. */
 export function toTerminalDocument(node: HostNode, sessions: readonly HostSession[]): TerminalDocument {
   const own = sessions.filter(session => session.nodeId === node.id);
@@ -72,6 +78,7 @@ export function toTerminalDocument(node: HostNode, sessions: readonly HostSessio
     worktreeReason: session?.worktreeReason ?? (typeof node.data['worktreeReason'] === 'string' ? node.data['worktreeReason'] : null),
     cols: session?.cols ?? TERMINAL_SIZE.cols, rows: session?.rows ?? TERMINAL_SIZE.rows,
     fontSize: clampFont(node.data['fontSize']), viewClosed: node.data['viewClosed'] === true,
+    place: placeOf(node),
   };
 }
 
@@ -191,10 +198,12 @@ export class TerminalController {
   }
 
   /** Terminal nueva: el host le da carpeta (worktree propio si el proyecto es un repositorio con commits) y lanza la shell. */
-  async create(size: { cols: number; rows: number } = TERMINAL_SIZE): Promise<TerminalDocument> {
+  async create(size: { cols: number; rows: number } = TERMINAL_SIZE, place?: SessionPlace): Promise<TerminalDocument> {
     const workspaceId = this.project(), epoch = this.epoch;
     const title = `Terminal ${this.current.terminals.length + 1}`;
-    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId, type: 'terminal', title }));
+    // Con sitio (el hueco que eligió la mesa), nace ahí y en su espacio; sin él, donde la ponga el host.
+    const box = place ? { x: Math.round(place.x), y: Math.round(place.y), width: Math.round(place.width), height: Math.round(place.height), ...(place.spaceId ? { data: { spaceId: place.spaceId } } : {}) } : {};
+    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId, type: 'terminal', title, ...box }));
     // Si el arranque falla, el nodo queda con el motivo del host (`launchError`): se ve, no se esconde.
     await this.settled(this.rpc.request('terminal.create', { workspaceId, nodeId: node.id, ...size }));
     if (epoch !== this.epoch) throw new Error('El proyecto cambió; la terminal creada se conserva en su proyecto original');

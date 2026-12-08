@@ -69,6 +69,7 @@ import { HistoryPanel } from './sheets/HistoryPanel';
 import { TaskInspector } from './TaskInspector';
 import { ContextInspector } from './ContextInspector';
 import { useTerminals } from './terminal/useTerminals';
+import { useSetups } from './setup/useSetups';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
@@ -159,7 +160,9 @@ export function Mesa() {
   const [doing, setDoing] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
   /* Posiciones, cámara, espacios y proyectos: los guarda el host; la lógica vive en `./useLayout`. */
-  const layout = useLayout({ source: data.layout, demoSpaces: data.spacesOf(activeProjectId), projectId: activeProjectId, project: projects.find((item) => item.id === activeProjectId), sessions: live, objects: objectDocs, canvas, createSession: (title, place) => data.createSession(title, place), fail });
+  /* La caja con la que llega una terminal, mientras la foto del layout aún no la trae. */
+  const terminalPlace = useCallback((id: string) => data.terminals?.documents().find((item) => item.id === id)?.place ?? undefined, []);
+  const layout = useLayout({ source: data.layout, placeHint: terminalPlace, demoSpaces: data.spacesOf(activeProjectId), projectId: activeProjectId, project: projects.find((item) => item.id === activeProjectId), sessions: live, objects: objectDocs, canvas, createSession: (title, place) => data.createSession(title, place), fail });
   const { spaces: projectSpaces, activeSpaceId, goToSpace } = layout;
   const [renaming, setRenaming] = useState<RenameTarget>();
   const composer = useRef<HTMLInputElement>(null);
@@ -269,7 +272,9 @@ export function Mesa() {
     setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
     setSelectedId(session.id); setPendingSessionFocus(session.id);
   }, []);
-  const terminals = useTerminals({ source: data.terminals, onCreated: terminalCreated, onSelect: setSelectedId, onOpen: goToSession, fail });
+  /* Banda de preparación de la copia de trabajo (worktree e instalación): vive en `./setup`. */
+  const setups = useSetups({ source: data.setups, fail });
+  const terminals = useTerminals({ source: data.terminals, spot: layout.spot, band: setups.band, onCreated: terminalCreated, onSelect: setSelectedId, onOpen: goToSession, fail });
 
   const handlers = useMemo<CommandHandlers>(
     () => ({
@@ -533,7 +538,7 @@ export function Mesa() {
       const session = live.find((item) => item.id === id);
       if (!session) return objects.render(id, detail, onscreen) ?? null;
       const terminal = terminals.render(session, detail, onscreen, session.id === selectedId);
-      if (terminal !== undefined) return terminal;
+      if (terminal !== undefined) return layout.frame(session, terminal);
       const hearing = dictating && session.id === selectedId;
       return layout.frame(session,
         <Heard source={hearing ? voice.transcript : undefined}>
@@ -550,6 +555,7 @@ export function Mesa() {
               models={models[session.provider]}
               providers={['claude', 'codex', 'opencode']}
               {...sessionDesk.nodeProps(session)}
+              band={setups.band(session.id)}
               onClick={() => setSelectedId(session.id)}
               onPermission={(permissionId, decision) => act(data.answerPermission(session.id, permissionId, decision))}
               onQuestion={(questionId, answers) => act(data.answerQuestion(session.id, questionId, answers))}
@@ -572,7 +578,7 @@ export function Mesa() {
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render],
+    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render, setups.band],
   );
 
   const minimapMeta = useMemo(

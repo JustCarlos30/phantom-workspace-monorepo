@@ -14,7 +14,7 @@ function fakeHost() {
     host.calls.push([method, payload]);
     if (method === 'state.get') return structuredClone({ workspaces: [{ id: 'p1', nodes: host.nodes }, { id: 'p2', nodes: [{ id: 'ajena', title: 'Ajena', type: 'terminal', data: {} }] }] });
     if (method === 'terminal.list') return structuredClone(host.sessions.filter(session => session.workspaceId === payload.workspaceId));
-    if (method === 'node.create') { const node = { id: `n${++host.seq}`, title: payload.title, type: payload.type, data: {} }; host.nodes.push(node); return structuredClone(node); }
+    if (method === 'node.create') { const node = { id: `n${++host.seq}`, title: payload.title, type: payload.type, x: payload.x ?? 0, y: payload.y ?? 0, width: payload.width ?? 640, height: payload.height ?? 640, data: payload.data ?? {} }; host.nodes.push(node); return structuredClone(node); }
     if (method === 'terminal.create') {
       const node = host.nodes.find(item => item.id === payload.nodeId);
       if (host.failCreate) { node.data = { ...node.data, launchState: 'failed', launchError: host.failCreate }; throw new Error(host.failCreate); }
@@ -71,6 +71,14 @@ test('sin terminales no se pide terminal.list; crear una lanza el PTY en el nodo
   assert.deepEqual(calls('terminal.create'), [{ workspaceId: 'p1', nodeId: doc.id, cols: 90, rows: 28 }]);
   assert.deepEqual([doc.process, doc.branch, doc.cols, doc.rows], ['running', `phantom/terminal-${doc.id}`, 90, 28]);
   assert.deepEqual(controller.snapshot().terminals.map(item => item.id), [doc.id], 'la terminal de otro proyecto no entra');
+  // Con el hueco que eligió la mesa, el nodo nace ahí (en enteros) y en su espacio.
+  await controller.create(undefined, { x: 10.4, y: -20.6, width: 680, height: 520, spaceId: 'sp1' });
+  assert.deepEqual(calls('node.create').at(-1), { workspaceId: 'p1', type: 'terminal', title: 'Terminal 2', x: 10, y: -21, width: 680, height: 520, data: { spaceId: 'sp1' } });
+  await controller.create(undefined, { x: 0, y: 0, width: 680, height: 520 });
+  assert.equal('data' in calls('node.create').at(-1), false, 'en el espacio principal no viaja `data`');
+  // Cada terminal trae su caja: la mesa la coloca sin esperar a la foto del layout del proyecto.
+  assert.deepEqual(controller.snapshot().terminals.map(item => item.place), [{ x: 0, y: 0, width: 640, height: 640 }, { x: 10, y: -21, width: 680, height: 520, spaceId: 'sp1' }, { x: 0, y: 0, width: 680, height: 520 }]);
+  assert.equal(toTerminalDocument({ id: 'sin-caja', title: '', type: 'terminal', data: {} }, []).place, null);
 });
 
 test('si el arranque falla, el nodo queda con el motivo del host', async () => {
@@ -188,7 +196,7 @@ test('al cambiar de proyecto ninguna vista sigue suscrita', async () => {
 
 /* ---------- En la mesa: la terminal es una sesión ---------- */
 
-const doc = (fields = {}) => ({ id: 'n1', title: 'Terminal 1', sessionId: 's1', process: 'running', screen: 'working', screenReason: null, permission: null, cwd: '/w', branch: 'phantom/terminal-n1', ownWorktree: true, worktreeReason: null, cols: 80, rows: 24, fontSize: 13, viewClosed: false, ...fields });
+const doc = (fields = {}) => ({ id: 'n1', title: 'Terminal 1', sessionId: 's1', process: 'running', screen: 'working', screenReason: null, permission: null, cwd: '/w', branch: 'phantom/terminal-n1', ownWorktree: true, worktreeReason: null, cols: 80, rows: 24, fontSize: 13, viewClosed: false, place: null, ...fields });
 
 test('la sesión de una terminal lleva su rama y el estado que la mesa sabe leer', () => {
   const session = toTerminalSession(doc(), project);

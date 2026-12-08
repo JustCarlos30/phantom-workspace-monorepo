@@ -137,6 +137,11 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
    * ella se pinta la foto de las últimas líneas (`session.terminal.tail`), que es también lo que se ve más lejos.
    */
   terminalView?: ReactNode;
+  /**
+   * Banda bajo la cabecera (`SetupBand`: preparación de la copia de trabajo). Se ve en las bandas media y
+   * cercana; de lejos el nodo solo dice su estado.
+   */
+  band?: ReactNode;
 }
 
 type AttachVia = AttachmentVia;
@@ -442,6 +447,7 @@ export const SessionNode = memo(function SessionNode({
   onAttach,
   onPasteImage,
   terminalView,
+  band,
   dropping,
   onDetach,
   onRedeliver,
@@ -632,6 +638,7 @@ export const SessionNode = memo(function SessionNode({
       {head}
       {/* Te escucha: el vórtice de la voz recorre el canto del nodo. */}
       <VoiceAura variant="border" active={listening} className={styles.voice} />
+      {detail === 'far' ? null : band}
       {body}
       {dropping ? (
         <div className={styles.dropzone} data-detail={detail} role="status">

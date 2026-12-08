@@ -69,6 +69,7 @@ No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite d
 
 ## Límites y trampas
 
+- **Importar exige cerrar las sesiones y terminales abiertas.** El host rechaza `storage.import` con cualquier PTY vivo, y cada sesión nueva tiene la shell de su copia de trabajo ([sesion-worktree.md](sesion-worktree.md)). La ventana lo dice con ese motivo y qué hacer; no cierra nada por su cuenta.
 - **Importar tiene tope.** Una línea de petición al host admite 2 MB: un respaldo mayor (con historial de terminales) falla con el mensaje del host. Exportar admite hasta 16 MB.
 - **«Integrar sola» instala una guarda de Git** en el repo del proyecto (lo hace el host al recibir `enabled: true`).
 - **El host valida la política.** Deshabilitar un proveedor que es el motor de un área se rechaza; la app enseña el motivo y no mueve el motor por su cuenta.

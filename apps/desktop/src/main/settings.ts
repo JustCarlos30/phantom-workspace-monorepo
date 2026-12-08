@@ -193,7 +193,12 @@ export class SettingsController {
     let data: unknown;
     try { data = JSON.parse(text); } catch { throw new Error('El archivo no es una exportación válida.'); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('El archivo no es una exportación válida.');
-    await this.deps.request('storage.import', { data: data as Record<string, unknown> });
+    try { await this.deps.request('storage.import', { data: data as Record<string, unknown> }); }
+    catch (error) {
+      // El host no importa con ningún PTY vivo, y cada sesión abierta tiene la shell de su copia de trabajo.
+      if (error instanceof Error && /Stop active terminals before importing/.test(error.message)) throw new Error('El host no importa con terminales en marcha, y cada sesión abierta tiene la shell de su copia. Cierra las sesiones y terminales abiertas, o usa «Detener todo» y vuelve a abrir la app, e importa de nuevo.');
+      throw error;
+    }
   }
 
   /** Detiene el host: sesiones, tareas y servicios de todos los proyectos. Solo tras la confirmación de la ventana. */

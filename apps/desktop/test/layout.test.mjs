@@ -151,7 +151,7 @@ test('recientes: el abierto primero, después los más usados y el último abier
 
 /* ---------- Frontera con el host ---------- */
 
-test('del proyecto del host se leen cámara, espacios válidos y las cajas de las sesiones (no de otros nodos)', () => {
+test('del proyecto del host se leen cámara, espacios válidos y las cajas de las sesiones y las terminales (no de otros nodos)', () => {
   const layout = host.readLayout({
     camera: { x: -5, y: 7, zoom: 0.5 },
     spaces: [{ id: 'a', name: 'Dev', camera: { x: 1, y: 2, zoom: 1 } }, { id: 'a', name: 'Repetido', camera: { x: 0, y: 0, zoom: 1 } }, { id: 'roto', name: 'Sin cámara' }, 'basura'],
@@ -166,7 +166,7 @@ test('del proyecto del host se leen cámara, espacios válidos y las cajas de la
   assert.deepEqual(layout, {
     camera: { x: -5, y: 7, zoom: 0.5 },
     spaces: [{ id: 'a', name: 'Dev', camera: { x: 1, y: 2, zoom: 1 } }],
-    sessions: { s1: { x: -100, y: 40, width: 640, height: 640, spaceId: 'a' }, s2: { x: 0, y: 0, width: 960, height: 720 } },
+    sessions: { s1: { x: -100, y: 40, width: 640, height: 640, spaceId: 'a' }, s2: { x: 0, y: 0, width: 960, height: 720 }, t1: { x: 5, y: 5, width: 640, height: 640 } },
   });
   assert.deepEqual(host.readLayout({ nodes: [] }), { camera: { x: 0, y: 0, zoom: 1 }, spaces: [], sessions: {} }, 'un host sin cámara ni espacios no rompe la foto');
 });
@@ -229,6 +229,7 @@ async function fakeHost(t) {
         { id: 's1', title: 'Una', type: 'terminal', x: 0, y: 0, width: 640, height: 640, data: { chat: { provider: 'claude' }, cwd: '/x' } },
         { id: 's2', title: 'Otra', type: 'terminal', x: -900, y: 300, width: 960, height: 720, data: { chat: { provider: 'claude' }, spaceId: 'sp1' } },
         { id: 'n1', title: 'Nota', type: 'note', x: 50, y: 50, width: 300, height: 300, data: { text: 'hola' } },
+        { id: 't1', title: 'Terminal 1', type: 'terminal', x: 2000, y: 0, width: 640, height: 640, data: { sessionId: 'pty1' } },
       ] },
     { id: 'w2', name: 'dos', path: repos.dos, canonicalPath: repos.dos, camera: { x: 0, y: 0, zoom: 1 }, usage: { count: 7, lastAccessAt: '2026-12-02T00:00:00.000Z' }, nodes: [] },
   ];
@@ -243,6 +244,14 @@ async function fakeHost(t) {
     if (method === 'node.update') { const node = workspace.nodes.find(item => item.id === payload.id); Object.assign(node, payload.patch); return node; }
     if (method === 'node.create') { const node = { id: `s${workspace.nodes.length + 1}`, title: payload.title, type: payload.type, x: payload.x ?? 0, y: payload.y ?? 0, width: payload.width ?? 640, height: payload.height ?? 640, data: payload.data }; workspace.nodes.push(node); return node; }
     if (method === 'workspace.update') { Object.assign(workspace, payload.patch); return workspace; }
+    // Como el host: `terminal.create` da al nodo su carpeta y su rama, o deja el motivo si no puede.
+    if (method === 'terminal.create') {
+      const node = workspace.nodes.find(item => item.id === payload.nodeId);
+      if (node.title === 'Sin copia') { node.data = { ...node.data, launchState: 'failed', launchError: 'git worktree add falló' }; throw new Error('git worktree add falló'); }
+      node.data = { ...node.data, sessionId: `pty-${node.id}`, launchState: 'ready', cwd: `/datos/worktrees/w1/${node.id}`, worktree: { path: `/datos/worktrees/w1/${node.id}`, branch: `phantom/terminal-${node.id}` } };
+      return { session: { id: `pty-${node.id}` }, node };
+    }
+    if (method === 'terminal.close') { workspace.nodes = workspace.nodes.filter(item => item.id !== payload.nodeId); return { ok: true }; }
     throw new Error(`Método inesperado: ${method}`);
   };
   const server = net.createServer(socket => {
@@ -276,7 +285,7 @@ test('la foto trae el layout del host y mover, redimensionar y crear una sesión
   assert.deepEqual(seen.state.layout, {
     camera: { x: -30, y: 10, zoom: 0.5 },
     spaces: [{ id: 'sp1', name: 'Dev', camera: { x: 0, y: 0, zoom: 1 } }],
-    sessions: { s1: { x: 0, y: 0, width: 640, height: 640 }, s2: { x: -900, y: 300, width: 960, height: 720, spaceId: 'sp1' } },
+    sessions: { s1: { x: 0, y: 0, width: 640, height: 640 }, s2: { x: -900, y: 300, width: 960, height: 720, spaceId: 'sp1' }, t1: { x: 2000, y: 0, width: 640, height: 640 } },
   });
   assert.deepEqual(seen.state.projects.map(project => [project.id, project.branch, project.uses]), [['w1', 'main', 2], ['w2', 'main', 7]], 'el abierto primero; la rama la da Git');
 
@@ -291,6 +300,10 @@ test('la foto trae el layout del host y mover, redimensionar y crear una sesión
   assert.equal(calls.filter(call => call.method === 'node.update').length, updates, 'lo que no cambia no se escribe');
   await assert.rejects(controller.moveSession('n1', { x: 1 }), /no pertenece al proyecto abierto/, 'una nota no se mueve por la puerta de las sesiones');
   await assert.rejects(controller.moveSession('fantasma', { x: 1 }), /no pertenece al proyecto abierto/);
+  await controller.moveSession('t1', { x: 2100.6, height: 400 });
+  assert.deepEqual(calls.findLast(call => call.method === 'node.update').payload, { workspaceId: 'w1', id: 't1', patch: { x: 2101, height: 400 } }, 'una terminal se mueve y redimensiona como una sesión, sin tocar su `data`');
+  assert.deepEqual(seen.state.layout.sessions.t1, { x: 2101, y: 0, width: 640, height: 400 });
+  assert.equal(workspaces[0].nodes.find(node => node.id === 't1').data.sessionId, 'pty1');
 
   const session = await controller.createSession('Nueva', { x: 700, y: -20, width: 520, height: 660, spaceId: 'sp1' });
   const created = calls.findLast(call => call.method === 'node.create').payload;
@@ -298,6 +311,19 @@ test('la foto trae el layout del host y mover, redimensionar y crear una sesión
   await until(() => seen.state.layout.sessions[session.id]);
   assert.deepEqual(seen.state.layout.sessions[session.id], { x: 700, y: -20, width: 520, height: 660, spaceId: 'sp1' });
   await assert.rejects(controller.createSession('Perdida', { x: 0, y: 0, width: 520, height: 660, spaceId: 'borrado' }), /ya no existe/);
+
+  // Como la app anterior: tras `node.create`, `terminal.create` en ese nodo le da worktree y rama propios.
+  const order = calls.map(call => call.method), at = order.lastIndexOf('node.create');
+  assert.equal(order[at + 1], 'terminal.create', 'la copia se reserva antes de leer la conversación: un mensaje no puede adelantarse');
+  assert.deepEqual(calls[at + 1].payload, { workspaceId: 'w1', nodeId: session.id, cols: 80, rows: 24 });
+  assert.equal(workspaces[0].nodes.find(node => node.id === session.id).data.worktree.branch, `phantom/terminal-${session.id}`);
+  // Si el host no puede dar la copia, la sesión existe igual (como en la app anterior) y el motivo queda en el nodo.
+  const bare = await controller.createSession('Sin copia');
+  assert.equal(workspaces[0].nodes.find(node => node.id === bare.id).data.launchError, 'git worktree add falló');
+  // Cerrar va por `terminal.close`: el host rechaza `node.remove` con el PTY del worktree en marcha.
+  await controller.command(session.id, { type: 'close' });
+  assert.deepEqual(calls.findLast(call => call.method === 'terminal.close').payload, { workspaceId: 'w1', nodeId: session.id });
+  assert.equal(calls.some(call => call.method === 'node.remove'), false);
 });
 
 test('cámara, espacios y nombre se guardan con workspace.update, solo en el proyecto para el que se pidieron', async t => {

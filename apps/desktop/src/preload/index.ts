@@ -16,6 +16,7 @@ import type { TaskRecord } from '@ds/patterns/task';
 import type { TaskAction, TaskActionOffer } from '../shared/task-actions';
 import type { ContextDocument, MemoryHistoryDocument } from '../shared/context';
 import { terminalBridge } from './terminal';
+import { setupBridge } from './worktree-setup';
 
 export type { HarnessStatus, HarnessTaskDocument, HarnessUpdate } from '../shared/harness';
 
@@ -140,6 +141,8 @@ const phantom = {
   },
   /** Terminales (PTY) del proyecto abierto: `./terminal`. */
   terminal: terminalBridge,
+  /** Preparación de la copia de trabajo de cada nodo (worktree e instalación de dependencias). */
+  setup: setupBridge,
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {
     snapshot: () => ipcRenderer.invoke('attention:snapshot') as Promise<AttentionSnapshot | null>,

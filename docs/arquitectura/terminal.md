@@ -39,9 +39,11 @@ El enlace con el host es el mismo `HostRpc` que usan el coordinador y los avisos
 ## Flujos
 
 **Crear** (dock o tecla T, `canvas.terminal`):
-1. `node.create {type:'terminal'}` y `terminal.create {nodeId, cols, rows}`.
+1. `node.create {type:'terminal'}`, con la caja del hueco libre que eligió la mesa (680×520) y su espacio, y `terminal.create {nodeId, cols, rows}`.
 2. El host crea el worktree `worktrees/<proyecto>/<nodo>` con la rama `phantom/terminal-<nodo>` (si el proyecto es un repositorio con commits) y lanza la shell. Si no puede, el nodo queda `failed` con `launchError` y se enseña.
 3. La mesa selecciona el nodo y vuela a él; la rama va en el chip de la barra.
+
+**Mover y redimensionar:** la terminal va en el mismo marco que una sesión (`SessionFrame`): se arrastra por la cabecera, se cambia de tamaño por la esquina y su caja se guarda en el nodo del host (`workspace:session-box`). Al cambiar de tamaño, xterm ajusta filas y columnas y manda `terminal.resize`. Cada `TerminalDocument` trae su caja (`place`): la mesa la usa mientras la foto del layout, que llega por otro canal, aún no trae ese nodo. Detalle en [layout-mesa.md](layout-mesa.md).
 
 **Ver** (solo en la banda cercana, con el nodo a la vista y la vista abierta):
 1. `TerminalHost` monta `TerminalView` y abre el flujo: se suscribe a `terminal:stream` **antes** de `terminal:attach`.
@@ -67,9 +69,9 @@ El aviso de Phantom de una terminal de este proyecto lo da la propia sesión (ac
 
 - **Chat ↔ Terminal no existe en el host** como conmutador del mismo nodo. Solo hay un paso de ida (`chat.terminal.prepare/continue`, solo Claude) que crea una terminal de continuación y resume con un modelo. La app no lo ofrece.
 - `node.update` sustituye `data` entero: `configure` relee el nodo justo antes de escribir. `fontSize` usa la misma clave que la app anterior.
-- El host no clasifica el riesgo de un permiso de terminal: se enseña herramienta y detalle, sin marca de peligro.
+- El host no clasifica el riesgo de un permiso de terminal: `session.permission` trae `id`, `tool`, `detail`, `held`, `count` y `at`, nada más (`host/terminals.mjs`). La clasificación que sí hace para las conversaciones (`danger()` en `host/chat-permissions.mjs`) necesita la entrada completa de la herramienta, que aquí no se publica. Se enseña herramienta y detalle, sin marca de peligro; marcarlo pide un cambio en el host.
 - `terminal.trust` exige que `~/.claude.json` exista con `projects`; si no, el host lo rechaza y la mesa enseña el error.
-- La instalación de dependencias del worktree (`terminal.setup`) no se enseña todavía.
+- La instalación de dependencias del worktree (`terminal.setup`) se enseña en una banda del nodo, con reintentar si falla: [sesion-worktree.md](sesion-worktree.md).
 - xterm usa el renderer de DOM. Bajo el zoom del lienzo corrige la posición del ratón (`correctScaledMouse`) para que la selección caiga en su celda.
 - Copiar es Ctrl+Mayús+C y pegar Ctrl+Mayús+V; dentro de la terminal la mesa no escucha atajos (`data-keys="terminal"`).
 - Un nodo `terminal` con `data.chat.provider` es una conversación: lo lleva `WorkspaceController`, no este sistema.

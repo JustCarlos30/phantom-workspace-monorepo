@@ -10,6 +10,7 @@ import { boxPatch, branchOf, gitRoot, readLayout, recentProjects } from './layou
 import { EMPTY_LAYOUT, layoutPatch, sameCamera, MAIN_SPACE, type Box, type LayoutChange, type ProjectLayout, type SessionPlace, type SpaceDocument } from '../shared/layout';
 import { EMPTY_SESSION_EXTRAS, type PermissionModeId, type SessionAction } from '../shared/session';
 import { SessionHost } from './session-host';
+import { SESSION_PTY_SIZE } from '../shared/worktree-setup';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
@@ -250,11 +251,11 @@ export class WorkspaceController {
       });
     }
   }
-  /** Mueve o redimensiona una sesión: su caja es la del nodo del host, la misma que ve la app anterior. */
+  /** Mueve o redimensiona una sesión o una terminal: su caja es la del nodo del host, la misma que ve la app anterior. */
   moveSession(id: string, box: Partial<Box>): Promise<void> {
     return this.write(async project => {
       const current = this.nodes.get(id);
-      if (!current || !this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
+      if (!current || current.type !== 'terminal') throw new Error('La sesión no pertenece al proyecto abierto');
       const patch = boxPatch(current, box);
       if (Object.keys(patch).length === 0) return;
       const node = nodeSchema.parse(await this.rpc.request('node.update', { workspaceId: project.id, id, patch })) as HostNode;
@@ -282,6 +283,10 @@ export class WorkspaceController {
     if (place?.spaceId && !this.view.spaces.some(space => space.id === place.spaceId)) throw new Error('Ese espacio ya no existe en el proyecto');
     const box = place ? { x: Math.round(place.x), y: Math.round(place.y), width: Math.round(place.width), height: Math.round(place.height) } : {};
     const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, ...box, data: { chat: { provider }, ...(place?.spaceId ? { spaceId: place.spaceId } : {}) } }));
+    // Como la app anterior: el host solo da worktree y rama propios en `terminal.create` (no hay orden que los
+    // reserve sin PTY). Se espera: un mensaje enviado antes correría en la carpeta del proyecto. Si falla, el
+    // host deja el motivo en el nodo (`launchError`) y la mesa lo enseña con reintentar (`worktree-setup.ts`).
+    await this.rpc.request('terminal.create', { workspaceId: project.id, nodeId: node.id, ...SESSION_PTY_SIZE }).catch(() => {});
     const chat = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
     if (epoch !== this.epoch) throw new Error('El proyecto cambió; la sesión creada se conserva en su proyecto original');
     await this.refresh(); return { id: node.id, title: node.title, chat };
@@ -292,7 +297,9 @@ export class WorkspaceController {
     const base = { workspaceId: project.id, nodeId: id };
     if (command.type === 'send') await this.rpc.request('chat.send', { ...base, text: command.text });
     else if (command.type === 'stop') await this.rpc.request('chat.stop', base);
-    else if (command.type === 'close') await this.rpc.request('node.remove', { workspaceId: project.id, id });
+    // `terminal.close` y no `node.remove`: termina antes el PTY que acompaña al worktree (con él en marcha el host
+    // rechaza quitar el nodo) y libera la copia y la rama solo si no se pierde nada.
+    else if (command.type === 'close') await this.rpc.request('terminal.close', { workspaceId: project.id, nodeId: id });
     else if (command.type === 'configure') {
       const { effort, ...change } = command.change;
       await this.rpc.request('chat.configure', { ...base, ...change, ...(effort ? { reasoning: effort } : {}) });

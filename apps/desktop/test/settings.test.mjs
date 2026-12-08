@@ -48,7 +48,7 @@ function fakeHost(initial = {}) {
       return { available: true, items: [{ id: 'claude-code/sonnet' }, { id: 'claude-code/opus' }, { id: 'claude-code/sonnet' }] };
     }
     if (method === 'storage.export') return { workspaces: [], settings: {}, ...(payload.includeHistory ? { terminalHistory: [] } : {}) };
-    if (method === 'storage.import') { state.imported = payload.data; return {}; }
+    if (method === 'storage.import') { if (state.liveTerminals) throw new Error('Stop active terminals before importing'); state.imported = payload.data; return {}; }
     if (method === 'host.shutdown') return { ok: true };
     throw new Error(`Unknown method: ${method}`);
   };
@@ -222,6 +222,11 @@ test('respaldo: exportar devuelve el documento del host; importar valida antes d
   await assert.rejects(controllerOf(dir, big).exportDocument(true), /supera 16 MB\. Quita el historial/);
   for (const bad of ['no es json', '[]', '"texto"', 'null']) await assert.rejects(controller.importDocument(bad), /no es una exportación válida/);
   assert.equal(host.state.imported, undefined);
+  // Con terminales vivas (cada sesión tiene la shell de su copia) el host rechaza: se dice en claro qué hacer.
+  host.state.liveTerminals = true;
+  await assert.rejects(controller.importDocument('{"workspaces":[]}'), /El host no importa con terminales en marcha.*Cierra las sesiones/);
+  assert.equal(host.state.imported, undefined);
+  host.state.liveTerminals = false;
   await controller.importDocument('{"workspaces":[]}');
   assert.deepEqual(host.state.imported, { workspaces: [] });
   await controller.shutdownHost();

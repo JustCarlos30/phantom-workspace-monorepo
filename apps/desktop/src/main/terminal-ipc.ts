@@ -4,6 +4,7 @@
  */
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
+import { sessionPlaceSchema } from './layout';
 import { terminalChangeSchema, terminalDecisionSchema, terminalInputSchema, terminalSizeSchema, type TerminalController } from './terminals';
 
 export interface TerminalIpc {
@@ -18,7 +19,7 @@ export function registerTerminalIpc({ ipc, requireSender, identifier, controller
   const now = () => { const current = controller(); if (!current) throw new Error('Las terminales aún no arrancaron'); return current; };
   const size = (value: unknown) => value === undefined ? undefined : terminalSizeSchema.parse(value);
   ipc.handle('terminal:snapshot', event => { requireSender(event); return controller()?.snapshot() ?? null; });
-  ipc.handle('terminal:create', (event, value: unknown) => { requireSender(event); return now().create(size(value)); });
+  ipc.handle('terminal:create', (event, value: unknown, place: unknown) => { requireSender(event); return now().create(size(value), place === undefined ? undefined : sessionPlaceSchema.parse(place)); });
   ipc.handle('terminal:restart', (event, id: unknown, value: unknown) => { requireSender(event); return now().restart(identifier(id), size(value)); });
   ipc.handle('terminal:attach', (event, id: unknown) => { requireSender(event); return now().attach(identifier(id)); });
   ipc.handle('terminal:detach', (event, id: unknown) => { requireSender(event); now().detach(identifier(id)); });

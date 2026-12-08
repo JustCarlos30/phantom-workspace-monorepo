@@ -7,7 +7,8 @@ import type { CommandHandlers } from '@ds/patterns/mesa';
 import type { Session } from '@ds/patterns/session';
 import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { TerminalSource } from '../../data/terminal';
-import type { TerminalDocument } from '../../../shared/terminal';
+import type { SessionPlace } from '../../../shared/layout';
+import { TERMINAL_BOX, type TerminalDocument } from '../../../shared/terminal';
 import { TerminalNode } from './TerminalNode';
 
 const NONE: readonly TerminalDocument[] = [];
@@ -22,6 +23,10 @@ export interface TerminalsView {
 
 export interface TerminalsOptions {
   source: TerminalSource | undefined;
+  /** Hueco libre del espacio en pantalla para una caja de ese tamaño. Sin layout guardado, el host decide. */
+  spot?(size: { width: number; height: number }): SessionPlace | undefined;
+  /** La banda de preparación del worktree del nodo (`../setup`), si tiene algo que enseñar. */
+  band?(id: string): ReactNode;
   /** La terminal recién creada: la mesa la añade, la selecciona y vuela a ella. */
   onCreated(session: Session): void;
   onSelect(id: string): void;
@@ -29,19 +34,19 @@ export interface TerminalsOptions {
   fail(error: unknown): void;
 }
 
-export function useTerminals({ source, onCreated, onSelect, onOpen, fail }: TerminalsOptions): TerminalsView {
+export function useTerminals({ source, spot, band, onCreated, onSelect, onOpen, fail }: TerminalsOptions): TerminalsView {
   const docs = useSyncExternalStore(source?.subscribe ?? noSubscription, source?.documents ?? (() => NONE));
   const handlers = useMemo<CommandHandlers>(
-    () => (source ? { 'canvas.terminal': () => void source.create().then(onCreated, fail) } : {}),
-    [source, onCreated, fail],
+    () => (source ? { 'canvas.terminal': () => void source.create(undefined, spot?.(TERMINAL_BOX)).then(onCreated, fail) } : {}),
+    [source, spot, onCreated, fail],
   );
   const render = useCallback(
     (session: Session, detail: CanvasDetail, onscreen: boolean, selected: boolean) => {
       const doc = session.provider === 'terminal' ? docs.find((item) => item.id === session.id) : undefined;
       if (!source || !doc) return undefined;
-      return <TerminalNode session={session} doc={doc} detail={detail} onscreen={onscreen} selected={selected} source={source} onSelect={onSelect} onOpen={onOpen} fail={fail} />;
+      return <TerminalNode session={session} doc={doc} band={band?.(session.id)} detail={detail} onscreen={onscreen} selected={selected} source={source} onSelect={onSelect} onOpen={onOpen} fail={fail} />;
     },
-    [source, docs, onSelect, onOpen, fail],
+    [source, docs, band, onSelect, onOpen, fail],
   );
   return { handlers, render };
 }

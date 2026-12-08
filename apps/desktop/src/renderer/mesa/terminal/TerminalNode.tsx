@@ -9,7 +9,7 @@ import { Menu } from '@ds/components/Menu';
 import type { CanvasDetail } from '@ds/patterns/canvas';
 import { SessionNode, type Session } from '@ds/patterns/session';
 import { TerminalClosed } from '@ds/patterns/terminal';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { TerminalSource } from '../../data/terminal';
 import type { TerminalDocument } from '../../../shared/terminal';
 import { TerminalHost } from './TerminalHost';
@@ -24,6 +24,8 @@ export interface TerminalNodeProps {
   onscreen: boolean;
   selected: boolean;
   source: TerminalSource;
+  /** Banda de preparación del worktree (instalación de dependencias), si la hay. */
+  band?: ReactNode;
   onSelect(id: string): void;
   /** Vuela al nodo y lo selecciona. */
   onOpen(id: string): void;
@@ -46,7 +48,7 @@ function useTail(source: TerminalSource, doc: TerminalDocument, watching: boolea
   return tail;
 }
 
-export const TerminalNode = memo(function TerminalNode({ session, doc, detail, onscreen, selected, source, onSelect, onOpen, fail }: TerminalNodeProps) {
+export const TerminalNode = memo(function TerminalNode({ session, doc, detail, onscreen, selected, source, band, onSelect, onOpen, fail }: TerminalNodeProps) {
   const act = (work: Promise<unknown>) => void work.catch(fail);
   const tail = useTail(source, doc, detail === 'mid' && onscreen);
   const shown = useMemo<Session>(() => (session.terminal ? { ...session, terminal: { ...session.terminal, tail } } : session), [session, tail]);
@@ -85,6 +87,7 @@ export const TerminalNode = memo(function TerminalNode({ session, doc, detail, o
       onscreen={onscreen}
       selected={selected}
       terminalView={view}
+      band={band}
       data-terminal-node=""
       data-process={doc.process}
       onClick={() => onSelect(doc.id)}

@@ -5,7 +5,7 @@ sources: [apps/desktop/src/shared/layout.ts, apps/desktop/src/main/layout.ts, ap
 
 ## Qué es
 
-Dónde está cada sesión del lienzo, qué espacio se ve, con qué cámara y qué proyectos se pueden abrir. Todo lo guarda el host (el mismo documento que lee la app anterior); la mesa lo lee en cada foto y lo escribe con `node.update` y `workspace.update`. La demo no tiene layout: rejilla fija y espacios de muestra.
+Dónde está cada sesión y cada terminal del lienzo, qué espacio se ve, con qué cámara y qué proyectos se pueden abrir. Todo lo guarda el host (el mismo documento que lee la app anterior); la mesa lo lee en cada foto y lo escribe con `node.update` y `workspace.update`. La demo no tiene layout: rejilla fija y espacios de muestra.
 
 ## Diagrama
 
@@ -42,17 +42,18 @@ flowchart LR
 
 ## Flujos
 
-1. **Foto.** Cada relectura del proyecto (`state.get` con `workspaceId`) produce `layout`: cámara, espacios válidos y la caja y `spaceId` de cada sesión. Un `state.changed` global relee, con 300 ms de espera, todos los proyectos para `projects` (el abierto primero; después por uso y último acceso; 12 como mucho; la rama de cada uno se pregunta a Git).
+1. **Foto.** Cada relectura del proyecto (`state.get` con `workspaceId`) produce `layout`: cámara, espacios válidos y la caja y `spaceId` de cada sesión y de cada terminal (todo nodo `terminal` del host, con conversación o sin ella). Un `state.changed` global relee, con 300 ms de espera, todos los proyectos para `projects` (el abierto primero; después por uso y último acceso; 12 como mucho; la rama de cada uno se pregunta a Git).
 2. **Colocar.** `arrangeSessions` deja cada sesión donde dice el host. «Sin posición» es no tener caja válida o compartir la esquina exacta con una sesión anterior (el host crea en 0,0): esas caen en el primer hueco libre de una rejilla y se guardan ahí una vez. Una caja menor que 380×320 se pinta con ese mínimo sin reescribirla.
 3. **Mover y redimensionar.** `SessionFrame` mueve con `transform` mientras dura el gesto; al soltar, `useLayout` aplica el cambio como optimista y llama a `moveSession`, que envía por `node.update` solo los campos que cambian (nunca `data`). Si el host lo rechaza, se deshace y se enseña el error. Imán: bordes y centros de vecinos a menos de 6 px de pantalla; Alt lo suelta. Flechas: 8 px, 48 con Mayús.
-4. **Crear sesión.** Nace en el centro de lo que se ve, o en el hueco más cercano; en un espacio vacío, en el origen. `node.create` lleva la caja (520×660) y `data.spaceId`.
+4. **Crear sesión o terminal.** Nace en el centro de lo que se ve, o en el hueco más cercano; en un espacio vacío, en el origen (`useLayout.spot`). `node.create` lleva la caja (520×660 la sesión, 680×520 la terminal) y `data.spaceId`. Una terminal llega a la mesa por su propio canal antes que la foto del layout: mientras tanto su sitio sale de su documento (`placeHint`), para que no caiga un instante en la rejilla ni se guarde ahí.
 5. **Espacios.** El principal (`''`, «Principal») son los nodos sin `spaceId` o con el de un espacio que ya no existe; los demás están en `workspace.spaces`, cada uno con su cámara. Crear y renombrar reescriben la lista entera con `workspace.update` partiendo de la última vista del main. Qué espacio se ve es preferencia de la ventana (`localStorage`, clave `phantom.space.<id>`, la misma de la app anterior). Alt+1…9 y la orden `space.go` del coordinador usan la lista `[Principal, …espacios]`.
 6. **Cámara.** El `Canvas` se remonta por proyecto y espacio (`key`) y pide su cámara a `store.get`. `useLayout` sigue la vista y la guarda cuando lleva 700 ms quieta, solo si alguien la movió (puntero, rueda o teclado): abrir un proyecto no reescribe su cámara con el encuadre automático. `changeLayout` lleva el id del proyecto: una cámara que llega después de cambiar de proyecto se rechaza.
 7. **Proyectos.** El menú de la barra lista los recientes; elegir uno guarda las cámaras pendientes y llama a `workspace.open` con su carpeta. Renombrar envía `workspace.update { name }`; la carpeta no se toca.
 
 ## Límites y trampas
 
-- **No hay selección múltiple** en el `Canvas`: no se mueven varios nodos a la vez salvo con un grupo. El imán solo actúa sobre sesiones; los objetos no lo tienen.
+- **No hay selección múltiple** en el `Canvas`: no se mueven varios nodos a la vez salvo con un grupo. El imán solo actúa sobre sesiones y terminales; los objetos no lo tienen.
+- **Una terminal comparte el mínimo de las sesiones** (380×320): por debajo, xterm no tendría sitio.
 - **No se puede** borrar un espacio, reordenarlos, pasar una sesión u objeto a otro espacio, ni reubicar la carpeta de un proyecto (`workspace.relocate`). No hay controles que lo simulen.
 - `workspace.update` sustituye `spaces` entero: dos ventanas que crean espacios a la vez pueden pisarse (gana la última).
 - El color de los proyectos de la lista es fijo: el host no guarda uno.

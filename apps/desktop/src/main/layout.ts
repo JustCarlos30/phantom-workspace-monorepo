@@ -52,10 +52,10 @@ function cameraOf(value: unknown): HostCamera | undefined {
 export interface HostWorkspaceView {
   camera?: unknown;
   spaces?: unknown;
-  nodes: readonly { id: string; x?: number; y?: number; width?: number; height?: number; data: Record<string, unknown> }[];
+  nodes: readonly { id: string; type?: string; x?: number; y?: number; width?: number; height?: number; data: Record<string, unknown> }[];
 }
 
-/** Cámara, espacios y cajas de las sesiones (los nodos con conversación) de un proyecto del host. */
+/** Cámara, espacios y cajas de las sesiones (los nodos con conversación y las terminales) de un proyecto del host. */
 export function readLayout(workspace: HostWorkspaceView): ProjectLayout {
   const spaces: SpaceDocument[] = [];
   for (const raw of Array.isArray(workspace.spaces) ? workspace.spaces : []) {
@@ -64,7 +64,7 @@ export function readLayout(workspace: HostWorkspaceView): ProjectLayout {
   }
   const sessions: Record<string, SessionPlace> = {};
   for (const node of workspace.nodes) {
-    if (!record(node.data['chat'])['provider']) continue;
+    if (node.type !== 'terminal' && !record(node.data['chat'])['provider']) continue;
     const box: Partial<Box> = { x: node.x, y: node.y, width: node.width, height: node.height };
     const space = text(node.data['spaceId']);
     if (isBox(box)) sessions[node.id] = { ...box, ...(space ? { spaceId: space } : {}) };

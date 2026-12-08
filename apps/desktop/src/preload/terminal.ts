@@ -1,4 +1,5 @@
 import { ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { SessionPlace } from '../shared/layout';
 import type { TerminalAttachment, TerminalChange, TerminalDecision, TerminalDocument, TerminalSnapshot, TerminalStreamEvent } from '../shared/terminal';
 
 const on = <T>(channel: string, listener: (value: T) => void) => {
@@ -14,7 +15,8 @@ export const terminalBridge = {
   onUpdate: (listener: (snapshot: TerminalSnapshot) => void) => on('terminal:update', listener),
   /** Salida, fin de proceso y cortes de las terminales con la vista montada. */
   onStream: (listener: (event: TerminalStreamEvent) => void) => on('terminal:stream', listener),
-  create: (size?: Size) => ipcRenderer.invoke('terminal:create', size) as Promise<TerminalDocument>,
+  /** `place`: dónde nace en el lienzo y en qué espacio. */
+  create: (size?: Size, place?: SessionPlace) => ipcRenderer.invoke('terminal:create', size, place) as Promise<TerminalDocument>,
   restart: (id: string, size?: Size) => ipcRenderer.invoke('terminal:restart', id, size) as Promise<TerminalDocument>,
   attach: (id: string) => ipcRenderer.invoke('terminal:attach', id) as Promise<TerminalAttachment>,
   detach: (id: string) => ipcRenderer.invoke('terminal:detach', id) as Promise<void>,

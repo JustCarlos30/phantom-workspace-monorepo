@@ -3,6 +3,7 @@
  * viaja lo que la mesa pinta y los fragmentos de salida de las terminales que tienen la vista montada.
  * Diseño: docs/arquitectura/terminal.md.
  */
+import type { SessionPlace } from './layout';
 import type { HostStatus } from './workspace';
 
 /** Permiso que un agente pidió por hook (`PermissionRequest`). `held`: el host aún retiene la respuesta. */
@@ -47,6 +48,11 @@ export interface TerminalDocument {
   fontSize: number;
   /** La vista está cerrada: el proceso sigue en el host y no se monta xterm. */
   viewClosed: boolean;
+  /**
+   * Caja y espacio del nodo en el lienzo, o `null` si el host no le dio una caja válida. Llega con la terminal:
+   * la mesa la usa mientras la foto del layout del proyecto (otro canal) aún no trae ese nodo.
+   */
+  place: SessionPlace | null;
 }
 
 export interface TerminalSnapshot {
@@ -85,6 +91,8 @@ export type TerminalDecision = 'allow' | 'always' | 'deny';
 
 export const TERMINAL_FONT = { min: 11, max: 24, initial: 13 } as const;
 export const TERMINAL_SIZE = { cols: 80, rows: 24 } as const;
+/** Caja con la que nace una terminal en el lienzo: caben unas 80 columnas y 24 filas con el texto inicial. */
+export const TERMINAL_BOX = { width: 680, height: 520 } as const;
 /** Límites del host para el tamaño de un PTY (`dimensions` en `host/terminals.mjs`). */
 export const TERMINAL_LIMITS = { cols: [2, 500], rows: [1, 300] } as const;
 /** Entrada máxima por llamada (`terminal.write` del host admite 65 536 caracteres): lo que pase se parte, con margen. */

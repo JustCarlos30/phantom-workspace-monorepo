@@ -159,6 +159,19 @@ test('Ajustes: guarda en el host y en el perfil, sobrevive al reinicio y «deten
     await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, backup);
     await again.getByRole('button', { name: 'Importar…' }).click();
     await page.getByRole('alertdialog', { name: '¿Reemplazar todo?' }).getByRole('button', { name: 'Elegir archivo y reemplazar' }).click();
+    // El atajo viejo (G, A) ya no es de Ajustes y su «A» creó una sesión, que nace con la shell de su copia de
+    // trabajo: el host no importa con terminales en marcha y la ventana dice qué hacer.
+    await expect(again.getByRole('status')).toHaveText(/^El host no importa con terminales en marcha/);
+    await page.keyboard.press('Escape');
+    await expect(again).toHaveCount(0);
+    await page.getByRole('option', { name: /^Nueva sesión,/ }).hover();
+    await page.getByRole('button', { name: 'Más acciones de Nueva sesión', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Cerrar sesión', exact: true }).click();
+    await expect(page.getByRole('option', { name: /^Nueva sesión,/ })).toHaveCount(0);
+    await page.keyboard.press('Control+j');
+    await row('Datos y respaldo').click();
+    await again.getByRole('button', { name: 'Importar…' }).click();
+    await page.getByRole('alertdialog', { name: '¿Reemplazar todo?' }).getByRole('button', { name: 'Elegir archivo y reemplazar' }).click();
     await expect(again.getByRole('status')).toHaveText(`Datos importados de ${backup}`);
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
 
