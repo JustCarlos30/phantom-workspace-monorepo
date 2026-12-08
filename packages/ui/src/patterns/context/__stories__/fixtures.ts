@@ -108,6 +108,18 @@ const phantomWorkspace: ContextProject = {
     },
   ],
   documents: [],
+  /* Salida de `phantom docs-check` (MCP `docs`): documentos con `sources:` y si su código cambió después. */
+  drift: [
+    {
+      path: 'docs/arquitectura/sesiones-host.md',
+      status: 'stale',
+      sources: ['apps/desktop/src/main/workspace.ts', 'apps/desktop/src/main/host-rpc.ts'],
+      commits: [{ hash: '7cb811c', date: '2026-12-07', subject: 'App: el selector de modelo ofrece el catálogo real del host' }],
+      commitCount: 1,
+      uncommitted: ['apps/desktop/src/main/workspace.ts'],
+    },
+    { path: 'docs/arquitectura/voz.md', status: 'current', sources: ['apps/desktop/src/main/voice.ts'] },
+  ],
 };
 
 const harness: ContextProject = {

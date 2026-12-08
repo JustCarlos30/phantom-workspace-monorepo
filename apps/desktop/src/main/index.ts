@@ -14,6 +14,9 @@ import { CoordinatorController } from './coordinator';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import { taskReview } from './task-review';
 import { toTaskRecord } from './task-record';
+import { taskControlPayload } from './task-actions';
+import { offerTaskActions } from '../shared/task-actions';
+import { ContextReader } from './context';
 import type { WorkspaceSnapshot } from '../shared/workspace';
 import { VoiceBridge } from './voice';
 
@@ -103,7 +106,17 @@ ipcMain.handle('workspace:open-external', async (event, url: unknown) => {
   if (!isWebUrl(url)) throw new Error('Solo se abren fuera direcciones http o https');
   await shell.openExternal(url);
 });
-ipcMain.handle('workspace:task', (event, id: unknown) => { requireSender(event); return toTaskRecord(currentTask(id)); });
+ipcMain.handle('workspace:task', (event, id: unknown) => { requireSender(event); return toTaskRecord(currentTask(id), harnessState.snapshot().tasks); });
+// Acciones de la ficha: solo viaja al host una acción que la tarea ofrece ahora (`shared/task-actions.ts`).
+ipcMain.handle('workspace:task-actions', (event, id: unknown) => { requireSender(event); return offerTaskActions(currentTask(id)); });
+ipcMain.handle('workspace:task-action', async (event, id: unknown, request: unknown) => {
+  requireSender(event); await workspace.controlTask(taskControlPayload(currentTask(id), request));
+});
+/* ---------- Contexto: memoria, documentos y skills del proyecto abierto, leídos del harness ---------- */
+const context = new ContextReader();
+const contextProject = () => { const project = workspace.snapshot().project; if (!project) throw new Error('No hay proyecto abierto'); return project; };
+ipcMain.handle('context:read', (event) => { requireSender(event); return context.read(contextProject()); });
+ipcMain.handle('context:history', (event, id: unknown) => { requireSender(event); return context.history(contextProject(), identifier(id)); });
 ipcMain.handle('workspace:run-task', async (event, id: unknown) => {
   requireSender(event);
   const task = currentTask(id);
@@ -288,7 +301,7 @@ app.whenReady().then(() => {
   attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => send('attention:update', snapshot));
   coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat });
   coordinator.setProject(workspace.snapshot().project);
-  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); void voice.close(); });
+  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); context.close(); void voice.close(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

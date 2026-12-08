@@ -3,11 +3,11 @@ sources: [apps/desktop/src/main/harness.ts, apps/desktop/src/main/mcp-session.ts
 ---
 # Conexión de la app con el harness
 
-<!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los canales del coordinador (docs/arquitectura/coordinador.md); la conexión con el harness no cambió. -->
+<!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los canales del coordinador (coordinador.md), de las acciones de tarea (acciones-tarea.md) y del contexto (contexto.md); la réplica de tareas no cambió. -->
 
 ## Qué es
 
-Electron lee tareas por MCP HTTP del servidor compartido, con el Node del sistema. No abre sus bases ni carga el runtime del harness. El main valida con el contrato puro `phantom-harness/task-protocol`; el renderer solo importa `task-vocabulary`, sin cargar Zod. La conexión sigue siendo de solo lectura.
+Electron lee tareas por MCP HTTP del servidor compartido, con el Node del sistema. No abre sus bases ni carga el runtime del harness. El main valida con el contrato puro `phantom-harness/task-protocol`; el renderer solo importa `task-vocabulary`, sin cargar Zod. La conexión sigue siendo de solo lectura: las acciones sobre una tarea van por el host ([acciones-tarea.md](acciones-tarea.md)). La hoja de Contexto usa el mismo transporte con sesiones propias ([contexto.md](contexto.md)).
 
 ## Diagrama
 
@@ -68,7 +68,7 @@ flowchart LR
 - `tokensSpent: null` es consumo desconocido. Ausencia de `maxTokens` es sin tope declarado. Ninguno se convierte en cero ni produce una barra ficticia.
 - Un controlador perdido no cambia el estado durable de la tarea: se conserva `running` hasta `recover`. Se muestra el aviso y la atención del lienzo.
 - La reconexión requiere leer toda la colección del proyecto. El backend todavía pagina `list()` en memoria; este cambio no acredita latencias constantes con historiales grandes.
-- Los chats ya vienen del host y la ficha puede ejecutar tareas y leer su parche real. La conversación principal de Phantom, PTY, ajustes y las acciones de cancelar/ampliar/recuperar todavía no están conectadas. Ver [sesiones-host.md](sesiones-host.md).
+- Los chats ya vienen del host y la ficha puede ejecutar, cancelar, recuperar, verificar, detener y ampliar tareas, y leer su parche real. PTY y ajustes todavía no están conectados. Ver [sesiones-host.md](sesiones-host.md).
 
 ## Cómo verificarlo
 

@@ -31,6 +31,7 @@ flowchart LR
 | Recorrido | `e2e/workflow.spec.mjs` | Proyecto, sesión, pedido, tarea, ejecución, evidencia, revisión, reinicios y cierre persistente de sesión y app. |
 | Coordinador | `e2e/coordinator.spec.mjs` | Conversación principal del proyecto, sesión creada por una orden de mesa, cierre con aprobación en la isla, compactación por uso de contexto y reinicio del host. El doble de `provider.mjs` responde como coordinador cuando el pedido trae `<mesa-estado>`. |
 | Objetos | `e2e/objects.spec.mjs` | Nota, imagen pegada, grupo y navegador (`<webview>` real contra un servidor local) guardados en el host; mover, cerrar/reabrir y reinicio de host y app. |
+| Contexto y acciones | `e2e/task-context.spec.mjs` | Hoja de Contexto contra el harness aislado (memoria, historial, documento que queda viejo) y una tarea cuyo controlador se mata: Detener → Recuperar → Verificar → Cancelar con confirmación. Crea sus datos con la CLI del harness y usa un `claude` que no responde. |
 | Pruebas rápidas | `test/*.test.mjs` | RPC, promesas, orden de fotos, parámetros, parser y acceso a evidencia sin abrir Electron. |
 
 ## Flujos

@@ -18,6 +18,8 @@ import type { HostStatus, ProjectDocument } from '../../shared/workspace';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../../shared/canvas-objects';
 import type { TaskRecord } from '@ds/patterns/task';
 import type { CoordinatorDesk } from '../coordinator/conversation';
+import type { TaskAction, TaskActionOffer } from '../../shared/task-actions';
+import type { ContextSource } from './context';
 
 export type { HarnessStatus };
 
@@ -134,6 +136,12 @@ export interface MesaSource {
   openFolder?(): Promise<void>;
   task?(id: string): Promise<TaskRecord>;
   runTask?(id: string): Promise<void>;
+  /** Acciones que la tarea admite ahora (ejecutar, cancelar, recuperar, verificar, detener, ampliar) y su motivo. */
+  taskActions?(id: string): Promise<TaskActionOffer>;
+  /** Pide una de ellas al controlador. El estado nuevo llega por el feed de tareas, no por esta promesa. */
+  taskAction?(id: string, action: TaskAction, reason?: string): Promise<void>;
+  /** Contexto real del proyecto abierto (memoria, documentos, skills). Sin él, la hoja enseña `context`. */
+  liveContext?: ContextSource;
   reviewTask?(id: string): Promise<Review>;
 
   /* ---------- Revisión ---------- */

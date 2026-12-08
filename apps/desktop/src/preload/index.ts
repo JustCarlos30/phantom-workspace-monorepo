@@ -6,6 +6,8 @@ import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinat
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
+import type { TaskAction, TaskActionOffer } from '../shared/task-actions';
+import type { ContextDocument, MemoryHistoryDocument } from '../shared/context';
 
 export type { HarnessStatus, HarnessTaskDocument, HarnessUpdate } from '../shared/harness';
 
@@ -53,6 +55,9 @@ const phantom = {
     command: (id: string, command: SessionCommand) => ipcRenderer.invoke('workspace:session-command', id, command) as Promise<void>,
     task: (id: string) => ipcRenderer.invoke('workspace:task', id) as Promise<TaskRecord>,
     runTask: (id: string) => ipcRenderer.invoke('workspace:run-task', id) as Promise<void>,
+    /** Lo que la tarea admite ahora y por qué; la orden va a `phantom.control` del host y el resultado llega por el feed. */
+    taskActions: (id: string) => ipcRenderer.invoke('workspace:task-actions', id) as Promise<TaskActionOffer>,
+    taskAction: (id: string, action: TaskAction, reason?: string) => ipcRenderer.invoke('workspace:task-action', id, reason === undefined ? { action } : { action, reason }) as Promise<void>,
     review: (id: string) => ipcRenderer.invoke('workspace:review', id) as Promise<Review>,
     /** Cambia la mesa a otro proyecto que el host ya conoce, por su id. */
     openProject: (id: string) => ipcRenderer.invoke('workspace:open-project', id) as Promise<void>,
@@ -66,6 +71,11 @@ const phantom = {
     },
     /** Abre una dirección http(s) en el navegador del sistema. */
     openExternal: (url: string) => ipcRenderer.invoke('workspace:open-external', url) as Promise<void>,
+  },
+  /** Memoria, documentos y skills del proyecto abierto, leídos del harness por MCP. Solo lectura. */
+  context: {
+    read: () => ipcRenderer.invoke('context:read') as Promise<ContextDocument>,
+    history: (id: string) => ipcRenderer.invoke('context:history', id) as Promise<MemoryHistoryDocument>,
   },
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {

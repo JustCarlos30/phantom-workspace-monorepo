@@ -240,9 +240,11 @@ export class WorkspaceController {
     else await this.rpc.request('chat.question.answer', { ...base, requestId: command.requestId, answers: command.answers });
     await this.refresh();
   }
-  async runTask(id: string) {
+  async runTask(id: string) { await this.controlTask({ id, action: 'run' }); }
+  /** Una orden de `phantom.control` ya validada (`task-actions.ts`): el host la ejecuta con su política y su controlador. */
+  async controlTask(order: { id: string; action: string; reason?: string }) {
     const project = this.selected();
-    await this.rpc.request('phantom.control', { workspaceId: project.id, id, action: 'run' });
+    await this.rpc.request('phantom.control', { workspaceId: project.id, ...order });
   }
   close() { this.closed = true; ++this.epoch; clearTimeout(this.refreshTimer); this.rpc.close(); }
 }

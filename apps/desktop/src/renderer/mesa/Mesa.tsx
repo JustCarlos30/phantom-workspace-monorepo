@@ -12,7 +12,6 @@ import { IconButton } from '@ds/components/IconButton';
 import { Notice } from '@ds/components/Notice';
 import type { StatusKey } from '@ds/components/Status';
 import { Canvas, type CanvasDetail, type CanvasFreeNode, type CanvasHandle, type CanvasTask } from '@ds/patterns/canvas';
-import { ContextSheet } from '@ds/patterns/context';
 import {
   bindCanvasView,
   CanvasBar,
@@ -66,6 +65,7 @@ import type { CanvasObjectDocument } from '../../shared/canvas-objects';
 import type { HostStatus } from '../../shared/workspace';
 import { useCanvasObjects } from './objects/useCanvasObjects';
 import { TaskInspector } from './TaskInspector';
+import { ContextInspector } from './ContextInspector';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
@@ -136,6 +136,7 @@ export function Mesa() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState(initialSettings);
   const [contextOpen, setContextOpen] = useState(false);
+  const closeContext = useCallback(() => setContextOpen(false), []);
   const [railCollapsed, setRailCollapsed] = useState(false);
   /* Tareas del lienzo y conexión con el harness: las cambia la fuente (foto inicial y actividad en vivo). */
   const [tasks, setTasks] = useState<CanvasTask[]>(() => data.workspace.tasks);
@@ -263,7 +264,7 @@ export function Mesa() {
       },
       'palette.open': () => composer.current?.focus(),
       'settings.open': () => data.mode === 'host' ? fail(new Error('Los ajustes del host aún no están conectados a esta mesa')) : setSettingsOpen(true),
-      'context.open': () => data.mode === 'host' ? fail(new Error('El contexto del host aún no está conectado a esta mesa')) : setContextOpen(true),
+      'context.open': () => setContextOpen(true),
       'voice.toggle': voice.toggle,
       'session.new': () => newSession(),
        'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
@@ -667,10 +668,11 @@ export function Mesa() {
           );
         })}
         <SettingsWindow isOpen={settingsOpen} onOpenChange={setSettingsOpen} values={settings} facts={SETTINGS_FACTS} onSave={saveSettings} />
-        <ContextSheet
-          data={data.context}
+        <ContextInspector
+          source={data}
           isOpen={contextOpen}
-          onClose={() => setContextOpen(false)}
+          onClose={closeContext}
+          fail={fail}
           onOpenAgentSettings={() => {
             setContextOpen(false);
             setSettingsOpen(true);

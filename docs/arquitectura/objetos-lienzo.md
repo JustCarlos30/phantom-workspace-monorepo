@@ -3,6 +3,8 @@ sources: [apps/desktop/src/shared/canvas-objects.ts, apps/desktop/src/shared/can
 ---
 # Objetos del lienzo
 
+<!-- 2026-12-07: `main/workspace.ts`, `main/index.ts`, `preload/index.ts` y `data/source.ts` ganaron las acciones de tarea y el contexto (acciones-tarea.md, contexto.md); los objetos del lienzo no cambiaron. -->
+
 ## Qué es
 
 Lo que vive en el lienzo sin ser sesión ni tarea: **nota**, **imagen**, **navegador** y **grupo**. La mesa los crea, mueve, redimensiona, edita, cierra y borra, y cuelga notas e imágenes de una sesión. Se guardan en el **host** como nodos del proyecto (los mismos `note`, `reference`, `browser` y `zone` que ya tenía), no en el harness ni en un archivo de la app. La demo (Storybook, navegador sin puente) usa un almacén en memoria con el mismo contrato.

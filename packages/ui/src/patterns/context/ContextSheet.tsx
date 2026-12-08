@@ -15,6 +15,7 @@ import { Tooltip } from '../../components/Tooltip/Tooltip';
 import {
   ALL,
   DOCUMENT_TARGET_LABEL,
+  DRIFT_LABEL,
   FRESHNESS_LABEL,
   MEMORY_KIND_HINT,
   MEMORY_KIND_LABEL,
@@ -24,11 +25,14 @@ import {
   SKILL_ORIGIN_LABEL,
   conflictsOf,
   documentsIn,
+  driftIn,
+  driftReason,
   freshness,
   isUnread,
   kindCounts,
   memoriesIn,
   memoryGroups,
+  needsUpdate,
   projectSummary,
   proposalsIn,
   publishedVersion,
@@ -40,9 +44,11 @@ import {
   sourceOf,
   type ContextData,
   type ContextProject,
+  type DocumentDrift,
   type Freshness,
   type MemoryKind,
   type MemoryProposal,
+  type MemoryRecord,
   type ProjectDocument,
   type ScopedMemory,
   type SkillConflict,
@@ -66,6 +72,10 @@ export interface ContextSheetProps {
   onProposeDocument?: (doc: ProjectDocument, project: ContextProject) => void;
   /** Llevar a Ajustes › Agentes, donde se activa o retira una skill. */
   onOpenAgentSettings?: () => void;
+  /** Se abrió una memoria: la fuente puede traer entonces su historial (`record.history`). */
+  onOpenMemory?: (record: MemoryRecord, project: ContextProject) => void;
+  /** Una parte que no se pudo leer: se dice en su pestaña, y las demás siguen a la vista. */
+  problems?: Partial<Record<ContextTab, { title: string; text: string }>>;
   /** Hoy, para fechas relativas. */
   now?: Date;
 }
@@ -88,6 +98,8 @@ export function ContextSheet({
   onResolveProposal,
   onProposeDocument,
   onOpenAgentSettings,
+  onOpenMemory,
+  problems,
   now = new Date(),
 }: ContextSheetProps) {
   const [projectId, setProjectId] = useState(defaultProject);
@@ -104,6 +116,11 @@ export function ContextSheet({
   const conflicts = useMemo(() => skillConflicts(skills), [skills]);
   const live = memories.filter(({ record }) => freshness(record) !== 'retired');
   const unread = docs.filter(({ doc }) => isUnread(doc));
+  const drift = driftIn(data, projectId);
+  const outdated = drift.filter(({ doc }) => needsUpdate(doc));
+  const documentsLine = drift.length
+    ? plural(outdated.length, 'documento por actualizar', 'documentos por actualizar')
+    : docs.length ? plural(unread.length, 'documento que nadie lee', 'documentos que nadie lee') : 'documentos sin escanear';
 
   const resolve = (proposal: MemoryProposal, verdict: 'save' | 'discard') => {
     setResolved((current) => ({ ...current, [proposal.id]: verdict }));
@@ -173,7 +190,7 @@ export function ContextSheet({
                 <IconButton icon="x" size="sm" className={styles.close} aria-label="Cerrar Contexto (Esc)" onPress={onClose} />
               </div>
               <p className={styles.summary}>
-                {plural(live.length, 'memoria', 'memorias')} · {plural(skills.length, 'skill', 'skills')} · {docs.length ? plural(unread.length, 'documento que nadie lee', 'documentos que nadie lee') : 'documentos sin escanear'}
+                {plural(live.length, 'memoria', 'memorias')} · {plural(skills.length, 'skill', 'skills')} · {documentsLine}
               </p>
             </header>
 
@@ -185,12 +202,14 @@ export function ContextSheet({
                 <Tab id="skills" icon="sparkles" count={conflicts.length || undefined} countTone="attention">
                   Skills
                 </Tab>
-                <Tab id="documents" icon="note" count={unread.length || undefined}>
+                <Tab id="documents" icon="note" count={unread.length + outdated.length || undefined} countTone={outdated.length ? 'attention' : undefined}>
                   Documentos
                 </Tab>
               </TabList>
               <TabPanel id="memory" className={styles.panel}>
+                {problems?.memory && <Problem {...problems.memory} />}
                 <MemoryPanel
+                  onOpenMemory={onOpenMemory}
                   name={name}
                   all={!project}
                   memories={memories}
@@ -203,16 +222,29 @@ export function ContextSheet({
                 />
               </TabPanel>
               <TabPanel id="skills" className={styles.panel}>
+                {problems?.skills && <Problem {...problems.skills} />}
                 <SkillsPanel skills={skills} conflicts={conflicts} entries={data.skills} onOpenAgentSettings={onOpenAgentSettings} />
               </TabPanel>
               <TabPanel id="documents" className={styles.panel}>
-                <DocumentsPanel docs={docs} all={!project} proposed={proposed} onPropose={propose} now={now} />
+                {problems?.documents && <Problem {...problems.documents} />}
+                <DocumentsPanel docs={docs} drift={drift} all={!project} proposed={proposed} onPropose={propose} now={now} />
               </TabPanel>
             </Tabs>
           </section>
         </AriaDialog>
       </Modal>
     </ModalOverlay>
+  );
+}
+
+/** Una parte del contexto que no llegó: se dice arriba de su pestaña, sin tapar lo que sí se leyó. */
+function Problem({ title, text }: { title: string; text: string }) {
+  return (
+    <div className={styles.problem}>
+      <Notice tone="warning" title={title}>
+        {text}
+      </Notice>
+    </div>
   );
 }
 
@@ -227,10 +259,11 @@ interface MemoryPanelProps {
   unreadDocs: number;
   onResolve: (proposal: MemoryProposal, verdict: 'save' | 'discard') => void;
   onShowDocuments: () => void;
+  onOpenMemory?: (record: MemoryRecord, project: ContextProject) => void;
   now: Date;
 }
 
-function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, onResolve, onShowDocuments, now }: MemoryPanelProps) {
+function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, onResolve, onShowDocuments, onOpenMemory, now }: MemoryPanelProps) {
   const [kinds, setKinds] = useState<ReadonlySet<MemoryKind>>(new Set());
   const counts = kindCounts(memories);
   const groups = memoryGroups(memories, kinds);
@@ -330,14 +363,14 @@ function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, on
             groups.map((group) =>
               group.folded ? (
                 <Disclosure key={group.id} title={group.title} meta={group.items.length} headingLevel={3} inset="none">
-                  <MemoryList items={group.items} all={all} now={now} />
+                  <MemoryList items={group.items} all={all} now={now} onOpen={onOpenMemory} />
                 </Disclosure>
               ) : (
                 <section key={group.id} className={styles.block} aria-labelledby={`context-group-${group.id}`}>
                   <h3 id={`context-group-${group.id}`} className={styles.blocktitle}>
                     {group.title} <span className={styles.count}>{group.items.length}</span>
                   </h3>
-                  <MemoryList items={group.items} all={all} now={now} />
+                  <MemoryList items={group.items} all={all} now={now} onOpen={onOpenMemory} />
                 </section>
               ),
             )
@@ -348,7 +381,7 @@ function MemoryPanel({ name, all, memories, proposals, projectOf, unreadDocs, on
   );
 }
 
-function MemoryList({ items, all, now }: { items: ScopedMemory[]; all: boolean; now: Date }) {
+function MemoryList({ items, all, now, onOpen }: { items: ScopedMemory[]; all: boolean; now: Date; onOpen?: (record: MemoryRecord, project: ContextProject) => void }) {
   return (
     <DisclosureGroup variant="divided" allowsMultipleExpanded>
       {items.map(({ project, record }) => {
@@ -360,6 +393,9 @@ function MemoryList({ items, all, now }: { items: ScopedMemory[]; all: boolean; 
             key={record.id}
             headingLevel={4}
             title={record.title}
+            onExpandedChange={(open) => {
+              if (open) onOpen?.(record, project);
+            }}
             meta={
               <span className={styles.rowmeta}>
                 {all && <ProjectMark tone={project.tone} size="sm" label={project.name} />}
@@ -369,6 +405,7 @@ function MemoryList({ items, all, now }: { items: ScopedMemory[]; all: boolean; 
               </span>
             }
           >
+            {record.body && <p className={styles.body}>{record.body}</p>}
             <dl className={styles.facts}>
               <dt>Vigencia</dt>
               <dd>
@@ -529,22 +566,25 @@ function SkillRow({ entry, conflicts, entries }: { entry: SkillEntry; conflicts:
 
 interface DocumentsPanelProps {
   docs: { project: ContextProject; doc: ProjectDocument }[];
+  drift: { project: ContextProject; doc: DocumentDrift }[];
   all: boolean;
   proposed: ReadonlySet<string>;
   onPropose: (doc: ProjectDocument, project: ContextProject) => void;
   now: Date;
 }
 
-function DocumentsPanel({ docs, all, proposed, onPropose, now }: DocumentsPanelProps) {
-  if (docs.length === 0) {
+function DocumentsPanel({ docs, drift, all, proposed, onPropose, now }: DocumentsPanelProps) {
+  if (docs.length === 0 && drift.length === 0) {
     return (
       <EmptyState icon="note" title="Sin documentos escaneados">
         Phantom aún no ha leído los .md de este proyecto. Se listan al abrirlo por primera vez.
       </EmptyState>
     );
   }
+  if (docs.length === 0) return <DriftList drift={drift} all={all} />;
   return (
     <div className={styles.stack}>
+      {drift.length > 0 && <DriftList drift={drift} all={all} />}
       <p className={styles.hint}>
         Ningún agente lee un .md por su cuenta: lo que vale tiene que pasar a memoria o a una skill. Cada uno trae su propuesta; «Proponer» se la encarga a una sesión.
       </p>
@@ -587,6 +627,62 @@ function DocumentsPanel({ docs, all, proposed, onPropose, now }: DocumentsPanelP
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** Documentos con `sources:`: arriba los que quedaron viejos y por qué; plegados, los que siguen al día. */
+function DriftList({ drift, all }: { drift: { project: ContextProject; doc: DocumentDrift }[]; all: boolean }) {
+  const outdated = drift.filter(({ doc }) => needsUpdate(doc));
+  const current = drift.filter(({ doc }) => !needsUpdate(doc));
+  const row = ({ project, doc }: { project: ContextProject; doc: DocumentDrift }) => (
+    <li key={`${project.id}:${doc.path}`} className={styles.card}>
+      <div className={styles.cardhead}>
+        <span className={styles.mono}>{doc.path}</span>
+        {all && <ProjectTag project={project} />}
+        <span className={styles.state}>
+          <StatusDot status={doc.status === 'current' ? 'done' : doc.status === 'stale' ? 'attention' : 'error'} />
+          {DRIFT_LABEL[doc.status]}
+        </span>
+      </div>
+      <p className={styles.support}>{driftReason(doc)}</p>
+      {needsUpdate(doc) && (
+        <ul className={styles.plain}>
+          {doc.commits?.map((commit) => (
+            <li key={commit.hash}>
+              <span className={styles.mono}>{commit.hash}</span> {commit.subject}
+            </li>
+          ))}
+          {doc.uncommitted?.map((path) => (
+            <li key={`dirty:${path}`} className={styles.mono}>
+              {path}
+              <span className={styles.flag}> · sin commit</span>
+            </li>
+          ))}
+          {doc.missing?.map((path) => (
+            <li key={`missing:${path}`} className={styles.mono}>
+              {path}
+              <span className={styles.flag}> · no está</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+  return (
+    <div className={styles.stack}>
+      <section className={styles.block} aria-labelledby="context-drift">
+        <h3 id="context-drift" className={styles.blocktitle}>
+          Por actualizar <span className={styles.count}>{outdated.length}</span>
+        </h3>
+        <p className={styles.hint}>Documentos que declaran qué código describen (`sources:`). Quedan viejos cuando ese código cambia después de su última edición.</p>
+        {outdated.length ? <ul className={styles.cards}>{outdated.map(row)}</ul> : <p className={styles.hint}>Toda la documentación con fuentes está al día.</p>}
+      </section>
+      {current.length > 0 && (
+        <Disclosure title="Al día" meta={current.length} headingLevel={3} inset="none">
+          <ul className={styles.cards}>{current.map(row)}</ul>
+        </Disclosure>
+      )}
     </div>
   );
 }

@@ -392,3 +392,18 @@ export const conflict = style({
   font: vars.typeMicro,
   letterSpacing: vars.trackingMicro,
 });
+
+/** El texto de una memoria: se lee entero, con sus saltos. */
+export const body = style({
+  margin: `0 0 ${vars.gapRelated}`,
+  font: vars.typeSupport,
+  letterSpacing: vars.trackingSupport,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+});
+
+/** El aviso de una parte que no se pudo leer, sobre su pestaña. */
+export const problem = style({
+  marginBlockEnd: vars.gapSection,
+  maxWidth: `calc(2 * ${vars.widthDialog})`,
+});

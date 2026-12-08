@@ -75,8 +75,10 @@ export interface MemoryRecord {
    * veces nombra la tarea (`task_…`) y se lee de ahí (`bodyTasks`).
    */
   source?: MemorySource;
-  /** Las `task_…` que nombra el cuerpo. Se sacan al leer, el cuerpo no se trae. */
+  /** Las `task_…` que nombra el cuerpo. Se sacan al leer. */
   bodyTasks?: string[];
+  /** El texto de la memoria, cuando la fuente lo trae (el MCP `memory_query` sí). */
+  body?: string;
   /** `memory-history`: se pide al abrir la entrada. */
   history?: MemoryRevision[];
 }
@@ -326,6 +328,50 @@ export const DOCUMENT_TARGET_LABEL: Record<DocumentTarget, string> = {
 
 export const isUnread = (doc: ProjectDocument) => doc.readBy.length === 0;
 
+/**
+ * Un documento que declara en su frontmatter qué código describe (`sources:`) y si ese código cambió después
+ * de su última edición. Es la salida de `phantom docs-check` (MCP `docs`), sin transformar.
+ */
+export type DocumentDriftStatus = 'current' | 'stale' | 'missing_sources' | 'invalid';
+
+export interface DocumentDrift {
+  path: string;
+  status: DocumentDriftStatus;
+  sources: string[];
+  /** Fuentes declaradas que ya no existen. */
+  missing?: string[];
+  /** Commits que tocaron sus fuentes desde su última edición (hasta diez; `commitCount` es el total). */
+  commits?: { hash: string; date: string; subject: string }[];
+  commitCount?: number;
+  /** Fuentes con cambios sin commit. */
+  uncommitted?: string[];
+  /** El propio documento tiene cambios sin commit: alguien lo está actualizando. */
+  editing?: boolean;
+  /** En `invalid`: por qué no se pudo leer su frontmatter. */
+  reason?: string;
+}
+
+export const DRIFT_LABEL: Record<DocumentDriftStatus, string> = {
+  current: 'Al día',
+  stale: 'Su código cambió',
+  missing_sources: 'Le faltan fuentes',
+  invalid: 'Frontmatter inválido',
+};
+
+export const needsUpdate = (doc: DocumentDrift) => doc.status !== 'current';
+
+/** Por qué quedó viejo, en una frase: commits, cambios sin commit y fuentes que faltan. */
+export function driftReason(doc: DocumentDrift): string {
+  if (doc.status === 'invalid') return doc.reason ?? 'No se pudo leer su frontmatter.';
+  const parts: string[] = [];
+  const commits = doc.commitCount ?? doc.commits?.length ?? 0;
+  if (commits) parts.push(`${commits} ${commits === 1 ? 'commit tocó' : 'commits tocaron'} su código`);
+  if (doc.uncommitted?.length) parts.push(`${doc.uncommitted.length} ${doc.uncommitted.length === 1 ? 'fuente con cambios' : 'fuentes con cambios'} sin commit`);
+  if (doc.missing?.length) parts.push(`${doc.missing.length} ${doc.missing.length === 1 ? 'fuente ya no existe' : 'fuentes ya no existen'}`);
+  if (doc.editing) parts.push('se está editando');
+  return parts.length ? `${parts.join('; ')}.` : 'Sin cambios en su código desde su última edición.';
+}
+
 /* ---------- Proyecto y vista ---------- */
 
 export type ProjectTone = 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'yellow' | 'green' | 'cyan';
@@ -337,6 +383,8 @@ export interface ContextProject {
   memories: MemoryRecord[];
   proposals: MemoryProposal[];
   documents: ProjectDocument[];
+  /** Documentos con `sources:` y su vigencia. Sin el campo, la fuente no los lee. */
+  drift?: DocumentDrift[];
 }
 
 export interface ContextData {
@@ -373,6 +421,9 @@ export const proposalsIn = (data: ContextData, projectId: string): ScopedProposa
 
 export const documentsIn = (data: ContextData, projectId: string) =>
   projectsIn(data, projectId).flatMap((project) => project.documents.map((doc) => ({ project, doc })));
+
+export const driftIn = (data: ContextData, projectId: string) =>
+  projectsIn(data, projectId).flatMap((project) => (project.drift ?? []).map((doc) => ({ project, doc })));
 
 export function kindCounts(memories: readonly ScopedMemory[]): Record<MemoryKind, number> {
   const counts = Object.fromEntries(MEMORY_KINDS.map((kind) => [kind, 0])) as Record<MemoryKind, number>;

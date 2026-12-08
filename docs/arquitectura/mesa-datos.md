@@ -30,7 +30,8 @@ flowchart LR
 | Elección | `apps/desktop/src/renderer/data/index.ts` | `createMesaSource()`: harness si existe `window.phantom.harness`; si no, demo. |
 | Demo | `apps/desktop/src/renderer/data/demo.ts` | Fixtures de `@ds/demo` y el ritmo simulado (pensar, pasos, arreglos, integración, un bloqueo que llega solo). |
 | Harness | `apps/desktop/src/renderer/data/harness.ts` | Tareas reales con `toCanvasTask`; el resto lo delega en la demo. |
-| Host | `apps/desktop/src/renderer/data/workspace.ts` | Proyecto y sesiones reales, comandos async y acceso a ficha/revisión. No conecta los temporizadores de la demo. |
+| Host | `apps/desktop/src/renderer/data/workspace.ts` | Proyecto y sesiones reales, comandos async y acceso a ficha/revisión, acciones de tarea (`taskActions`, `taskAction`) y contexto real (`liveContext`). No conecta los temporizadores de la demo. |
+| Contexto | `apps/desktop/src/renderer/data/context.ts` | Traduce lo que el main leyó del harness al modelo de la hoja; ver [contexto.md](contexto.md). |
 | Vocabulario | `packages/harness/src/task-protocol.mjs` | Estados, carriles, causas y espera de la tarea, reexportados por la UI; los tipos se derivan de los esquemas de lectura. `TaskRecord` sigue siendo la proyección de presentación de la ficha. |
 | Tarea del lienzo | `packages/ui/src/patterns/canvas/types.ts` | `CanvasTask`: recorte de `tasks.document` y del último run; `checkState` deduce «en curso» de `verifying`. |
 
@@ -48,7 +49,9 @@ flowchart LR
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |
 | Respuestas principales de Phantom | pendientes | La fuente real indica abrir una sesión; no simula una respuesta de IA. |
 | Uso de proveedores | harness (herramienta `limits`, vía main) | El main la lee cada minuto (`main/limits.ts`) y la reparte por `limits:update`; la mesa la pasa a la barra de sesiones y al pie de Phantom. Sin dato (servicio sin la herramienta, sin conexión o lectura en curso) llega `null`: la barra dice «Sin dato del harness» y no pinta porcentajes. |
-| Contexto y ajustes del host | pendientes | La fuente real rechaza las capacidades aún no conectadas. |
+| Contexto (memoria, documentos, skills) | harness, vía main | `MesaSource.liveContext`; se lee al abrir la hoja. `MesaSource.context` son los datos de demo y solo se usan sin esa fuente. |
+| Acciones de tarea | host (`phantom.control`) | La oferta la calcula el main; ver [acciones-tarea.md](acciones-tarea.md). |
+| Ajustes del host | pendientes | La fuente real rechaza las capacidades aún no conectadas. |
 
 ## Flujos
 
