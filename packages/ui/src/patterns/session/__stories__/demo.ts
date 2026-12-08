@@ -68,7 +68,13 @@ export const configure = (session: Session, patch: SessionConfig): Session => ({
   provider: patch.provider ?? session.provider,
   view: patch.view ?? session.view,
   permissionMode: patch.permissionMode ?? session.permissionMode,
-  model: patch.model || patch.effort ? { ...session.model, requested: patch.model ?? session.model?.requested, observed: patch.model ? undefined : session.model?.observed, effort: patch.effort ?? session.model?.effort } : session.model,
+  /* `null` vuelve al predeterminado: se quita lo pedido (o el esfuerzo) y queda lo que el proveedor diga usar. */
+  model: patch.model !== undefined || patch.effort !== undefined
+    ? {
+        ...(patch.model === undefined ? { requested: session.model?.requested, observed: session.model?.observed } : patch.model === null ? {} : { requested: patch.model }),
+        ...(patch.effort === undefined ? { effort: session.model?.effort } : patch.effort === null ? {} : { effort: patch.effort }),
+      }
+    : session.model,
 });
 
 export const removeQueued = (session: Session, id: string): Session => ({ ...session, queue: session.queue?.filter((item) => item.id !== id) });

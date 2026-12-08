@@ -126,7 +126,7 @@ La sección se abre sola si algo no llegó. Quitar una pieza (la X) la suelta: d
 3. Cuerpo: conversación o terminal (cerca), «ahora» (media), motivo (lejos).
 4. Archivos modificados (cerca): una línea con el total. Con visor (`onOpenChanges`), abre la hoja de revisión desde el nodo, y los pasos que editaron un archivo la abren en él; sin visor, se abre en la lista con las líneas de cada archivo.
 5. Muelle: la decisión pendiente, o el bloqueo, o los cambios para revisar.
-6. Campo (cerca): mensajes en espera, texto, enviar / poner en espera / detener, y debajo modelo y esfuerzo, permisos y contexto.
+6. Campo (cerca): mensajes en espera, texto, enviar / poner en espera / detener, y debajo modelo y esfuerzo, permisos y contexto. Cada mensaje en espera se puede quitar, sacar para editarlo (`onQueueEdit`: vuelve al campo) o, con el turno parado, enviar ya (`onQueueSend`). El modelo y el esfuerzo ofrecen «Predeterminado» (`null`); con más de 12 modelos la lista es un buscador; sin lista, `modelsNote` dice por qué. `efforts` sustituye la lista del proveedor (variantes de OpenCode). El borrador nace de `defaultDraft` y avisa con `onDraftChange`: el nodo se desmonta al salir de pantalla y quien lo monta guarda lo escrito.
 
 ## Movimiento
 

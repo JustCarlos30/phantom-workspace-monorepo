@@ -154,7 +154,9 @@ export const Playground: Story = {};
 
 /**
  * Modelo y esfuerzo son dos controles: cada uno abre su lista y marca lo elegido. La lista de modelos es la que
- * publica el proveedor (`models`); sin ella, el nodo solo dice qué modelo usa. Con el turno en marcha no se cambian.
+ * publica el proveedor (`models`); sin ella, el nodo solo dice qué modelo usa (y por qué no hay lista, con
+ * `modelsNote`). Las dos listas ofrecen volver al predeterminado; con más de 12 modelos, la de modelos es un
+ * buscador (`ModelPicker`). Con el turno en marcha no se cambian.
  */
 export const ModelMenu: Story = {
   args: { state: 'fresh' },
@@ -162,7 +164,7 @@ export const ModelMenu: Story = {
     const node = within(canvasElement);
     const menus = within(canvasElement.ownerDocument.body);
     await userEvent.click(node.getByRole('button', { name: /^Modelo:/ }));
-    await expect(menus.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(CLAUDE_MODELS);
+    await expect(menus.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(['Predeterminado del proveedor', ...CLAUDE_MODELS]);
     await userEvent.click(menus.getByRole('menuitemradio', { name: 'haiku' }));
     await expect(node.getByRole('button', { name: /^Modelo: haiku/ })).toBeVisible();
     await userEvent.click(node.getByRole('button', { name: /^Esfuerzo:/ }));

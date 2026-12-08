@@ -1,4 +1,4 @@
-import { type ComponentProps, memo, type ReactNode, useEffect, useState } from 'react';
+import { type ComponentProps, memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ListBox as AriaListBox, ListBoxItem as AriaListBoxItem, TextArea as AriaTextArea, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -34,6 +34,7 @@ import {
   type SessionProvider,
   type SessionView,
 } from './model';
+import { ModelPicker } from './ModelPicker';
 import * as styles from './SessionNode.css';
 import {
   changesLine,
@@ -58,8 +59,10 @@ export type SessionPresence = 'entering' | 'present' | 'leaving';
 /** Lo que se puede cambiar de una sesión (`chat.configure`). El proveedor solo al nacer. */
 export interface SessionConfig {
   provider?: SessionProvider;
-  model?: string;
-  effort?: string;
+  /** `null`: volver al modelo predeterminado del proveedor. */
+  model?: string | null;
+  /** `null`: volver al esfuerzo predeterminado. */
+  effort?: string | null;
   permissionMode?: PermissionMode;
   view?: SessionView;
 }
@@ -91,6 +94,16 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   transcript?: string;
   /** Modelos que ofrece el proveedor (`chat.models`). */
   models?: readonly string[];
+  /** Por qué no hay lista de modelos (el host no pudo leer `chat.models`). Se dice junto al modelo. */
+  modelsNote?: string;
+  /** Esfuerzos o variantes que admite el modelo elegido. Sin él, los del proveedor (`SESSION_EFFORTS`). */
+  efforts?: readonly string[];
+  /**
+   * Borrador con el que nace el campo. El nodo se desmonta al salir de pantalla o al alejar el zoom: quien lo
+   * monta guarda lo que avisa `onDraftChange` y lo devuelve aquí para que lo escrito no se pierda.
+   */
+  defaultDraft?: string;
+  onDraftChange?: (text: string) => void;
   /** Proveedores habilitados, para una sesión recién creada. */
   providers?: readonly SessionProvider[];
   /** Enviar. Con el turno en marcha, el mensaje queda en espera. */
@@ -98,6 +111,10 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   onStop?: () => void;
   onConfigure?: (patch: SessionConfig) => void;
   onQueueRemove?: (id: string) => void;
+  /** Enviar ya un mensaje en espera (`chat.queue.send`). Solo con el turno parado: reanuda la cola con él delante. */
+  onQueueSend?: (id: string) => void;
+  /** Sacar un mensaje de la espera para editarlo: si devuelve su texto, vuelve al campo. */
+  onQueueEdit?: (id: string) => Promise<string | void> | void;
   /** Abre el visor de cambios (en un archivo, si se da su ruta). Con él, «N archivos modificados» y los pasos que editaron lo abren. */
   onOpenChanges?: (path?: string) => void;
   /** Acciones de la cabecera (menú de la fila, vigilar). */
@@ -120,6 +137,7 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
 type AttachVia = AttachmentVia;
 
 const PERMISSION_MODES: readonly PermissionMode[] = ['ask', 'auto', 'full'];
+const EFFORT_DEFAULT = '\u0000default';
 const CHECK_WORD = { pending: 'pendiente', running: 'en curso', passed: 'pasado', failed: 'fallido' } as const;
 const VIEWS = [
   { id: 'chat', label: 'Chat', icon: 'bot' },
@@ -139,16 +157,31 @@ function SessionComposer({
   listening,
   transcript,
   models,
+  modelsNote,
+  efforts: modelEfforts,
+  defaultDraft,
+  onDraftChange,
   answering,
   onSend,
   onStop,
   onConfigure,
   onQueueRemove,
+  onQueueSend,
+  onQueueEdit,
   attachable,
   onAttach,
   onPasteImage,
-}: Pick<SessionNodeProps, 'session' | 'listening' | 'transcript' | 'models' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove' | 'attachable' | 'onAttach' | 'onPasteImage'> & { answering: boolean }) {
-  const [draft, setDraft] = useState('');
+}: Pick<SessionNodeProps, 'session' | 'listening' | 'transcript' | 'models' | 'modelsNote' | 'efforts' | 'defaultDraft' | 'onDraftChange' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove' | 'onQueueSend' | 'onQueueEdit' | 'attachable' | 'onAttach' | 'onPasteImage'> & { answering: boolean }) {
+  const [draft, setLocalDraft] = useState(defaultDraft ?? '');
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  /* Cada cambio se avisa fuera: el borrador sobrevive a que este campo se desmonte. */
+  const setDraft = useCallback((next: string | ((value: string) => string)) => {
+    const value = typeof next === 'function' ? next(draftRef.current) : next;
+    draftRef.current = value;
+    setLocalDraft(value);
+    onDraftChange?.(value);
+  }, [onDraftChange]);
   /* `@` y lo que va detrás, al final de lo escrito: ofrece las notas e imágenes que encajan. */
   const mention = listening ? null : draft.match(/(?:^|\s)@([^\s@]*)$/);
   const query = (mention?.[1] ?? '').toLowerCase();
@@ -162,7 +195,7 @@ function SessionComposer({
   const text = draft;
   const busy = session.running === true || session.compacting === true;
   const share = contextShare(session);
-  const efforts = SESSION_EFFORTS[session.provider];
+  const efforts = modelEfforts ?? SESSION_EFFORTS[session.provider];
 
   const send = () => {
     const value = text.trim();
@@ -200,6 +233,19 @@ function SessionComposer({
               <span className={styles.object} data-plain="">
                 {item.text}
               </span>
+              {onQueueSend && !busy ? <IconButton icon="arrow-up" size="sm" aria-label="Enviar ahora" onPress={() => onQueueSend(item.id)} /> : null}
+              {onQueueEdit ? (
+                <IconButton
+                  icon="edit"
+                  size="sm"
+                  aria-label="Sacar de la espera para editar"
+                  onPress={() => {
+                    void Promise.resolve(onQueueEdit(item.id)).then((taken) => {
+                      if (typeof taken === 'string') setDraft((value) => (value.trim() ? `${value}\n${taken}` : taken));
+                    }, () => undefined);
+                  }}
+                />
+              ) : null}
               <IconButton icon="x" size="sm" aria-label="Quitar de la espera" onPress={() => onQueueRemove?.(item.id)} />
             </li>
           ))}
@@ -258,37 +304,21 @@ function SessionComposer({
       <div className={styles.controls}>
         {/* Modelo y esfuerzo son dos decisiones: cada una con su control y su marca en lo elegido. */}
         {models?.length ? (
-          <Menu
-            placement="top start"
-            aria-label="Modelo"
-            selectionMode="single"
-            selectedKeys={requested ? [requested] : []}
-            items={models.map((id) => ({ id, label: id }))}
-            onAction={(key) => onConfigure?.({ model: String(key) })}
-            trigger={
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={SESSION_PROVIDER_ICON[session.provider]}
-                iconEnd="chevron-down"
-                isDisabled={busy}
-                aria-label={`Modelo: ${model ?? 'por defecto'}${observed && observed !== model ? ` (el proveedor usa ${observed})` : ''}`}
-              >
-                {model ?? 'Modelo por defecto'}
-              </Button>
-            }
-          />
+          <ModelPicker provider={session.provider} models={models} requested={requested} observed={observed} isDisabled={busy} onPick={(id) => onConfigure?.({ model: id })} />
         ) : (
-          <span className={styles.dim}>{model ?? 'Modelo por defecto'}</span>
+          <span className={styles.dim} title={modelsNote} aria-label={modelsNote ? `${model ?? 'Modelo por defecto'}. Sin lista de modelos: ${modelsNote}` : undefined}>
+            {model ?? 'Modelo por defecto'}
+            {modelsNote ? ' · sin lista de modelos' : ''}
+          </span>
         )}
         {efforts.length ? (
           <Menu
             placement="top start"
             aria-label="Esfuerzo"
             selectionMode="single"
-            selectedKeys={effort ? [effort] : []}
-            items={efforts.map((id) => ({ id, label: EFFORT_LABEL[id] ?? id }))}
-            onAction={(key) => onConfigure?.({ effort: String(key) })}
+            selectedKeys={[effort ?? EFFORT_DEFAULT]}
+            items={[{ id: EFFORT_DEFAULT, label: 'Predeterminado' }, ...efforts.map((id) => ({ id, label: EFFORT_LABEL[id] ?? id }))]}
+            onAction={(key) => onConfigure?.({ effort: key === EFFORT_DEFAULT ? null : String(key) })}
             trigger={
               <Button variant="ghost" size="sm" iconEnd="chevron-down" isDisabled={busy} aria-label={`Esfuerzo: ${effortWord ?? 'por defecto'}`}>
                 {effortWord ? `Esfuerzo ${effortWord}` : 'Esfuerzo'}
@@ -386,11 +416,17 @@ export const SessionNode = memo(function SessionNode({
   listening = false,
   transcript,
   models,
+  modelsNote,
+  efforts,
+  defaultDraft,
+  onDraftChange,
   providers,
   onSend,
   onStop,
   onConfigure,
   onQueueRemove,
+  onQueueSend,
+  onQueueEdit,
   onOpenChanges,
   onPermission,
   onQuestion,
@@ -542,6 +578,12 @@ export const SessionNode = memo(function SessionNode({
             listening={listening}
             transcript={transcript}
             models={models}
+            modelsNote={modelsNote}
+            efforts={efforts}
+            defaultDraft={defaultDraft}
+            onDraftChange={onDraftChange}
+            onQueueSend={onQueueSend}
+            onQueueEdit={onQueueEdit}
             answering={pending[0]?.type === 'question'}
             onSend={(text) => {
               /* Con una pregunta pendiente, lo que escribes es la respuesta libre. */

@@ -249,5 +249,5 @@ Carlos las delegó; cualquiera se revierte con su palabra. Los datos están en `
 4. Componente `Link`; nivel de apilado para flotantes dentro de un diálogo; línea de datos del nodo del Canvas, que se corta.
 5. Después, moléculas y vistas.
 6. Phantom: referencias con `@` en el campo; decidir si `SessionRail` y `HoverCard` se retiran (la mesa ya no los monta) o si su filtro y el menú por fila pasan a la conversación; probar la voz con micrófono real.
-7. Sesiones: Markdown completo e imágenes en el hilo, xterm real en la vista de terminal, menú de la fila desde el registro de comandos, y que lo escrito sobreviva a salir de pantalla (hoy el nodo se desmonta).
+7. Sesiones: Markdown completo e imágenes en el hilo (el host no publica imágenes como parte del mensaje) y xterm real en la vista de terminal. ~~Menú de la fila desde el registro de comandos~~ y ~~que lo escrito sobreviva a salir de pantalla~~: hechos (`defaultDraft`/`onDraftChange` en `SessionNode`; la app guarda el borrador por sesión).
 8. Lo que falta frente a la app y el harness, la prueba de la organizadora y el orden propuesto están en `docs/INVENTARIO.md` (2026-12-03).

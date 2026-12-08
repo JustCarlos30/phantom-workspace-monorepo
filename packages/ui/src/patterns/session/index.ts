@@ -7,6 +7,7 @@ export * from './tree';
 export * from './mesa';
 export { SESSION_NODE_SIZE, SessionNode } from './SessionNode';
 export type { AttachableObject, SessionConfig, SessionNodeProps, SessionPresence } from './SessionNode';
+export { filterModels, MODEL_DEFAULT_LABEL, MODEL_SEARCH_FROM, ModelPicker, type ModelPickerProps } from './ModelPicker';
 export { SessionTree, type LaunchVerb, type SessionTreeProps } from './SessionTree';
 export { ATTACH_HINT, OpenChangesContext, PlanTicks, SessionThread } from './SessionParts';
 export type { ContextHandlers, DecisionHandlers, PermissionDecision } from './SessionParts';
