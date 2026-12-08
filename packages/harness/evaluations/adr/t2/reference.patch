@@ -1,0 +1,192 @@
+diff --git a/packages/harness/src/worktrees.mjs b/packages/harness/src/worktrees.mjs
+index 2179de5..1f9c60d 100644
+--- a/packages/harness/src/worktrees.mjs
++++ b/packages/harness/src/worktrees.mjs
+@@ -1,5 +1,5 @@
+ import { execFileSync } from 'node:child_process';
+-import { mkdir, readFile, writeFile, chmod, rename, unlink, lstat, readlink, symlink, realpath, stat } from 'node:fs/promises';
++import { mkdir, readFile, writeFile, chmod, rename, unlink, lstat, readlink, symlink, realpath, stat, readdir } from 'node:fs/promises';
+ import { randomUUID } from 'node:crypto';
+ import path from 'node:path';
+ import { relativeFile } from './contract.mjs';
+@@ -95,13 +95,15 @@ export async function applyFiles(root, files, { expected, signal, beforeWrite =
+   return current ?? snapshot(root);
+ }
+ 
+-async function linkDependencies(root, target) {
+-  const destination = path.join(target, 'node_modules');
++// Enlaza `<origen>/<dir>/node_modules` en `<destino>/<dir>/node_modules` si aún no hay
++// entrada. Devuelve sin error cuando el origen no resuelve a un directorio.
++async function linkModules(root, target, dir) {
++  const destination = path.join(target, dir, 'node_modules');
+   try { await lstat(destination); return; }
+   catch (error) { if (error.code !== 'ENOENT') throw error; }
+   let source;
+   try {
+-    source = await realpath(path.join(root, 'node_modules'));
++    source = await realpath(path.join(root, dir, 'node_modules'));
+     if (!(await stat(source)).isDirectory()) return;
+   } catch (error) {
+     if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) return;
+@@ -111,6 +113,60 @@ async function linkDependencies(root, target) {
+   await symlink(source, destination, 'dir');
+ }
+ 
++const GLOB = /[*?[\]{}!]/;
++
++// Patrones de `workspaces` admitidos: ruta exacta o `dir/*` (un nivel). Sin `..`,
++// absolutos ni segmentos vacíos; el resto se ignora.
++function workspacePattern(pattern) {
++  if (typeof pattern !== 'string' || !pattern || pattern.includes('\0') || pattern.includes('\\') || path.isAbsolute(pattern)) return null;
++  const parts = pattern.split('/');
++  const wildcard = parts.length > 1 && parts.at(-1) === '*';
++  const fixed = wildcard ? parts.slice(0, -1) : parts;
++  if (fixed.some(part => !part || part === '.' || part === '..' || GLOB.test(part))) return null;
++  return { dir: fixed.join('/'), wildcard };
++}
++
++async function workspaceDirs(root) {
++  let workspaces;
++  try { workspaces = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))?.workspaces; }
++  catch { return []; }
++  const patterns = Array.isArray(workspaces) ? workspaces : Array.isArray(workspaces?.packages) ? workspaces.packages : [];
++  const dirs = new Set();
++  for (const pattern of patterns.map(workspacePattern).filter(Boolean)) {
++    if (!pattern.wildcard) { dirs.add(pattern.dir); continue; }
++    let entries;
++    try { entries = await readdir(path.join(root, pattern.dir), { withFileTypes: true }); }
++    catch { continue; }
++    // Dirent.isDirectory() es falso para symlinks: no se siguen.
++    for (const entry of entries) if (entry.isDirectory()) dirs.add(`${pattern.dir}/${entry.name}`);
++  }
++  return [...dirs].sort();
++}
++
++// Directorio real dentro de la raíz: ningún componente es un symlink.
++async function realDirectory(root, dir) {
++  try {
++    const base = await realpath(root), absolute = path.join(root, dir);
++    if (!(await lstat(absolute)).isDirectory()) return false;
++    return (await realpath(absolute)) === path.join(base, dir);
++  } catch { return false; }
++}
++
++function ignored(target, file) {
++  try { git(target, ['check-ignore', '-q', '--', file]); return true; }
++  catch { return false; }
++}
++
++async function linkDependencies(root, target) {
++  await linkModules(root, target, '');
++  for (const dir of await workspaceDirs(root)) {
++    if (!(await realDirectory(root, dir)) || !(await realDirectory(target, dir))) continue;
++    // Solo lo que Git ignora en el destino: lo demás cambiaría su snapshot.
++    if (!ignored(target, `${dir}/node_modules`)) continue;
++    await linkModules(root, target, dir);
++  }
++}
++
+ // Sin commits, checkout de filtros, ramas nuevas ni cambios al índice del usuario.
+ // El índice privado y los bytes reproducen también cambios staged/unstaged y nuevos.
+ export async function createWorktree(root, target, base, files, signal, tracker) {
+diff --git a/packages/harness/test/worktree-workspaces.test.mjs b/packages/harness/test/worktree-workspaces.test.mjs
+new file mode 100644
+index 0000000..0593d39
+--- /dev/null
++++ b/packages/harness/test/worktree-workspaces.test.mjs
+@@ -0,0 +1,95 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { execFileSync } from 'node:child_process';
++import { mkdir, mkdtemp, writeFile, rm, lstat, readlink, realpath, symlink } from 'node:fs/promises';
++import { createRequire } from 'node:module';
++import { tmpdir } from 'node:os';
++import path from 'node:path';
++import { snapshot } from '../src/workspace.mjs';
++import { assertSnapshot, captureFiles, createWorktree } from '../src/worktrees.mjs';
++
++const git = (root, ...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, encoding: 'utf8' });
++
++async function fixture(t, { gitignore = 'node_modules\n', workspaces, pkg } = {}) {
++  const home = await realpath(await mkdtemp(path.join(tmpdir(), 'phantom-worktree-ws-')));
++  t.after(() => rm(home, { recursive: true, force: true }));
++  const root = path.join(home, 'repo'), target = path.join(home, 'child');
++  for (const dir of ['packages/ui', 'apps/a', 'apps/b', 'libs/c/deep']) {
++    await mkdir(path.join(root, dir), { recursive: true });
++    await writeFile(path.join(root, dir, 'index.js'), '');
++  }
++  git(root, 'init', '--quiet');
++  await writeFile(path.join(root, '.gitignore'), gitignore);
++  await writeFile(path.join(root, 'package.json'), pkg ?? JSON.stringify({ name: 'w', workspaces }));
++  git(root, 'add', '.');
++  git(root, '-c', 'user.name=Phantom fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'Fixture base');
++  return { home, root, target };
++}
++
++async function dependency(dir, value) {
++  const pkg = path.join(dir, 'node_modules', 'fixture-dependency');
++  await mkdir(pkg, { recursive: true });
++  await writeFile(path.join(pkg, 'package.json'), JSON.stringify({ name: 'fixture-dependency', main: 'index.cjs' }));
++  await writeFile(path.join(pkg, 'index.cjs'), `module.exports = ${value};\n`);
++}
++
++async function create(f) {
++  const base = await snapshot(f.root);
++  await createWorktree(f.root, f.target, base, await captureFiles(f.root, base));
++  await assertSnapshot(f.root, base);
++  await assertSnapshot(f.target, base);
++}
++
++const missing = file => assert.rejects(lstat(file), { code: 'ENOENT' });
++
++test('enlaza ruta exacta y dir/* y cada workspace resuelve su propia dependencia', async t => {
++  const f = await fixture(t, { workspaces: ['packages/ui', 'apps/*'] });
++  await dependency(f.root, 0);
++  await dependency(path.join(f.root, 'packages/ui'), 1);
++  await dependency(path.join(f.root, 'apps/a'), 2);
++  await create(f);
++  assert.equal(await readlink(path.join(f.target, 'node_modules')), await realpath(path.join(f.root, 'node_modules')));
++  assert.equal(await readlink(path.join(f.target, 'apps/a/node_modules')), await realpath(path.join(f.root, 'apps/a/node_modules')));
++  assert.equal(createRequire(path.join(f.target, 'apps/a/x.cjs'))('fixture-dependency'), 2);
++  assert.equal(createRequire(path.join(f.target, 'packages/ui/x.cjs'))('fixture-dependency'), 1);
++  // apps/b no tiene node_modules en el origen: nada que enlazar.
++  await missing(path.join(f.target, 'apps/b/node_modules'));
++});
++
++test('admite {packages: [...]} e ignora `**`, `..` y absolutos sin error', async t => {
++  const f = await fixture(t, { workspaces: { packages: ['apps/*', 'libs/**', '../repo/apps/b', '/tmp'] } });
++  await dependency(path.join(f.root, 'apps/a'), 2);
++  await dependency(path.join(f.root, 'libs/c'), 3);
++  await create(f);
++  assert.equal((await lstat(path.join(f.target, 'apps/a/node_modules'))).isSymbolicLink(), true);
++  await missing(path.join(f.target, 'libs/c/node_modules'));
++});
++
++test('JSON inválido no lanza y conserva el enlace raíz', async t => {
++  const f = await fixture(t, { pkg: '{"workspaces": [' });
++  await dependency(f.root, 0);
++  await dependency(path.join(f.root, 'apps/a'), 2);
++  await create(f);
++  assert.equal((await lstat(path.join(f.target, 'node_modules'))).isSymbolicLink(), true);
++  await missing(path.join(f.target, 'apps/a/node_modules'));
++});
++
++test('no enlaza lo que Git no ignora en el destino', async t => {
++  // El .gitignore anidado que ignora apps/a/node_modules no viaja al destino.
++  const f = await fixture(t, { gitignore: '/node_modules\napps/a/.gitignore\n', workspaces: ['apps/*'] });
++  await writeFile(path.join(f.root, 'apps/a/.gitignore'), 'node_modules\n');
++  await dependency(path.join(f.root, 'apps/a'), 2);
++  await create(f);
++  await missing(path.join(f.target, 'apps/a/node_modules'));
++  assert.equal(git(f.target, 'status', '--porcelain'), '');
++});
++
++test('no sigue un workspace que es symlink en el origen', async t => {
++  const f = await fixture(t, { workspaces: ['apps/*', 'apps/link'] });
++  await dependency(path.join(f.home, 'outside'), 4);
++  await symlink(path.join(f.home, 'outside'), path.join(f.root, 'apps/link'), 'dir');
++  git(f.root, 'add', 'apps/link');
++  git(f.root, '-c', 'user.name=Phantom fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'link');
++  await create(f);
++  assert.equal((await lstat(path.join(f.home, 'outside/node_modules'))).isDirectory(), true);
++});

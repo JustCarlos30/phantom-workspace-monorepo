@@ -359,7 +359,7 @@ export async function executeRun(item, { out, options, models, prices, runProces
 }
 
 /** Ejecuta `events` y, si hay hijos, `show` y `events` de cada uno; los fallos de recolección no tumban la fila. */
-async function collectHarness({ arm, main, taskId, paths, options, runProcess }) {
+export async function collectHarness({ arm, main, taskId, paths, options, runProcess }) {
   const cli = arm === 'B' ? options.baselineCli ?? DEFAULTS.baselineCli : options.routingCli ?? DEFAULTS.routingCli;
   const call = async (...args) => {
     const result = await runProcess({ argv: [process.execPath, cli, ...args, '--data', paths.data], cwd: paths.workspace, timeoutMs: 120000 });
@@ -396,7 +396,7 @@ export async function evaluateOutcome({ caseDef, arm, paths, row }) {
 
 // ---------- Resumen ----------
 const TOKEN_FIELDS = TOKEN_KEYS.concat('total');
-function aggregate(rows) {
+export function aggregate(rows) {
   const passes = rows.filter(row => row.oraclePassed === true);
   const tokens = Object.fromEntries(TOKEN_FIELDS.map(field => {
     const known = rows.map(row => row.tokens?.[field]).filter(Number.isFinite);

@@ -1,0 +1,242 @@
+diff --git a/packages/harness/src/routing.mjs b/packages/harness/src/routing.mjs
+index eeaa1a1..7d59da0 100644
+--- a/packages/harness/src/routing.mjs
++++ b/packages/harness/src/routing.mjs
+@@ -1,4 +1,5 @@
+ import path from 'node:path';
++import { stat, realpath } from 'node:fs/promises';
+ import { contract, lintContract, relativeFile } from './contract.mjs';
+ import { claudeModel } from './claude-code.mjs';
+ import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
+@@ -26,10 +27,13 @@ export function splitBudget(maxTokens) {
+ const PLAN_KEYS = {
+   inspect: ['lane', 'rationale', 'answer'],
+   need_context: ['lane', 'rationale', 'questions'],
+-  direct: ['lane', 'rationale', 'complexity', 'scope', 'judge', 'requirements'],
+-  coordinated: ['lane', 'rationale', 'complexity', 'scope', 'children', 'judge', 'requirements'],
++  direct: ['lane', 'rationale', 'complexity', 'scope', 'judge', 'requirements', 'classification'],
++  coordinated: ['lane', 'rationale', 'complexity', 'scope', 'children', 'judge', 'requirements', 'classification'],
+ };
+ const CHILD_KEYS = ['key', 'goal', 'scope', 'checks', 'dependencies', 'interface', 'criteria'];
++const CLASSIFICATION_KEYS = ['risk', 'reasons', 'docs'];
++const RISKS = ['low', 'medium', 'high'];
++const MAX_REASONS = 5;
+ const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+ 
+ export function planningPrompt({ request, scope, checks }) {
+@@ -48,13 +52,14 @@ REGLAS
+ - coordinated: solo si hay >=2 entregas separables con scopes disjuntos, interfaces y criterios definidos y checks asignados a cada hijo. Si no puedes asignar checks o descomponer, usa direct o need_context. Requiere complexity "complex".
+ - need_context: si falta información material; incluye "questions" (1-5 strings).
+ - judge true solo si el cambio lo amerita (no por ser documentación pequeña); entonces incluye "requirements" concretos del cambio (hasta 5).
++- En direct y coordinated, antes de clasificar lee la documentación de la zona (README, docs/, AGENTS.md, notas de arquitectura) y declara "classification": "risk" low|medium|high, "reasons" (1-5 razones concretas) y "docs" (0-10 rutas relativas de archivos del workspace que consultaste). Sin docs consultados, low sube a medium; si el scope toca rutas judgeRequired, el riesgo es high. Con medium o high el judge es obligatorio: incluye "requirements".
+ - No inventes comandos, checks, rutas, modelos, argv, shell ni git.
+ 
+ FORMATOS
+ {"lane":"inspect","rationale":"...","answer":"..."}
+ {"lane":"need_context","rationale":"...","questions":["..."]}
+-{"lane":"direct","rationale":"...","complexity":"simple|complex","scope":["ruta"],"judge":false,"requirements":[]}
+-{"lane":"coordinated","rationale":"...","complexity":"complex","scope":["unión de los scopes de los hijos"],"children":[{"key":"api","goal":"...","scope":["ruta"],"checks":["name autorizado"],"dependencies":[],"interface":"...","criteria":"..."}],"judge":false,"requirements":[]}`;
++{"lane":"direct","rationale":"...","complexity":"simple|complex","scope":["ruta"],"judge":false,"requirements":[],"classification":{"risk":"low|medium|high","reasons":["..."],"docs":["ruta/doc.md"]}}
++{"lane":"coordinated","rationale":"...","complexity":"complex","scope":["unión de los scopes de los hijos"],"children":[{"key":"api","goal":"...","scope":["ruta"],"checks":["name autorizado"],"dependencies":[],"interface":"...","criteria":"..."}],"judge":false,"requirements":[],"classification":{"risk":"low|medium|high","reasons":["..."],"docs":["ruta/doc.md"]}}`;
+ }
+ 
+ export function parsePlan(text, { scope, checks }) {
+@@ -94,6 +99,18 @@ export function parsePlan(text, { scope, checks }) {
+   if (raw.judge !== undefined && typeof raw.judge !== 'boolean') fail('judge debe ser boolean');
+   plan.judge = raw.judge === true;
+   plan.requirements = raw.requirements === undefined ? [] : list(raw.requirements, 'requirements', { max: 5 });
++  if (raw.classification !== undefined) {
++    const c = raw.classification;
++    if (!isObject(c)) fail('classification debe ser un objeto {risk, reasons, docs}');
++    for (const key of Object.keys(c)) if (!CLASSIFICATION_KEYS.includes(key)) fail(`clave de classification desconocida: ${key}`);
++    if (!RISKS.includes(c.risk)) fail('classification.risk debe ser low, medium o high');
++    const reasons = list(c.reasons, 'classification.reasons', { min: 1, max: MAX_REASONS });
++    const docs = c.docs === undefined ? [] : list(c.docs, 'classification.docs', { max: 10 });
++    for (const doc of docs) {
++      try { relativeFile(doc); } catch { fail(`classification.docs requiere rutas relativas dentro del workspace: ${doc}`); }
++    }
++    plan.classification = { risk: c.risk, reasons, docs };
++  }
+   if (raw.lane === 'direct') return plan;
+   if (plan.complexity !== 'complex') fail('coordinated requiere complexity complex');
+   if (!Array.isArray(raw.children) || raw.children.length < 2 || raw.children.length > 8) fail('coordinated requiere de 2 a 8 hijos');
+@@ -142,16 +159,43 @@ function validateInput(input) {
+   return { request, workspace: path.resolve(input.workspace), model: input.model, plannerModel, budget, scope, checks, execute: input.execute === true };
+ }
+ 
+-async function buildContract(plan, input, policyFiles) {
++// Comprueba los docs citados (archivos regulares del workspace, sin symlinks) y
++// aplica los pisos de riesgo: sin docs, low sube a medium; con rutas
++// judgeRequired, sube a high. Tras los pisos las razones no pasan de 5.
++async function classify(classification, workspace, policyFiles) {
++  if (!classification) return undefined;
++  const root = await realpath(workspace);
++  for (const doc of classification.docs) {
++    const absolute = path.join(workspace, doc);
++    let info;
++    try { info = await stat(absolute); } catch { throw new Error(`invalid_plan: classification.docs no existe: ${doc}`); }
++    if (!info.isFile()) throw new Error(`invalid_plan: classification.docs debe ser un archivo regular, no un symlink: ${doc}`);
++    const real = await realpath(absolute), relative = path.relative(root, real);
++    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) throw new Error(`invalid_plan: classification.docs fuera del workspace: ${doc}`);
++  }
++  let { risk } = classification;
++  const added = [];
++  if (!classification.docs.length && risk === 'low') {
++    risk = 'medium'; added.push('Sin documentación consultada: el riesgo bajo sube a medio');
++  }
++  if (policyFiles.length && risk !== 'high') {
++    risk = 'high'; added.push(`El alcance toca rutas judgeRequired: ${policyFiles.join(', ')}`);
++  }
++  const own = classification.reasons.filter(reason => !added.includes(reason));
++  const reasons = [...own.slice(0, Math.max(0, MAX_REASONS - added.length)), ...added].slice(0, MAX_REASONS);
++  return { mode: 'defined', risk, reasons, docs: classification.docs };
++}
++
++async function buildContract(plan, input, policyFiles, classification) {
+   const L = ROUTING_LIMITS, { request, workspace, model, plannerModel, budget, checks } = input;
+-  const judgeRequired = policyFiles.length > 0 || plan.judge;
+-  if (judgeRequired && !plan.requirements.length) throw new Error('invalid_plan: el judge requerido o solicitado necesita requirements concretos del cambio');
++  const judgeRequired = policyFiles.length > 0 || plan.judge || ['medium', 'high'].includes(classification?.risk);
++  if (judgeRequired && !plan.requirements.length) throw new Error('invalid_plan: el judge requerido o solicitado (o el riesgo medium/high) necesita requirements concretos del cambio');
+   const judge = judgeRequired ? { requirements: plan.requirements, model, budget: { timeoutMs: L.judgeTimeoutMs, maxTurns: L.judgeMaxTurns, maxTokens: L.judgeMaxTokens } } : undefined;
+   const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv }) => ({ name, argv }));
+   if (plan.lane === 'direct') {
+     return { goal: request, lane: 'direct', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
+       budget: { timeoutMs: 900000, maxTurns: 40, maxTools: 150, maxRepairs: 1, maxTokens: budget.execution },
+-      model: plan.complexity === 'complex' ? model : plannerModel, ...(judge ? { judge } : {}) };
++      model: plan.complexity === 'complex' ? model : plannerModel, ...(judge ? { judge } : {}), ...(classification ? { classification } : {}) };
+   }
+   const each = Math.floor(budget.execution / plan.children.length);
+   return { goal: request, lane: 'coordinated', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
+@@ -160,7 +204,7 @@ async function buildContract(plan, input, policyFiles) {
+     coordination: { maxConcurrency: 2, children: plan.children.map(child => ({ key: child.key,
+       goal: `${child.goal}\nInterfaz: ${child.interface}\nCriterios: ${child.criteria}`, scope: child.scope, checks: scopedChecks(child.checks),
+       dependencies: child.dependencies, model, budget: { timeoutMs: 900000, maxTurns: 30, maxTools: 100, maxRepairs: 1, maxTokens: each } })) },
+-    ...(judge ? { judge } : {}) };
++    ...(judge ? { judge } : {}), ...(classification ? { classification } : {}) };
+ }
+ 
+ // Enruta una petición: planifica con una tarea inspect registrada, valida el
+@@ -191,7 +235,8 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
+   let normalized, warnings;
+   try {
+     const policyFiles = judgeRequiredFiles(await judgePolicy(input.workspace), plan.scope);
+-    const proposal = await buildContract(plan, input, policyFiles);
++    const classification = await classify(plan.classification, input.workspace, policyFiles);
++    const proposal = await buildContract(plan, input, policyFiles, classification);
+     normalized = contract(proposal);
+     const linted = await lintContract(proposal, normalized);
+     warnings = linted.warnings;
+@@ -200,7 +245,8 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
+     const stage = error.message.startsWith('invalid_plan:') ? 'invalid_plan' : 'admission_rejected';
+     return stop(stage, error.message.replace(/^invalid_plan: /, ''), { plan });
+   }
+-  const decision = { lane: plan.lane, complexity: plan.complexity, rationale: plan.rationale, model: normalized.model, judge: Boolean(normalized.judge) };
++  const decision = { lane: plan.lane, complexity: plan.complexity, rationale: plan.rationale, model: normalized.model, judge: Boolean(normalized.judge),
++    ...(normalized.classification ? { risk: normalized.classification.risk } : {}) };
+   if (!input.execute) {
+     record({ stage: 'proposed', ...decision, plan, contract: normalized });
+     return out('proposed', { reason: 'Contrato válido propuesto; usa --execute para crear y ejecutar la tarea', ...decision, planning, plan, contract: normalized, warnings });
+diff --git a/packages/harness/test/routing-classification.test.mjs b/packages/harness/test/routing-classification.test.mjs
+new file mode 100644
+index 0000000..b56e955
+--- /dev/null
++++ b/packages/harness/test/routing-classification.test.mjs
+@@ -0,0 +1,97 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { writeFile, mkdir } from 'node:fs/promises';
++import path from 'node:path';
++import { fixture } from './helpers.mjs';
++import { route, parsePlan, planningPrompt } from '../src/routing.mjs';
++import { contract } from '../src/contract.mjs';
++import { snapshot } from '../src/workspace.mjs';
++import { check } from '../src/checks.mjs';
++
++// Motor mínimo: el planificador responde `plan`; la tarea de cambio corre sus checks sin editar.
++function engine(plan) {
++  return async (store, id) => {
++    const spec = store.task(id).contract, root = spec.workspace;
++    const run = store.begin(id, await snapshot(root), root);
++    const results = [];
++    for (const item of spec.checks) results.push(await check(root, item));
++    const final = await snapshot(root);
++    store.phase(run.id, 'verifying');
++    store.evidence(run.id, { passed: true, snapshot: final.hash, checks: results.map(({ stdout, stderr, ...r }) => r) });
++    return store.finish(run.id, 'completed', 'Fixture', { snapshot: final.hash, summary: spec.lane === 'inspect' ? plan : 'Hecho' });
++  };
++}
++
++const input = (f, extra = {}) => ({ request: 'Corregir sum', workspace: f.root, model: 'claude-code/sonnet',
++  scope: ['sum.mjs'], checks: [[process.execPath, '-e', '0']], maxTokens: 100000, ...extra });
++const plan = (classification, extra = {}) => JSON.stringify({ lane: 'direct', rationale: 'r', complexity: 'simple', scope: ['sum.mjs'], classification, ...extra });
++const allowed = { scope: ['sum.mjs'], checks: [{ name: 'check-1' }] };
++const changeTasks = f => f.store.list().filter(task => task.contract.lane !== 'inspect');
++
++async function withDoc(t) {
++  const f = await fixture(t);
++  await mkdir(path.join(f.root, 'docs'));
++  await writeFile(path.join(f.root, 'docs', 'sum.md'), '# sum\n');
++  return f;
++}
++
++test('parsePlan valida classification y rellena docs vacío', () => {
++  assert.deepEqual(parsePlan(plan({ risk: 'low', reasons: ['r1'] }), allowed).classification, { risk: 'low', reasons: ['r1'], docs: [] });
++  assert.equal(parsePlan(plan(undefined), allowed).classification, undefined);
++  for (const bad of [
++    { risk: 'bajo', reasons: ['r'] }, { risk: 'low', reasons: [] }, { risk: 'low', reasons: ['a', 'a'] },
++    { risk: 'low', reasons: Array.from({ length: 6 }, (_, i) => `r${i}`) }, { risk: 'low', reasons: ['x'.repeat(501)] },
++    { risk: 'low', reasons: ['r'], docs: ['/etc/passwd'] }, { risk: 'low', reasons: ['r'], docs: ['../x.md'] },
++    { risk: 'low', reasons: ['r'], docs: ['a.md', 'a.md'] }, { risk: 'low', reasons: ['r'], mode: 'defined' }, 'low',
++  ]) assert.throws(() => parsePlan(plan(bad), allowed), /^Error: invalid_plan:/, JSON.stringify(bad));
++  assert.throws(() => parsePlan(JSON.stringify({ lane: 'inspect', rationale: 'r', classification: { risk: 'low', reasons: ['r'] } }), allowed), /invalid_plan/);
++});
++
++test('route propaga la clasificación y expone el riesgo', async t => {
++  const f = await withDoc(t);
++  const result = await route(f.store, input(f), { executor: engine(plan({ risk: 'low', reasons: ['Cambio local'], docs: ['docs/sum.md'] })) });
++  assert.equal(result.stage, 'proposed', result.reason);
++  assert.equal(result.risk, 'low');
++  assert.deepEqual(result.contract.classification, { mode: 'defined', risk: 'low', reasons: ['Cambio local'], docs: ['docs/sum.md'] });
++  assert.equal(result.contract.judge, undefined);
++  contract(result.contract);
++});
++
++test('sin docs, low sube a medium con una razón más y exige requirements', async t => {
++  const f = await fixture(t);
++  const missing = await route(f.store, input(f, { execute: true }), { executor: engine(plan({ risk: 'low', reasons: ['r'] })) });
++  assert.equal(missing.stage, 'invalid_plan');
++  assert.equal(changeTasks(f).length, 0);
++  const ok = await route(f.store, input(f), { executor: engine(plan({ risk: 'low', reasons: ['r'] }, { requirements: ['sum suma'] })) });
++  assert.equal(ok.stage, 'proposed', ok.reason);
++  assert.equal(ok.risk, 'medium');
++  assert.equal(ok.contract.classification.reasons.length, 2);
++  assert.deepEqual(ok.contract.judge.requirements, ['sum suma']);
++});
++
++test('judgeRequired sube a high y las razones no pasan de 5', async t => {
++  const f = await fixture(t);
++  await writeFile(path.join(f.root, 'phantom.policy.json'), JSON.stringify({ judgeRequired: ['sum.mjs'] }));
++  const reasons = ['a', 'b', 'c', 'd', 'e'];
++  const result = await route(f.store, input(f), { executor: engine(plan({ risk: 'low', reasons }, { requirements: ['sum suma'] })) });
++  assert.equal(result.stage, 'proposed', result.reason);
++  assert.equal(result.risk, 'high');
++  const spec = contract(result.contract);
++  assert.equal(spec.classification.risk, 'high');
++  assert.ok(spec.classification.reasons.length <= 5);
++});
++
++test('docs inexistentes o directorios son invalid_plan sin crear tarea de cambio', async t => {
++  const f = await withDoc(t);
++  for (const doc of ['docs/falta.md', 'docs']) {
++    const result = await route(f.store, input(f, { execute: true }), { executor: engine(plan({ risk: 'high', reasons: ['r'], docs: [doc] }, { requirements: ['q'] })) });
++    assert.equal(result.stage, 'invalid_plan', doc);
++  }
++  assert.equal(changeTasks(f).length, 0);
++});
++
++test('el prompt pide leer la documentación e incluye el formato de classification', () => {
++  const prompt = planningPrompt({ request: 'x', scope: ['a.mjs'], checks: [{ name: 'check-1', argv: ['node', 'a'] }] });
++  assert.match(prompt, /documentación/);
++  assert.match(prompt, /"classification":\{"risk"/);
++});
