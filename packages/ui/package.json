@@ -47,7 +47,7 @@
     "@vanilla-extract/recipes": "0.5.7",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "phantom-harness": "0.11.0",
+    "phantom-harness": "0.12.0",
     "react-aria": "3.53.1"
   },
   "devDependencies": {
