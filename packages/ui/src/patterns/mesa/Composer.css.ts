@@ -66,11 +66,11 @@ export const combo = style({
 export const input = style({
   flex: '1 1 auto',
   minWidth: 0,
-  // El campo crece con lo escrito hasta ocho líneas; pasado el tope hay scroll, con la barra solo al pasar el puntero.
+  // El campo crece con lo escrito para que se vea todo; el tope es la ventana (60vh) y pasado él hay scroll, con la barra solo al pasar el puntero.
   // `field-sizing: content` también ensancharía el campo con el texto: el ancho lo manda la barra, no lo escrito.
   width: '100%',
   fieldSizing: 'content',
-  maxHeight: `calc(8lh + ${vars.sizeControl} - 1lh)`,
+  maxHeight: '60vh',
   padding: `calc((${vars.sizeControl} - 1lh) / 2) 0`,
   border: 0,
   outline: 'none',
