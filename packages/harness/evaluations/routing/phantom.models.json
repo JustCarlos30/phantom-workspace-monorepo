@@ -18,7 +18,7 @@
         "ladder": [ { "model": "haiku", "variant": "medium" }, { "model": "sonnet", "variant": "medium" } ],
         "start": { "risk": { "high": 1 } }
       },
-      "judge": { "model": "sonnet", "variant": "medium" }
+      "judge": { "model": "sonnet", "variant": "medium", "auto": true }
     },
     "coordinated": {
       "children": { "ladder": [ { "model": "haiku", "variant": "medium" }, { "model": "sonnet", "variant": "medium" } ] },

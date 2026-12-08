@@ -1,0 +1,91 @@
+diff --git a/packages/harness/src/worktrees.mjs b/packages/harness/src/worktrees.mjs
+index 2179de5..64c65c8 100644
+--- a/packages/harness/src/worktrees.mjs
++++ b/packages/harness/src/worktrees.mjs
+@@ -1,5 +1,5 @@
+ import { execFileSync } from 'node:child_process';
+-import { mkdir, readFile, writeFile, chmod, rename, unlink, lstat, readlink, symlink, realpath, stat } from 'node:fs/promises';
++import { mkdir, readFile, writeFile, chmod, rename, unlink, lstat, readlink, symlink, realpath, stat, readdir } from 'node:fs/promises';
+ import { randomUUID } from 'node:crypto';
+ import path from 'node:path';
+ import { relativeFile } from './contract.mjs';
+@@ -95,13 +95,15 @@ export async function applyFiles(root, files, { expected, signal, beforeWrite =
+   return current ?? snapshot(root);
+ }
+ 
+-async function linkDependencies(root, target) {
+-  const destination = path.join(target, 'node_modules');
++// Enlaza `<origen>/<dir>/node_modules` en `<destino>/<dir>/node_modules` si aún no hay
++// entrada. Devuelve sin error cuando el origen no resuelve a un directorio.
++async function linkModules(root, target, dir) {
++  const destination = path.join(target, dir, 'node_modules');
+   try { await lstat(destination); return; }
+   catch (error) { if (error.code !== 'ENOENT') throw error; }
+   let source;
+   try {
+-    source = await realpath(path.join(root, 'node_modules'));
++    source = await realpath(path.join(root, dir, 'node_modules'));
+     if (!(await stat(source)).isDirectory()) return;
+   } catch (error) {
+     if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) return;
+@@ -111,6 +113,60 @@ async function linkDependencies(root, target) {
+   await symlink(source, destination, 'dir');
+ }
+ 
++const GLOB = /[*?[\]{}!]/;
++
++// Patrones de `workspaces` admitidos: ruta exacta o `dir/*` (un nivel). Sin `..`,
++// absolutos ni segmentos vacíos; el resto se ignora.
++function workspacePattern(pattern) {
++  if (typeof pattern !== 'string' || !pattern || pattern.includes('\0') || pattern.includes('\\') || path.isAbsolute(pattern)) return null;
++  const parts = pattern.split('/');
++  const wildcard = parts.length > 1 && parts.at(-1) === '*';
++  const fixed = wildcard ? parts.slice(0, -1) : parts;
++  if (fixed.some(part => !part || part === '.' || part === '..' || GLOB.test(part))) return null;
++  return { dir: fixed.join('/'), wildcard };
++}
++
++async function workspaceDirs(root) {
++  let workspaces;
++  try { workspaces = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'))?.workspaces; }
++  catch { return []; }
++  const patterns = Array.isArray(workspaces) ? workspaces : [];
++  const dirs = new Set();
++  for (const pattern of patterns.map(workspacePattern).filter(Boolean)) {
++    if (!pattern.wildcard) { dirs.add(pattern.dir); continue; }
++    let entries;
++    try { entries = await readdir(path.join(root, pattern.dir), { withFileTypes: true }); }
++    catch { continue; }
++    // Dirent.isDirectory() es falso para symlinks: no se siguen.
++    for (const entry of entries) if (entry.isDirectory()) dirs.add(`${pattern.dir}/${entry.name}`);
++  }
++  return [...dirs].sort();
++}
++
++// Directorio real dentro de la raíz: ningún componente es un symlink.
++async function realDirectory(root, dir) {
++  try {
++    const base = await realpath(root), absolute = path.join(root, dir);
++    if (!(await lstat(absolute)).isDirectory()) return false;
++    return (await realpath(absolute)) === path.join(base, dir);
++  } catch { return false; }
++}
++
++function ignored(target, file) {
++  try { git(target, ['check-ignore', '-q', '--', file]); return true; }
++  catch { return false; }
++}
++
++async function linkDependencies(root, target) {
++  await linkModules(root, target, '');
++  for (const dir of await workspaceDirs(root)) {
++    if (!(await realDirectory(root, dir)) || !(await realDirectory(target, dir))) continue;
++    // Solo lo que Git ignora en el destino: lo demás cambiaría su snapshot.
++    if (!ignored(target, `${dir}/node_modules`)) continue;
++    await linkModules(root, target, dir);
++  }
++}
++
+ // Sin commits, checkout de filtros, ramas nuevas ni cambios al índice del usuario.
+ // El índice privado y los bytes reproducen también cambios staged/unstaged y nuevos.
+ export async function createWorktree(root, target, base, files, signal, tracker) {
