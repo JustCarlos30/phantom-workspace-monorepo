@@ -20,6 +20,7 @@ import { offerTaskActions } from '../shared/task-actions';
 import { ContextReader } from './context';
 import type { WorkspaceSnapshot } from '../shared/workspace';
 import { VoiceBridge } from './voice';
+import { startShell } from './shell';
 
 if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
@@ -62,6 +63,8 @@ const ownSender = (event: IpcMainInvokeEvent) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   return Boolean(win && windows.has(win) && event.senderFrame === event.sender.mainFrame);
 };
+// Shell de escritorio (instancia única, menú, bandeja, notificaciones, permisos): la lógica vive en ./shell.
+const desktop = startShell({ windows, createWindow: () => createWindow(), openFolder: path => workspace.open(path), isOwnSender: ownSender });
 ipcMain.handle('harness:snapshot', (event) =>
   ownSender(event) ? harnessState.snapshot() : null,
 );
@@ -210,6 +213,7 @@ function createWindow(): void {
   });
 
   windows.add(win);
+  desktop.attach(win);
   win.on('closed', () => windows.delete(win));
   win.once('ready-to-show', () => win.show());
 
@@ -257,6 +261,8 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.whenReady().then(() => {
+  if (!desktop.primary) return;
+  desktop.ready();
   // La partición del navegador no concede permisos (cámara, micrófono, ubicación, avisos…) ni descarga archivos.
   const browsing = session.fromPartition(BROWSER_PARTITION);
   browsing.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -296,12 +302,12 @@ app.whenReady().then(() => {
       tasks: tasks => { if (epoch === connectionEpoch) harnessListener.tasks(tasks); },
     }, { workspace: project.path });
   });
-  void workspace.open(process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
+  void workspace.open(desktop.initialFolder() || process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
     broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
   });
   coordinatorLink = new HostRpc(hostSocketPath(), (connected, message) => { attention?.connection(connected, message); coordinator?.connection(connected, message); },
     event => { attention?.event(event); coordinator?.event(event); });
-  attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => send('attention:update', snapshot));
+  attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => { send('attention:update', snapshot); desktop.attention(snapshot); });
   coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat });
   coordinator.setProject(workspace.snapshot().project);
   app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); context.close(); void voice.close(); });
@@ -311,5 +317,5 @@ app.whenReady().then(() => {
   });
 });
 
-// Todo muere con la app (ADR 0010 §2): nada queda vivo al cerrar la última ventana.
-app.on('window-all-closed', () => app.quit());
+// Todo muere con la app (ADR 0010 §2). Con bandeja, cerrar la ventana la oculta y «Salir» sale; sin ella, cerrar la última ventana sale.
+app.on('window-all-closed', () => desktop.allWindowsClosed());

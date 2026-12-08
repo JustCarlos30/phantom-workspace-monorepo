@@ -3,6 +3,7 @@ import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 import type { VoiceStatus } from '../shared/voice';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
+import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { DiscardTarget, GitSettings, GitSettingsChange, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
 import type { Review } from '@ds/patterns/review';
@@ -104,6 +105,17 @@ const phantom = {
     reset: () => ipcRenderer.invoke('coordinator:reset') as Promise<void>,
     permission: (requestId: string, decision: 'allow' | 'always' | 'deny') => ipcRenderer.invoke('coordinator:permission', requestId, decision) as Promise<void>,
     question: (requestId: string, answers: Record<string, string> | null) => ipcRenderer.invoke('coordinator:question', requestId, answers) as Promise<void>,
+  },
+  /** Shell de escritorio: versión, destino de una notificación y arranque del host por su servicio de systemd. */
+  shell: {
+    info: () => ipcRenderer.invoke('shell:info') as Promise<ShellInfo>,
+    /** El main pide ir a un aviso (clic en una notificación o en la bandeja). */
+    onOpenAttention: (listener: (itemId: string) => void) => on('shell:open-attention', listener),
+    /** Destino que llegó antes de que la ventana cargara; se entrega una vez. */
+    takeOpenAttention: () => ipcRenderer.invoke('shell:take-open') as Promise<string | null>,
+    hostService: () => ipcRenderer.invoke('shell:host-service') as Promise<HostServiceStatus>,
+    /** Pide a systemd que arranque el host. Rechaza con el motivo; la conexión se ve por `workspace.onUpdate`. */
+    startHost: () => ipcRenderer.invoke('shell:host-start') as Promise<void>,
   },
 };
 

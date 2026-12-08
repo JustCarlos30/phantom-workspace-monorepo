@@ -1,0 +1,20 @@
+# Host de Phantom Workspace como servicio de usuario (ADR 0017, propuesta).
+# Lo instala packaging/install-host-service.sh; la app solo pide `systemctl --user start` de esta unidad.
+[Unit]
+Description=Host compartido Phantom Workspace
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=@HOST_ROOT@
+ExecStart=@NODE@ @HOST_ROOT@/host/server.mjs --data %S/phantom-workspace
+# El host lanza los agentes (claude, codex, opencode) y las terminales: necesita el PATH de tu sesión.
+Environment="PATH=@PATH@"
+Restart=on-failure
+RestartSec=2
+# Parar la unidad cierra el host y todo lo que lanzó (ADR 0010 §2: cada proceso tiene dueño).
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

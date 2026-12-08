@@ -21,6 +21,8 @@ export function ago(at: string | undefined, now = Date.now()): string | undefine
 }
 
 export const alertItemId = (alertId: string) => alertId.startsWith(PREFIX) ? alertId.slice(PREFIX.length) : undefined;
+/** El id de aviso de la isla para un aviso del main (el camino inverso de `alertItemId`). */
+export const attentionAlertId = (itemId: string) => `${PREFIX}${itemId}`;
 
 export interface AlertScope {
   activeProjectId: string;

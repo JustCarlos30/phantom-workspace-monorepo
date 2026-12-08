@@ -67,6 +67,7 @@ import { useCanvasObjects } from './objects/useCanvasObjects';
 import { TaskInspector } from './TaskInspector';
 import { ContextInspector } from './ContextInspector';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
+import { useHostStart, useShellNavigation } from './shell';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
@@ -498,6 +499,8 @@ export function Mesa() {
     stopSession: (id) => data.stop(id),
     closeSession: async (id) => { if (!data.closeSession) throw new Error('Cerrar sesiones no está conectado'); await data.closeSession(id); },
   }, { activeProjectId, liveIds: live.map((session) => session.id) }, act);
+  useShellNavigation(desk.onAlert);
+  const hostStart = useHostStart(host?.state === 'off', fail);
   const allAlerts = useMemo(() => {
     const merged = [...alerts, ...desk.alerts.filter((alert) => !snoozed.includes(alert.id)), ...desk.alerts.filter((alert) => snoozed.includes(alert.id))];
     return [...merged.filter((alert) => alert.notice === 'interrupt'), ...merged.filter((alert) => alert.notice !== 'interrupt')];
@@ -711,7 +714,7 @@ export function Mesa() {
         {taskId && tasks.find(task => task.id === taskId) ? <TaskInspector task={tasks.find(task => task.id === taskId)!} source={data} close={closeTask} review={setTaskReview} fail={fail} /> : null}
         {taskReview ? <ReviewSheet review={taskReview} isOpen onClose={() => setTaskReview(undefined)} readOnly={{ tone: 'done', word: 'Evidencia del intento', reason: 'Consulta del parche verificado; esta vista no integra ni descarta cambios.' }} /> : null}
         {(error || host?.state === 'off') ? <div className={styles.connection}>
-          <Notice tone="danger" urgent title="La operación no pudo completarse" onDismiss={error ? () => setError(undefined) : undefined}>{error || (host?.state === 'off' ? host.message : '')}</Notice>
+          <Notice tone="danger" urgent title="La operación no pudo completarse" onDismiss={error ? () => setError(undefined) : undefined} actions={hostStart}>{error || (host?.state === 'off' ? host.message : '')}</Notice>
         </div> : null}
       </div>
     </CommandProvider>

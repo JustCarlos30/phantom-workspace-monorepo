@@ -1,7 +1,7 @@
 {
   "name": "phantom-desktop",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Phantom Workspace: la app de escritorio (Electron) construida con el sistema de diseño de la raíz",
   "main": "out/main/index.js",
   "scripts": {
@@ -10,15 +10,17 @@
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
-    "zod": "4.6.7",
     "phantom-harness": "0.10.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.0",
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
     "@vanilla-extract/vite-plugin": "5.2.6",

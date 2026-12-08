@@ -31,6 +31,8 @@ export async function fixture() {
       PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: user, USER: 'phantom-e2e', LANG: 'C.UTF-8',
       XDG_CONFIG_HOME: path.join(user, 'config'), XDG_STATE_HOME: path.join(user, 'state'), XDG_CACHE_HOME: path.join(user, 'cache'),
       PHANTOM_HOME: data, PHANTOM_WORKSPACE_HOME: host, PHANTOM_HOST_SOCKET: path.join(host, 'host.sock'), PHANTOM_WORKSPACE: initial,
+      // Sin bandeja ni notificaciones del sistema: la E2E no toca el escritorio de quien la corre (shell.spec lo cambia a `test`).
+      PHANTOM_DESKTOP_SHELL: 'off',
       PHANTOM_DESKTOP_DATA: profile, PHANTOM_CLI: cli, PHANTOM_E2E_CLAUDE: provider, PHANTOM_E2E_HOST_ROOT: process.env.PHANTOM_E2E_HOST_ROOT,
       ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}), ...(process.env.WAYLAND_DISPLAY ? { WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY } : {}),
     };
