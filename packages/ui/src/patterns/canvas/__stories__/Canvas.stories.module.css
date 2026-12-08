@@ -15,3 +15,48 @@
   flex: 1;
   min-height: 0;
 }
+
+/* Selección: nodos libres de muestra y la línea que cuenta el último gesto. */
+.demo {
+  position: relative;
+  height: 100%;
+}
+
+.demobar {
+  position: absolute;
+  bottom: var(--ph-space-8);
+  left: var(--ph-space-8);
+  z-index: var(--ph-z-raised);
+  margin: 0;
+  padding: var(--ph-space-4) var(--ph-space-8);
+  border: var(--ph-line) solid var(--ph-border);
+  border-radius: var(--ph-radius-control);
+  background: var(--ph-bg-elevated);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}
+
+.free {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  border: var(--ph-canvas-line-width) solid var(--ph-border);
+  border-radius: var(--ph-radius-group);
+  background: var(--ph-surface);
+  color: var(--ph-ink);
+}
+
+.freehead {
+  padding: var(--ph-space-8) var(--ph-space-12);
+  border-bottom: var(--ph-canvas-line-width) solid var(--ph-border);
+  font: var(--ph-type-body);
+  cursor: grab;
+}
+
+.freebody {
+  margin: 0;
+  padding: var(--ph-space-12);
+  color: var(--ph-ink-2);
+  font: var(--ph-type-support);
+}

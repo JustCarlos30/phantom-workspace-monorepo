@@ -46,6 +46,7 @@ flowchart LR
 | Estado de la conexión | harness (main) | `connecting`, `connected`, `off`. |
 | Proyecto | host + Git | Identidad y carpeta del host, rama consultada a Git. |
 | Objetos del lienzo | host (`MesaSink.objects`) | Notas, imágenes, navegadores y grupos: ver [objetos-lienzo.md](objetos-lienzo.md). En la demo, memoria. |
+| Comentarios del lienzo | host (`MesaSink.comments`, `MesaSource.comments`) | Hilos clavados en el lienzo o en un nodo: ver [lienzo-seleccion-comentarios.md](lienzo-seleccion-comentarios.md). En la demo no hay `comments`: la herramienta Comentario no se ofrece. |
 | Posiciones, cámara, espacios y proyectos recientes | host (`MesaSink.layout`, `MesaSource.layout`) | Ver [layout-mesa.md](layout-mesa.md). En la demo no hay `layout`: rejilla y espacios de muestra, sin guardar. |
 | Terminales | `terminals` (`withTerminals`, `data/terminal.ts`) | PTY del host; entran como sesiones `provider: 'terminal'`. Ver `terminal.md`. En la demo no hay PTY y no se ofrece. |
 | Copia de trabajo | `setups` (`createSetupSource`, `data/worktree-setup.ts`) | Qué nodos preparan su worktree o instalan dependencias, cuáles fallaron y reintentar. Ver `sesion-worktree.md`. En la demo no existe y no hay banda. |

@@ -3,6 +3,8 @@ sources: [apps/desktop/src/main/shell, apps/desktop/src/shared/shell.ts, apps/de
 ---
 # Shell de escritorio: instancia única, menú, bandeja, avisos, permisos y paquete
 
+<!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los comentarios del lienzo, «Pegar aquí» y los controles de espacios (lienzo-seleccion-comentarios.md); lo que este documento explica no cambió. -->
+
 ## Qué es
 
 Lo que hace de la ventana una app de escritorio. Vive en `apps/desktop/src/main/shell/`; `main/index.ts` solo lo engancha (crea el shell, le pasa cada ventana y cada foto de avisos, y le deja decidir qué pasa al cerrar). Las decisiones están en el ADR 0018 (propuesta).

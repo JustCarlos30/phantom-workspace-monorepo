@@ -197,6 +197,36 @@ globalStyle(`${viewport}[data-panning] ${item}`, {
   cursor: 'grabbing',
 });
 
+/* Varios seleccionados: cada uno lleva el anillo del conjunto. Uno solo lo marca su propio nodo. */
+globalStyle(`${item}[data-picked]`, {
+  borderRadius: vars.radiusGroup,
+  outline: `${vars.focusRingWidth} solid ${vars.tint}`,
+  outlineOffset: vars.focusRingOffset,
+});
+
+/* El conjunto que se arrastra pasa por delante de sus vecinos. */
+globalStyle(`${item}[data-moving]`, {
+  zIndex: vars.zRaised,
+  willChange: 'transform',
+});
+
+/** El marco de selección, en px de pantalla sobre el viewport: se coloca con `transform` y su tamaño. */
+export const marquee = style({
+  position: 'absolute',
+  top: '0',
+  left: '0',
+  zIndex: vars.zRaised,
+  border: `var(--ph-canvas-line-width) solid ${vars.tint}`,
+  borderRadius: vars.radiusMark,
+  background: vars.tintSoft,
+  opacity: 0.6,
+  pointerEvents: 'none',
+});
+
+globalStyle(`${marquee}[hidden]`, {
+  display: 'none',
+});
+
 /* Herramienta Comentario: el puntero apunta dónde irá el pin, también sobre los nodos. */
 globalStyle(`${viewport}[data-tool="comment"], ${viewport}[data-tool="comment"] ${item}`, {
   cursor: 'crosshair',

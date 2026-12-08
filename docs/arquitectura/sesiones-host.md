@@ -4,6 +4,7 @@ sources: [packages/ui/src/patterns/session/SessionNode.tsx, apps/desktop/src/mai
 # Sesiones del host y recorrido real de la mesa
 
 <!-- 2026-12-07: `main/index.ts`, `preload/index.ts` y `Mesa.tsx` ganaron los enganches del navegador de agentes (navegador-agentes.md); las sesiones del host no cambiaron. -->
+<!-- 2026-12-07: `main/workspace.ts`, `main/index.ts`, `shared/workspace.ts`, `preload/index.ts`, `data/workspace.ts`, `data/source.ts` y `Mesa.tsx` ganaron los comentarios del lienzo, «Pegar aquí» y los controles de espacios (lienzo-seleccion-comentarios.md); lo que este documento explica no cambió. -->
 
 ## Qué es
 

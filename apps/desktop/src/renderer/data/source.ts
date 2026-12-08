@@ -18,6 +18,7 @@ import type { CanvasTask } from '@ds/patterns/canvas';
 import type { HarnessStatus } from '../../preload/index';
 import type { HostStatus, ProjectDocument } from '../../shared/workspace';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../../shared/canvas-objects';
+import type { CanvasCommentDocument, CommentCommand } from '../../shared/canvas-comments';
 import type { TaskRecord } from '@ds/patterns/task';
 import type { CoordinatorDesk } from '../coordinator/conversation';
 import type { TaskAction, TaskActionOffer } from '../../shared/task-actions';
@@ -71,6 +72,16 @@ export interface CanvasObjectsSource {
   readImage(id: string): Promise<{ bytes: Uint8Array; mime: string }>;
   /** Abre una dirección http(s) en el navegador del sistema. */
   openExternal(url: string): Promise<void>;
+  /** Pega el portapapeles en la ventana: el evento `paste` llega al lienzo. Sin ella, el menú no ofrece «Pegar». */
+  paste?(): Promise<void>;
+}
+
+/**
+ * Hilos de comentarios del lienzo. Las órdenes se confirman por promesa; la lista completa llega por
+ * `MesaSink.comments`. Solo con el host: la demo no tiene dónde guardarlos y no los ofrece.
+ */
+export interface CommentsSource {
+  run(command: CommentCommand): Promise<void>;
 }
 
 /** Hoja «Entorno»: servicios Docker Compose de los proyectos del host. Se lee a demanda; no hay eventos. */
@@ -109,6 +120,8 @@ export interface MesaSink {
   workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus, models: SessionModels): void;
   /** Los objetos del lienzo del proyecto abierto: la lista completa. */
   objects?(objects: CanvasObjectDocument[]): void;
+  /** Los hilos de comentarios del proyecto abierto: la lista completa. */
+  comments?(comments: CanvasCommentDocument[]): void;
   /** Cámara, espacios y cajas de las sesiones del proyecto abierto, y los proyectos recientes del host. */
   layout?(layout: ProjectLayout, projects: RecentProject[]): void;
   /** Proveedores, catálogos, árboles y archivadas de las sesiones (`session-ops.ts`). Solo en modo host. */
@@ -148,6 +161,8 @@ export interface MesaSource {
   models: SessionModels;
   /** Objetos del lienzo. Sin ella, la mesa no ofrece crearlos. */
   objects?: CanvasObjectsSource;
+  /** Comentarios del lienzo. Sin ella, la herramienta Comentario no se ofrece. */
+  comments?: CommentsSource;
   /** Posiciones, cámara, espacios y proyectos guardados en el host. Sin ella (la demo), la mesa usa su rejilla. */
   layout?: LayoutSource;
   /** Terminales (PTY del host). Sin ella, la mesa no ofrece la terminal. */

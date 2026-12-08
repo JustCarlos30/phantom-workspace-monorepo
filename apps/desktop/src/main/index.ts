@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron';
 import { newImageSchema, newObjectSchema, objectPatchSchema } from './canvas-objects';
+import { commentCommandSchema, runComment } from './canvas-comments';
 import { BROWSER_PARTITION, isWebUrl } from '../shared/canvas-browser';
 import { connectHarness } from './harness';
 import { watchLimits } from './limits';
@@ -126,6 +127,9 @@ ipcMain.handle('workspace:object-image', (event, input: unknown) => { requireSen
 ipcMain.handle('workspace:object-update', (event, id: unknown, patch: unknown) => { requireSender(event); return workspace.updateObject(identifier(id), objectPatchSchema.parse(patch)); });
 ipcMain.handle('workspace:object-remove', (event, id: unknown) => { requireSender(event); return workspace.removeObject(identifier(id)); });
 ipcMain.handle('workspace:object-read-image', (event, id: unknown) => { requireSender(event); return workspace.readImage(identifier(id)); });
+/* Comentarios del lienzo (`comment.*` del host) y «Pegar» del menú del fondo: la lógica vive en `canvas-comments.ts`. */
+ipcMain.handle('workspace:comment', async (event, command: unknown) => { requireSender(event); await runComment(workspace.link(), commentCommandSchema.parse(command)); await workspace.refresh(); });
+ipcMain.handle('workspace:paste', event => { requireSender(event); event.sender.paste(); });
 ipcMain.handle('workspace:open-external', async (event, url: unknown) => {
   requireSender(event);
   if (!isWebUrl(url)) throw new Error('Solo se abren fuera direcciones http o https');

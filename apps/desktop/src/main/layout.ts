@@ -33,6 +33,9 @@ export const layoutChangeSchema = z.discriminatedUnion('type', [
   /* Sin nombre, el espacio toma el siguiente libre («Espacio 2»). */
   z.object({ type: z.literal('space-create'), name: z.string().max(LAYOUT_LIMITS.name), camera }).strict(),
   z.object({ type: z.literal('space-rename'), id: spaceId, name }).strict(),
+  z.object({ type: z.literal('space-remove'), id: spaceId }).strict(),
+  z.object({ type: z.literal('space-order'), id: spaceId, to: z.number().int().min(0).max(LAYOUT_LIMITS.spaces) }).strict(),
+  z.object({ type: z.literal('nodes-space'), ids: z.array(spaceId).min(1).max(500), spaceId: z.union([z.literal(''), spaceId]) }).strict(),
   z.object({ type: z.literal('project-rename'), name }).strict(),
 ]);
 

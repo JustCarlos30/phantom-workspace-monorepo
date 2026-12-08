@@ -54,6 +54,11 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   onNewSpace?: () => void;
   /** Con él, el selector ofrece «Renombrar espacio…» para el espacio en pantalla. */
   onRenameSpace?: () => void;
+  /** Con él, el selector ofrece «Borrar espacio…» para el espacio en pantalla. La confirmación la pide quien monta la barra. */
+  onRemoveSpace?: () => void;
+  /** Con ellos, el selector ofrece mover el espacio en pantalla un puesto antes o después. */
+  onSpaceBefore?: () => void;
+  onSpaceAfter?: () => void;
   ref?: Ref<HTMLElement>;
 }
 
@@ -94,6 +99,9 @@ export function TopBar({
   onSpaceChange,
   onNewSpace,
   onRenameSpace,
+  onRemoveSpace,
+  onSpaceBefore,
+  onSpaceAfter,
   className,
   ref,
   ...rest
@@ -162,7 +170,7 @@ export function TopBar({
         </Menu>
       )}
       {spaces && spaces.length > 0 && (
-        <SpaceSwitcher spaces={spaces} activeSpaceId={activeSpaceId} onSpaceChange={onSpaceChange} onNewSpace={onNewSpace} onRenameSpace={onRenameSpace} />
+        <SpaceSwitcher spaces={spaces} activeSpaceId={activeSpaceId} onSpaceChange={onSpaceChange} onNewSpace={onNewSpace} onRenameSpace={onRenameSpace} onRemoveSpace={onRemoveSpace} onSpaceBefore={onSpaceBefore} onSpaceAfter={onSpaceAfter} />
       )}
       {sheets.length > 0 && (
         <>
@@ -220,6 +228,9 @@ interface SpaceSwitcherProps {
   onSpaceChange?: (id: string) => void;
   onNewSpace?: () => void;
   onRenameSpace?: () => void;
+  onRemoveSpace?: () => void;
+  onSpaceBefore?: () => void;
+  onSpaceAfter?: () => void;
 }
 
 /**
@@ -227,7 +238,7 @@ interface SpaceSwitcherProps {
  * («proyecto / espacio»). Se abre con la búsqueda enfocada; cada fila dice lo más urgente que tiene dentro
  * y su atajo (Alt 1–9). Los atajos los escucha el registro, no la barra.
  */
-function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace, onRenameSpace }: SpaceSwitcherProps) {
+function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace, onRenameSpace, onRemoveSpace, onSpaceBefore, onSpaceAfter }: SpaceSwitcherProps) {
   const { contains } = useFilter({ sensitivity: 'base' });
   const active = spaces.find((space) => space.id === activeSpaceId) ?? spaces[0]!;
   const position = spaces.indexOf(active) + 1;
@@ -282,7 +293,7 @@ function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace, onRen
                     })}
                   </Menu>
                 </Autocomplete>
-                {(onNewSpace || onRenameSpace) && <Separator />}
+                {(onNewSpace || onRenameSpace || onRemoveSpace || onSpaceBefore || onSpaceAfter) && <Separator />}
                 {onRenameSpace && (
                   <Button
                     variant="ghost"
@@ -295,6 +306,31 @@ function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace, onRen
                     }}
                   >
                     Renombrar «{active.name}»…
+                  </Button>
+                )}
+                {/* Mover no cierra el selector: se ve el orden nuevo y se puede seguir moviendo. */}
+                {onSpaceBefore && (
+                  <Button variant="ghost" size="sm" icon="chevron-up" className={styles.newSpace} onPress={onSpaceBefore}>
+                    Mover «{active.name}» antes
+                  </Button>
+                )}
+                {onSpaceAfter && (
+                  <Button variant="ghost" size="sm" icon="chevron-down" className={styles.newSpace} onPress={onSpaceAfter}>
+                    Mover «{active.name}» después
+                  </Button>
+                )}
+                {onRemoveSpace && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="trash"
+                    className={styles.newSpace}
+                    onPress={() => {
+                      close();
+                      onRemoveSpace();
+                    }}
+                  >
+                    Borrar «{active.name}»…
                   </Button>
                 )}
                 {onNewSpace && (

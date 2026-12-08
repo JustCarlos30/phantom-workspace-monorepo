@@ -3,6 +3,8 @@ sources: [apps/desktop/src/main/harness.ts, apps/desktop/src/main/mcp-session.ts
 ---
 # Conexión de la app con el harness
 
+<!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los comentarios del lienzo, «Pegar aquí» y los controles de espacios (lienzo-seleccion-comentarios.md); lo que este documento explica no cambió. -->
+
 <!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los canales del coordinador (coordinador.md), de las acciones de tarea (acciones-tarea.md) y del contexto (contexto.md); la réplica de tareas no cambió. -->
 
 ## Qué es

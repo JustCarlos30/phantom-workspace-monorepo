@@ -66,6 +66,12 @@ export type LayoutChange =
   | { type: 'camera'; spaceId: string; camera: HostCamera }
   | { type: 'space-create'; name: string; camera: HostCamera }
   | { type: 'space-rename'; id: string; name: string }
+  /** Borra un espacio: sus sesiones y objetos pasan al principal, donde estaban. El principal no se borra. */
+  | { type: 'space-remove'; id: string }
+  /** Cambia el orden de un espacio: `to` es su posición nueva entre los espacios con nombre (0 = el primero tras el principal). */
+  | { type: 'space-order'; id: string; to: number }
+  /** Pasa sesiones u objetos a otro espacio (`spaceId` vacío: al principal). Conservan su caja. */
+  | { type: 'nodes-space'; ids: string[]; spaceId: string }
   | { type: 'project-rename'; name: string };
 
 /** Id del espacio principal en la mesa: el host no le da ninguno (sus nodos no llevan `spaceId`). */
@@ -132,12 +138,34 @@ export function layoutPatch(
     const space = { id: newId(), name: cleanName(change.name) || nextSpaceName(view.spaces), camera: change.camera };
     return { patch: { spaces: [...view.spaces, space] }, space };
   }
-  const name = cleanName(change.name);
-  if (!name) throw new Error('El espacio necesita un nombre');
+  /* Mover nodos de espacio no toca el proyecto: lo hace quien escribe los nodos (`spacePatch`). */
+  if (change.type === 'nodes-space') {
+    if (change.spaceId !== MAIN_SPACE && !view.spaces.some((space) => space.id === change.spaceId)) throw new Error('Ese espacio ya no existe en el proyecto');
+    return { patch: {} };
+  }
   const current = view.spaces.find((space) => space.id === change.id);
   if (!current) throw new Error('Ese espacio ya no existe en el proyecto');
+  if (change.type === 'space-remove') return { patch: { spaces: view.spaces.filter((space) => space.id !== change.id) }, space: current };
+  if (change.type === 'space-order') {
+    const rest = view.spaces.filter((space) => space.id !== change.id);
+    const to = clamp(Math.round(change.to), 0, rest.length);
+    return { patch: { spaces: [...rest.slice(0, to), current, ...rest.slice(to)] }, space: current };
+  }
+  const name = cleanName(change.name);
+  if (!name) throw new Error('El espacio necesita un nombre');
   const space = { ...current, name };
   return { patch: { spaces: view.spaces.map((item) => (item.id === change.id ? space : item)) }, space };
+}
+
+/**
+ * El `data` de un nodo del host con otro espacio. `node.update` sustituye `data` entero: se parte del vigente.
+ * `undefined` si ya está en ese espacio (no hay nada que escribir). El principal es no llevar `spaceId`.
+ */
+export function spacePatch(data: Readonly<Record<string, unknown>>, spaceId: string): Record<string, unknown> | undefined {
+  const current = typeof data['spaceId'] === 'string' ? data['spaceId'] : MAIN_SPACE;
+  if (current === spaceId) return undefined;
+  const { spaceId: _old, ...rest } = data;
+  return spaceId === MAIN_SPACE ? rest : { ...rest, spaceId };
 }
 
 /* ---------- Cámara ---------- */

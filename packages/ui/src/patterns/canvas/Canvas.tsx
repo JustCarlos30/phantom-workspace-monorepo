@@ -30,6 +30,8 @@ import type { CanvasStore } from './engine/canvasStore';
 import { createSpatialIndex, cullCell, snapToCells } from './engine/spatialIndex';
 import { useCamera } from './engine/useCamera';
 import { useCanvasInput } from './engine/useCanvasInput';
+import { useSelection, type CanvasHit } from './engine/useSelection';
+import { selectionLabel } from './selection';
 import {
   COLUMN_HEADER,
   deriveLayout,
@@ -155,6 +157,27 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
    * los nodos. `comment`: cursor de comentario; el pin lo pone quien monta la mesa. Por defecto `select`.
    */
   tool?: CanvasPointerTool;
+  /**
+   * Nodos libres seleccionados. Controlada: sin ella, el lienzo lleva la suya. Mayús + clic suma o quita un
+   * nodo y Mayús + arrastrar el fondo dibuja el marco; un clic sin Mayús deja solo ese nodo y uno en el fondo
+   * la vacía. El anillo se pinta con dos o más: uno solo lo marca quien pinta el nodo.
+   */
+  selection?: readonly string[];
+  onSelectionChange?: (ids: string[]) => void;
+  /**
+   * Con dos o más seleccionados: se soltó el conjunto tras arrastrarlo por la cabecera de uno (con imán a los
+   * vecinos; Alt lo suelta) o se pulsó una flecha (8 px; 48 con Mayús). `dx` y `dy` van en unidades del plano.
+   * Sin él, la selección no se mueve en bloque.
+   */
+  onNodesMove?: (ids: readonly string[], dx: number, dy: number) => void;
+  /** Suprimir con dos o más seleccionados. Quien monta la mesa confirma y decide qué es cerrar y qué borrar. */
+  onNodesRemove?: (ids: readonly string[]) => void;
+  /** Lo que se mueve con la selección además de ella: lo que encierra un grupo seleccionado. */
+  expandSelection?: (ids: readonly string[]) => readonly string[];
+  /** Herramienta Comentario: se pulsó en un punto del fondo o de un nodo. */
+  onPoint?: (hit: CanvasHit) => void;
+  /** Clic derecho sobre un nodo o el fondo (no dentro de un campo de texto ni de una página). */
+  onMenu?: (hit: CanvasHit) => void;
 }
 
 /** Paso de acercar y alejar (vive en `engine/camera`): el mismo para botones, teclas y quien controle el lienzo. */
@@ -188,19 +211,23 @@ interface FreeSlotProps {
   band: CanvasDetail;
   onscreen: boolean;
   renderNode?: CanvasRenderNode;
+  /** Forma parte de una selección de varios: lleva el anillo. */
+  picked: boolean;
 }
 
 /**
  * Hueco de un nodo libre. Su banda se congela mientras escribes dentro (o mientras él lo pida): lo que
  * lees o escribes no cambia de forma por rozar un umbral de zoom.
  */
-function FreeSlotView({ node, band, onscreen, renderNode }: FreeSlotProps) {
+function FreeSlotView({ node, band, onscreen, renderNode, picked }: FreeSlotProps) {
   const [editing, setEditing] = useState(false);
   const shown = useRef(band);
   if (!editing && !node.hold) shown.current = band;
   return (
     <div
       className={styles.item}
+      data-canvas-slot={node.id}
+      data-picked={picked || undefined}
       style={{ left: node.left, top: node.top, width: node.width, height: node.height }}
       onFocus={(event) => (event.target as Element).matches(EDITABLE) && setEditing(true)}
       onBlur={() => setEditing(false)}
@@ -215,6 +242,7 @@ const FreeSlot = memo(
   FreeSlotView,
   (a, b) =>
     a.band === b.band &&
+    a.picked === b.picked &&
     a.onscreen === b.onscreen &&
     a.renderNode === b.renderNode &&
     a.node.render === b.node.render &&
@@ -283,6 +311,13 @@ export function Canvas({
   occludeBottom = 0,
   onZoomChange,
   tool = 'select',
+  selection: selectionProp,
+  onSelectionChange,
+  onNodesMove,
+  onNodesRemove,
+  expandSelection,
+  onPoint,
+  onMenu,
   className,
   ...rest
 }: CanvasProps) {
@@ -291,6 +326,8 @@ export function Canvas({
   const reduced = reducedMotion ?? prefersReduced;
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  const marqueeRef = useRef<HTMLDivElement>(null);
+  const [ownSelection, setOwnSelection] = useState<readonly string[]>([]);
   const planeRef = useRef<HTMLDivElement>(null);
   const zoomLabelRef = useRef<HTMLSpanElement>(null);
   const statsRef = useRef<PerfStats>({ mounted: 0, total: 0, commits: 0 });
@@ -560,7 +597,30 @@ export function Canvas({
     [flyToTask, fit, controller, focusCamera],
   );
 
-  useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask, hand: tool === 'hand' });
+  /* Selección: solo de nodos libres que siguen en el plano. */
+  const selection = useMemo(() => (selectionProp ?? ownSelection).filter((id) => freeById.has(id)), [selectionProp, ownSelection, freeById]);
+  const picked = useMemo(() => new Set(selection.length > 1 ? selection : []), [selection]);
+  const freeRef = useRef(free);
+  freeRef.current = free;
+  const zoneRef = useRef({ x: 0, y: 0 });
+  zoneRef.current = plane ? { x: 0, y: 0 } : { x: tasksWidth > 0 ? tasksWidth + FREE_GAP : FREE_MARGIN, y: FREE_MARGIN };
+  const selectionInput = useSelection(viewportRef, marqueeRef, controller, {
+    tool,
+    selection,
+    nodes: () => freeRef.current.map((node) => ({ id: node.id, x: node.left, y: node.top, width: node.width, height: node.height })),
+    origin: () => zoneRef.current,
+    onChange: (ids) => {
+      setOwnSelection(ids);
+      onSelectionChange?.(ids);
+    },
+    onMove: onNodesMove,
+    onRemove: onNodesRemove,
+    expand: expandSelection,
+    onPoint,
+    onMenu,
+  });
+
+  useCanvasInput(viewportRef, controller, { onFit: fit, onNodeActivate: flyToTask, hand: tool === 'hand', onBackgroundDown: selectionInput.onBackgroundDown });
 
   /** Encuadre a lo ancho: el contenido llena el ancho y empieza arriba; lo que no cabe queda debajo. */
   const fitWidthCamera = useCallback(
@@ -714,7 +774,11 @@ export function Canvas({
       >
         <span id={hintId} className={styles.hint}>
           Arrastra o usa la rueda para moverte; Ctrl o ⌘ con la rueda, o las teclas + y −, para el zoom; 0 vuelve al
-          100 % y 1 ajusta todo.
+          100 % y 1 ajusta todo. Mayús con clic suma un nodo a la selección y Mayús arrastrando el fondo dibuja un
+          marco; con varios seleccionados, las flechas los mueven y Suprimir pide cerrarlos.
+        </span>
+        <span role="status" className={styles.hint}>
+          {selection.length > 1 ? selectionLabel(selection.length) : ''}
         </span>
         <CanvasBackground controller={controller} variant={background} />
         {layout.nodes.length === 0 ? (
@@ -777,7 +841,7 @@ export function Canvas({
             {visible.nodes.map((node) => {
               const item = freeById.get(node.id);
               return item ? (
-                <FreeSlot key={node.id} node={item} band={band} onscreen={onscreen.has(node.id)} renderNode={renderNode} />
+                <FreeSlot key={node.id} node={item} band={band} onscreen={onscreen.has(node.id)} renderNode={renderNode} picked={picked.has(node.id)} />
               ) : null;
             })}
           </div>
@@ -789,6 +853,7 @@ export function Canvas({
             })}
           </div>
         </div>
+        <div ref={marqueeRef} className={styles.marquee} hidden aria-hidden="true" />
         <AttentionIndicators controller={controller} targets={attention} onActivate={flyToTask} />
         {debug ? <PerfOverlay controller={controller} stats={statsRef} refresh={perfRefresh} /> : null}
       </div>
