@@ -16,13 +16,25 @@ export const ROUTING_LIMITS = Object.freeze({
   maxTokens: 100000000, requestChars: 8000, defaultPlannerModel: 'claude-code/haiku',
 });
 
-export function splitBudget(maxTokens) {
+// Planificador del perfil abstract: lee el sistema de diseño y escribe una especificación, así que el 10 % acotado a 40 000
+// no le cabe. El gate cuenta input + cacheWrite + output (no cacheRead): una planificación real cortó a los 44 128 con la
+// respuesta sin emitir. Por omisión: 30 % de --max-tokens con tope 120 000 (~2,7x ese consumo) y nunca menos que el reparto normal.
+export const ABSTRACT_PLANNER_DEFAULTS = Object.freeze({ share: 0.3, maxTokens: 120000, maxTurns: 20, timeoutMs: 600000 });
+
+export function splitBudget(maxTokens, abstractPlanner) {
   const L = ROUTING_LIMITS;
   if (!Number.isSafeInteger(maxTokens) || maxTokens < L.planningMin + L.executionMin || maxTokens > L.maxTokens) {
     throw new Error(`--max-tokens debe ser un entero entre ${L.planningMin + L.executionMin} y ${L.maxTokens}`);
   }
   const planning = Math.min(L.planningMax, Math.max(L.planningMin, Math.floor(maxTokens * L.planningShare)));
-  return { requested: maxTokens, planning, execution: maxTokens - planning };
+  if (!abstractPlanner) return { requested: maxTokens, planning, execution: maxTokens - planning };
+  const D = ABSTRACT_PLANNER_DEFAULTS, declared = abstractPlanner.maxTokens;
+  if (declared !== undefined && declared + L.executionMin > maxTokens) {
+    throw new Error(`profiles.abstract.planner.budget.maxTokens (${declared}) deja menos de ${L.executionMin} tokens a la ejecución con --max-tokens ${maxTokens}; sube --max-tokens a al menos ${declared + L.executionMin} o reduce ese presupuesto`);
+  }
+  const abstractPlanning = declared ?? Math.max(planning, Math.min(D.maxTokens, Math.floor(maxTokens * D.share)));
+  return { requested: maxTokens, planning: abstractPlanning, execution: maxTokens - abstractPlanning,
+    planner: { maxTurns: abstractPlanner.maxTurns ?? D.maxTurns, timeoutMs: abstractPlanner.timeoutMs ?? D.timeoutMs } };
 }
 
 const PLAN_KEYS = {
@@ -161,7 +173,7 @@ function validateInput(input, models = null, profile) {
   const plannerVariant = input.plannerVariant ?? planner.variant ?? undefined;
   claudeEffort(plannerVariant); // falla pronto con claude_code_variant si no es válida
   claudeEffort(input.judgeVariant ?? undefined);
-  const budget = splitBudget(input.maxTokens);
+  const budget = splitBudget(input.maxTokens, profile === 'abstract' ? { ...models?.profiles?.abstract?.planner?.budget } : undefined);
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
   const checks = (input.checks ?? []).map((argv, i) => {
     if (!Array.isArray(argv) || !argv.length || argv.some(arg => typeof arg !== 'string' || !arg || arg.includes('\0'))) throw new Error(`--check ${i + 1} debe ser un array argv de strings no vacíos`);
@@ -254,7 +266,7 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
   const budget = { ...input.budget, judge: { maxTokens: ROUTING_LIMITS.judgeMaxTokens, countedInRequested: false } };
   const out = (stage, extra = {}) => ({ stage, ok: ['answered', 'proposed', 'completed'].includes(stage), budget, ...(decided ? { profile: decided.profile, profileDecision: decided.decision } : {}), ...extra });
   const planTask = store.create({ goal: planningPrompt({ request: input.request, scope: input.scope, checks: input.checks, profile: decided?.profile }), lane: 'inspect', workspace: input.workspace,
-    scope: [], checks: [], model: input.plannerModel, budget: { timeoutMs: 300000, maxTurns: 12, maxTools: 40, maxRepairs: 0, maxTokens: input.budget.planning } });
+    scope: [], checks: [], model: input.plannerModel, budget: { timeoutMs: input.budget.planner?.timeoutMs ?? 300000, maxTurns: input.budget.planner?.maxTurns ?? 12, maxTools: 40, maxRepairs: 0, maxTokens: input.budget.planning } });
   const planning = { taskId: planTask.id, model: input.plannerModel, maxTokens: input.budget.planning };
   if (decided) {
     planTask.profileTag = decided.profile; store.saveTask(planTask);

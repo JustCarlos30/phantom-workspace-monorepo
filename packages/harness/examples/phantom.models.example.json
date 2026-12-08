@@ -32,7 +32,7 @@
   "escalation": { "maxSteps": 1, "on": ["checks_exhausted", "judge_rejected"], "roundsPerStep": 1, "carry": "patch" },
   "profiles": {
     "abstract": {
-      "planner": { "model": "opus", "variant": "high" },
+      "planner": { "model": "opus", "variant": "high", "budget": { "maxTokens": 150000, "maxTurns": 20, "timeoutMs": 600000 } },
       "signals": {
         "scope": ["packages/ui/**", "**/*.css", "**/*.css.ts", "**/*.tsx"],
         "genericChecks": [["npm", "test"], ["npm", "run", "lint"], ["npm", "run", "build"], ["npx", "tsc", "--noEmit"]]

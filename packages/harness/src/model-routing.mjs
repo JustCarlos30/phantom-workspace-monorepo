@@ -34,6 +34,8 @@ export const PROFILE_VIAS = Object.freeze(['declared', 'signals', 'classifier', 
 // Clasificador barato (profiles.abstract.classifier): umbral y presupuesto por defecto y topes del presupuesto.
 export const PROFILE_CLASSIFIER_THRESHOLD = 0.4;
 export const PROFILE_CLASSIFIER_BUDGET = Object.freeze({ timeoutMs: 120000, maxTurns: 3, maxTokens: 20000 });
+// Presupuesto del planificador abstract (profiles.abstract.planner.budget).
+const PLANNER_BUDGET_LIMITS = { maxTokens: 400000, maxTurns: 50, timeoutMs: 900000 };
 const CLASSIFIER_BUDGET_LIMITS = { timeoutMs: 300000, maxTurns: 12, maxTokens: 200000 };
 const PROFILE_START_LANES = { inspect: 'executor', direct: 'executor', coordinated: 'children' };
 
@@ -142,7 +144,16 @@ function parseProfiles(value, models, lanes) {
   object(value, 'profiles', ['abstract']);
   const where = 'profiles.abstract', raw = object(value.abstract, where, ['planner', 'start', 'signals', 'classifier']);
   const abstract = {};
-  if (raw.planner !== undefined) abstract.planner = parseRef(raw.planner, models, `${where}.planner`);
+  if (raw.planner !== undefined) {
+    const { budget, ...ref } = record(raw.planner) ? raw.planner : {};
+    abstract.planner = parseRef(record(raw.planner) ? ref : raw.planner, models, `${where}.planner`);
+    if (budget !== undefined) {
+      object(budget, `${where}.planner.budget`, Object.keys(PLANNER_BUDGET_LIMITS));
+      abstract.planner.budget = {};
+      for (const [key, max] of Object.entries(PLANNER_BUDGET_LIMITS)) if (budget[key] !== undefined) abstract.planner.budget[key] = integer(budget[key], `${where}.planner.budget.${key}`, 1, max);
+      if (abstract.planner.budget.maxTokens === undefined) fail(`${where}.planner.budget.maxTokens`, 'es obligatorio si se declara budget');
+    }
+  }
   if (raw.start !== undefined) {
     object(raw.start, `${where}.start`, Object.keys(PROFILE_START_LANES));
     abstract.start = {};

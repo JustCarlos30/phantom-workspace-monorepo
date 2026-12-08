@@ -443,6 +443,15 @@ Efectos de `abstract`:
   cerrada: en `direct`, `spec` (componentes, estados, valores concretos, lo que no cambia) que se añade al `goal` del
   ejecutor como `Especificación: ...`; en `coordinated`, hijos con `interface` y `criteria`. En ambos exige
   `requirements` verificables y fuerza `judge: true`. Los ejecutores siguen la escalera normal del carril.
+- Presupuesto del planificador: el 10 % de `--max-tokens` acotado a 40 000 se diseñó para un planificador barato que solo
+  emite un plan; uno capaz en perfil abstract lee el sistema de diseño y escribe la especificación. El gate de Claude Code
+  cuenta `input + cacheWrite + output` por mensaje (no `cacheRead`) y corta al pedir el siguiente turno con el gasto `>=`
+  tope (`Presupuesto de tokens agotado`). Una planificación real con opus/high cortó con 44 128 (10 + 41 804 + 2 314) sin
+  haber emitido el plan. `profiles.abstract.planner.budget` (opcional, solo con perfil abstract) sustituye ese reparto:
+  `{ "maxTokens": <=400000, "maxTurns"?: <=50, "timeoutMs"?: <=900000 }` (`maxTokens` obligatorio si hay `budget`). El resto
+  de `--max-tokens` va a la ejecución; si `maxTokens` + 10 000 (mínimo de ejecución) supera `--max-tokens`, `route` falla
+  antes de lanzar nada. Sin `budget`: 30 % de `--max-tokens` con tope 120 000 (nunca menos que el reparto de siempre),
+  20 turnos y 600 000 ms (frente a 12 turnos y 300 000 ms). Sin perfil abstract nada cambia (10 %, tope 40 000).
 - `profiles.abstract.start: { direct|coordinated|inspect: N }` sube el peldaño inicial del ejecutor (como `start.risk`,
   solo sube; el ejemplo no lo activa). `--model` sigue fijando el ejecutor.
 - `do`/`card` no tienen planificador: el ejecutor arranca en el peldaño de `start` (por defecto el barato) y la salida de

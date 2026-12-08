@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cliFile } from '../src/package-info.mjs';
 import { fixture, fakeBinary } from './helpers.mjs';
-import { route, parsePlan, planningPrompt } from '../src/routing.mjs';
+import { route, parsePlan, planningPrompt, splitBudget } from '../src/routing.mjs';
 import { contract } from '../src/contract.mjs';
 import { execute } from '../src/runtime.mjs';
 import { snapshot } from '../src/workspace.mjs';
@@ -378,11 +378,64 @@ test('CLI: --profile en do/card/create/route, señales y clasificador fallido; d
 
 test('el ejemplo declara profiles: planificador opus, señales de UI y clasificador apagado; opus con precio de lista y tier', async () => {
   const p = await loadModelPlan('/inexistente', { path: example });
-  assert.deepEqual(p.profiles.abstract.planner, { model: 'opus', variant: 'high' });
+  assert.deepEqual(p.profiles.abstract.planner, { model: 'opus', variant: 'high', budget: { maxTokens: 150000, maxTurns: 20, timeoutMs: 600000 } });
   assert.equal(p.profiles.abstract.classifier.enabled, false);
   assert.equal(p.profiles.abstract.start, undefined, 'el ejemplo no sube el ejecutor');
   assert.deepEqual(p.models.opus.price, { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2, cacheWritePerMTok: 5 });
   assert.equal(p.models.opus.tier, 3);
   assert.equal(resolveRole({ plan: p, role: 'planner', profile: 'abstract' }).model, 'claude-code/opus');
   assert.equal(resolveRole({ plan: p, lane: 'direct', role: 'executor', profile: 'abstract' }).model, 'claude-code/haiku');
+});
+
+// Presupuesto del planificador abstract (profiles.abstract.planner.budget).
+test('planner.budget: validación con topes y obligatoriedad de maxTokens', () => {
+  const bad = (budget, key) => assert.throws(() => parseModelPlan(base(abstractProfile({ planner: { model: 'opus', variant: 'high', budget } }))), error => error.message.startsWith('models_invalid') && error.message.includes(key), key);
+  bad({ maxTokens: 400001 }, 'planner.budget.maxTokens');
+  bad({ maxTokens: 0 }, 'planner.budget.maxTokens');
+  bad({ maxTokens: 100000, maxTurns: 51 }, 'planner.budget.maxTurns');
+  bad({ maxTokens: 100000, timeoutMs: 900001 }, 'planner.budget.timeoutMs');
+  bad({ maxTurns: 10 }, 'planner.budget.maxTokens');
+  bad({ maxTokens: 100000, foo: 1 }, 'planner.budget.foo');
+  const ok = parseModelPlan(base(abstractProfile({ planner: { model: 'opus', variant: 'high', budget: { maxTokens: 400000, maxTurns: 50, timeoutMs: 900000 } } })));
+  assert.deepEqual(ok.profiles.abstract.planner.budget, { maxTokens: 400000, maxTurns: 50, timeoutMs: 900000 });
+  assert.equal(resolveRole({ plan: ok, role: 'planner', profile: 'abstract', cli: {} }).model, 'claude-code/opus');
+});
+
+test('splitBudget: sin planificador abstracto es idéntico a siempre; con él, defecto defendible, declarado y error claro', () => {
+  assert.deepEqual(splitBudget(400000), { requested: 400000, planning: 40000, execution: 360000 });
+  assert.deepEqual(splitBudget(100000), { requested: 100000, planning: 10000, execution: 90000 });
+  // Defecto: 30 % con tope 120 000; nunca menos que el 10 % de siempre.
+  assert.deepEqual(splitBudget(400000, {}), { requested: 400000, planning: 120000, execution: 280000, planner: { maxTurns: 20, timeoutMs: 600000 } });
+  assert.equal(splitBudget(100000, {}).planning, 30000);
+  assert.equal(splitBudget(14000, {}).planning, 4200);
+  // Declarado: sustituye el reparto; el resto va a la ejecución.
+  assert.deepEqual(splitBudget(400000, { maxTokens: 200000, maxTurns: 8, timeoutMs: 60000 }), { requested: 400000, planning: 200000, execution: 200000, planner: { maxTurns: 8, timeoutMs: 60000 } });
+  assert.throws(() => splitBudget(400000, { maxTokens: 395000 }), /planner\.budget\.maxTokens \(395000\).*al menos 405000/);
+  assert.deepEqual(splitBudget(410000, { maxTokens: 400000 }).execution, 10000);
+});
+
+test('route abstract: el planificador recibe el presupuesto declarado; sin perfil abstract sigue el 10 %; si no cabe falla antes de lanzar nada', async t => {
+  const f = await fixture(t);
+  await writeModels(f.root, base(abstractProfile({ planner: { model: 'opus', variant: 'high', budget: { maxTokens: 150000, maxTurns: 9, timeoutMs: 123000 } } })));
+  await writeFile(path.join(f.root, 'Card.tsx'), 'export const Card = () => null;\n');
+  const plan = JSON.stringify({ lane: 'direct', rationale: 'x', complexity: 'simple', scope: ['Card.tsx'], spec: 's', judge: true, requirements: ['a'] });
+  const input = { request: 'Rediseñar la tarjeta', workspace: f.root, scope: ['Card.tsx'], checks: [['npm', 'test']], maxTokens: 400000 };
+  const abstract = await route(f.store, { ...input, profile: 'abstract' }, { executor: engine({ plan }) });
+  assert.equal(abstract.stage, 'proposed', abstract.reason);
+  assert.deepEqual([abstract.budget.planning, abstract.budget.execution, abstract.planning.maxTokens], [150000, 250000, 150000]);
+  assert.deepEqual(f.store.task(abstract.planning.taskId).contract.budget, { timeoutMs: 123000, maxTurns: 9, maxTools: 40, maxRepairs: 0, maxTokens: 150000 });
+  assert.equal(abstract.contract.budget.maxTokens, 250000);
+  // Sin perfil abstract (--profile spec) el reparto es el de siempre.
+  const spec = await route(f.store, { ...input, profile: 'spec' }, { executor: engine({ plan: JSON.stringify({ lane: 'direct', rationale: 'x', complexity: 'simple', scope: ['Card.tsx'], judge: false, requirements: [] }) }) });
+  assert.deepEqual([spec.budget.planning, spec.budget.execution, spec.planning.maxTokens], [40000, 360000, 40000]);
+  assert.equal(f.store.task(spec.planning.taskId).contract.budget.maxTurns, 12);
+  // Sin budget declarado: defecto 120 000 con 400 000.
+  await writeModels(f.root, base(abstractProfile()));
+  const dflt = await route(f.store, { ...input, profile: 'abstract' }, { executor: engine({ plan }) });
+  assert.deepEqual([dflt.budget.planning, dflt.budget.execution], [120000, 280000]);
+  // Declarado mayor que lo disponible: error claro y ningún motor lanzado.
+  await writeModels(f.root, base(abstractProfile({ planner: { model: 'opus', variant: 'high', budget: { maxTokens: 300000 } } })));
+  const calls = [];
+  await assert.rejects(() => route(f.store, { ...input, profile: 'abstract', maxTokens: 305000 }, { executor: engine({ plan, calls }) }), /planner\.budget\.maxTokens \(300000\)/);
+  assert.equal(calls.length, 0);
 });
