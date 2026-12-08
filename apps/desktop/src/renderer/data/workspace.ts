@@ -1,4 +1,6 @@
-import type { WorkspaceSnapshot } from '../../shared/workspace';
+import type { Session } from '@ds/patterns/session';
+import type { SessionDocument, WorkspaceSnapshot } from '../../shared/workspace';
+import { applyWorkspaceDelta, emptyDelta, type WorkspaceDelta } from '../../shared/workspace-delta';
 import { createCoordinatorDesk } from '../coordinator/conversation';
 import { createEnvironmentSource } from './environment';
 import { createHarnessSource } from './harness';
@@ -9,10 +11,28 @@ import { createHistorySource } from './history';
 import type { MesaSource } from './source';
 import type { CanvasTask } from '@ds/patterns/canvas';
 import { isArchived, toSession } from './session-adapter';
-import { sessionsView } from './session-ops';
+import { sessionsView, type SessionsView } from './session-ops';
 import { createSetupSource } from './worktree-setup';
 
 export { toSession };
+
+/**
+ * La sesión de antes si la nueva dice lo mismo. Los mensajes se comparan por identidad (el adaptador devuelve
+ * los mismos mientras no cambian); lo demás es pequeño y se compara por contenido.
+ */
+function sameSession(before: Session | undefined, next: Session): Session {
+  if (!before || before === next) return next;
+  const a = before as unknown as Record<string, unknown>, b = next as unknown as Record<string, unknown>;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (a[key] === b[key]) continue;
+    if (key === 'messages') {
+      const old = before.messages, now = next.messages;
+      if (old.length !== now.length || old.some((message, index) => message !== now[index])) return next;
+    } else if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) return next;
+  }
+  return before;
+}
 
 export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): MesaSource {
   const harness = createHarnessSource(bridge.harness, { demoEvents: false });
@@ -31,31 +51,73 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       let tasks = new Map<string, CanvasTask>();
       const delegated = () => last?.sessions.some(session => session.side?.delegations?.length) === true;
       const leaveHarness = harness.connect({ ...sink, tasks: next => { tasks = new Map(next.map(task => [task.id, task])); sink.tasks(next); if (live && last && delegated()) render(last, false); } });
+      // Lo que no cambió entre fotos se entrega con el mismo objeto: la mesa no vuelve a pintar esas sesiones.
+      const adapted = new WeakMap<SessionDocument, { project: WorkspaceSnapshot['project']; offline: boolean; tasks: Map<string, CanvasTask> | undefined; session: Session }>();
+      let shown = new Map<string, Session>(), view: SessionsView | undefined;
       const render = (state: WorkspaceSnapshot, observe: boolean) => {
         try {
-          const sessions = state.sessions.filter(session => !isArchived(session)).map(session => ({ ...toSession(session, state.project, id => tasks.get(id)), offline: state.status.state !== 'connected' }));
+          const offline = state.status.state !== 'connected';
+          const sessions = state.sessions.filter(session => !isArchived(session)).map(document => {
+            // Solo los encargos a Phantom dependen de las tareas del feed: sin ellos, la sesión no cambia con él.
+            const feed = document.side?.delegations?.length ? tasks : undefined;
+            let known = adapted.get(document);
+            if (!known || known.project !== state.project || known.offline !== offline || known.tasks !== feed) { known = { project: state.project, offline, tasks: feed, session: { ...toSession(document, state.project, id => tasks.get(id)), offline } }; adapted.set(document, known); }
+            return known.session;
+          });
           if (observe) reviews?.observe(state.project?.id ?? null, state.status.state === 'connected', sessions);
-          sink.workspace?.(state.project, reviews ? sessions.map(reviews.decorate) : sessions, state.status, state.models);
-          sink.sessionsView?.(sessionsView(state));
+          const next = new Map<string, Session>();
+          const out = (reviews ? sessions.map(reviews.decorate) : sessions).map(session => { const stable = sameSession(shown.get(session.id), session); next.set(stable.id, stable); return stable; });
+          shown = next;
+          sink.workspace?.(state.project, out, state.status, state.models);
+          view = sessionsView(state, view);
+          sink.sessionsView?.(view);
           return true;
-        } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); return false; }
+        } catch (error) { shown = new Map(); sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); return false; }
       };
       const accept = (state: WorkspaceSnapshot) => {
         if (!live || state.revision <= revision) return;
-        if (state.layout) sink.layout?.(state.layout, state.projects ?? []);
+        if (state.layout && (state.layout !== last?.layout || state.projects !== last?.projects)) sink.layout?.(state.layout, state.projects ?? []);
         if (!render(state, true)) return;
+        const objects = state.objects !== last?.objects, comments = state.comments !== last?.comments;
         revision = state.revision; last = state;
-        sink.objects?.(state.objects ?? []);
-        sink.comments?.(state.comments ?? []);
+        if (objects) sink.objects?.(state.objects ?? []);
+        if (comments) sink.comments?.(state.comments ?? []);
+      };
+      // La foto llega en incrementos (`shared/workspace-delta.ts`): aquí se recompone. Si uno no encaja con lo
+      // que se tiene (la ventana recién abierta, uno perdido), se pide la foto entera y los que lleguen esperan.
+      let assembled: WorkspaceSnapshot | undefined, pulling = false;
+      const waiting: WorkspaceDelta[] = [];
+      const offline = (error: unknown) => { if (live) sink.workspace?.(null, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); };
+      const pull = () => {
+        if (pulling) return;
+        pulling = true;
+        void bridge.workspace.snapshot().then(state => {
+          pulling = false;
+          if (!live) return;
+          if (!assembled || state.revision > assembled.revision) { assembled = state; accept(state); }
+          for (const delta of waiting.splice(0)) step(delta);
+        }).catch(error => { pulling = false; waiting.length = 0; offline(error); });
+      };
+      const step = (delta: WorkspaceDelta) => {
+        if (!live) return;
+        if (pulling) { if (waiting.length < 512) waiting.push(delta); return; }
+        if (assembled && delta.revision <= assembled.revision) return;
+        const next = applyWorkspaceDelta(assembled, delta);
+        // No encaja: la foto entera que se pide ahora ya lo incluye.
+        if (!next) { pull(); return; }
+        assembled = next;
+        // Un incremento vacío (el host avisó de algo que no cambia esta foto) solo avanza la revisión.
+        if (emptyDelta(delta) && last && revision === delta.base) { revision = next.revision; last = next; } else accept(next);
       };
       // Una lectura de cambios terminó: las mismas sesiones, con lo que ahora se sabe de ellas.
       const leaveReviews = reviews?.connect(sink, () => { if (live && last) render(last, false); });
       const offLimits = bridge.limits.onUpdate(providers => { if (live) sink.providers?.(providers); });
       void bridge.limits.snapshot().then(providers => { if (live && providers) sink.providers?.(providers); }).catch(() => { if (live) sink.providers?.(null); });
-      const off = bridge.workspace.onUpdate(accept);
-      void bridge.workspace.snapshot().then(accept).catch(error => {
-        if (live) sink.workspace?.(null, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {});
-      });
+      // Un preload que aún publica fotos enteras (`onUpdate`) se sigue entendiendo.
+      const whole = (bridge.workspace as { onUpdate?: (listener: (state: WorkspaceSnapshot) => void) => () => void }).onUpdate;
+      const deltas = (bridge.workspace as { onDelta?: (listener: (delta: WorkspaceDelta) => void) => () => void }).onDelta;
+      const off = deltas ? deltas(step) : whole ? whole(accept) : () => {};
+      if (deltas) pull(); else void bridge.workspace.snapshot().then(accept).catch(offline);
       return () => { live = false; off(); offLimits(); leaveReviews?.(); leaveHarness(); };
     },
     createSession: async (title, place, provider) => toSession(await bridge.workspace.createSession(title, place, provider === 'terminal' ? undefined : provider)),

@@ -12,6 +12,7 @@ import { EMPTY_SESSION_EXTRAS, type PermissionModeId, type SessionAction } from 
 import { SessionHost } from './session-host';
 import { SESSION_PTY_SIZE } from '../shared/worktree-setup';
 import { readComments } from './canvas-comments';
+import { ChatFeed } from './chat-feed';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
@@ -19,15 +20,26 @@ const stateSchema = z.object({ workspaces: z.array(workspaceSchema) }).passthrou
 /** Un proyecto del host visto como lo lee el layout (nodos con su `data` abierto). */
 type HostNodes = { camera?: unknown; spaces?: unknown; nodes: HostNode[] };
 const referencePathsSchema = z.array(z.object({ id: text, path: z.string().nullable().optional() }).passthrough());
+const messageSchema = z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())),
+  error: z.string().optional(), createdAt: z.string().optional(), usage: z.object({ durationMs: z.number().optional(), costUsd: z.number().optional() }).passthrough().optional() });
 const chatSchema = z.object({
   provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), reasoning: z.record(z.string(), z.string()).optional(), mode: z.enum(['ask', 'auto', 'full']).optional(), operation: z.string().nullable().optional(),
   meta: z.object({ model: z.string().optional(), contextTokens: z.number().nonnegative().optional(), contextWindow: z.number().positive().optional() }).passthrough().optional(),
-  messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())),
-    error: z.string().optional(), createdAt: z.string().optional(), usage: z.object({ durationMs: z.number().optional(), costUsd: z.number().optional() }).passthrough().optional() })),
+  messages: z.array(messageSchema),
   queue: z.array(z.object({ id: text, text: z.string() })),
   // Del registro de cada compactación solo cruza su resultado; `before` y el resumen del proveedor se quedan en el host.
   compactions: z.array(z.object({ id: text, status: z.string(), error: z.string().optional(), startedAt: z.string().optional(), finishedAt: z.string().optional() })).optional(),
 });
+/** Lo que un evento `chat.update` trae además de los mensajes: los mismos campos, con el mismo esquema que `chat.get`. */
+const chatPatchSchema = chatSchema.pick({ running: true, operation: true, meta: true, queue: true, compactions: true }).partial();
+/** Lecturas de `chat.get` a la vez. El host atiende 8 por conexión y corta la que acumula 256 en espera. */
+const CHAT_READS = 8;
+/** Cada cuánto se publica lo que traen los eventos de conversación (unas 30 fotos por segundo como mucho). */
+const SESSIONS_SETTLE = 30;
+/** Qué hay que releer del host. `all`: todo, sin fiarse de lo guardado. */
+interface ReadWork { state: boolean; traces: boolean; all: boolean; chats: Set<string> }
+const noWork = (): ReadWork => ({ state: false, traces: false, all: false, chats: new Set() });
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** `chat.models`: el catálogo del proveedor de un chat. Solo se conservan los ids. */
 const modelsSchema = z.object({ items: z.array(z.object({ id: text.max(200) }).passthrough()).max(2000) }).passthrough();
 /** Un catálogo leído vale 5 min (lo mismo que lo guarda el host); uno fallido se reintenta al minuto. */
@@ -67,14 +79,32 @@ export class WorkspaceController {
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private refreshing: Promise<void> | undefined;
   private readRevision = 0;
-  private dirty = false;
+  /** Lo que los eventos dejaron pendiente de releer; una pasada agrupada lo recoge. */
+  private want = noWork();
+  /** Las lecturas van de una en una: ninguna publica sobre otra más nueva. */
+  private reads: Promise<unknown> = Promise.resolve();
+  /** Conversaciones al día con los eventos del host (`chat-feed.ts`); `chat.get` solo para lo que no se sabe. */
+  private readonly feed = new ChatFeed({ message: value => messageSchema.parse(value), patch: value => chatPatchSchema.parse(value) });
+  /** Sesiones en el orden de los nodos y su documento publicado: el que no cambia conserva su identidad. */
+  private order: string[] = [];
+  private readonly docs = new Map<string, SessionDocument>();
+  /** `data` del nodo con el que se leyó cada conversación: si cambia (modelo, permisos, carpeta), se relee. */
+  private readonly marks = new Map<string, string>();
+  /** Conversaciones con `chat.get` en vuelo y las que recibieron un evento entretanto (se releen después). */
+  private readonly loading = new Set<string>();
+  private readonly touched = new Set<string>();
+  private sessionsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** La última lectura falló: el siguiente evento relee todo en vez de fiarse de lo guardado. */
+  private failed = false;
   private closed = false;
   private desired: string | undefined;
   constructor(private readonly publish: (state: WorkspaceSnapshot) => void, private readonly projectChanged: (project: ProjectDocument) => Promise<void>) {
     this.rpc = new HostRpc(hostSocketPath(), (connected, message) => {
       this.emit({ status: connected ? { state: 'connected' } : { state: 'off', message: message || 'Inicia el host de Phantom Workspace' } });
+      // Durante el corte se perdieron eventos: lo guardado no es de fiar y se relee entero.
+      if (!connected) this.feed.forgetBases();
       if (connected) {
-        if (this.current.project) this.schedule();
+        if (this.current.project) this.schedule({ all: true });
         else if (this.desired) void this.open(this.desired).catch(error => this.failure(error));
       }
     }, event => {
@@ -83,7 +113,9 @@ export class WorkspaceController {
       if (!this.current.project || event['workspaceId'] && event['workspaceId'] !== this.current.project.id) return;
       // La conversación del coordinador (`phantom:<proyecto>`) no es una sesión del lienzo: la lee `coordinator.ts`.
       if (event['type'] === 'chat.update' && typeof event['nodeId'] === 'string' && event['nodeId'].startsWith('phantom:')) return;
-      if (['state.changed', 'chat.update', 'tool.status', 'agent.traces.changed'].includes(String(event['type']))) this.schedule();
+      if (event['type'] === 'chat.update') this.chatEvent(event);
+      else if (event['type'] === 'state.changed') this.schedule({ state: true });
+      else if (event['type'] === 'tool.status' || event['type'] === 'agent.traces.changed') this.schedule({ state: true, traces: true });
     });
     this.sessionHost = new SessionHost(this.rpc, () => this.emit({ extras: this.sessionHost.extras() }));
   }
@@ -93,12 +125,50 @@ export class WorkspaceController {
     this.current = { ...this.current, ...change, revision: this.current.revision + 1 }; this.publish(this.current);
   }
   private failure(error: unknown) { this.emit({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }); }
-  private schedule() {
-    this.dirty = true;
+  /**
+   * Un `chat.update`: se aplica a la conversación guardada y se publica agrupado, sin pedir nada al host. Solo
+   * lo que el evento no puede decir (conversación nueva, reiniciada o de otro proveedor) acaba en un `chat.get`.
+   */
+  private chatEvent(event: Record<string, unknown>) {
+    const id = event['nodeId'];
+    if (typeof id !== 'string') return;
+    const before = this.feed.get(id), applied = this.feed.apply(event), after = this.feed.get(id);
+    // La respuesta de un `chat.get` en vuelo puede ser anterior a este evento: esa conversación se vuelve a leer.
+    if (this.loading.has(id)) this.touched.add(id);
+    if (applied === 'reload') this.schedule(this.nodes.has(id) ? { chats: [id] } : { state: true, chats: [id] });
+    else if (applied === 'changed') this.touch();
+    if (applied === 'reload' || !before || !after) return;
+    // Lo que los eventos no traen. Una operación (compactar, continuar) puede cambiar el hilo entero: al empezar o
+    // acabar se lee esa conversación. Los encargos a Phantom hechos durante el turno salen de
+    // `phantom.controllers`, que va con el estado: se lee al acabar el turno.
+    if ((before.operation ?? null) !== (after.operation ?? null)) this.schedule({ chats: [id] });
+    if (before.running && !after.running) this.schedule({ state: true });
+  }
+  /** Publica pronto las conversaciones que cambiaron por eventos. */
+  private touch() {
+    if (this.closed) return;
+    this.sessionsTimer ??= setTimeout(() => {
+      this.sessionsTimer = undefined;
+      if (!this.current.project || this.current.status.state !== 'connected') return;
+      const sessions = this.sessionsNow();
+      if (sessions.length !== this.current.sessions.length || sessions.some((session, index) => session !== this.current.sessions[index])) this.emit({ sessions });
+    }, SESSIONS_SETTLE);
+    // Tras una lectura fallida, el siguiente evento relee todo.
+    if (this.failed) this.schedule({});
+  }
+  private schedule(work: { state?: boolean; traces?: boolean; all?: boolean; chats?: Iterable<string> } = { state: true }) {
+    this.want.state ||= work.state === true; this.want.traces ||= work.traces === true; this.want.all ||= work.all === true;
+    for (const id of work.chats ?? []) this.want.chats.add(id);
+    // Lo que una lectura fallida no pudo leer no se da por sabido.
+    if (this.failed) { this.failed = false; this.want.all = true; }
     if (this.refreshTimer || this.refreshing || this.closed) return;
     this.refreshTimer = setTimeout(() => {
-      this.refreshTimer = undefined; this.dirty = false;
-      this.refreshing = this.refresh().catch(error => this.failure(error)).finally(() => { this.refreshing = undefined; if (this.dirty) this.schedule(); });
+      this.refreshTimer = undefined;
+      const next = this.want; this.want = noWork();
+      this.refreshing = this.read(next).catch(error => this.failure(error)).finally(() => {
+        this.refreshing = undefined;
+        if (this.want.state || this.want.traces || this.want.all || this.want.chats.size > 0) this.schedule({});
+      });
     }, 50);
   }
   async open(path: string) {
@@ -112,6 +182,8 @@ export class WorkspaceController {
     const project = { id: workspace.id, name: workspace.name, path: root, branch };
     this.catalogs.clear(); this.sessionHost.reset();
     this.nodes.clear(); this.imagePaths.clear();
+    this.feed.clear(); this.docs.clear(); this.marks.clear(); this.order = []; this.want = noWork(); this.touched.clear(); this.failed = false;
+    clearTimeout(this.sessionsTimer); this.sessionsTimer = undefined;
     const layout = readLayout(workspace as HostNodes); this.view = layout;
     this.emit({ project, sessions: [], models: {}, objects: [], comments: [], extras: EMPTY_SESSION_EXTRAS, layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
     await this.projectChanged(project);
@@ -136,31 +208,90 @@ export class WorkspaceController {
     if (this.current.status.state !== 'connected' || !this.current.project) throw new Error('Abre un proyecto con el host conectado');
     return this.current.project;
   }
-  async refresh() {
+  /** Relee el proyecto entero: estado, trazas y todas las conversaciones. Es lo que se hace al abrir y al reconectar. */
+  refresh(): Promise<void> { return this.read({ ...noWork(), all: true }); }
+  /** Encola una lectura detrás de las que haya en curso. */
+  private read(work: ReadWork): Promise<void> {
+    const run = () => this.readNow(work);
+    const next = this.reads.then(run, run); this.reads = next.catch(() => {});
+    return next;
+  }
+  /**
+   * Una lectura del host, solo de lo pedido: `state.get` (una llamada), las trazas si cambiaron y `chat.get` de
+   * las conversaciones que no se conocen, cuyo nodo cambió o que un evento no pudo aplicar. Lo demás sale de lo
+   * guardado, que los eventos `chat.update` mantienen al día.
+   */
+  private async readNow(work: ReadWork) {
     const project = this.current.project, epoch = this.epoch, revision = ++this.readRevision;
     if (!project) return;
-    const state = stateSchema.parse(await this.rpc.request('state.get', { workspaceId: project.id }));
-    const workspace = state.workspaces.find(item => item.id === project.id);
-    if (!workspace) throw new Error('El proyecto ya no está disponible en el host');
+    let wanted: string[] = [];
+    try {
+      const whole = work.all || work.state || work.traces;
+      let workspace: z.infer<typeof workspaceSchema> | undefined, nodes: HostNode[] | undefined;
+      if (whole) {
+        const state = stateSchema.parse(await this.rpc.request('state.get', { workspaceId: project.id }));
+        workspace = state.workspaces.find(item => item.id === project.id);
+        if (!workspace) throw new Error('El proyecto ya no está disponible en el host');
+        nodes = workspace.nodes as HostNode[];
+        wanted = workspace.nodes.filter(node => node.data.chat?.provider && (work.all || work.chats.has(node.id) || !this.feed.has(node.id) || this.marks.get(node.id) !== JSON.stringify(node.data))).map(node => node.id);
+      } else wanted = [...work.chats].filter(id => this.order.includes(id));
+      for (const id of wanted) { this.loading.add(id); this.touched.delete(id); }
+      const chats = new Map<string, ChatDocument>();
+      let next = 0;
+      const reader = async () => {
+        while (next < wanted.length) {
+          const id = wanted[next++]!;
+          chats.set(id, chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: id })));
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CHAT_READS, wanted.length) }, reader));
+      const paths = new Map<string, string>();
+      if (workspace && nodes) {
+        await this.sessionHost.observe(project.id, workspace, { traces: work.all || work.traces || !this.sessionHost.observed() });
+        if (nodes.some(node => node.type === 'reference' && node.data['kind'] === 'image')) {
+          for (const reference of referencePathsSchema.parse(await this.rpc.request('reference.list', { workspaceId: project.id }))) if (reference.path) paths.set(reference.id, reference.path);
+        }
+      }
+      if (epoch !== this.epoch || this.closed) return;
+      for (const [id, chat] of chats) {
+        this.feed.load(id, chat);
+        // Llegó un evento mientras se leía: la respuesta pudo salir antes que él.
+        if (this.touched.delete(id)) this.want.chats.add(id);
+      }
+      // Una escritura de objeto llegó entretanto: esta foto de nodos trae la caja vieja y se vuelve a pedir.
+      if (workspace && nodes && revision !== this.readRevision) { this.want.state = true; this.want.traces ||= work.traces; workspace = undefined; }
+      if (workspace && nodes) {
+        const sessionIds = workspace.nodes.filter(node => node.data.chat?.provider).map(node => node.id), known = new Set(sessionIds);
+        for (const node of workspace.nodes) if (chats.has(node.id)) this.marks.set(node.id, JSON.stringify(node.data));
+        for (const id of this.feed.ids()) if (!known.has(id)) { this.feed.drop(id); this.docs.delete(id); this.marks.delete(id); }
+        this.order = sessionIds;
+        this.nodes = new Map(nodes.map(node => [node.id, node])); this.imagePaths = paths;
+        const layout = readLayout(workspace as HostNodes); this.view = layout;
+        const renamed = workspace.name !== project.name && this.current.project?.id === project.id;
+        const sessions = this.sessionsNow();
+        this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), comments: readComments((workspace as { comments?: unknown }).comments), extras: this.sessionHost.extras(), layout, status: { state: 'connected' } }); this.readModels(sessions);
+        if (renamed) this.listProjects();
+      } else this.emit({ sessions: this.sessionsNow(), status: { state: 'connected' } });
+    } catch (error) {
+      if (epoch === this.epoch) this.failed = true;
+      throw error;
+    } finally {
+      // Hasta aquí, y no solo hasta que contesta `chat.get`: un evento que llegue entre la respuesta y su carga
+      // quedaría pisado por ella sin que nadie lo vuelva a pedir.
+      for (const id of wanted) this.loading.delete(id);
+    }
+  }
+  /** Los documentos de sesión con lo guardado. El que no cambió es el mismo objeto de la foto anterior. */
+  private sessionsNow(): SessionDocument[] {
     const sessions: SessionDocument[] = [];
-    for (const node of workspace.nodes) {
-      if (!node.data.chat?.provider) continue;
-      const chat: ChatDocument = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
-      sessions.push({ id: node.id, title: node.title, chat });
+    for (const id of this.order) {
+      const node = this.nodes.get(id), chat = this.feed.get(id);
+      if (!node || !chat) continue;
+      const before = this.docs.get(id), side = this.sessionHost.side(node);
+      const doc = before && before.chat === chat && before.title === node.title && sameJson(before.side, side) ? before : { id, title: node.title, chat, side };
+      this.docs.set(id, doc); sessions.push(doc);
     }
-    const nodes = workspace.nodes as HostNode[];
-    await this.sessionHost.observe(project.id, workspace);
-    for (const session of sessions) session.side = this.sessionHost.side(nodes.find(node => node.id === session.id)!);
-    const paths = new Map<string, string>();
-    if (nodes.some(node => node.type === 'reference' && node.data['kind'] === 'image')) {
-      for (const reference of referencePathsSchema.parse(await this.rpc.request('reference.list', { workspaceId: project.id }))) if (reference.path) paths.set(reference.id, reference.path);
-    }
-    if (epoch !== this.epoch || revision !== this.readRevision || this.closed) return;
-    this.nodes = new Map(nodes.map(node => [node.id, node])); this.imagePaths = paths;
-    const layout = readLayout(workspace as HostNodes); this.view = layout;
-    const renamed = workspace.name !== project.name && this.current.project?.id === project.id;
-    this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), comments: readComments((workspace as { comments?: unknown }).comments), extras: this.sessionHost.extras(), layout, status: { state: 'connected' } }); this.readModels(sessions);
-    if (renamed) this.listProjects();
+    return sessions;
   }
   private objectsNow(): CanvasObjectDocument[] {
     return [...this.nodes.values()].flatMap(node => fromHostNode(node, this.imagePaths) ?? []);
@@ -306,7 +437,7 @@ export class WorkspaceController {
     await this.rpc.request('terminal.create', { workspaceId: project.id, nodeId: node.id, ...SESSION_PTY_SIZE }).catch(() => {});
     const chat = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
     if (epoch !== this.epoch) throw new Error('El proyecto cambió; la sesión creada se conserva en su proyecto original');
-    await this.refresh(); return { id: node.id, title: node.title, chat };
+    await this.read({ ...noWork(), state: true, chats: new Set([node.id]) }); return { id: node.id, title: node.title, chat };
   }
   async command(id: string, command: SessionCommand) {
     const project = this.selected();
@@ -324,16 +455,17 @@ export class WorkspaceController {
     else if (command.type === 'removeQueued') await this.rpc.request('chat.queue.remove', { ...base, id: command.id });
     else if (command.type === 'permission') await this.rpc.request('chat.permission.answer', { ...base, requestId: command.requestId, decision: command.decision });
     else await this.rpc.request('chat.question.answer', { ...base, requestId: command.requestId, answers: command.answers });
-    await this.refresh();
+    // La orden se confirma con el estado nuevo: el del proyecto y el de esta conversación, no el de todas.
+    await this.read({ ...noWork(), state: true, chats: new Set([id]) });
   }
   /** Órdenes de sesión fuera del turno (renombrar, archivar, cola, contexto): las traduce `session-host.ts`. */
   async sessionAction(id: string, action: SessionAction) {
     const project = this.selected(), node = this.nodes.get(id);
     if (!node || !this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
-    try { return await this.sessionHost.action(project.id, node, action); } finally { await this.refresh(); }
+    try { return await this.sessionHost.action(project.id, node, action); } finally { await this.read({ ...noWork(), state: true, chats: new Set([id]) }); }
   }
   async setDefaultPermissionMode(mode: PermissionModeId | null) {
-    await this.sessionHost.setDefaultPermissionMode(this.selected().id, mode); await this.refresh();
+    await this.sessionHost.setDefaultPermissionMode(this.selected().id, mode); await this.read({ ...noWork(), state: true });
   }
   /**
    * Enlace para los módulos del main que actúan sobre el proyecto abierto (la revisión de sesiones): el mismo
@@ -354,5 +486,5 @@ export class WorkspaceController {
     const project = this.selected();
     await this.rpc.request('phantom.control', { workspaceId: project.id, ...order });
   }
-  close() { this.closed = true; ++this.epoch; clearTimeout(this.refreshTimer); clearTimeout(this.projectsTimer); this.rpc.close(); }
+  close() { this.closed = true; ++this.epoch; clearTimeout(this.refreshTimer); clearTimeout(this.sessionsTimer); clearTimeout(this.projectsTimer); this.rpc.close(); }
 }

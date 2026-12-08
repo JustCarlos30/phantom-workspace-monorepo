@@ -17,17 +17,29 @@ export interface SessionsView {
 
 export const EMPTY_SESSIONS_VIEW: SessionsView = { extras: EMPTY_SESSION_EXTRAS, trees: {}, archived: [] };
 
-/** La vista de sesiones de una foto del proyecto. */
-export function sessionsView(state: Pick<WorkspaceSnapshot, 'sessions' | 'extras'>): SessionsView {
-  const trees: Record<string, SessionTreeData> = {};
+/** El árbol de cada documento ya visto: el mismo documento da el mismo árbol (el mismo objeto). */
+const trees = new WeakMap<WorkspaceSnapshot['sessions'][number], SessionTreeData | null>();
+
+/**
+ * La vista de sesiones de una foto del proyecto. Con `before` (la vista anterior), devuelve esa misma si nada
+ * cambió: quien la guarda en estado no vuelve a pintar por una foto que solo trae texto de una conversación.
+ */
+export function sessionsView(state: Pick<WorkspaceSnapshot, 'sessions' | 'extras'>, before?: SessionsView): SessionsView {
+  const next: Record<string, SessionTreeData> = {};
   for (const document of state.sessions) {
-    const tree = isArchived(document) ? undefined : toSessionTree(document);
-    if (tree) trees[document.id] = tree;
+    let tree = trees.get(document);
+    if (tree === undefined) { tree = (isArchived(document) ? undefined : toSessionTree(document)) ?? null; trees.set(document, tree); }
+    if (tree) next[document.id] = tree;
   }
-  return {
-    extras: state.extras ?? EMPTY_SESSION_EXTRAS, trees,
+  const view: SessionsView = {
+    extras: state.extras ?? EMPTY_SESSION_EXTRAS, trees: next,
     archived: state.sessions.filter(isArchived).map(document => ({ id: document.id, title: document.title, provider: document.chat.provider })),
   };
+  if (!before || before.extras !== view.extras || JSON.stringify(before.archived) !== JSON.stringify(view.archived)) return view;
+  const ids = Object.keys(next), old = Object.keys(before.trees);
+  // Dos árboles distintos con el mismo contenido (cambió otra cosa de la sesión) cuentan como el mismo.
+  if (ids.length !== old.length || ids.some(id => before.trees[id] !== next[id] && JSON.stringify(before.trees[id]) !== JSON.stringify(next[id]))) return view;
+  return before;
 }
 
 /** Vigilar o dejar de vigilar una sesión (preferencia del perfil): una sesión sin vigilar no avisa. */

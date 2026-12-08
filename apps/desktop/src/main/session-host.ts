@@ -72,12 +72,15 @@ export class SessionHost {
   private defaults: PermissionModeId | null = null;
   private agents: Map<string, TraceAgentDocument[]> | undefined;
   private delegations: Map<string, DelegationDocument[]> | undefined;
+  private tracesRead = false;
   private epoch = 0;
   /** `changed`: algo de `extras()` cambió fuera de una relectura (llegaron los proveedores). */
   constructor(private readonly rpc: SessionRpc, private readonly changed: () => void, private readonly now: () => number = Date.now) {}
 
   /** Cambió el proyecto: nada de lo leído vale. */
-  reset() { ++this.epoch; this.providers = null; this.providersError = undefined; this.providersAt = 0; this.catalogs = {}; this.defaults = null; this.agents = undefined; this.delegations = undefined; }
+  reset() { ++this.epoch; this.providers = null; this.providersError = undefined; this.providersAt = 0; this.catalogs = {}; this.defaults = null; this.agents = undefined; this.delegations = undefined; this.tracesRead = false; }
+  /** ¿Ya se pidieron las trazas de este proyecto alguna vez? */
+  observed() { return this.tracesRead; }
 
   extras(): SessionExtras {
     return { providers: this.providers, ...(this.providersError ? { providersError: this.providersError } : {}), catalogs: this.catalogs, defaultPermissionMode: this.defaults };
@@ -95,9 +98,9 @@ export class SessionHost {
 
   /**
    * Una relectura del proyecto: toma los permisos predeterminados del documento del proyecto, lee las trazas de
-   * agente (una llamada para todo el proyecto) y refresca los proveedores sin esperar por ellos.
+   * agente (una llamada para todo el proyecto, salvo con `traces: false`) y refresca los proveedores sin esperar por ellos.
    */
-  async observe(projectId: string, workspace: Record<string, unknown>) {
+  async observe(projectId: string, workspace: Record<string, unknown>, options: { traces?: boolean } = {}) {
     const defaults = defaultsSchema.safeParse(workspace['sessionDefaults']);
     this.defaults = defaults.success ? defaults.data.permissionMode : null;
     const epoch = this.epoch;
@@ -112,6 +115,9 @@ export class SessionHost {
       }
       if (epoch === this.epoch) this.delegations = byNode;
     }).catch(() => { if (epoch === this.epoch) this.delegations = undefined; });
+    // Las trazas solo cambian con `agent.traces.changed`: una relectura por otro motivo conserva las leídas.
+    if (options.traces === false) { await controllers; return; }
+    this.tracesRead = true;
     try {
       const { items } = tracesSchema.parse(await this.rpc.request('agent.traces.list', { workspaceId: projectId }));
       if (epoch !== this.epoch) return;

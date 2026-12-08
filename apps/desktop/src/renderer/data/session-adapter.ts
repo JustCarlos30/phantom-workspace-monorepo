@@ -2,7 +2,7 @@
  * Adaptador de una conversación del host (`chat.get`) a la `Session` del sistema de diseño. Puro: no llama
  * al host ni guarda estado. Lo que el host no publica no se inventa.
  */
-import type { AgentPart, Session, SessionPart, SessionProvider, SessionQuestion, SessionTreeData, StepStatus, SubagentLaunch } from '@ds/patterns/session';
+import type { AgentPart, Session, SessionMessage, SessionPart, SessionProvider, SessionQuestion, SessionTreeData, StepStatus, SubagentLaunch } from '@ds/patterns/session';
 // El módulo puro del modelo, no el índice del patrón: el adaptador no arrastra componentes.
 import { SESSION_PROVIDER_LABEL } from '@ds/patterns/session/model';
 import type { SessionDocument, WorkspaceSnapshot } from '../../shared/workspace';
@@ -99,6 +99,34 @@ export function compactionFailure(chat: SessionDocument['chat']): { reason: stri
 
 const providerWord = (id: string) => SESSION_PROVIDER_LABEL[id as SessionProvider] ?? id;
 
+type HostMessage = SessionDocument['chat']['messages'][number];
+/**
+ * Un mensaje del host ya convertido. Los documentos no se modifican: el mismo objeto da siempre el mismo
+ * resultado, y devolver el mismo mensaje deja al hilo saltarse los que no cambiaron (una sesión larga que
+ * transmite solo cambia el último).
+ */
+const converted = new WeakMap<HostMessage, SessionMessage>();
+const convertedParts = new WeakMap<Record<string, unknown>, SessionPart>();
+function toPart(value: Record<string, unknown>): SessionPart {
+  let known = convertedParts.get(value);
+  if (!known) { known = part(value); convertedParts.set(value, known); }
+  return known;
+}
+function toMessage(message: HostMessage): SessionMessage {
+  const known = converted.get(message);
+  if (known) return known;
+  const usage = message.usage, at = clock(message.createdAt);
+  const duration = typeof usage?.durationMs === 'number' ? formatDuration(usage.durationMs) : undefined;
+  const cost = typeof usage?.costUsd === 'number' ? formatCost(usage.costUsd) : undefined;
+  const value: SessionMessage = {
+    id: message.id, role: message.role, status: message.status ?? 'done', parts: message.parts.map(toPart),
+    ...(message.error ? { error: message.error } : {}), ...(at ? { at } : {}),
+    ...(duration || cost ? { usage: { ...(duration ? { duration } : {}), ...(cost ? { cost } : {}) } } : {}),
+  };
+  converted.set(message, value);
+  return value;
+}
+
 /** Archivada en el host (`node.data.hidden`): sigue viva, pero no se pinta en el lienzo. */
 export const isArchived = (document: SessionDocument) => document.side?.hidden === true;
 
@@ -109,16 +137,7 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
     permissionMode: chat.mode,
     ...(project ? { project: { name: project.name, branch: project.branch } } : {}),
     model: { ...(chat.model ? { requested: chat.model } : {}), ...(chat.meta?.model ? { observed: chat.meta.model } : {}), ...(chat.reasoning?.[chat.provider] ? { effort: chat.reasoning[chat.provider] } : {}) },
-    messages: placeDelegations(chat.messages.map(message => {
-      const usage = message.usage, at = clock(message.createdAt);
-      const duration = typeof usage?.durationMs === 'number' ? formatDuration(usage.durationMs) : undefined;
-      const cost = typeof usage?.costUsd === 'number' ? formatCost(usage.costUsd) : undefined;
-      return {
-        id: message.id, role: message.role, status: message.status ?? 'done', parts: message.parts.map(part),
-        ...(message.error ? { error: message.error } : {}), ...(at ? { at } : {}),
-        ...(duration || cost ? { usage: { ...(duration ? { duration } : {}), ...(cost ? { cost } : {}) } } : {}),
-      };
-    }), document, taskOf),
+    messages: placeDelegations(chat.messages.map(toMessage), document, taskOf),
     queue: chat.queue,
     // Con el turno parado y mensajes en espera, la cola no avanza sola: espera a que la reanudes.
     ...(!chat.running && chat.queue.length > 0 ? { queuePaused: true } : {}),

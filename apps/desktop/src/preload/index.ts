@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { ChatProvider, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { WorkspaceDelta } from '../shared/workspace-delta';
 import type { PermissionModeId, SessionAction, SessionActionResult } from '../shared/session';
 import type { VoiceStatus } from '../shared/voice';
 import type { DesktopPreferences, ExportResult, ImportResult, NoticePreferences, ProvidersSnapshot, SettingsChange, SettingsFolder, SettingsSaveResult, SettingsSnapshot } from '../shared/settings';
@@ -60,7 +61,8 @@ const phantom = {
   },
   workspace: {
     snapshot: () => ipcRenderer.invoke('workspace:snapshot') as Promise<WorkspaceSnapshot>,
-    onUpdate: (listener: (snapshot: WorkspaceSnapshot) => void) => on('workspace:update', listener),
+    /** La foto del proyecto llega en incrementos sobre la última enviada (`shared/workspace-delta.ts`); `snapshot` da la entera. */
+    onDelta: (listener: (delta: WorkspaceDelta) => void) => on('workspace:delta', listener),
     openFolder: () => ipcRenderer.invoke('workspace:open') as Promise<void>,
     createSession: (title: string, place?: SessionPlace, provider?: ChatProvider) => ipcRenderer.invoke('workspace:create-session', title, place, provider) as Promise<SessionDocument>,
     /** Layout del proyecto abierto: la caja de una sesión, y cámara, espacios y nombre (los guarda el host). */
@@ -174,7 +176,7 @@ const phantom = {
     /** Destino que llegó antes de que la ventana cargara; se entrega una vez. */
     takeOpenAttention: () => ipcRenderer.invoke('shell:take-open') as Promise<string | null>,
     hostService: () => ipcRenderer.invoke('shell:host-service') as Promise<HostServiceStatus>,
-    /** Pide a systemd que arranque el host. Rechaza con el motivo; la conexión se ve por `workspace.onUpdate`. */
+    /** Pide a systemd que arranque el host. Rechaza con el motivo; la conexión se ve por la foto del proyecto (`workspace.onDelta`). */
     startHost: () => ipcRenderer.invoke('shell:host-start') as Promise<void>,
   },
 };

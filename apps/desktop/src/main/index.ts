@@ -23,6 +23,7 @@ import { taskControlPayload } from './task-actions';
 import { offerTaskActions } from '../shared/task-actions';
 import { ContextReader, memoryEditSchema, memoryRetireSchema } from './context';
 import type { WorkspaceSnapshot } from '../shared/workspace';
+import { snapshotDelta } from '../shared/workspace-delta';
 import { VoiceBridge } from './voice';
 import { startShell } from './shell';
 import { shellPreferences } from './shell/notice';
@@ -345,8 +346,11 @@ app.whenReady().then(() => {
       broadcast(harnessState.update({ tasks }));
     },
   } satisfies Parameters<typeof connectHarness>[0];
+  // A las ventanas va solo lo que cambió desde la última foto enviada; una ventana nueva pide la entera (`workspace:snapshot`).
+  let sent: WorkspaceSnapshot | undefined;
   workspace = new WorkspaceController((state: WorkspaceSnapshot) => {
-    for (const win of windows) if (!win.isDestroyed()) win.webContents.send('workspace:update', state);
+    const delta = snapshotDelta(sent, state); sent = state;
+    for (const win of windows) if (!win.isDestroyed()) win.webContents.send('workspace:delta', delta);
     coordinator?.setProject(state.project); terminals?.setProject(state.project); setups?.setProject(state.project); agentBrowser.setProject(state.project);
   }, async project => {
     const epoch = ++connectionEpoch, previous = connection; connection = undefined;

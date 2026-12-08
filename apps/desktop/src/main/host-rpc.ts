@@ -15,7 +15,8 @@ export class HostRpc {
     if (this.closed) return;
     const socket = net.createConnection(this.path);
     this.socket = socket;
-    let buffer = '', connected = false;
+    // Lo recibido sin terminar de línea, en trozos: una respuesta grande no se vuelve a recorrer con cada trozo que llega.
+    let pieces: string[] = [], size = 0, connected = false;
     this.connecting = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => socket.destroy(new Error('El host no respondió al conectar')), 5000);
       socket.once('connect', () => { connected = true; clearTimeout(timeout); resolve(); this.changed(true); });
@@ -24,12 +25,11 @@ export class HostRpc {
     });
     void this.connecting.catch(() => {});
     socket.setEncoding('utf8');
-    socket.on('data', chunk => {
-      buffer += chunk;
-      if (Buffer.byteLength(buffer) > 32 * 1024 * 1024) { socket.destroy(new Error('Mensaje del host demasiado grande')); return; }
-      let at: number;
-      while ((at = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, at); buffer = buffer.slice(at + 1);
+    socket.on('data', (chunk: string) => {
+      let from = 0, at: number;
+      while ((at = chunk.indexOf('\n', from)) >= 0) {
+        const line = pieces.length ? pieces.join('') + chunk.slice(from, at) : chunk.slice(from, at);
+        pieces = []; size = 0; from = at + 1;
         try {
           const message = JSON.parse(line) as { id?: string; result?: unknown; error?: { message?: string }; event?: Record<string, unknown> };
           if (message.event) this.event(message.event);
@@ -41,6 +41,11 @@ export class HostRpc {
             else pending.resolve(message.result);
           }
         } catch { socket.destroy(new Error('Respuesta del host inválida')); return; }
+      }
+      if (from < chunk.length) {
+        const rest = from ? chunk.slice(from) : chunk;
+        pieces.push(rest); size += Buffer.byteLength(rest);
+        if (size > 32 * 1024 * 1024) socket.destroy(new Error('Mensaje del host demasiado grande'));
       }
     });
     socket.on('error', error => { if (!this.closed) this.changed(false, error.message); });
