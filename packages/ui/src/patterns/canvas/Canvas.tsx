@@ -84,7 +84,7 @@ export type CanvasRenderNode = (id: string, detail: CanvasDetail, onscreen: bool
 /** Un nodo libre del lienzo (una sesión, una terminal): solo datos; lo pinta `renderNode` del Canvas. */
 export interface CanvasFreeNode {
   id: string;
-  /** Posición en su zona del plano, a la derecha de las tareas. */
+  /** Posición en su zona del plano, a la derecha de las tareas; con `nodeCoordinates="plane"`, en el plano. */
   x: number;
   y: number;
   /** La caja no cambia con el zoom: al cruzar de banda nada salta. */
@@ -107,6 +107,13 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   nodes?: readonly CanvasFreeNode[];
   /** Pinta los nodos libres por id. Estable entre renders (`useCallback`). */
   renderNode?: CanvasRenderNode;
+  /**
+   * De dónde se miden `x` e `y` de los nodos libres. `zone` (por defecto): desde su zona, a la derecha de las
+   * tareas. `plane`: son coordenadas del plano tal cual (admite negativas) y las tareas se apartan a la
+   * izquierda de todos los nodos, con su cabecera a la altura del origen. Con `plane`, la cámara del lienzo
+   * y las cajas de quien guarda los nodos comparten sistema.
+   */
+  nodeCoordinates?: 'zone' | 'plane';
   onTaskOpen?: (id: string) => void;
   /** Cámara inicial; `'fit'` ajusta todo el contenido. Por defecto `'fit'` salvo que haya `defaultZoom`. */
   defaultCamera?: Camera | 'fit' | 'fit-width' | CanvasFocus;
@@ -238,7 +245,7 @@ function subscribeVisibility(onChange: () => void) {
 }
 const isHidden = () => document.hidden;
 
-const fullRect = (layout: CanvasLayout) => ({ x: 0, y: 0, width: layout.width, height: layout.height });
+const fullRect = (layout: CanvasLayout) => ({ x: layout.x, y: layout.y, width: layout.width, height: layout.height });
 
 /**
  * Canvas de solo lectura: muestra el trabajo (tareas y cards) con layout derivado
@@ -251,6 +258,7 @@ export function Canvas({
   workspace,
   nodes: freeNodes,
   renderNode,
+  nodeCoordinates = 'zone',
   onTaskOpen,
   defaultCamera,
   defaultZoom,
@@ -309,36 +317,50 @@ export function Canvas({
   );
   const band = useSyncExternalStore(controller.subscribe, controller.band, controller.band);
 
+  const plane = nodeCoordinates === 'plane';
+  /* El ancho de las tareas no depende de la banda: ni la zona de nodos libres ni (con `plane`) las tareas se mueven al hacer zoom. */
+  const tasksWidth = useMemo(() => deriveLayout(workspace.tasks, { showCancelled, detail: 'near' }).width, [workspace.tasks, showCancelled]);
+  /* Con `plane`, las tareas quedan a la izquierda de todos los nodos libres: solo importa el más a la izquierda. */
+  const freeLeft = useMemo(() => (plane ? Math.min(0, ...(freeNodes ?? []).map((node) => node.x)) : 0), [plane, freeNodes]);
   /** Layout por banda de detalle (el alto de los nodos depende del detalle). */
   const layoutFor = useMemo(() => {
     const cache = new Map<CanvasDetail, CanvasLayout>();
+    const origin = plane ? { x: freeLeft - FREE_GAP - tasksWidth, y: -FREE_MARGIN } : undefined;
     return (detail: CanvasDetail) => {
       let found = cache.get(detail);
       if (!found) {
-        found = deriveLayout(workspace.tasks, { showCancelled, detail });
+        found = deriveLayout(workspace.tasks, { showCancelled, detail, origin });
         cache.set(detail, found);
       }
       return found;
     };
-  }, [workspace.tasks, showCancelled]);
+  }, [workspace.tasks, showCancelled, plane, freeLeft, tasksWidth]);
   const taskLayout = layoutFor(band);
-  /* Los nodos libres van a la derecha de las tareas. El ancho de las tareas no depende de la banda, así que no se mueven al hacer zoom. */
+  /* Los nodos libres van a la derecha de las tareas (`zone`) o donde digan sus coordenadas (`plane`). */
   const free = useMemo(() => {
-    const tasksWidth = layoutFor('near').nodes.length > 0 ? layoutFor('near').width + FREE_GAP : FREE_MARGIN;
-    return (freeNodes ?? []).map((node) => ({ ...node, left: tasksWidth + node.x, top: FREE_MARGIN + node.y }));
-  }, [freeNodes, layoutFor]);
+    const left = plane ? 0 : tasksWidth > 0 ? tasksWidth + FREE_GAP : FREE_MARGIN;
+    const top = plane ? 0 : FREE_MARGIN;
+    return (freeNodes ?? []).map((node) => ({ ...node, left: left + node.x, top: top + node.y }));
+  }, [freeNodes, plane, tasksWidth]);
   const freeById = useMemo(() => new Map(free.map((node) => [node.id, node])), [free]);
   const withFree = useCallback(
-    (base: CanvasLayout): CanvasLayout =>
-      free.length === 0
-        ? base
-        : {
-            ...base,
-            nodes: [...base.nodes, ...free.map((node) => ({ id: node.id, x: node.left, y: node.top, width: node.width, height: node.height }))],
-            width: Math.max(base.width, ...free.map((node) => node.left + node.width + FREE_MARGIN)),
-            height: Math.max(base.height, ...free.map((node) => node.top + node.height + FREE_MARGIN)),
-          },
-    [free],
+    (base: CanvasLayout): CanvasLayout => {
+      if (free.length === 0) return base;
+      /* El área de todo: la de las tareas (si hay) unida a las cajas de los nodos libres con su margen. */
+      const boxes = base.nodes.length > 0 || !plane ? [{ x: base.x, y: base.y, right: base.x + base.width, bottom: base.y + base.height }] : [];
+      for (const node of free) boxes.push({ x: node.left - FREE_MARGIN, y: node.top - FREE_MARGIN, right: node.left + node.width + FREE_MARGIN, bottom: node.top + node.height + FREE_MARGIN });
+      const x = Math.min(...boxes.map((box) => box.x));
+      const y = Math.min(...boxes.map((box) => box.y));
+      return {
+        ...base,
+        nodes: [...base.nodes, ...free.map((node) => ({ id: node.id, x: node.left, y: node.top, width: node.width, height: node.height }))],
+        x,
+        y,
+        width: Math.max(...boxes.map((box) => box.right)) - x,
+        height: Math.max(...boxes.map((box) => box.bottom)) - y,
+      };
+    },
+    [free, plane],
   );
   const layout = useMemo(() => withFree(taskLayout), [withFree, taskLayout]);
   const layoutRef = useRef(layout);
@@ -415,15 +437,15 @@ export function Canvas({
   const svgBox = useMemo(() => {
     const rect = visible.rect;
     if (!rect) return { x: 0, y: 0, width: 0, height: 0 };
-    const x = Math.max(0, rect.x);
-    const y = Math.max(0, rect.y);
+    const x = Math.max(layout.x, rect.x);
+    const y = Math.max(layout.y, rect.y);
     return {
       x,
       y,
-      width: Math.max(0, Math.min(layout.width, rect.x + rect.width) - x),
-      height: Math.max(0, Math.min(layout.height, rect.y + rect.height) - y),
+      width: Math.max(0, Math.min(layout.x + layout.width, rect.x + rect.width) - x),
+      height: Math.max(0, Math.min(layout.y + layout.height, rect.y + rect.height) - y),
     };
-  }, [visible.rect, layout.width, layout.height]);
+  }, [visible.rect, layout.x, layout.y, layout.width, layout.height]);
 
   const attention = useMemo<AttentionTarget[]>(
     () =>
@@ -532,7 +554,7 @@ export function Canvas({
       const content = withFree(layoutFor('near'));
       const free = width - occludeLeft;
       const z = clampZ(Math.min(1, (free - 2 * FIT_WIDTH_PAD) / Math.max(1, content.width)));
-      return { x: occludeLeft + (free - content.width * z) / 2, y: (fitPadding ?? FIT_WIDTH_PAD) * 0.4, z };
+      return { x: occludeLeft + (free - content.width * z) / 2 - content.x * z, y: (fitPadding ?? FIT_WIDTH_PAD) * 0.4 - content.y * z, z };
     },
     [withFree, layoutFor, fitPadding, occludeLeft],
   );

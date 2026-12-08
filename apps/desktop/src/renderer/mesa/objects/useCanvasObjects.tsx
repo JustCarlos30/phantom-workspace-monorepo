@@ -33,6 +33,13 @@ export interface CanvasObjectsOptions {
   send(sessionId: string, text: string): Promise<void>;
   goToSession(id: string): void;
   fail(error: unknown): void;
+  /**
+   * Las cajas son coordenadas del plano (las del host), también negativas: no se recortan a la zona de nodos
+   * libres. Lo pone la mesa cuando las sesiones también traen su caja real (`useLayout`).
+   */
+  plane?: boolean;
+  /** Mueve sesiones lo mismo que un grupo que las encierra. Sin ella, un grupo solo se lleva objetos. */
+  moveSessions?(ids: readonly string[], dx: number, dy: number): void;
 }
 
 /** Lo que el nodo de una sesión recibe de los objetos: su contexto y cómo colgarle cosas. */
@@ -65,7 +72,9 @@ interface Removed {
 
 const GROUP_SIZE = { width: 720, height: 440 } as const;
 const UNDO_MS = 12_000;
-const clampBox = <T extends { x: number; y: number }>(box: T): T => ({ ...box, x: Math.max(0, Math.round(box.x)), y: Math.max(0, Math.round(box.y)) });
+/** En la zona de nodos libres (la demo) nada sale por arriba ni por la izquierda; en el plano del host no hay orilla. */
+const zoneBox = <T extends { x: number; y: number }>(box: T): T => ({ ...box, x: Math.max(0, Math.round(box.x)), y: Math.max(0, Math.round(box.y)) });
+const planeBox = <T extends { x: number; y: number }>(box: T): T => ({ ...box, x: Math.round(box.x), y: Math.round(box.y) });
 
 /** Tamaño natural de una imagen, leído de sus bytes. */
 async function naturalSize(file: Blob): Promise<{ width: number; height: number }> {
@@ -80,7 +89,8 @@ async function naturalSize(file: Blob): Promise<{ width: number; height: number 
 const imageIn = (files: FileList | undefined | null) => (files ? Array.from(files).find((file) => file.type.startsWith('image/')) : undefined);
 const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"]'));
 
-export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas, projectId, spaceId, send, goToSession, fail }: CanvasObjectsOptions): CanvasObjects {
+export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas, projectId, spaceId, send, goToSession, fail, plane = false, moveSessions }: CanvasObjectsOptions): CanvasObjects {
+  const clampBox = plane ? planeBox : zoneBox;
   /* Cambios en viaje, por objeto: se ven ya y se retiran cuando el guardado contesta. */
   const [overrides, setOverrides] = useState<ReadonlyMap<string, { patch: CanvasObjectPatch; pending: number }>>(new Map());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
@@ -124,8 +134,8 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
   const sessionBoxes = useMemo(() => new Map(sessionNodes.map((node) => [node.id, { x: node.x, y: node.y, width: node.width, height: node.height }])), [sessionNodes]);
 
   /* Lo último, para los manejadores que viven más que un render. */
-  const state = useRef({ source, docs, all, byId, shown, sessions, sessionBoxes, spaceId, send, goToSession, fail });
-  state.current = { source, docs, all, byId, shown, sessions, sessionBoxes, spaceId, send, goToSession, fail };
+  const state = useRef({ source, docs, all, byId, shown, sessions, sessionBoxes, spaceId, send, goToSession, fail, clampBox, moveSessions });
+  state.current = { source, docs, all, byId, shown, sessions, sessionBoxes, spaceId, send, goToSession, fail, clampBox, moveSessions };
 
   /* ---------- Guardar ---------- */
 
@@ -159,7 +169,8 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
     if (!handle) return null;
     const { sessionBoxes: boxes, byId: known } = state.current;
     /* El origen de la zona de nodos libres no se publica: sale de cualquier nodo cuya caja se conoce. */
-    const anchor = handle.getNodes().flatMap((node) => {
+    /* En el plano del host no hay zona: el origen es el del plano. */
+    const anchor = state.current.clampBox === planeBox ? { x: 0, y: 0 } : handle.getNodes().flatMap((node) => {
       const box = boxes.get(node.id) ?? (known.get(node.id) ? nodeBox(known.get(node.id)!) : undefined);
       return box ? [{ x: node.x - box.x, y: node.y - box.y }] : [];
     })[0];
@@ -377,13 +388,16 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
           return;
         }
         /* El conjunto se mueve entero: si el primero topa con la orilla, los demás se quedan a su distancia. */
-        const to = clampBox({ x: lead.x + dx, y: lead.y + dy });
+        const { clampBox: clamp, moveSessions: carry } = state.current;
+        const to = clamp({ x: lead.x + dx, y: lead.y + dy });
         const shift = { x: to.x - lead.x, y: to.y - lead.y };
         write(lead.id, to);
         for (const id of rest) {
           const doc = known.get(id);
-          if (doc) write(id, clampBox({ x: doc.x + shift.x, y: doc.y + shift.y }));
+          if (doc) write(id, clamp({ x: doc.x + shift.x, y: doc.y + shift.y }));
         }
+        /* Lo que el grupo encierra y no es un objeto son sesiones: su caja la guarda el layout. */
+        carry?.(rest.filter((id) => !known.has(id)), shift.x, shift.y);
       },
       hover: (objectId, sessionId) => setDropping(sessionId ? { sessionId, objectId } : null),
       patch: write,
@@ -489,8 +503,8 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
   }, [pendingFocus, nodes, canvas]);
 
   const context = useMemo<ObjectsContextValue>(
-    () => ({ docs: byId, all, sessions, sessionBoxes, selected, linked, fresh, picking, urls, live, liveBrowser: source?.liveBrowser === true, now, canvas, act }),
-    [byId, all, sessions, sessionBoxes, selected, linked, fresh, picking, urls, live, source, now, canvas, act],
+    () => ({ docs: byId, all, sessions, sessionBoxes, selected, linked, fresh, picking, urls, live, liveBrowser: source?.liveBrowser === true, now, canvas, act, carriesSessions: moveSessions !== undefined }),
+    [byId, all, sessions, sessionBoxes, selected, linked, fresh, picking, urls, live, source, now, canvas, act, moveSessions],
   );
   const provide = useCallback((children: ReactNode) => createElement(ObjectsContext.Provider, { value: context }, children), [context]);
 

@@ -110,6 +110,8 @@ Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, traye
 ## 11. Nodos libres (2026-12-03)
 
 - `Canvas` recibe `nodes` (`CanvasFreeNode`, solo datos): cada uno trae su caja (`x`, `y`, `width`, `height`) y puede declarar `attention` para los indicadores del borde. Los pinta un único `renderNode(id, detail, onscreen)` estable (`useCallback`); `render` por nodo queda `@deprecated` porque un closure por nodo impide memoizar el hueco. Van a la derecha de las tareas; entran en el culling, en `fit` y en `flyToTask` como cualquier nodo.
+- **`nodeCoordinates`.** `'zone'` (por defecto): las cajas son relativas a una zona a la derecha de las tareas y no pueden ser negativas. `'plane'` (2026-12-07): las cajas son coordenadas del plano tal cual, también negativas; entonces son las tareas las que se apartan: `deriveLayout` recibe un `origin` a la izquierda de todos los nodos libres (`min(0, x mínima) − hueco − ancho de tareas`). El `CanvasLayout` publica `x`/`y` porque su caja ya no empieza en (0,0); `fit`, el culling y la capa SVG usan esa caja.
+- **Guardar la cámara.** `store.set` solo se llama al acabar un gesto o una animación y al desmontar: un paneo con rueda o un zoom instantáneo (movimiento reducido) no avisan. Quien necesite cada cambio sigue `subscribeView`.
 - **Caja fija.** A diferencia de `TaskNode`, un nodo libre no cambia de alto con la banda: nada se mueve al cruzar un umbral.
 - **Fuera del fundido de banda.** Se montan en un contenedor sin `key` de banda para conservar su estado (lo que escribes). Mientras hay foco en un campo de dentro, o el nodo declara `hold`, su banda no cambia.
 - **Volar a un nodo libre** lleva a z = 1,25 (banda cercana): es donde se trabaja con él.

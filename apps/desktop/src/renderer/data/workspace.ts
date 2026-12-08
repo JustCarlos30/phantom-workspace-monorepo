@@ -4,6 +4,7 @@ import { createCoordinatorDesk } from '../coordinator/conversation';
 import { createHarnessSource } from './harness';
 import { createContextSource } from './context';
 import { createSessionReviews } from './review';
+import { createLayoutSource, plainError } from './layout';
 import type { MesaSource } from './source';
 
 const string = (value: unknown) => typeof value === 'string' ? value : '';
@@ -72,6 +73,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       };
       const accept = (state: WorkspaceSnapshot) => {
         if (!live || state.revision <= revision) return;
+        if (state.layout) sink.layout?.(state.layout, state.projects ?? []);
         if (!render(state, true)) return;
         revision = state.revision; last = state;
         sink.objects?.(state.objects ?? []);
@@ -86,7 +88,8 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       });
       return () => { live = false; off(); offLimits(); leaveReviews?.(); leaveHarness(); };
     },
-    createSession: async title => toSession(await bridge.workspace.createSession(title)),
+    createSession: async (title, place) => toSession(await bridge.workspace.createSession(title, place)),
+    layout: createLayoutSource(bridge.workspace),
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),
     stop: id => bridge.workspace.command(id, { type: 'stop' }),
     closeSession: id => bridge.workspace.command(id, { type: 'close' }),
@@ -94,7 +97,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     removeQueued: (id, queuedId) => bridge.workspace.command(id, { type: 'removeQueued', id: queuedId }),
     answerPermission: (id, requestId, decision) => bridge.workspace.command(id, { type: 'permission', requestId, decision }),
     answerQuestion: (id, requestId, answers) => bridge.workspace.command(id, { type: 'question', requestId, answers }),
-    openFolder: bridge.workspace.openFolder,
+    openFolder: () => bridge.workspace.openFolder().catch((error: unknown) => Promise.reject(plainError(error))),
     objects: bridge.workspace.objects ? {
       storage: 'host', liveBrowser: true,
       create: bridge.workspace.objects.create, addImage: bridge.workspace.objects.addImage, update: bridge.workspace.objects.update,

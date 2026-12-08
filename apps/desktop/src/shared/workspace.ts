@@ -1,4 +1,5 @@
 import type { CanvasObjectDocument } from './canvas-objects';
+import type { ProjectLayout, RecentProject } from './layout';
 
 export interface ProjectDocument {
   id: string;
@@ -34,6 +35,10 @@ export interface WorkspaceSnapshot {
   models: ModelCatalogs;
   /** Notas, imágenes, navegadores y grupos del proyecto, tal como los guarda el host. */
   objects: CanvasObjectDocument[];
+  /** Cámara, espacios y cajas de las sesiones del proyecto abierto, en coordenadas del host. */
+  layout: ProjectLayout;
+  /** Proyectos recientes del host, el abierto primero. */
+  projects: RecentProject[];
 }
 export type SessionCommand =
   | { type: 'send'; text: string }

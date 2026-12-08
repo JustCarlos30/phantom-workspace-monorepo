@@ -64,10 +64,12 @@ import * as styles from './Mesa.css';
 import type { CanvasObjectDocument } from '../../shared/canvas-objects';
 import type { HostStatus } from '../../shared/workspace';
 import { useCanvasObjects } from './objects/useCanvasObjects';
+import { RenameDialog, type RenameTarget } from './RenameDialog';
 import { TaskInspector } from './TaskInspector';
 import { ContextInspector } from './ContextInspector';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
+import { useLayout } from './useLayout';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
@@ -144,10 +146,6 @@ export function Mesa() {
   /* Tareas del lienzo y conexión con el harness: las cambia la fuente (foto inicial y actividad en vivo). */
   const [tasks, setTasks] = useState<CanvasTask[]>(() => data.workspace.tasks);
   const [harness, setHarness] = useState<HarnessStatus | undefined>(data.harness);
-  const [spaceByProject, setSpaceByProject] = useState<Record<string, string>>({});
-  const projectSpaces = data.spacesOf(activeProjectId);
-  const activeSpaceId = spaceByProject[activeProjectId] ?? projectSpaces[0]?.id;
-  const goToSpace = useCallback((id: string) => setSpaceByProject((all) => ({ ...all, [activeProjectId]: id })), [activeProjectId]);
   const [live, setLive] = useState<Session[]>(() => data.sessions);
   const [presence, setPresence] = useState<Record<string, SessionPresence>>({});
   /* Objetos del lienzo (notas, imágenes, navegadores, grupos): los guarda la fuente; la lógica vive en `./objects`. */
@@ -165,6 +163,10 @@ export function Mesa() {
   const [busy, setBusy] = useState(false);
   const [doing, setDoing] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
+  /* Posiciones, cámara, espacios y proyectos: los guarda el host; la lógica vive en `./useLayout`. */
+  const layout = useLayout({ source: data.layout, demoSpaces: data.spacesOf(activeProjectId), projectId: activeProjectId, project: projects.find((item) => item.id === activeProjectId), sessions: live, objects: objectDocs, canvas, createSession: (title, place) => data.createSession(title, place), fail });
+  const { spaces: projectSpaces, activeSpaceId, goToSpace } = layout;
+  const [renaming, setRenaming] = useState<RenameTarget>();
   const composer = useRef<HTMLInputElement>(null);
   const mesa = useRef<HTMLDivElement>(null);
   const voice = useVoice(mesa, undefined, voiceEngine);
@@ -210,6 +212,7 @@ export function Mesa() {
       harness: setHarness,
       providers: next => setProviders(next ?? []),
       objects: setObjectDocs,
+      layout: layout.accept,
       workspace: (project, sessions, status, models) => {
         setHost(status); setLive(sessions); setModels(models);
         setProjects(project ? [{ id: project.id, name: project.name, branch: project.branch, ambient: 'blue' }] : []);
@@ -231,12 +234,12 @@ export function Mesa() {
   const stopSession = (id: string) => act(data.stop(id));
 
   const openSession = useCallback(async (title: string) => {
-    const session = await data.createSession(title);
+    const session = await layout.createSession(title);
     setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
     setPresence((all) => ({ ...all, [session.id]: 'entering' })); setSelectedId(session.id);
     setPendingSessionFocus(session.id);
     return session;
-  }, []);
+  }, [layout.createSession]);
   const newSession = useCallback((title = 'Nueva sesión') => { act(openSession(title)); }, [act, openSession]);
   const closeSession = (id: string) => data.closeSession ? act(data.closeSession(id)) : setPresence((all) => ({ ...all, [id]: 'leaving' }));
   const removeSession = (id: string) => {
@@ -246,17 +249,23 @@ export function Mesa() {
 
   const sessionNodes = useMemo<CanvasFreeNode[]>(
     () =>
-      live.map((session, index) => ({
+      layout.sessions.map((session, index) => ({
         id: session.id,
-        ...sessionSlot(index, live.length > 6 ? 4 : 3),
+        /* La caja real del host; en la demo (sin layout guardado), la rejilla. */
+        ...(layout.boxes.get(session.id) ?? sessionSlot(index, layout.sessions.length > 6 ? 4 : 3)),
         attention: sessionAttention(session),
         hold: voice.listening && session.id === selectedId,
       })),
-    [live, selectedId, voice.listening],
+    [layout.sessions, layout.boxes, selectedId, voice.listening],
   );
-  const goToSession = useCallback((id: string) => { setSelectedId(id); canvas.current?.flyToTask(id); }, []);
+  /* Volar a un nodo; si es una sesión de otro espacio, primero se cambia a él y se vuela cuando su nodo existe. */
+  const flyTo = useCallback((id: string) => {
+    if (live.some((session) => session.id === id) && !layout.sessions.some((session) => session.id === id)) { layout.reveal(id); setPendingSessionFocus(id); }
+    else canvas.current?.flyToTask(id);
+  }, [live, layout.sessions, layout.reveal]);
+  const goToSession = useCallback((id: string) => { setSelectedId(id); flyTo(id); }, [flyTo]);
   const sendTo = useCallback((id: string, text: string) => data.send(id, text), []);
-  const objects = useCanvasObjects({ source: data.objects, docs: objectDocs, sessions: live, sessionNodes, canvas, projectId: activeProjectId, spaceId: activeSpaceId, send: sendTo, goToSession, fail });
+  const objects = useCanvasObjects({ source: data.objects, docs: layout.objects, sessions: live, sessionNodes, canvas, projectId: activeProjectId, spaceId: activeSpaceId, send: sendTo, goToSession, fail, ...(layout.real ? { plane: true, moveSessions: layout.moveSessions } : {}) });
   const nodes = useMemo(() => [...sessionNodes, ...objects.nodes], [sessionNodes, objects.nodes]);
 
   const handlers = useMemo<CommandHandlers>(
@@ -303,10 +312,7 @@ export function Mesa() {
     void run().then(() => patchStep(stepId, 'done'), (error: unknown) => { patchStep(stepId, 'error'); fail(error); });
   };
 
-  const goTo = (sessionId: string) => {
-    setSelectedId(sessionId);
-    canvas.current?.flyToTask(sessionId);
-  };
+  const goTo = goToSession;
 
   /* ---------- Revisar: la hoja nace del nodo y lo que decides vuelve a la sesión ---------- */
 
@@ -480,7 +486,7 @@ export function Mesa() {
       spaces: projectSpaces.map((space, index) => ({ index: index + 1, name: space.name })),
     }),
     fit: () => canvas.current?.fit(),
-    flyTo: (id) => canvas.current?.flyToTask(id),
+    flyTo,
     openSession: goTo,
     newSession: openSession,
     openTask: setTaskId,
@@ -519,7 +525,7 @@ export function Mesa() {
       const session = live.find((item) => item.id === id);
       if (!session) return objects.render(id, detail, onscreen) ?? null;
       const hearing = dictating && session.id === selectedId;
-      return (
+      return layout.frame(session,
         <Heard source={hearing ? voice.transcript : undefined}>
           {(transcript) => (
             <SessionNode
@@ -551,11 +557,11 @@ export function Mesa() {
               actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
             />
           )}
-        </Heard>
+        </Heard>,
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds],
+    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame],
   );
 
   const minimapMeta = useMemo(
@@ -589,19 +595,22 @@ export function Mesa() {
     <CommandProvider handlers={handlers}>
       <div ref={mesa} className={styles.mesa} data-ambient={project.ambient} data-rail={railCollapsed ? 'collapsed' : 'open'} data-material="satin" data-satin="neutral" data-listening={voice.listening ? 'border' : undefined}>
         {objects.provide(<Canvas
+          key={layout.canvas.key}
+          store={layout.canvas.store}
+          nodeCoordinates={layout.canvas.nodeCoordinates}
           className={styles.table}
           chrome="none"
           handleRef={canvas}
           onZoomChange={setZoom}
           onTaskOpen={data.task ? setTaskId : undefined}
-          workspace={{ ...data.workspace, tasks, name: project.name, branch: project.branch }}
+          workspace={{ ...data.workspace, ...(layout.canvas.id ? { id: layout.canvas.id } : {}), tasks, name: project.name, branch: project.branch }}
           nodes={nodes}
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
           occludeLeft={sessionRailOcclusion(railCollapsed)}
           defaultCamera={FOCUS}
           tool={tool}
-          emptyActions={<Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(data.openFolder())}>Abrir otra carpeta</Button>}
+          emptyActions={<Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(layout.flush().then(() => data.openFolder!()))}>Abrir otra carpeta</Button>}
         />)}
         {objects.notices}
         <div className={styles.rail}>
@@ -624,10 +633,13 @@ export function Mesa() {
         <VoiceAura variant="border" active={voice.listening && !selected} />
         <TopBar
           className={styles.top}
-           projects={projects}
+          projects={layout.projects ?? projects}
           activeProjectId={activeProjectId}
-          onProjectChange={setActiveProjectId}
-           onOpenFolder={data.openFolder ? () => act(data.openFolder!()) : undefined}
+          onProjectChange={layout.real ? (id) => act(layout.openProject(id)) : setActiveProjectId}
+          onOpenFolder={data.openFolder ? () => act(layout.flush().then(() => data.openFolder!())) : undefined}
+          onRenameProject={layout.renameProject && project.id ? () => setRenaming({ what: 'proyecto', name: project.name, save: layout.renameProject! }) : undefined}
+          onNewSpace={layout.newSpace}
+          onRenameSpace={layout.renameSpace ? () => setRenaming({ what: 'espacio', name: projectSpaces.find((space) => space.id === activeSpaceId)?.name ?? '', save: layout.renameSpace! }) : undefined}
           zoom={zoom}
           onViewAction={bindCanvasView(canvas)}
           spaces={projectSpaces}
@@ -711,6 +723,7 @@ export function Mesa() {
             setSettingsOpen(true);
           }}
         />
+        {renaming ? <RenameDialog target={renaming} onClose={() => setRenaming(undefined)} /> : null}
         {taskId && tasks.find(task => task.id === taskId) ? <TaskInspector task={tasks.find(task => task.id === taskId)!} source={data} close={closeTask} review={setTaskReview} fail={fail} /> : null}
         {taskReview ? <ReviewSheet review={taskReview} isOpen onClose={() => setTaskReview(undefined)} readOnly={{ tone: 'done', word: 'Evidencia del intento', reason: 'Consulta del parche verificado; esta vista no integra ni descarta cambios.' }} /> : null}
         {(error || host?.state === 'off') ? <div className={styles.connection}>
