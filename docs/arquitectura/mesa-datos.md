@@ -43,6 +43,7 @@ flowchart LR
 | Proyecto | host + Git | Identidad y carpeta del host, rama consultada a Git. |
 | Espacios y objetos del mapa | pendientes en modo real | No se crean terminales ni objetos simulados desde el dock real. |
 | Chats, permisos y preguntas | host | La conversación se relee y sus órdenes esperan confirmación. PTY/xterm sigue pendiente. |
+| Modelos por proveedor | host (`chat.models`) | `MesaSource.models` y el cuarto argumento de `sink.workspace`. Sin catálogo, el nodo no ofrece elegir modelo; la demo trae los alias de Claude. |
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |
 | Respuestas principales de Phantom | pendientes | La fuente real indica abrir una sesión; no simula una respuesta de IA. |
 | Proveedores, contexto y ajustes del host | pendientes | La fuente real no muestra uso inventado y rechaza las capacidades aún no conectadas. |

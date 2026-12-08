@@ -36,7 +36,7 @@ flowchart LR
 1. El fixture crea dos repositorios y una suma incorrecta, más un check protegido que exige el resultado correcto.
 2. Arranca el host externo con su `createHost` real, datos privados y los sondeos ajenos al caso deshabilitados. El MCP usa un puerto libre y su propio token/directorio de descubrimiento.
 3. Playwright abre Electron con perfil independiente. Sustituye la respuesta del selector de carpeta del SO; los manejadores IPC y los RPC no se simulan.
-4. El usuario de prueba abre el proyecto, crea una sesión y envía el pedido. El proveedor determinista registra la tarea mediante la CLI; la UI la descubre por el feed real.
+4. El usuario de prueba abre el proyecto y crea una sesión. Abre el menú de modelo (el catálogo es el de `chat.models` del host), elige `sonnet` y después el esfuerzo alto; ambos deben volver confirmados en el nodo. Luego envía el pedido. El proveedor determinista registra la tarea mediante la CLI; la UI la descubre por el feed real.
 5. Desde la ficha se pide ejecutar. El controlador corre el baseline, autoriza la edición, comprueba el resultado y persiste la aceptación. La prueba exige `completed` y comprueba los bytes del archivo.
 6. Abre ReviewSheet con el parche real. Reinicia host y MCP, observa desconexión y reconexión, y exige recuperar también una tarea creada durante el corte.
 7. Cierra la conversación desde su fila y reinicia el host para comprobar que no reaparece. Cierra Electron y exige exit code 0; el teardown cierra los servicios y elimina el entorno temporal.

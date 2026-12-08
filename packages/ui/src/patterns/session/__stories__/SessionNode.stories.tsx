@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { expect, userEvent, within } from 'storybook/test';
 import { Button } from '../../../components/Button/Button';
 import type { CanvasDetail } from '../../canvas/types';
 import { answerPermission, answerQuestion, configure, removeQueued, send, stop } from './demo';
@@ -150,6 +151,25 @@ type Story = StoryObj<typeof meta>;
 /** Trabajando: turno en curso, una herramienta y un subagente vivos, un mensaje en espera. */
 export const Default: Story = {};
 export const Playground: Story = {};
+
+/**
+ * Modelo y esfuerzo son dos controles: cada uno abre su lista y marca lo elegido. La lista de modelos es la que
+ * publica el proveedor (`models`); sin ella, el nodo solo dice qué modelo usa. Con el turno en marcha no se cambian.
+ */
+export const ModelMenu: Story = {
+  args: { state: 'fresh' },
+  play: async ({ canvasElement }) => {
+    const node = within(canvasElement);
+    const menus = within(canvasElement.ownerDocument.body);
+    await userEvent.click(node.getByRole('button', { name: /^Modelo:/ }));
+    await expect(menus.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(CLAUDE_MODELS);
+    await userEvent.click(menus.getByRole('menuitemradio', { name: 'haiku' }));
+    await expect(node.getByRole('button', { name: /^Modelo: haiku/ })).toBeVisible();
+    await userEvent.click(node.getByRole('button', { name: /^Esfuerzo:/ }));
+    await userEvent.click(menus.getByRole('menuitemradio', { name: 'máximo' }));
+    await expect(node.getByRole('button', { name: 'Esfuerzo: máximo' })).toBeVisible();
+  },
+};
 /** Permiso: la conversación se detiene. Una decisión a la vez («1 de 2»); sin «siempre» si puede romper algo. */
 export const Permission: Story = { args: { state: 'permission' } };
 /** Pregunta: opciones del agente o tu respuesta libre en el campo. */

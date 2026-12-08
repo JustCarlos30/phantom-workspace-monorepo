@@ -111,6 +111,7 @@ export function Mesa() {
   const [host, setHost] = useState<HostStatus>();
   /* Uso de proveedores: en el host lo da el harness (puede no haber dato); la demo trae el suyo. */
   const [providers, setProviders] = useState(data.providers);
+  const [models, setModels] = useState(data.models);
   const [error, setError] = useState<string>();
   const fail = useCallback((error: unknown) => setError(error instanceof Error ? error.message : String(error)), []);
   const act = useCallback((work: Promise<unknown>) => { void work.catch(fail); }, [fail]);
@@ -188,8 +189,8 @@ export function Mesa() {
       tasks: setTasks,
       harness: setHarness,
       providers: next => setProviders(next ?? []),
-      workspace: (project, sessions, status) => {
-        setHost(status); setLive(sessions);
+      workspace: (project, sessions, status, models) => {
+        setHost(status); setLive(sessions); setModels(models);
         setProjects(project ? [{ id: project.id, name: project.name, branch: project.branch, ambient: 'blue' }] : []);
         if (projectIdRef.current !== (project?.id ?? '')) {
           projectIdRef.current = project?.id ?? ''; setActiveProjectId(project?.id ?? ''); setSelectedId(null); setPendingSessionFocus(null); setTaskId(null); setTaskReview(undefined);
@@ -438,7 +439,7 @@ export function Mesa() {
               transcript={transcript}
               presence={presence[session.id]}
               onExited={() => removeSession(session.id)}
-              models={session.provider === 'claude' ? data.claudeModels : undefined}
+              models={models[session.provider]}
               providers={data.mode === 'host' ? undefined : ['claude', 'codex', 'opencode']}
               onClick={() => setSelectedId(session.id)}
               onPermission={(permissionId, decision) => act(data.answerPermission(session.id, permissionId, decision))}

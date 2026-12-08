@@ -9,6 +9,8 @@ export interface ChatDocument {
   provider: 'claude' | 'codex' | 'opencode';
   running: boolean;
   model?: string | null;
+  /** Esfuerzo elegido por proveedor (`reasoning` del host). */
+  reasoning?: Record<string, string>;
   mode?: 'ask' | 'auto' | 'full';
   meta?: { model?: string; contextTokens?: number; contextWindow?: number };
   messages: { id: string; role: 'user' | 'assistant'; status?: 'streaming' | 'done' | 'error' | 'stopped'; parts: Record<string, unknown>[] }[];
@@ -19,11 +21,15 @@ export interface SessionDocument {
   title: string;
   chat: ChatDocument;
 }
+export type ChatProvider = ChatDocument['provider'];
+/** Ids de modelo que el host publica (`chat.models`) por proveedor. Sin entrada: aún no leído o el host no lo dio. */
+export type ModelCatalogs = Partial<Record<ChatProvider, string[]>>;
 export interface WorkspaceSnapshot {
   revision: number;
   status: HostStatus;
   project: ProjectDocument | null;
   sessions: SessionDocument[];
+  models: ModelCatalogs;
 }
 export type SessionCommand =
   | { type: 'send'; text: string }

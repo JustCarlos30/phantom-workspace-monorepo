@@ -39,7 +39,7 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
     id: document.id, title: document.title, provider: chat.provider, view: 'chat', running: chat.running,
     permissionMode: chat.mode,
     ...(project ? { project: { name: project.name, branch: project.branch } } : {}),
-    model: { ...(chat.model ? { requested: chat.model } : {}), ...(chat.meta?.model ? { observed: chat.meta.model } : {}) },
+    model: { ...(chat.model ? { requested: chat.model } : {}), ...(chat.meta?.model ? { observed: chat.meta.model } : {}), ...(chat.reasoning?.[chat.provider] ? { effort: chat.reasoning[chat.provider] } : {}) },
     messages: chat.messages.map(message => ({ id: message.id, role: message.role, status: message.status ?? 'done', parts: message.parts.map(part) })),
     queue: chat.queue,
   };
@@ -49,7 +49,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
   const harness = createHarnessSource(bridge.harness, { demoEvents: false });
   return {
     ...harness,
-    mode: 'host', claudeModels: [],
+    mode: 'host', models: {},
     projects: [], sessions: [], mapItems: [], providers: [], reviews: {},
     workspace: { name: 'Sin proyecto', branch: '', tasks: [] }, spacesOf: () => [],
     connect(sink) {
@@ -60,14 +60,14 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
         try {
           const sessions = state.sessions.map(session => ({ ...toSession(session, state.project), offline: state.status.state !== 'connected' }));
           revision = state.revision;
-          sink.workspace?.(state.project, sessions, state.status);
-        } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }); }
+          sink.workspace?.(state.project, sessions, state.status, state.models);
+        } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); }
       };
       const offLimits = bridge.limits.onUpdate(providers => { if (live) sink.providers?.(providers); });
       void bridge.limits.snapshot().then(providers => { if (live && providers) sink.providers?.(providers); }).catch(() => { if (live) sink.providers?.(null); });
       const off = bridge.workspace.onUpdate(accept);
       void bridge.workspace.snapshot().then(accept).catch(error => {
-        if (live) sink.workspace?.(null, [], { state: 'off', message: error instanceof Error ? error.message : String(error) });
+        if (live) sink.workspace?.(null, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {});
       });
       return () => { live = false; off(); offLimits(); leaveHarness(); };
     },

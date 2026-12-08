@@ -10,7 +10,7 @@ import type { CanvasWorkspace } from '@ds/patterns/canvas';
 import type { ContextData } from '@ds/patterns/context';
 import type { CommandId, MapItem, MesaSpace, Provider, SidebarProject } from '@ds/patterns/mesa';
 import type { Review, ReviewComment } from '@ds/patterns/review';
-import type { PermissionDecision, Session, SessionConfig } from '@ds/patterns/session';
+import type { PermissionDecision, Session, SessionConfig, SessionProvider } from '@ds/patterns/session';
 import type { SettingsFacts, SettingsValues } from '@ds/patterns/settings';
 import type { CanvasTask } from '@ds/patterns/canvas';
 import type { HarnessStatus } from '../../preload/index';
@@ -36,6 +36,9 @@ export interface PhantomPlanStep {
   confirm?: boolean;
 }
 
+/** Catálogo de modelos por proveedor: lo que publica el host (`chat.models`). */
+export type SessionModels = Partial<Record<SessionProvider, readonly string[]>>;
+
 /** Lo que la fuente le cuenta a la mesa mientras está conectada. Lo implementa la mesa. */
 export interface MesaSink {
   /** Cambia una sesión (llega un evento del host). */
@@ -50,7 +53,7 @@ export interface MesaSink {
   harness(status: HarnessStatus): void;
   /** Cambió el uso de proveedores (`null`: sin dato). Solo en modo host. */
   providers?(providers: Provider[] | null): void;
-  workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus): void;
+  workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus, models: SessionModels): void;
 }
 
 /** Cómo llega la respuesta de Phantom a un pedido, paso a paso. Lo implementa la mesa. */
@@ -82,8 +85,8 @@ export interface MesaSource {
   settings: { facts: SettingsFacts; saved: SettingsValues };
   /** Conexión con el harness; sin ella (la demo), las tareas son de mentira. */
   harness?: HarnessStatus;
-  /** Modelos que se ofrecen a una sesión de Claude. */
-  claudeModels: readonly string[];
+  /** Modelos que se ofrecen a una sesión, por proveedor. Sin entrada, el nodo no ofrece elegir modelo. */
+  models: SessionModels;
 
   /** Conecta la mesa a los eventos vivos. Devuelve la desconexión. */
   connect(sink: MesaSink): () => void;

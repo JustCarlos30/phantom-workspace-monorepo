@@ -78,7 +78,7 @@ export function createDemoSource(): MesaSource {
       },
       saved: settingsDemo.savedSettings,
     },
-    claudeModels: ['fable', 'opus', 'sonnet', 'haiku'],
+    models: { claude: ['fable', 'opus', 'sonnet', 'haiku'] },
 
     connect(next) {
       sink = next;

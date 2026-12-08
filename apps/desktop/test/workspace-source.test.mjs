@@ -18,11 +18,13 @@ test('las órdenes esperan al host y no fabrican mensajes, ids ni sesiones', asy
     },
   });
   const providers = [];
-  const off = source.connect({ tasks() {}, harness() {}, providers: value => providers.push(value), patchSession: () => assert.fail('cambio de sesión simulado'), workspace: (project, sessions, status) => observed.push({ project, sessions, status }) });
-  const state = (revision, title) => ({ revision, status: { state: 'connected' }, project: { id: 'p', path: '/p', name: 'p', branch: 'main' }, sessions: [{ ...session, title }] });
+  const off = source.connect({ tasks() {}, harness() {}, providers: value => providers.push(value), patchSession: () => assert.fail('cambio de sesión simulado'), workspace: (project, sessions, status, models) => observed.push({ project, sessions, status, models }) });
+  const state = (revision, title) => ({ revision, status: { state: 'connected' }, project: { id: 'p', path: '/p', name: 'p', branch: 'main' }, sessions: [{ ...session, title }], models: revision === 2 ? { claude: ['opus', 'sonnet'], codex: ['gpt-test'] } : {} });
   receive(state(2, 'Nueva'));
   resolveSnapshot(state(1, 'Vieja')); await Promise.resolve();
   assert.equal(observed.at(-1).sessions[0].title, 'Nueva');
+  assert.deepEqual(observed.at(-1).models, { claude: ['opus', 'sonnet'], codex: ['gpt-test'] });
+  assert.deepEqual(source.models, {}, 'en modo host no hay catálogo hasta que el host lo publica');
   const pending = source.send('s', 'pedido');
   assert.equal(observed.length, 1);
   assert.deepEqual(calls, [{ id: 's', command: { type: 'send', text: 'pedido' } }]);
@@ -45,4 +47,10 @@ test('un estado desconocido no se transforma en permiso pendiente ni herramienta
   for (const type of ['tool', 'permission', 'question']) {
     assert.throws(() => toSession({ ...session, chat: { ...session.chat, messages: [{ id: 'r', role: 'assistant', status: 'done', parts: [{ type, id: 'x', name: 'Bash', tool: 'Bash', detail: 'comando', status: 'new-state' }] }] } }), /no soportado/);
   }
+});
+
+test('el nodo recibe el modelo pedido, el observado y el esfuerzo del proveedor activo', () => {
+  const value = toSession({ ...session, chat: { ...session.chat, model: 'sonnet', reasoning: { claude: 'high', codex: 'low' }, meta: { model: 'claude-sonnet-observado' } } });
+  assert.deepEqual(value.model, { requested: 'sonnet', observed: 'claude-sonnet-observado', effort: 'high' });
+  assert.deepEqual(toSession(session).model, {});
 });

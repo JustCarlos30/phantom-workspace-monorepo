@@ -3,7 +3,7 @@ import { ListBox as AriaListBox, ListBoxItem as AriaListBoxItem, TextArea as Ari
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
 import { IconButton } from '../../components/IconButton/IconButton';
-import { Menu, type MenuEntry } from '../../components/Menu/Menu';
+import { Menu } from '../../components/Menu/Menu';
 import { SegmentedControl } from '../../components/SegmentedControl/SegmentedControl';
 import { Titi } from '../../components/Titi/Titi';
 import { cx } from '../../internal/cx';
@@ -168,10 +168,12 @@ function SessionComposer({
     setDraft('');
   };
 
-  const modelItems: MenuEntry[] = [
-    ...(models?.length ? [{ id: 'models', title: 'Modelo', items: models.map((id) => ({ id: `model:${id}`, label: id })) }] : []),
-    ...(efforts.length ? [{ id: 'efforts', title: 'Esfuerzo', items: efforts.map((id) => ({ id: `effort:${id}`, label: EFFORT_LABEL[id] ?? id })) }] : []),
-  ];
+  /* Lo pedido es lo que elegiste; lo observado es lo que el proveedor dijo usar. */
+  const requested = session.model?.requested;
+  const observed = session.model?.observed;
+  const model = requested ?? observed;
+  const effort = session.model?.effort;
+  const effortWord = effort ? (EFFORT_LABEL[effort] ?? effort) : null;
 
   const placeholder = listening
     ? 'Te escucho…'
@@ -251,29 +253,48 @@ function SessionComposer({
         )}
       </div>
       <div className={styles.controls}>
-        {modelItems.length ? (
+        {/* Modelo y esfuerzo son dos decisiones: cada una con su control y su marca en lo elegido. */}
+        {models?.length ? (
           <Menu
             placement="top start"
-            items={modelItems}
-            onAction={(key) => {
-              const [kind, value] = String(key).split(/:(.*)/);
-              if (value) onConfigure?.(kind === 'model' ? { model: value } : { effort: value });
-            }}
+            aria-label="Modelo"
+            selectionMode="single"
+            selectedKeys={requested ? [requested] : []}
+            items={models.map((id) => ({ id, label: id }))}
+            onAction={(key) => onConfigure?.({ model: String(key) })}
             trigger={
               <Button
                 variant="ghost"
                 size="sm"
+                icon={SESSION_PROVIDER_ICON[session.provider]}
                 iconEnd="chevron-down"
                 isDisabled={busy}
-                aria-label={`Modelo y esfuerzo: ${modelLine(session)}${session.model?.observed ? ` (el proveedor usa ${session.model.observed})` : ''}`}
+                aria-label={`Modelo: ${model ?? 'por defecto'}${observed && observed !== model ? ` (el proveedor usa ${observed})` : ''}`}
               >
-                {modelLine(session)}
+                {model ?? 'Modelo por defecto'}
               </Button>
             }
           />
         ) : (
-          <span className={styles.dim}>{modelLine(session)}</span>
+          <span className={styles.dim}>{model ?? 'Modelo por defecto'}</span>
         )}
+        {efforts.length ? (
+          <Menu
+            placement="top start"
+            aria-label="Esfuerzo"
+            selectionMode="single"
+            selectedKeys={effort ? [effort] : []}
+            items={efforts.map((id) => ({ id, label: EFFORT_LABEL[id] ?? id }))}
+            onAction={(key) => onConfigure?.({ effort: String(key) })}
+            trigger={
+              <Button variant="ghost" size="sm" iconEnd="chevron-down" isDisabled={busy} aria-label={`Esfuerzo: ${effortWord ?? 'por defecto'}`}>
+                {effortWord ? `Esfuerzo ${effortWord}` : 'Esfuerzo'}
+              </Button>
+            }
+          />
+        ) : effortWord ? (
+          <span className={styles.dim}>{effortWord}</span>
+        ) : null}
         {session.permissionMode ? (
           <Menu
             placement="top start"

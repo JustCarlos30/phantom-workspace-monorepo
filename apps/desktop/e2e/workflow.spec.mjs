@@ -27,6 +27,14 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     await page.getByRole('region', { name: 'Crear' }).getByRole('button', { name: 'Nueva sesión', exact: true }).click();
     const message = page.getByRole('textbox', { name: 'Mensaje para Nueva sesión', exact: true });
     await expect(message).toBeVisible();
+    // Modelo y esfuerzo: el catálogo viene de `chat.models` del host y lo elegido vuelve confirmado por `chat.get`.
+    await page.getByRole('button', { name: /^Modelo: por defecto/ }).click();
+    await expect(page.getByRole('menuitemradio', { name: 'opus', exact: true })).toBeVisible();
+    await page.getByRole('menuitemradio', { name: 'sonnet', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Modelo: sonnet/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Esfuerzo: por defecto', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'alto', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Esfuerzo: alto', exact: true })).toBeVisible();
     await message.fill('Registra la tarea para corregir la suma de este proyecto');
     await message.press('Enter');
     await expect(page.getByText(/Registré la tarea task_/)).toBeVisible();
