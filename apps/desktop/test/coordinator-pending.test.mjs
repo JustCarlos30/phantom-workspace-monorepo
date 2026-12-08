@@ -28,6 +28,7 @@ function fakeHost() {
     if (method === 'chat.get') return structuredClone({ provider: 'claude', running: host.running, mode: 'ask', meta: host.meta, messages: host.messages, queue: host.queue });
     if (method === 'chat.send') { host.sent.push(payload.text); start(payload.text); return { ok: true }; }
     if (method === 'chat.clear') { host.messages = []; host.queue = []; host.meta = {}; return { ok: true }; }
+    if (method === 'chat.configure') return { ok: true };
     throw new Error(`RPC inesperado ${method}`);
   };
   return host;

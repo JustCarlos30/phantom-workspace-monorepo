@@ -43,6 +43,9 @@ export const CONSOLIDATE_PROMPT = [
   PREAMBLE_CLOSE,
 ].join('\n');
 
+/** La conversación de Phantom (la isla) corre con Haiku: pedidos cortos y órdenes de mesa, no trabajo de código. */
+const COORDINATOR_MODEL = 'haiku';
+
 const SUMMARY_MAX = 12_000;
 
 /** El resumen que entregó el agente; sin las marcas no hay resumen (no se adivina del texto libre). */
@@ -207,6 +210,7 @@ export class CoordinatorController {
       // Desde aquí y hasta que el hilo nuevo arranca, el resumen solo existe en el pendiente del perfil.
       await this.pending?.set(project.id, summary);
       await this.rpc.request('chat.clear', base);
+      await this.rpc.request('chat.configure', { ...base, model: COORDINATOR_MODEL });
       await this.rpc.request('chat.send', { ...base, text: restartMessage(project, summary) });
       await this.pending?.clear(project.id).catch(() => {});
       this.current = { ...this.current, compactions: this.current.compactions + 1 };
@@ -231,6 +235,7 @@ export class CoordinatorController {
     if (this.due(chat)) await this.compact().catch(() => {});
     const fresh = (this.current.chat?.messages.length ?? 0) === 0 && (this.current.chat?.queue.length ?? 0) === 0;
     const owed = await this.owed(project.id);
+    if (fresh) await this.rpc.request('chat.configure', { ...base, model: COORDINATOR_MODEL });
     const body = owed ? `${carriedSummary(owed)}\n\n${text}` : text;
     await this.rpc.request('chat.send', { ...base, text: fresh ? `${preamble(project)}\n\n${body}` : body });
     if (owed) await this.pending?.clear(project.id).catch(() => {});
