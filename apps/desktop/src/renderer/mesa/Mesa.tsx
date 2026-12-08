@@ -41,6 +41,7 @@ import {
   type PhantomAlert,
   type PhantomStep,
   type PhantomTurn,
+  type RailBlock,
   type SidebarSession,
   type SidebarProject,
   type TranscriptSource,
@@ -67,6 +68,9 @@ import { TaskInspector } from './TaskInspector';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
+
+/** Secciones de la barra abiertas al montar: también «En reposo», para que una mesa sin nada urgente no parezca vacía. */
+const RAIL_OPEN: RailBlock[] = ['attention', 'working', 'rest'];
 
 /** Lo que tapan la barra superior y el centro de mandos: «Ajustar» deja ese aire. */
 const FIT_PADDING = 112;
@@ -517,6 +521,8 @@ export function Mesa() {
           sessions={list}
           mapItems={items}
           providers={providers}
+          usageNote={data.mode === 'host' ? 'Sin dato del harness' : undefined}
+          defaultExpanded={RAIL_OPEN}
           host={data.mode === 'host' ? host : undefined}
           onNewSession={() => newSession()}
           collapsed={railCollapsed}

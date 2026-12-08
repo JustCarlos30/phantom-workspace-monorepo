@@ -43,3 +43,16 @@ test('watchLimits publica el uso, lo refresca y publica null si el harness no ti
   failing = true;
   await until(() => seen.includes(null));
 });
+
+test('watchLimits espera a una lectura lenta: limits recorre transcripciones y no caduca a los 15 s del transporte', async t => {
+  const timeouts = [];
+  const timeout = AbortSignal.timeout;
+  AbortSignal.timeout = ms => { timeouts.push(ms); return timeout.call(AbortSignal, ms); };
+  t.after(() => { AbortSignal.timeout = timeout; });
+  const server = backend(() => ({ content: [{ type: 'text', text: JSON.stringify(wire) }] }));
+  const seen = [];
+  const watch = watchLimits({ providers: value => seen.push(value) }, { locate, fetch: server.fetch, refreshMs: 60_000 });
+  await until(() => seen.length >= 1);
+  await watch.stop();
+  assert.ok(timeouts.filter(ms => ms !== 1000).every(ms => ms === 60_000), `timeouts: ${timeouts}`);
+});

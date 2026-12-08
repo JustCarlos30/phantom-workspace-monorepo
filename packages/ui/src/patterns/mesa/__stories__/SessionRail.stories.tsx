@@ -43,6 +43,13 @@ export const HostOff: Story = {
 };
 /** El mismo estado en el riel contraído, como un punto al pie. */
 export const HostOffCollapsed: Story = { args: { defaultCollapsed: true, host: { state: 'off', message: 'no encuentro el socket del host' } } };
+/** Sin uso que mostrar: la app dice por qué (el harness no lo da) y el pie no calla. No se pinta ningún porcentaje. */
+export const UsageUnavailable: Story = {
+  args: { providers: [], usageNote: 'Sin dato del harness', host: { state: 'connected' } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('region', { name: 'Uso de proveedores' })).toHaveTextContent('Sin dato del harness');
+  },
+};
 /** Más de veinte sesiones: cada sección muestra unas filas y «Mostrar N más» despliega el resto ahí mismo. */
 export const Busy: Story = { args: { sessions: busySessions } };
 /** Todas las secciones abiertas: también reposo y mapa. */

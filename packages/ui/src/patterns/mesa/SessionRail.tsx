@@ -58,6 +58,8 @@ export interface SessionRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onS
   /** Lo demás que hay en el lienzo: navegadores, notas, editores, terminales sueltas. */
   mapItems?: MapItem[];
   providers?: Provider[];
+  /** Por qué no hay uso que mostrar («Sin dato del harness»): se dice al pie cuando `providers` va vacío. Sin ella, el pie calla. */
+  usageNote?: string;
   /** Estado de la conexión con el host: se dice al pie, y en el riel contraído como un punto. Sin él no se pinta. */
   host?: RailHost;
   /** «Nueva sesión» del estado vacío. Sin él, dentro de un `CommandProvider` lanza `session.new`; fuera, no hay botón. */
@@ -248,6 +250,7 @@ export function SessionRail({
   sessions,
   mapItems = [],
   providers = [],
+  usageNote,
   host,
   onNewSession,
   selectedId,
@@ -489,8 +492,14 @@ export function SessionRail({
         )}
       </div>
 
-      {providers.length > 0 ? (
+      {providers.length > 0 || usageNote ? (
         <section className={styles.usage} aria-label="Uso de proveedores">
+          {providers.length === 0 ? (
+            <p className={styles.offline}>
+              <span>Uso de proveedores</span>
+              <span>{usageNote}</span>
+            </p>
+          ) : null}
           {providers.map((provider) =>
             provider.connected && provider.usedPercent != null ? (
               <Meter

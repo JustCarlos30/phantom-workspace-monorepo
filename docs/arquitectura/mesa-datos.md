@@ -46,7 +46,8 @@ flowchart LR
 | Modelos por proveedor | host (`chat.models`) | `MesaSource.models` y el cuarto argumento de `sink.workspace`. Sin catálogo, el nodo no ofrece elegir modelo; la demo trae los alias de Claude. |
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |
 | Respuestas principales de Phantom | pendientes | La fuente real indica abrir una sesión; no simula una respuesta de IA. |
-| Proveedores, contexto y ajustes del host | pendientes | La fuente real no muestra uso inventado y rechaza las capacidades aún no conectadas. |
+| Uso de proveedores | harness (herramienta `limits`, vía main) | El main la lee cada minuto (`main/limits.ts`) y la reparte por `limits:update`; la mesa la pasa a la barra de sesiones y al pie de Phantom. Sin dato (servicio sin la herramienta, sin conexión o lectura en curso) llega `null`: la barra dice «Sin dato del harness» y no pinta porcentajes. |
+| Contexto y ajustes del host | pendientes | La fuente real rechaza las capacidades aún no conectadas. |
 
 ## Flujos
 
@@ -65,6 +66,9 @@ flowchart LR
 - **Conectar algo nuevo es escribir otra fuente o extender la del harness**, nunca tocar `Mesa.tsx` para meter datos.
 - **Desconocido no es cero:** `CanvasTask.budget` admite `null` para consumo no medido y para tope no declarado; el nodo lo dice y solo dibuja progreso cuando conoce ambos números.
 - **Controlador perdido no es tarea fallida:** `controller` es una observación separada del estado durable. El nodo muestra el motivo y el lienzo lo incluye en la atención fuera de pantalla.
+- **El uso de proveedores depende del servicio instalado.** La herramienta `limits` existe desde el commit b28db94; un servicio del harness arrancado con un paquete anterior responde «Unknown tool» y la barra se queda en «Sin dato del harness» aunque diga la misma versión (0.10.1). Hay que reinstalar y reiniciar el servicio.
+- **`limits` es una lectura lenta.** Recorre las transcripciones de Claude de la semana (medido 2,7–13,5 s con 2 GB, 2026-12-07); por eso `main/limits.ts` espera hasta 60 s y no los 15 s del transporte.
+- **La barra de la app abre también «En reposo».** Con el `defaultExpanded` de Storybook (solo lo que te necesita y lo que trabaja), una mesa real con sesiones en reposo parecía vacía.
 - **La fuente real es una vertical acotada**, descrita en [sesiones-host.md](sesiones-host.md); la demo permanece solo para Storybook y no acredita capacidades del host.
 
 ## Cómo verificarlo

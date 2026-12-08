@@ -70,7 +70,7 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     await page.getByRole('menuitem', { name: /Ajustar todo/ }).click();
     await expect(page.locator(`[data-task-id="${id}"]`)).toBeVisible();
     await expect(page.getByRole('group', { name: /Tarea creada durante la desconexión, Lista/ })).toBeVisible();
-    await page.getByRole('button', { name: /En reposo/ }).click();
+    // «En reposo» ya viene abierta en la app: la fila está a la vista sin desplegar la sección.
     await page.getByRole('option', { name: /^Nueva sesión,/ }).hover();
     await page.getByRole('button', { name: 'Más acciones de Nueva sesión', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Cerrar sesión', exact: true }).click();
