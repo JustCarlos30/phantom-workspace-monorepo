@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type Ref } from 'react';
+import { useMemo, useState, type KeyboardEvent, type Ref } from 'react';
 import { ComboBox, Input, ListBox, ListBoxItem } from 'react-aria-components';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
@@ -9,6 +9,7 @@ import { cx } from '../../internal/cx';
 import { commandOf, commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import * as styles from './Composer.css';
+import { useDictationField } from './useVoice';
 
 export interface ComposerTarget {
   /** A quién va lo que escribes: «Phantom» o la sesión elegida. */
@@ -60,10 +61,8 @@ export function Composer({
 }: ComposerProps) {
   const [text, setText] = useState('');
 
-  /* Lo que se oye va al campo: al callar, queda ahí para corregir o enviar con Enter. */
-  useEffect(() => {
-    if (listening && transcript != null) setText(transcript);
-  }, [listening, transcript]);
+  /* Lo que se oye se suma a lo ya escrito: al callar, queda ahí para corregir o enviar con Enter. */
+  useDictationField(listening, transcript, text, setText);
   const commands = useCommands();
   const run = useRunCommand(onCommand);
   const query = slashQuery(text);

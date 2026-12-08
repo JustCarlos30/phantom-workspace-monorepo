@@ -60,13 +60,16 @@ import {
 import { SettingsWindow, type SettingsFacts, type SettingsValues } from '@ds/patterns/settings';
 import { themeStore } from '@ds/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createMesaSource, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
+import { createMesaSource, createVoiceEngine, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
 import type { HostStatus } from '../../shared/workspace';
 import { TaskInspector } from './TaskInspector';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
+
+/** El motor de voz: el local del main en Electron; sin puente, el reconocimiento del navegador. */
+const voiceEngine = createVoiceEngine();
 
 /** Lo que tapan la barra superior y el centro de mandos: «Ajustar» deja ese aire. */
 const FIT_PADDING = 112;
@@ -153,7 +156,11 @@ export function Mesa() {
   const canvas = useRef<CanvasHandle>(null);
   const composer = useRef<HTMLInputElement>(null);
   const mesa = useRef<HTMLDivElement>(null);
-  const voice = useVoice(mesa);
+  const voice = useVoice(mesa, undefined, voiceEngine);
+  /* El campo sigue al dictado mientras se escucha y hasta que el motor entrega el texto definitivo. */
+  const dictating = voice.listening || voice.transcribing;
+  /* Sin motor, sin micrófono o con el motor caído: se dice, no se finge que se escucha. */
+  useEffect(() => { if (voice.problem) fail(new Error(voice.problem)); }, [voice.problem, fail]);
   const [rounds, setRounds] = useState<Record<string, ReviewRound>>(() => Object.fromEntries(Object.entries(data.reviews).map(([id, review]) => [id, roundOf(review)])));
   const [reviewing, setReviewing] = useState<{ id: string; origin: DOMRect | null; openAt?: string; readOnly?: { tone: StatusKey; word: string; reason?: string } } | null>(null);
   const liveRef = useRef(live);
@@ -202,7 +209,9 @@ export function Mesa() {
   const project: SidebarProject = projects.find((item) => item.id === activeProjectId) ?? projects[0] ?? { id: '', name: 'Sin proyecto', branch: '', ambient: 'blue' };
   const pending = useMemo(() => list.filter(needsYou), [list]);
   const selected = list.find((session) => session.id === selectedId);
-  const hearsPhantom = voice.listening && !selected;
+  const hearsPhantom = dictating && !selected;
+  /* Al terminar un dictado a Phantom, el campo toma el foco: Enter envía lo dicho. */
+  useEffect(() => { if (!dictating && !selectedId && voice.transcript.get()) composer.current?.focus(); }, [dictating]);
 
   const stopSession = (id: string) => act(data.stop(id));
 
@@ -425,7 +434,7 @@ export function Mesa() {
     (id: string, detail: CanvasDetail, onscreen: boolean) => {
       const session = live.find((item) => item.id === id);
       if (!session) return null;
-      const hearing = voice.listening && session.id === selectedId;
+      const hearing = dictating && session.id === selectedId;
       return (
         <Heard source={hearing ? voice.transcript : undefined}>
           {(transcript) => (
@@ -462,7 +471,7 @@ export function Mesa() {
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, voice.listening],
+    [live, selectedId, presence, dictating],
   );
 
   const minimapMeta = useMemo(
@@ -548,7 +557,7 @@ export function Mesa() {
         <div className={styles.command}>
           <Phantom
             onVoice={voice.toggle}
-            listening={hearsPhantom}
+            listening={voice.listening && !selected}
             alerts={alerts}
             turns={turns}
             focusId={focusId}

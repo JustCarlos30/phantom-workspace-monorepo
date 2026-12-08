@@ -9,6 +9,7 @@ import { WorkspaceController, sessionCommandSchema } from './workspace';
 import { taskReview } from './task-review';
 import { toTaskRecord } from './task-record';
 import type { WorkspaceSnapshot } from '../shared/workspace';
+import { VoiceBridge } from './voice';
 
 if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
@@ -101,6 +102,16 @@ ipcMain.handle('workspace:review', async (event, id: unknown) => {
   return review;
 });
 
+/* ---------- Voz ---------- */
+// El dictado se transcribe con un motor local lanzado desde aquí como proceso aparte; el audio no sale del equipo.
+const voice = new VoiceBridge();
+ipcMain.handle('voice:status', event => { requireSender(event); return voice.status(); });
+ipcMain.handle('voice:transcribe', (event, pcm: unknown, final: unknown) => {
+  requireSender(event);
+  if (!(pcm instanceof ArrayBuffer) || typeof final !== 'boolean') throw new Error('Audio de dictado inválido');
+  return voice.transcribe(new Uint8Array(pcm), final);
+});
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -190,7 +201,7 @@ app.whenReady().then(() => {
   void workspace.open(process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
     broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
   });
-  app.on('before-quit', () => { workspace.close(); void connection?.stop(); void limitsWatch?.stop(); });
+  app.on('before-quit', () => { workspace.close(); void connection?.stop(); void limitsWatch?.stop(); void voice.close(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -8,6 +8,7 @@ import type { MesaSource } from './source';
 import { createWorkspaceSource } from './workspace';
 
 export { harnessLine } from './harness';
+export { createVoiceEngine } from './voice';
 export type { HarnessStatus, MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
 
 export const createMesaSource = (): MesaSource => {

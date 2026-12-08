@@ -9,6 +9,7 @@ import { Titi } from '../../components/Titi/Titi';
 import { cx } from '../../internal/cx';
 import { usePrefersReducedMotion } from '../../internal/usePrefersReducedMotion';
 import { VoiceAura } from '../mesa/VoiceAura';
+import { useDictationField } from '../mesa/useVoice';
 import { NodeHead } from '../canvas/NodeHead';
 import type { CanvasDetail } from '../canvas/types';
 import {
@@ -156,7 +157,9 @@ function SessionComposer({
     onAttach?.(id, 'mention');
     setDraft((value) => value.replace(/@[^\s@]*$/, '').trimEnd());
   };
-  const text = listening ? (transcript ?? '') : draft;
+  /* Lo dictado se suma al borrador y queda en él al callar: se corrige o se envía con Enter. */
+  useDictationField(listening === true, transcript, draft, setDraft);
+  const text = draft;
   const busy = session.running === true || session.compacting === true;
   const share = contextShare(session);
   const efforts = SESSION_EFFORTS[session.provider];

@@ -64,6 +64,7 @@ flowchart LR
 - **Conectar algo nuevo es escribir otra fuente o extender la del harness**, nunca tocar `Mesa.tsx` para meter datos.
 - **Desconocido no es cero:** `CanvasTask.budget` admite `null` para consumo no medido y para tope no declarado; el nodo lo dice y solo dibuja progreso cuando conoce ambos números.
 - **Controlador perdido no es tarea fallida:** `controller` es una observación separada del estado durable. El nodo muestra el motivo y el lienzo lo incluye en la atención fuera de pantalla.
+- **La voz no es un dato de la fuente.** `data/voice.ts` solo crea el motor que `Mesa.tsx` inyecta en `useVoice`; el dictado está en [voz.md](voz.md).
 - **La fuente real es una vertical acotada**, descrita en [sesiones-host.md](sesiones-host.md); la demo permanece solo para Storybook y no acredita capacidades del host.
 
 ## Cómo verificarlo
