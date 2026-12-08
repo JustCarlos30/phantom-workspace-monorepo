@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { listCost } from './pricing.mjs';
 
 const sources = ['phantom', 'opencode', 'codex', 'claude'];
 const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
@@ -72,12 +73,15 @@ export function normalizeRecord(obj) {
     calls: count(obj.calls, 'calls'), tokens, maxContext: count(obj.maxContext, 'maxContext'), compacted, outcome,
     durationMs: nullableNumber(obj.durationMs, 'durationMs'), tools, imageReads: count(obj.imageReads, 'imageReads'),
     cost: nullableNumber(obj.cost, 'cost'),
+    // Solo aparece cuando el llamador aportó tabla de precios.
+    ...(obj.listCost === undefined ? {} : { listCost: nullableNumber(obj.listCost, 'listCost') }),
     risk: nullableString(obj.risk, 'risk'), mode: nullableString(obj.mode, 'mode'),
   };
 }
 
 /** One row per run, including attempts preceding task.latestRun. Reads only. */
-export function phantomRecords(store, { exclusiveSessions = false } = {}) {
+/** Con `prices` (Map de priceTable) añade `listCost`: costo a precio de lista, por modelo y sumado; null si algún modelo con tokens no tiene precio. */
+export function phantomRecords(store, { exclusiveSessions = false, prices } = {}) {
   const records = [];
   const owners = exclusiveSessions ? new Map(store.db.prepare('SELECT document FROM runs').all().map(row => {
     const run = JSON.parse(row.document);
@@ -100,7 +104,7 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
         return !owner?.sessionId || owner.id === run.id || report.messageId == null ||
           !owner.usage?.reports?.some(item => item.messageId === report.messageId);
       });
-      const tokens = emptyTokens(), models = new Set();
+      const tokens = emptyTokens(), models = new Set(), perModel = new Map();
       let maxContext = 0;
       for (const report of reports) {
         if (report.model) models.add(report.model.includes('/') || !report.provider
@@ -111,6 +115,12 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
           cacheWrite: count(raw.cache?.write, 'cache.write'), output: count(raw.output, 'output'), reasoning: count(raw.reasoning, 'reasoning'),
         };
         for (const key of tokenFields) tokens[key] += message[key];
+        if (prices) {
+          const label = report.model ? (report.model.includes('/') || !report.provider ? report.model : `${report.provider}/${report.model}`) : null;
+          const entry = perModel.get(label) ?? { raw: report.model ?? null, tokens: emptyTokens() };
+          for (const key of tokenFields) entry.tokens[key] += message[key];
+          perModel.set(label, entry);
+        }
         maxContext = Math.max(maxContext, message.input + message.cacheRead + message.cacheWrite);
       }
       // A multi-model run remains one record; keep every reported model label.
@@ -118,15 +128,27 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
       const reportedCost = (reports.length || reported !== reports.length) && reports.every(report => Number.isFinite(report.cost))
         ? reports.reduce((sum, report) => sum + report.cost, 0) : null;
       const cost = run.judge?.usage || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
+      let runListCost;
+      if (prices) {
+        runListCost = null;
+        let sum = 0, priced = true;
+        for (const [label, entry] of perModel) {
+          if (!totalTokens(entry.tokens)) continue;
+          const value = listCost(entry.tokens, prices.get(label) ?? prices.get(entry.raw));
+          if (value === null) { priced = false; break; }
+          sum += value;
+        }
+        if (priced && perModel.size) runListCost = [...perModel.values()].some(entry => totalTokens(entry.tokens)) ? sum : null;
+      }
       records.push(normalizeRecord({
         source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
         // Legacy runs without an observed workspace retain their historical fallback.
         project: run.workspace ?? (typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null),
-        model, effort: run.effort ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
+        model, effort: run.effort ?? run.requestedVariant ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
         tokens, maxContext, compacted: run.compacted ?? null, outcome: outcomes.includes(run.status) ? run.status : null,
         durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools
           : Object.fromEntries(Object.entries(run.toolOutput ?? {}).map(([name, value]) => [name, { calls: value.calls, outputBytes: value.outputBytes }])),
-        imageReads: run.imageReads ?? 0, cost,
+        imageReads: run.imageReads ?? 0, cost, listCost: runListCost,
         risk: task.contract?.classification?.risk ?? null, mode: task.contract?.classification?.mode ?? null,
       }));
     }

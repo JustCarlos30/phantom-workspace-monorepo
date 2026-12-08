@@ -346,6 +346,29 @@ check, `name`, `argv`, `passed`, `exitCode` y conteos de tests si existen), nunc
 absolutas de artefactos. Sirve para acreditar que el check declarado corrió; no prueba calidad semántica.
 Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a runs anteriores.
 
+### Modelos por carril (`phantom.models.json`)
+
+Opcional, en la raíz del workspace junto a `phantom.policy.json` (u otra ruta con `--models ARCHIVO`).
+Declara modelos con `tier` y precio, el planificador y, por carril, el ejecutor (o `children` en
+`coordinated`) como escalera de peldaños y el judge; ejemplo en
+[examples/phantom.models.example.json](examples/phantom.models.example.json). `engines` de la política
+sigue acotando qué modelos se pueden pedir.
+
+- Se resuelve **al crear el contrato** (`route`, `do`, `inspect`, `card`) y se escribe en él: `model`,
+  `variant`, `judge.{model,variant}` y `escalation` `{ ladder: [{model, variant, tier}], maxSteps,
+  roundsPerStep, on, carry }` (también por hijo). `ladder[0]` coincide con `model`/`variant`. El runtime aún
+  no escala: solo se valida y se guarda. `run ID` sobre un contrato sin `model` toma el ejecutor del archivo
+  sin reescribir el contrato.
+- Precedencia: lo declarado en el contrato se respeta tal cual (sin escalera salvo que la declare);
+  `--model`/`--variant` fijan el ejecutor y desactivan la escalera; `--judge-model`/`--judge-variant` y
+  `--planner-model`/`--planner-variant` (route) fijan ese rol; después el archivo, con peldaño inicial = máximo
+  de `start.complexity` (solo route) y `start.risk` (solo sube).
+- El judge nunca es más débil que el ejecutor: el del archivo se eleva; uno fijado por CLI o contrato con
+  tier menor se rechaza en la admisión. `judge.variant` inválida para Claude Code se rechaza al admitir.
+- Con archivo, `--model` es opcional en `do`/`inspect`/`run`/`route` si el archivo resuelve el carril.
+- **Sin archivo nada cambia**: planificador `claude-code/haiku`, `low` en direct, judge = ejecutor y
+  `--model` obligatorio donde lo era.
+
 ## Precarga del alcance
 
 Al arrancar, `context()` añade a `sources` los archivos de `scope` que existan (kind `scope_file`, con `path`, `hash` y `text`), en el orden del contrato, para que el ejecutor no gaste turnos leyéndolos. Límites (`SCOPE_PRELOAD` en `src/workspace.mjs`): 16000 bytes por archivo y 40000 en total. Se omiten los binarios (byte NUL), los demasiado grandes y los que harían pasar el total; estos se listan en `profile.scopeSkipped` como `{ path, bytes, reason: 'too_large'|'binary'|'budget' }` y el ejecutor debe leerlos él mismo (los inexistentes no se listan). Los archivos de `scope` que ya figuran como instrucciones (`AGENTS.md`, `package.json`) no se duplican, el límite de 48 KB de instrucciones no cuenta la precarga y un archivo problemático se omite sin fallar el arranque. El contrato no admite hoy un interruptor `preloadScope` (rechaza campos desconocidos), así que no se añadió.

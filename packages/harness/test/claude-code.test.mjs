@@ -136,13 +136,14 @@ test('runJudge selecciona Claude Code y devuelve veredicto válido y usage', asy
   });
   assert.equal(result.passed, true);
   assert.equal(result.model, 'claude-code/fake');
-  assert.equal(result.variant, 'variante-solo-retorno');
+  assert.equal(result.variant, null); // lo realmente ejecutado: la variante heredada por parámetro se ignora
   assert.equal(result.usage.source, 'claude_code_stream_usage');
   assert.equal(result.response, text);
   assert.match(result.prompt, /Eres el judge de Phantom/);
   const observed = JSON.parse(await readFile(capture, 'utf8'));
   assert.equal(observed.prompt, result.prompt);
   assert.equal(observed.argv.includes('variante-solo-retorno'), false);
+  assert.equal(observed.argv.includes('--effort'), false);
 });
 
 test('claudeModel extrae solo sufijos Claude Code no vacíos', () => {

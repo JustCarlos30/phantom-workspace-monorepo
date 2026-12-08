@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { contract, lintContract, relativeFile } from './contract.mjs';
-import { claudeModel } from './claude-code.mjs';
-import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
+import { claudeEffort, claudeModel } from './claude-code.mjs';
+import { judgePolicy, judgeRequiredFiles, declaredModels } from './policy.mjs';
 import { defaultVariant } from './communication.mjs';
+import { assignModels, loadModelPlan, resolveRole } from './model-routing.mjs';
 import { execute as nativeExecute } from './runtime.mjs';
 
 // Límites v1 (en código, no configurables por el modelo ni por el plan).
@@ -124,29 +125,39 @@ export function parsePlan(text, { scope, checks }) {
   return plan;
 }
 
-function validateInput(input) {
+// `models` es el plan de phantom.models.json (null sin archivo): con él --model pasa a ser opcional
+// y el planificador sale del archivo salvo --planner-model/--planner-variant.
+function validateInput(input, models = null) {
   const L = ROUTING_LIMITS;
   const request = typeof input.request === 'string' ? input.request.trim() : '';
   if (!request || request.length > L.requestChars) throw new Error(`La petición requiere de 1 a ${L.requestChars} caracteres`);
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
-  const plannerModel = input.plannerModel ?? L.defaultPlannerModel;
-  for (const [name, value] of [['--model', input.model], ['--planner-model', plannerModel]]) {
+  const planner = resolveRole({ plan: models, role: 'planner', cli: { plannerModel: input.plannerModel, plannerVariant: input.plannerVariant } });
+  const plannerModel = planner.model ?? L.defaultPlannerModel;
+  for (const [name, value] of [['--model', input.model], ['--planner-model', plannerModel], ['--judge-model', input.judgeModel]]) {
+    if (value === undefined && (name === '--judge-model' || name === '--model' && models)) continue;
     if (claudeModel(value) === null) throw new Error(`${name} debe ser claude-code/<modelo>; route v1 solo admite modelos Claude Code`);
   }
+  const plannerVariant = input.plannerVariant ?? planner.variant ?? undefined;
+  claudeEffort(plannerVariant); // falla pronto con claude_code_variant si no es válida
+  claudeEffort(input.judgeVariant ?? undefined);
   const budget = splitBudget(input.maxTokens);
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
   const checks = (input.checks ?? []).map((argv, i) => {
     if (!Array.isArray(argv) || !argv.length || argv.some(arg => typeof arg !== 'string' || !arg || arg.includes('\0'))) throw new Error(`--check ${i + 1} debe ser un array argv de strings no vacíos`);
     return { name: `check-${i + 1}`, argv };
   });
-  return { request, workspace: path.resolve(input.workspace), model: input.model, plannerModel, budget, scope, checks, execute: input.execute === true };
+  return { request, workspace: path.resolve(input.workspace), model: input.model, variant: input.variant ?? undefined, plannerModel, plannerVariant,
+    judgeModel: input.judgeModel ?? undefined, judgeVariant: input.judgeVariant ?? undefined, budget, scope, checks, execute: input.execute === true };
 }
 
-async function buildContract(plan, input, policyFiles) {
+async function buildContract(plan, input, policyFiles, models = null) {
+  if (models) return buildRoutedContract(plan, input, policyFiles, models);
   const L = ROUTING_LIMITS, { request, workspace, model, plannerModel, budget, checks } = input;
   const judgeRequired = policyFiles.length > 0 || plan.judge;
   if (judgeRequired && !plan.requirements.length) throw new Error('invalid_plan: el judge requerido o solicitado necesita requirements concretos del cambio');
-  const judge = judgeRequired ? { requirements: plan.requirements, model, budget: { timeoutMs: L.judgeTimeoutMs, maxTurns: L.judgeMaxTurns, maxTokens: L.judgeMaxTokens } } : undefined;
+  const judge = judgeRequired ? { requirements: plan.requirements, model: input.judgeModel ?? model, ...(input.judgeVariant !== undefined ? { variant: input.judgeVariant } : {}),
+    budget: { timeoutMs: L.judgeTimeoutMs, maxTurns: L.judgeMaxTurns, maxTokens: L.judgeMaxTokens } } : undefined;
   const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv }) => ({ name, argv }));
   if (plan.lane === 'direct') {
     return { goal: request, lane: 'direct', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
@@ -163,11 +174,49 @@ async function buildContract(plan, input, policyFiles) {
     ...(judge ? { judge } : {}) };
 }
 
+// Con phantom.models.json: el mismo contrato, pero model/variant/escalation de ejecutor e hijos y judge salen del
+// archivo (precedencia en model-routing.assignModels). Un carril sin entrada conserva la regla anterior.
+async function buildRoutedContract(plan, input, policyFiles, models) {
+  const L = ROUTING_LIMITS, { request, workspace, model, plannerModel, budget, checks } = input;
+  const judgeRequired = policyFiles.length > 0 || plan.judge;
+  if (judgeRequired && !plan.requirements.length) throw new Error('invalid_plan: el judge requerido o solicitado necesita requirements concretos del cambio');
+  const lanePlan = models.lanes[plan.lane] ?? {};
+  const legacy = plan.lane === 'direct' ? (plan.complexity === 'complex' ? model : plannerModel) : model;
+  const covered = plan.lane === 'direct' ? lanePlan.executor : lanePlan.children;
+  if (!covered && legacy === undefined) throw new Error(`Falta --model: phantom.models.json no declara ${plan.lane === 'direct' ? 'lanes.direct.executor' : 'lanes.coordinated.children'}`);
+  const preset = covered ? {} : { model: legacy };
+  const judge = judgeRequired ? { requirements: plan.requirements, ...(input.judgeModel !== undefined ? { model: input.judgeModel } : {}),
+    ...(input.judgeVariant !== undefined ? { variant: input.judgeVariant } : {}), budget: { timeoutMs: L.judgeTimeoutMs, maxTurns: L.judgeMaxTurns, maxTokens: L.judgeMaxTokens } } : undefined;
+  const scopedChecks = names => checks.filter(item => names.includes(item.name)).map(({ name, argv }) => ({ name, argv }));
+  let spec;
+  if (plan.lane === 'direct') {
+    spec = { goal: request, lane: 'direct', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
+      budget: { timeoutMs: 900000, maxTurns: 40, maxTools: 150, maxRepairs: 1, maxTokens: budget.execution }, ...preset, ...(judge ? { judge } : {}) };
+  } else {
+    const each = Math.floor(budget.execution / plan.children.length);
+    spec = { goal: request, lane: 'coordinated', workspace, scope: plan.scope, checks: scopedChecks(checks.map(c => c.name)),
+      budget: { timeoutMs: 1800000, maxTurns: 30 * plan.children.length, maxTools: 100 * plan.children.length, maxRepairs: 0, maxTokens: budget.execution },
+      coordination: { maxConcurrency: 2, children: plan.children.map(child => ({ key: child.key,
+        goal: `${child.goal}\nInterfaz: ${child.interface}\nCriterios: ${child.criteria}`, scope: child.scope, checks: scopedChecks(child.checks),
+        dependencies: child.dependencies, ...preset, budget: { timeoutMs: 900000, maxTurns: 30, maxTools: 100, maxRepairs: 1, maxTokens: each } })) },
+      ...(judge ? { judge } : {}) };
+  }
+  spec = assignModels(spec, { plan: models, cli: { model, variant: input.variant }, complexity: plan.complexity });
+  // El padre coordinado orquesta con el modelo del primer hijo (o --model), como antes heredaban los hijos el suyo.
+  if (spec.lane === 'coordinated') spec = { ...spec, model: model ?? spec.coordination.children[0].model };
+  if (spec.judge && spec.judge.model === undefined) spec.judge = { ...spec.judge, model: model ?? spec.model };
+  const foreign = declaredModels(spec).filter(id => claudeModel(id) === null);
+  if (foreign.length) throw new Error(`route v1 solo admite modelos Claude Code: ${foreign.join(', ')}`);
+  return spec;
+}
+
 // Enruta una petición: planifica con una tarea inspect registrada, valida el
 // plan y, solo con execute, crea y ejecuta el contrato admitido. `executor`
 // sustituye únicamente al motor (tests); la admisión nunca se omite.
 export async function route(store, rawInput, { executor = nativeExecute, run = {} } = {}) {
-  const input = validateInput(rawInput);
+  const models = typeof rawInput?.workspace === 'string' && path.isAbsolute(rawInput.workspace)
+    ? await loadModelPlan(rawInput.workspace, rawInput.models === undefined ? {} : { path: rawInput.models }) : null;
+  const input = validateInput(rawInput, models);
   const { signal } = run;
   const budget = { ...input.budget, judge: { maxTokens: ROUTING_LIMITS.judgeMaxTokens, countedInRequested: false } };
   const out = (stage, extra = {}) => ({ stage, ok: ['answered', 'proposed', 'completed'].includes(stage), budget, ...extra });
@@ -177,7 +226,7 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
   const record = (data, runId = planning.runId ?? null) => store.event(planTask.id, runId, 'routing.decision', data);
   const stop = (stage, reason, extra = {}) => { record({ stage, reason, ...extra }); return out(stage, { reason, planning, ...extra }); };
   let planned;
-  try { planned = await executor(store, planTask.id, { ...run, model: input.plannerModel, variant: undefined }); }
+  try { planned = await executor(store, planTask.id, { ...run, model: input.plannerModel, variant: input.plannerVariant }); }
   catch (error) { return stop(signal?.aborted ? 'cancelled' : 'planning_failed', error.message); }
   const planRun = planned.latestRun && !planned.admission ? store.run(planned.latestRun) : null;
   Object.assign(planning, { runId: planRun?.id ?? null, status: planned.status, usage: planRun?.usage ?? null });
@@ -191,9 +240,9 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
   let normalized, warnings;
   try {
     const policyFiles = judgeRequiredFiles(await judgePolicy(input.workspace), plan.scope);
-    const proposal = await buildContract(plan, input, policyFiles);
+    const proposal = await buildContract(plan, input, policyFiles, models);
     normalized = contract(proposal);
-    const linted = await lintContract(proposal, normalized);
+    const linted = await lintContract(proposal, normalized, { models });
     warnings = linted.warnings;
     if (linted.errors.length) throw new Error(`Admisión de contrato:\n${linted.errors.join('\n')}`);
   } catch (error) {

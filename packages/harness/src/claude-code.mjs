@@ -11,6 +11,16 @@ export function claudeModel(value) {
   return value.slice('claude-code/'.length);
 }
 
+// Esfuerzos que admite Claude Code (--effort): única fuente de la lista para contratos y phantom.models.json.
+export const CLAUDE_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+
+// Traduce la variante declarada a argv de Claude Code. Sin variante no añade nada, así que el argv no cambia.
+export function claudeEffort(variant) {
+  if (variant === undefined) return [];
+  if (!CLAUDE_EFFORTS.includes(variant)) throw new Error('claude_code_variant: ' + variant);
+  return ['--effort', variant];
+}
+
 export function claudeTools({ lane, capabilities }) {
   const builtin = lane === 'conversation' ? [] : ['Read', 'Glob', 'Grep', ...(lane === 'direct' ? ['Edit', 'Write'] : []), ...(capabilities?.bash ? ['Bash'] : [])];
   const own = [...(capabilities?.knowledge ? ['mcp__phantom__context', 'mcp__phantom__source'] : []),
@@ -115,13 +125,13 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
     }));
     if (method === 'POST' && route === `/session/${sessionId}/abort`) { if (active) { active.abort(); await active.closed; } return true; }
     if (method !== 'POST' || route !== `/session/${sessionId}/message`) throw new Error(`Claude Code: ruta no soportada ${method} ${route}`);
-    if (body.variant !== undefined && !['low', 'medium', 'high', 'xhigh', 'max'].includes(body.variant)) throw new Error('claude_code_variant: ' + body.variant);
+    const effort = claudeEffort(body.variant);
     const textPrompt = body.parts[0].text;
     let prompt = firstPrompt === undefined ? textPrompt : firstPrompt + '\n\nRONDA ANTERIOR (misma tarea; el workspace conserva tus cambios). Tu respuesta final fue:\n' + previousText.slice(0, 8000) + '\n\nNUEVA INSTRUCCIÓN:\n' + textPrompt;
     firstPrompt ??= textPrompt;
     prompt = prompt.replace(/(?<!mcp__)phantom_skills_/g, 'mcp__phantom__skills_')
       .replace(/(?<!mcp__)phantom_context/g, 'mcp__phantom__context').replace(/(?<!mcp__)phantom_source/g, 'mcp__phantom__source');
-    const args = [...priorArgs, '-p', '--model', model, ...(body.variant !== undefined ? ['--effort', body.variant] : []),
+    const args = [...priorArgs, '-p', '--model', model, ...effort,
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
       '--permission-mode', 'dontAsk', '--setting-sources', '', '--strict-mcp-config', '--tools', builtin.join(','), '--allowedTools', [...builtin, ...own].join(','),
       '--disable-slash-commands', '--settings', '{}', '--plugin-dir', temp];
@@ -178,7 +188,7 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
   return { request, stop, spent, usage, get pid() { return pid; }, get diagnostics() { return stderr; }, get result() { return lastResult; } };
 }
 
-export async function runClaudeCode({ root, gate, prompt, model, tools, binary = 'claude', env = {}, signal, timeoutMs, onMeter }) {
+export async function runClaudeCode({ root, gate, prompt, model, tools, binary = 'claude', env = {}, signal, timeoutMs, onMeter, variant }) {
   const timeout = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
   const stopSignal = signal && timeout ? AbortSignal.any([signal, timeout]) : signal ?? timeout;
   const engine = await startClaudeCode({ root, gate, lane: 'inspect', model, tools, binary, env, signal: stopSignal });
@@ -186,7 +196,7 @@ export async function runClaudeCode({ root, gate, prompt, model, tools, binary =
     const session = await engine.request('POST', '/session');
     gate.bind(session.id);
     if (typeof onMeter === 'function') onMeter(engine.spent);
-    const response = await engine.request('POST', `/session/${session.id}/message`, { parts: [{ type: 'text', text: prompt }] }, stopSignal);
+    const response = await engine.request('POST', `/session/${session.id}/message`, { parts: [{ type: 'text', text: prompt }], ...(variant !== undefined && variant !== null ? { variant } : {}) }, stopSignal);
     return { text: response.parts[0].text, sessionId: session.id, usage: engine.usage(), result: engine.result };
   } finally { await engine.stop(); }
 }

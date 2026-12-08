@@ -4,6 +4,7 @@ import { skillRequirements } from './skill-format.mjs';
 import { normalizeContext } from './delegation-context.mjs';
 import { TASK_LANES } from './task-vocabulary.mjs';
 import { relativeFile } from './path-rules.mjs';
+import { CLAUDE_EFFORTS } from './claude-code.mjs';
 
 function positive(value, name, max) {
   if (!Number.isSafeInteger(value) || value < 1 || value > max) throw new Error(`${name} debe estar entre 1 y ${max}`);
@@ -16,6 +17,40 @@ export const TASK_BUDGET_CEILING = { maxTurns: 1000, maxTools: 5000 };
 export function budgetCeiling(coordinating) {
   const factor = coordinating ? MAX_CHILDREN : 1;
   return { maxTurns: TASK_BUDGET_CEILING.maxTurns * factor, maxTools: TASK_BUDGET_CEILING.maxTools * factor };
+}
+
+// Escalera de modelos resuelta al crear el contrato (phantom.models.json). El runtime aún no la consume:
+// aquí solo se valida con los mismos topes que el archivo de modelos para que viaje intacta a los hijos.
+export const ESCALATION_TRIGGERS = Object.freeze(['checks_exhausted', 'judge_rejected']);
+export const ESCALATION_CARRY = Object.freeze(['patch', 'reset']);
+export const ESCALATION_MAX_RUNGS = 8;
+const clientOf = model => model.startsWith('claude-code/') ? 'claude-code' : 'opencode';
+
+function normalizeEscalation(value, { model, variant }) {
+  const fail = message => { throw new Error(`escalation: ${message}`); };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) fail('se requiere un objeto');
+  for (const key of Object.keys(value)) if (!['ladder', 'maxSteps', 'roundsPerStep', 'on', 'carry'].includes(key)) fail(`campo desconocido: ${key}`);
+  if (!Array.isArray(value.ladder) || !value.ladder.length || value.ladder.length > ESCALATION_MAX_RUNGS) fail(`ladder requiere de 1 a ${ESCALATION_MAX_RUNGS} peldaños`);
+  const ladder = value.ladder.map((rung, i) => {
+    if (!rung || typeof rung !== 'object' || Array.isArray(rung)) fail(`ladder[${i}] inválido`);
+    for (const key of Object.keys(rung)) if (!['model', 'variant', 'tier'].includes(key)) fail(`ladder[${i}]: campo desconocido: ${key}`);
+    if (typeof rung.model !== 'string' || !/^[^/]+\/.+$/.test(rung.model)) fail(`ladder[${i}].model requiere proveedor/modelo`);
+    if (rung.variant !== undefined && (typeof rung.variant !== 'string' || !rung.variant.trim())) fail(`ladder[${i}].variant requiere un string no vacío`);
+    if (rung.variant !== undefined && rung.model.startsWith('claude-code/') && !CLAUDE_EFFORTS.includes(rung.variant)) fail(`ladder[${i}].variant para ${rung.model} debe ser ${CLAUDE_EFFORTS.join('|')}`);
+    if (!Number.isSafeInteger(rung.tier) || rung.tier < 1) fail(`ladder[${i}].tier requiere un entero >= 1`);
+    return { model: rung.model, ...(rung.variant !== undefined ? { variant: rung.variant } : {}), tier: rung.tier };
+  });
+  ladder.forEach((rung, i) => {
+    if (i && clientOf(rung.model) !== clientOf(ladder[0].model)) fail(`ladder[${i}].model usa otro cliente que ladder[0]; el escalado ocurre dentro de la misma sesión`);
+    if (i && rung.tier < ladder[i - 1].tier) fail(`ladder[${i}].tier decrece respecto al peldaño anterior`);
+  });
+  if (ladder[0].model !== model || ladder[0].variant !== variant) fail(`ladder[0] (${ladder[0].model}${ladder[0].variant ? `:${ladder[0].variant}` : ''}) debe coincidir con model/variant del contrato (${model ?? 'sin model'}${variant ? `:${variant}` : ''})`);
+  if (!Number.isSafeInteger(value.maxSteps) || value.maxSteps < 0 || value.maxSteps > 2) fail('maxSteps requiere un entero entre 0 y 2');
+  if (value.maxSteps > ladder.length - 1) fail(`maxSteps (${value.maxSteps}) supera los peldaños disponibles por encima de ladder[0] (${ladder.length - 1})`);
+  if (!Number.isSafeInteger(value.roundsPerStep) || value.roundsPerStep < 1 || value.roundsPerStep > 2) fail('roundsPerStep requiere un entero entre 1 y 2');
+  if (!Array.isArray(value.on) || value.on.some(item => !ESCALATION_TRIGGERS.includes(item)) || new Set(value.on).size !== value.on.length) fail(`on requiere un subconjunto sin repetir de ${ESCALATION_TRIGGERS.join('|')}`);
+  if (!ESCALATION_CARRY.includes(value.carry)) fail(`carry debe ser ${ESCALATION_CARRY.join('|')}`);
+  return { ladder, maxSteps: value.maxSteps, roundsPerStep: value.roundsPerStep, on: [...value.on], carry: value.carry };
 }
 
 function normalizeClassification(value) {
@@ -37,12 +72,12 @@ function normalizeClassification(value) {
 
 export function contract(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Contrato inválido');
-  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'classification', 'readScope'];
+  const allowed = ['goal', 'lane', 'workspace', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'coordination', 'git', 'judge', 'shell', 'model', 'variant', 'escalation', 'classification', 'readScope'];
   for (const key of Object.keys(input)) if (!allowed.includes(key)) throw new Error(`Campo de contrato desconocido: ${key}`);
   if (typeof input.goal !== 'string' || !input.goal.trim()) throw new Error('Falta el objetivo');
   if (!TASK_LANES.includes(input.lane)) throw new Error('Carril: inspect, direct, coordinated o live');
   const liveJudged = input.lane === 'live' && ['medium', 'high'].includes(input.classification?.risk);
-  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant']) if (input[key] !== undefined && !(liveJudged && ['judge', 'model'].includes(key))) throw new Error(`El carril live no admite ${key}${key === 'judge' || key === 'model' ? ' sin classification.risk medium o high' : ''}`);
+  if (input.lane === 'live') for (const key of ['judge', 'git', 'shell', 'coordination', 'dependencies', 'skills', 'model', 'variant', 'escalation']) if (input[key] !== undefined && !(liveJudged && ['judge', 'model'].includes(key))) throw new Error(`El carril live no admite ${key}${key === 'judge' || key === 'model' ? ' sin classification.risk medium o high' : ''}`);
   if (input.judge !== undefined && input.lane !== 'direct' && !liveJudged && (input.lane !== 'coordinated' || !input.coordination)) throw new Error('judge requiere una card con plan coordination o una tarea direct');
   if (input.lane === 'direct' && input.judge !== undefined && input.git !== undefined) throw new Error('judge no se combina con git en una tarea direct');
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
@@ -86,12 +121,16 @@ export function contract(input) {
   if (!Array.isArray(dependencies) || dependencies.some(d => typeof d !== 'string' || !d)) throw new Error('Dependencias inválidas');
   if (input.model !== undefined && (typeof input.model !== 'string' || !/^[^/]+\/.+$/.test(input.model))) throw new Error('model requiere proveedor/modelo');
   if (input.variant !== undefined && (typeof input.variant !== 'string' || !input.variant.trim())) throw new Error('variant requiere un string no vacío');
+  if (input.escalation !== undefined && input.coordination !== undefined) throw new Error('escalation se declara por hijo; un padre con plan coordination no la admite');
+  const variant = input.variant !== undefined ? input.variant.trim() : undefined;
+  const escalation = input.escalation !== undefined ? normalizeEscalation(input.escalation, { model: input.model, variant }) : undefined;
   const ceiling = budgetCeiling(input.lane === 'coordinated' && input.coordination !== undefined);
   const result = {
     goal: input.goal.trim(), lane: input.lane, workspace: path.resolve(input.workspace), scope, checks,
     dependencies: [...new Set(dependencies)],
     ...(input.model !== undefined ? { model: input.model } : {}),
-    ...(input.variant !== undefined ? { variant: input.variant.trim() } : {}),
+    ...(variant !== undefined ? { variant } : {}),
+    ...(escalation ? { escalation } : {}),
     ...(input.skills !== undefined ? { skills: skillRequirements(input.skills) } : {}),
     budget: { timeoutMs: positive(b.timeoutMs ?? 180000, 'timeoutMs', 3600000), maxTurns: positive(b.maxTurns ?? 8, 'maxTurns', ceiling.maxTurns), maxTools: positive(b.maxTools ?? 40, 'maxTools', ceiling.maxTools), maxRepairs, ...(b.maxTokens !== undefined ? { maxTokens: positive(b.maxTokens, 'maxTokens', 100000000) } : {}) },
   };
@@ -114,7 +153,7 @@ export function contract(input) {
     const keys = new Set(), owners = new Map();
     const children = plan.children.map(child => {
       if (!child || typeof child !== 'object' || Array.isArray(child)) throw new Error('Contrato de hijo inválido');
-      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'model', 'variant', 'readScope'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
+      for (const key of Object.keys(child)) if (!['key', 'goal', 'scope', 'checks', 'budget', 'dependencies', 'skills', 'model', 'variant', 'escalation', 'readScope'].includes(key)) throw new Error(`Campo de hijo desconocido: ${key}`);
       if (typeof child.key !== 'string' || !/^[a-z][a-z0-9_-]{0,47}$/.test(child.key) || keys.has(child.key)) throw new Error('Cada hijo requiere una key única (letras minúsculas, números, guion)');
       keys.add(child.key);
       const { key, ...fields } = child;

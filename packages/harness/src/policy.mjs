@@ -79,8 +79,9 @@ export function engineDenial(policy, models, stage) {
   return null;
 }
 
-// Modelos que declara un contrato (ejecutor, judge e hijos del plan); los no declarados se comprueban al iniciar.
-export const declaredModels = spec => [spec.model, spec.judge?.model, ...(spec.coordination?.children ?? []).map(child => child.model)].filter(model => model !== undefined);
+// Modelos que declara un contrato (ejecutor y su escalera, judge, e hijos del plan con la suya); los no declarados se comprueban al iniciar.
+const ownModels = spec => [spec.model, ...(spec.escalation?.ladder ?? []).map(rung => rung.model)];
+export const declaredModels = spec => [...new Set([...ownModels(spec), spec.judge?.model, ...(spec.coordination?.children ?? []).flatMap(ownModels)])].filter(model => model !== undefined);
 
 const under = (paths, file) => paths.some(p => p === '.' || file === p || file.startsWith(p + '/'));
 

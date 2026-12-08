@@ -139,7 +139,9 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
   let engine;
   try {
     if (claudeModel(model) !== null) {
-      const response = await runClaudeCode({ root, gate, prompt, model: claudeModel(model), binary, env, signal, timeoutMs: budget.timeoutMs,
+      // Solo la variante declarada en spec.judge.variant llega a Claude Code; la heredada del ejecutor (p. ej. `low` en direct) se ignora.
+      const claudeVariant = spec.judge?.variant ?? undefined;
+      const response = await runClaudeCode({ root, gate, prompt, model: claudeModel(model), variant: claudeVariant, binary, env, signal, timeoutMs: budget.timeoutMs,
         onMeter: spec.judge.budget.maxTokens !== undefined ? meter => gate.meter(meter) : undefined,
       });
       let verdict;
@@ -150,7 +152,7 @@ export async function runJudge({ root, spec, items, changed, patch, truncated, v
         error.spent = spentFromUsage(response.usage);
         throw error;
       }
-      return { ...verdict, model, variant: variant ?? null, sessionId: response.sessionId, usage: response.usage, prompt, response: response.text };
+      return { ...verdict, model, variant: claudeVariant ?? null, sessionId: response.sessionId, usage: response.usage, prompt, response: response.text };
     }
     const connection = await connect({ root, gate, budget, provider, binary, env, signal: stopSignal, tracker, model });
     engine = connection.engine;

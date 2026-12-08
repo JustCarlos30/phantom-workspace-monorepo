@@ -81,6 +81,16 @@ test('direct complejo usa el modelo de ejecución solicitado', async t => {
   assert.equal(result.contract.model, 'claude-code/sonnet');
 });
 
+test('plannerVariant llega al planificador y sin ella no se declara variante', async t => {
+  const f = await fixture(t), calls = [];
+  await route(f.store, input(f, { plannerVariant: 'high' }), { executor: engine(f, { plan: directPlan(), calls }) });
+  assert.equal(calls[0].lane, 'inspect'); assert.equal(calls[0].variant, 'high');
+  const g = await fixture(t), sin = [];
+  await route(g.store, input(g), { executor: engine(g, { plan: directPlan(), calls: sin }) });
+  assert.equal(sin[0].variant, undefined);
+  await assert.rejects(route(f.store, input(f, { plannerVariant: 'turbo' }), { executor: engine(f, { plan: directPlan() }) }), /claude_code_variant: turbo/);
+});
+
 test('--execute crea la tarea vinculada, la ejecuta con el controlador y registra eventos', async t => {
   const f = await fixture(t), calls = [];
   const result = await route(f.store, input(f, { execute: true }), { executor: engine(f, { plan: directPlan(), calls }) });

@@ -265,6 +265,27 @@ test('runJudge transmite la verificación al prompt que recibe el modelo', async
   assert.ok(observed.prompt.includes(JSON.stringify(verification)));
 });
 
+for (const [declared, inherited, effort] of [[undefined, undefined, []], [null, undefined, []], [undefined, 'low', []], ['max', undefined, ['--effort', 'max']], ['max', 'low', ['--effort', 'max']]]) {
+  test(`runJudge sobre Claude Code ${effort.length ? 'pasa spec.judge.variant como --effort' : 'sin variante declarada no añade --effort'} (declarada ${declared}, heredada ${inherited})`, async t => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'phantom-judge-variant-')));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    await writeFile(path.join(root, 'file.txt'), 'Evidencia local\n');
+    const capture = path.join(root, 'capture.json');
+    const text = JSON.stringify({ verdicts: [{ id: 'goal', status: 'met', evidence: 'file.txt:1 acredita el objetivo.' }], summary: 'ok' });
+    const script = { capture, steps: [{ type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } }], result: { result: text } };
+    const judge = { budget: { maxTurns: 2, timeoutMs: 5000 }, ...(declared !== undefined ? { variant: declared } : {}) };
+    const result = await runJudge({ root, spec: { goal: 'Evaluar', judge }, items: [{ id: 'goal', text: 'Evaluar' }],
+      changed: ['file.txt'], patch: '+Evidencia', truncated: false, model: 'claude-code/fake', variant: inherited,
+      binary: [process.execPath, fileURLToPath(new URL('./fake-claude.mjs', import.meta.url))], env: { FAKE_CLAUDE_SCRIPT: JSON.stringify(script) } });
+    const { argv } = JSON.parse(await readFile(capture, 'utf8'));
+    assert.deepEqual(argv.slice(0, 3), ['-p', '--model', 'fake']);
+    assert.deepEqual(argv.slice(3, 3 + effort.length), effort);
+    assert.equal(argv[3 + effort.length], '--output-format');
+    assert.equal(argv.includes('--effort'), effort.length > 0);
+    assert.equal(result.variant, declared ?? null);
+  });
+}
+
 for (const mode of ['missing', 'rejected', 'stale', 'valid']) test(`verify conserva el judge previo y exige cobertura del artefacto: ${mode}`, async t => {
   const f = await withJudge(t), task = f.store.create(f.spec), base = await snapshot(f.root);
   const files = await captureFiles(f.root, base), parent = f.store.begin(task.id, base, f.root);

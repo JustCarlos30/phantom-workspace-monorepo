@@ -12,6 +12,7 @@ import { Skills, SkillSession } from '../src/skills.mjs';
 import { readSkillPackage } from '../src/skill-format.mjs';
 import { projectIdentity } from '../src/workspace.mjs';
 import { defaultVariant, renderOutcome } from '../src/communication.mjs';
+import { assignModels, loadModelPlan, resolveRole } from '../src/model-routing.mjs';
 import { packageInfo } from '../src/package-info.mjs';
 import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
 import { openCodeRecords, codexRecords, codexQuota, claudeRecords, claudeLimitHits } from '../src/ledger-sources.mjs';
@@ -37,17 +38,20 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
                                        al completar la nueva, la anterior pasa a superseded
   do "objetivo" --workspace RUTA        Crear un encargo acotado y ejecutarlo
        --scope archivo --check '["node","test.mjs"]' --model proveedor/modelo
+                                       (--model opcional si phantom.models.json resuelve el carril)
   inspect "consulta" --workspace RUTA   Inspeccionar con herramientas de lectura
   card "objetivo" --workspace RUTA      Registrar card (--scope requerido)
        --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
-       [--judge] [--require TEXTO] [--judge-model ID]
-  run ID --model proveedor/modelo       Ejecutar y verificar una tarea
+       [--judge] [--require TEXTO] [--judge-model ID] [--judge-variant V]
+  run ID --model proveedor/modelo       Ejecutar y verificar una tarea (--model opcional con contrato
+                                       que declara model o con phantom.models.json)
   quota status                          Consultar esperas y bloqueos de cuota durables
   quota drain --quota-limits ARCHIVO    Continuar la cola de cuota del --data indicado
   route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; solo claude-code/*
        --model claude-code/M --max-tokens N   N = planificación + ejecución (el judge va aparte)
        --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
-       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
+       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku o el de phantom.models.json)
+       [--planner-variant V] [--judge-model claude-code/M] [--judge-variant V]
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
   live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
@@ -126,7 +130,9 @@ Opciones:
   --plan ARCHIVO       coordination con children y maxConcurrency para card
   --judge              Activar el judge de requisitos de la card
   --require TEXTO      Requisito explícito que el judge debe acreditar (repetible; activa el judge)
-  --judge-model ID     Modelo del judge; por defecto el del run
+  --judge-model ID     Modelo del judge; por defecto el del run o el de phantom.models.json
+  --judge-variant V    Variante (esfuerzo) del judge; en Claude Code el judge solo usa la declarada
+  --models ARCHIVO     Política de modelos por carril (default <workspace>/phantom.models.json si existe)
   --skill-bytes N      Presupuesto de cuerpos/recursos por intento (1024–48000)
   --global             Operar sobre skills generales
   --version V          Versión exacta de una skill
@@ -170,7 +176,7 @@ try {
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
     validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
-    execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
+    execute: { type: 'boolean' }, 'planner-model': { type: 'string' }, 'planner-variant': { type: 'string' }, 'judge-variant': { type: 'string' }, models: { type: 'string' },
     http: { type: 'boolean' }, port: { type: 'string' }, host: { type: 'string' }, transport: { type: 'string' },
   } });
   const [command, argument] = positionals;
@@ -183,9 +189,13 @@ try {
   else {
     if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
-    const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
-    if (hasJudge && command !== 'card' && !(command === 'live' && values.judge === undefined && values['judge-model'] === undefined) && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
-    if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
+    const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined || values['judge-variant'] !== undefined;
+    const pinnedJudge = values['judge-model'] !== undefined || values['judge-variant'] !== undefined;
+    if (hasJudge && command !== 'card' && !(command === 'route' && values.judge === undefined && values.require === undefined) && !(command === 'live' && values.judge === undefined && !pinnedJudge) && !(command === 'verify' && values.require === undefined && !pinnedJudge)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo (route admite --judge-model y --judge-variant)');
+    if ((values.execute !== undefined || values['planner-model'] !== undefined || values['planner-variant'] !== undefined) && command !== 'route') throw new Error('--execute, --planner-model y --planner-variant solo se utilizan con route');
+    if (values.models !== undefined && !['do', 'inspect', 'card', 'route', 'run', 'create'].includes(command)) throw new Error('--models se utiliza con do, inspect, card, route, run o create');
+    // phantom.models.json del workspace (o --models): null sin archivo, y entonces nada cambia.
+    const modelPlan = root => loadModelPlan(root, values.models === undefined ? {} : { path: path.resolve(values.models) });
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     if (values['quota-limits'] !== undefined && !['run', 'do'].includes(command) && !(command === 'quota' && argument === 'drain')) throw new Error('--quota-limits se utiliza con run, do o quota drain');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
@@ -473,9 +483,9 @@ try {
             if (swept.terminated.length || swept.survivors.length) console.error(`Phantom: barrido de huérfanos: ${swept.terminated.length} terminados, ${swept.survivors.length} sobreviven`);
           } catch (error) { console.error(`Phantom: aviso: barrido de huérfanos: ${error.message}`); }
         }
-        const admit = async (input, options) => {
+        const admit = async (input, options, lint) => {
           const normalized = contract(input);
-          const { errors, warnings } = await lintContract(input, normalized);
+          const { errors, warnings } = await lintContract(input, normalized, lint);
           for (const warning of warnings) console.error(`Phantom: aviso: ${warning}`);
           if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
           if (values.validate) {
@@ -495,15 +505,19 @@ try {
         };
         if (['do', 'inspect', 'card'].includes(command)) {
           if (!values.workspace || !argument) throw new Error('Se requiere objetivo y --workspace');
-          if (command !== 'card' && !values.model) throw new Error('Se requiere --model para ejecutar');
-          const task = await (command === 'inspect' ? input => store.create(input) : admit)({
+          const plan = await modelPlan(path.resolve(values.workspace));
+          if (command !== 'card' && !values.model && !plan) throw new Error('Se requiere --model para ejecutar');
+          // Con archivo, model/variant/escalation y judge se resuelven ahora y quedan escritos en el contrato.
+          const spec = assignModels({
             goal: argument, workspace: path.resolve(values.workspace), lane: { do: 'direct', inspect: 'inspect', card: 'coordinated' }[command],
             scope: values.scope ?? [], checks: (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] })),
             ...(values.plan ? { coordination: JSON.parse(await readFile(values.plan, 'utf8')) } : {}),
-            ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}) } } : {}),
+            ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}), ...(values['judge-variant'] !== undefined ? { variant: values['judge-variant'] } : {}) } } : {}),
             ...(values['shell-command'] ? { shell: { commands: values['shell-command'] } } : {}),
             ...(values.action || values['require-skill'] || values['skill-bytes'] ? { skills: { actions: values.action ?? [], required: (values['require-skill'] ?? []).map(value => JSON.parse(value)), ...(values['skill-bytes'] ? { maxBytes: Number(values['skill-bytes']) } : {}) } } : {}),
-          });
+          }, { plan, cli: command === 'card' ? {} : { model: values.model, variant: values.variant } });
+          if (command !== 'card' && !values.model && spec.model === undefined) throw new Error('Se requiere --model para ejecutar');
+          const task = await (command === 'inspect' ? input => store.create(input) : (input => admit(input, undefined, { models: plan })))(spec);
           if (command === 'card') output(task);
           else {
              const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
@@ -517,14 +531,17 @@ try {
           if (values.plan || values.protect || values.action || values['require-skill'] || values['skill-bytes']) throw new Error('route no admite --plan, --protect, --action, --require-skill ni --skill-bytes');
           const int = values['max-tokens'] === undefined ? undefined : /^\d+$/.test(values['max-tokens']) ? Number(values['max-tokens']) : NaN;
           const { route } = await import('../src/routing.mjs');
-          const result = await route(store, { request: argument, workspace: path.resolve(values.workspace), model: values.model, plannerModel: values['planner-model'],
+          const result = await route(store, { request: argument, workspace: path.resolve(values.workspace), model: values.model, variant: values.variant, plannerModel: values['planner-model'],
+            plannerVariant: values['planner-variant'], judgeModel: values['judge-model'], judgeVariant: values['judge-variant'], ...(values.models !== undefined ? { models: path.resolve(values.models) } : {}),
             scope: values.scope ?? [], checks: (values.check ?? []).map(value => JSON.parse(value)), maxTokens: int, execute: values.execute === true },
           { run: { variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } });
           output(result);
           if (!result.ok) process.exitCode = 1;
         } else if (command === 'create') {
           if (!argument) throw new Error('Falta el archivo del contrato');
-          output(await admit(JSON.parse(await readFile(argument, 'utf8')), values.supersedes === undefined ? undefined : { supersedes: values.supersedes }));
+          const input = JSON.parse(await readFile(argument, 'utf8'));
+          const lint = values.models === undefined ? undefined : { models: await modelPlan(input?.workspace) };
+          output(await admit(input, values.supersedes === undefined ? undefined : { supersedes: values.supersedes }, lint));
         } else if (command === 'expire') {
           const days = /^[1-9]\d*d$/.test(values['older-than'] ?? '') ? Number(values['older-than'].slice(0, -1)) : NaN;
           if (!Number.isSafeInteger(days)) throw new Error('expire requiere --older-than Nd con N entero >= 1');
@@ -629,7 +646,15 @@ try {
             reason: values.reason, expected: int(values.revision), expectedRevision: int(values['contract-revision']) }));
         }
         else if (command === 'run') {
-           const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const declared = store.task(argument).contract;
+          let model = values.model, variant = values.variant;
+          // Contrato sin model y sin --model: el ejecutor del carril sale de phantom.models.json (sin escribir el contrato ya registrado).
+          if (model === undefined && declared.model === undefined) {
+            const plan = await modelPlan(declared.workspace);
+            const resolved = resolveRole({ plan, lane: declared.lane, role: declared.lane === 'coordinated' ? 'children' : 'executor', risk: declared.classification?.risk, cli: { variant } });
+            if (resolved.model) { model = resolved.model; variant ??= resolved.variant ?? undefined; }
+          }
+          const task = await execute(store, argument, { model, variant: defaultVariant(declared.lane, variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
           if (values.json) output({ task, run });
           else console.log(renderOutcome(task, run, { detail: values.detail }));

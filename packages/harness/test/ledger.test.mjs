@@ -287,3 +287,43 @@ test('alerts permite personalizar contexto, herramientas y esfuerzos', () => {
   assert.match(result[1].detail, /pollCalls=5;/);
   assert.deepEqual(alerts([record({ effort: 'ultra' })], { highEfforts: [] }), []);
 });
+
+test('phantomRecords toma el esfuerzo de requestedVariant cuando no hay effort', t => {
+  const { store } = fixture(t);
+  const run = store.run('run-failed');
+  run.requestedVariant = 'high'; store.saveRun(run);
+  const withEffort = store.run('run-completed');
+  withEffort.effort = 'low'; withEffort.requestedVariant = 'max'; store.saveRun(withEffort);
+  const records = phantomRecords(store);
+  assert.equal(records.find(row => row.sessionId === 'run-failed').effort, 'high');
+  assert.equal(records.find(row => row.sessionId === 'run-completed').effort, 'low');
+  assert.equal(records.find(row => row.sessionId === 'run-empty').effort, null);
+});
+
+const price = (input, output, extra = {}) => ({ inputPerMTok: input, outputPerMTok: output, ...extra });
+
+test('phantomRecords sin tabla de precios no añade listCost', t => {
+  const { store } = fixture(t);
+  assert.ok(phantomRecords(store).every(row => !Object.hasOwn(row, 'listCost')));
+});
+
+test('phantomRecords calcula listCost con un modelo y conserva cost', t => {
+  const { store } = fixture(t);
+  const prices = new Map([['anthropic/model-b', price(2, 10)]]);
+  const failed = phantomRecords(store, { prices }).find(row => row.sessionId === 'run-failed');
+  assert.ok(Math.abs(failed.listCost - (30 * 2 + 10 * 10) / 1e6) < 1e-12);
+  assert.equal(failed.cost, 0.25);
+});
+
+test('phantomRecords suma listCost por modelo y da null si falta precio o caché', t => {
+  const { store } = fixture(t);
+  const full = new Map([['anthropic/model-b', price(2, 10)], ['openai/model-a', price(4, 20, { cacheWritePerMTok: 5 })]]);
+  const multi = phantomRecords(store, { prices: full }).find(row => row.sessionId === 'run-multi');
+  assert.ok(Math.abs(multi.listCost - ((20 * 2 + 2 * 10) + (50 * 4 + 5 * 20 + 10 * 5)) / 1e6) < 1e-12);
+  assert.ok(Math.abs(multi.cost - 0.3) < 1e-12);
+  const missing = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) });
+  assert.equal(missing.find(row => row.sessionId === 'run-multi').listCost, null);
+  const noCache = new Map([['anthropic/model-b', price(2, 10)], ['openai/model-a', price(4, 20)]]);
+  assert.equal(phantomRecords(store, { prices: noCache }).find(row => row.sessionId === 'run-multi').listCost, null);
+  assert.equal(phantomRecords(store, { prices: full }).find(row => row.sessionId === 'run-empty').listCost, null);
+});
