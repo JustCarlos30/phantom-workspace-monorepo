@@ -243,3 +243,10 @@ test('la fuente añade las terminales a las sesiones y enruta sus órdenes al PT
   assert.deepEqual(updates.at(-1)[1].map(session => session.id), ['chat1']);
   leave();
 });
+
+test('la fila de una terminal no ofrece lo que es de una conversación: renombrar, archivar ni reanudar', async () => {
+  const { commandsFor } = await loadModule('../../../packages/ui/src/patterns/mesa/commands.ts');
+  const ids = (session) => commandsFor('row-menu', { session }).map(command => command.id);
+  assert.deepEqual(ids({ id: 't1', status: 'idle', terminal: true }), ['session.open', 'session.close']);
+  assert.deepEqual(ids({ id: 's1', status: 'idle' }), ['session.open', 'session.close', 'session.resume', 'session.rename', 'session.archive']);
+});

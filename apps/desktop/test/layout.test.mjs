@@ -332,6 +332,19 @@ test('la foto trae el layout del host y mover, redimensionar y crear una sesión
   assert.equal(calls.some(call => call.method === 'node.remove'), false);
 });
 
+test('una terminal que el host ya tiene y esta foto aún no se puede mover: se relee antes de darla por ajena', async t => {
+  const { controller, seen, calls, workspaces, repos } = await fakeHost(t);
+  await controller.open(repos.uno);
+  await until(() => seen.state?.sessions.length === 2);
+  // La crea el controlador de terminales por su cuenta: aquí no ha llegado todavía ningún `state.changed`.
+  workspaces[0].nodes.push({ id: 't2', title: 'Terminal 2', type: 'terminal', x: 0, y: 0, width: 680, height: 520, data: { sessionId: 'pty2' } });
+  await controller.moveSession('t2', { x: 728, y: 0 });
+  assert.deepEqual(calls.findLast(call => call.method === 'node.update').payload, { workspaceId: 'w1', id: 't2', patch: { x: 728 } });
+  assert.deepEqual(seen.state.layout.sessions.t2, { x: 728, y: 0, width: 680, height: 520 });
+  await controller.changeLayout('w1', { type: 'nodes-space', ids: ['t2'], spaceId: 'sp1' }).catch(() => {});
+  await assert.rejects(controller.moveSession('fantasma', { x: 1 }), /no pertenece al proyecto abierto/, 'lo que el host no tiene sigue sin ser del proyecto');
+});
+
 test('cámara, espacios y nombre se guardan con workspace.update, solo en el proyecto para el que se pidieron', async t => {
   const { controller, seen, calls, repos, home } = await fakeHost(t);
   await controller.open(repos.uno);

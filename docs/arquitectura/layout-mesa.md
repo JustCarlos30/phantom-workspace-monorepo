@@ -57,6 +57,7 @@ flowchart LR
 ## Límites y trampas
 
 - **Selección múltiple** (2026-12-07): el `Canvas` selecciona varios nodos libres y los mueve en bloque con imán del conjunto ([lienzo-seleccion-comentarios.md](lienzo-seleccion-comentarios.md)). Movido de uno en uno, el imán sigue actuando solo sobre sesiones y terminales; los objetos no lo tienen.
+- **Una terminal recién creada llega a la mesa antes que a la foto del proyecto** (la trae `TerminalController`; `WorkspaceController` relee 50 ms después de `state.changed`, o más tarde si ya estaba leyendo). Si en ese hueco se mueve, se recoloca o se pasa de espacio, `moveSession` y `moveNodes` releen el proyecto antes de rechazarla (`known`); sin eso salía «La sesión no pertenece al proyecto abierto».
 - **Una terminal comparte el mínimo de las sesiones** (380×320): por debajo, xterm no tendría sitio.
 - **No se puede** reubicar la carpeta de un proyecto (`workspace.relocate`) ni arrastrar un nodo a un espacio (se mueve desde el menú). Reordenar un espacio es de un puesto en un puesto, desde el selector. No hay controles que lo simulen.
 - `workspace.update` sustituye `spaces` entero: dos ventanas que crean espacios a la vez pueden pisarse (gana la última).

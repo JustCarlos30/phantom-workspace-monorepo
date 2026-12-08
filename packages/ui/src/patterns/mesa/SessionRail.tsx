@@ -175,7 +175,7 @@ function actionsFor(session: SidebarSession, usable: (id: CommandId) => boolean)
     .map(({ id, label, icon, shortcut, tone }) => ({ id, label, icon, shortcut, tone }));
 }
 
-const contextOf = (session: SidebarSession): CommandContext => ({ session: { id: session.id, status: session.status } });
+const contextOf = (session: SidebarSession): CommandContext => ({ session: { id: session.id, status: session.status, ...(session.agent === 'terminal' ? { terminal: true } : {}) } });
 
 const since = (updated?: string) => (updated ? (updated === 'ahora' ? 'ahora' : `hace ${updated}`) : '');
 
