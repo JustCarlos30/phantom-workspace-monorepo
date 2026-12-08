@@ -1,19 +1,14 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { readFile, stat } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch as start } from './launch.mjs';
 
 const launch = async f => {
-  const app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
-  const page = await app.firstWindow();
-  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  const errors = [];
-  page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
-  await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
-  return { app, page, errors };
+  const started = await start(f);
+  await expect(started.page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
+  return started;
 };
 const zoomOf = app => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor());
 const hostAnswers = socket => new Promise(resolve => {

@@ -1,14 +1,12 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
-const launch = (f) => electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=E2E', '-c', 'user.email=e2e@example.invalid', ...args], { encoding: 'utf8' }).trim();
 
 /**
@@ -55,14 +53,10 @@ test('hoja Entorno: servicios de los proyectos del host, registro, iniciar y det
       } },
       { root: await realpath(f.initial), running: ['cola'], services: { cola: { image: 'e2e' } } },
     ]);
-    app = await launch(f);
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    /* Las hojas son de dos columnas: necesitan el ancho de una ventana real, no el que dé el gestor de ventanas de la prueba. */
-    await page.setViewportSize({ width: 1280, height: 800 });
+    /* Las hojas son de dos columnas: necesitan el ancho de una ventana real; `launch` fija el viewport. */
+    const started = await launch(f); app = started.app;
+    const { page, errors } = started;
     page.setDefaultTimeout(15000);
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     await openProject(app, page, f);
 
@@ -151,14 +145,10 @@ test('hoja Historial: commits de la rama del proyecto y de una rama de sesión, 
     await writeFile(path.join(f.project, 'LEEME.md'), '# Proyecto E2E\n');
     git(f.project, 'add', 'LEEME.md'); git(f.project, 'commit', '-qm', 'Docs: léeme');
 
-    app = await launch(f);
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    /* Las hojas son de dos columnas: necesitan el ancho de una ventana real, no el que dé el gestor de ventanas de la prueba. */
-    await page.setViewportSize({ width: 1280, height: 800 });
+    /* Las hojas son de dos columnas: necesitan el ancho de una ventana real; `launch` fija el viewport. */
+    const started = await launch(f); app = started.app;
+    const { page, errors } = started;
     page.setDefaultTimeout(15000);
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
 
     /* El proyecto de arranque: un solo commit. */

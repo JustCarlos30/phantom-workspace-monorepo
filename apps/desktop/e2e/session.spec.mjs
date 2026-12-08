@@ -1,7 +1,6 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
 // La sesión completa contra el host real: modelo predeterminado, borrador, renombrar, subagente con contexto y
 // coste, cola (sacar para editar, enviar ya), conversación nueva y archivar/restaurar. Solo el modelo es un doble.
@@ -9,16 +8,8 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
   const f = await fixture();
   let app;
   try {
-    app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    // El escritorio de pruebas puede ser un gestor en mosaico con otras ventanas abiertas: el tamaño del lienzo
-    // se fija por CDP para que el recorrido no dependa de cuántas haya ni toque el gestor de ventanas.
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 950, deviceScaleFactor: 1, mobile: false });
-    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1500);
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f); app = started.app;
+    const { page, errors } = started;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     // La conversación de Phantom se queda cerrada: abierta, tapa el pie del nodo de sesión.
     await expect(page.getByText('Host conectado', { exact: false }).first()).toBeVisible();

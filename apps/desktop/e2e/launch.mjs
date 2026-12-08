@@ -16,7 +16,8 @@ const MAIN = new URL('../out/main/index.js', import.meta.url).pathname;
  */
 export async function fixViewport(page, size = VIEWPORT) {
   await page.setViewportSize(size);
-  await page.waitForFunction(({ width, height }) => window.innerWidth === width && window.innerHeight === height, size);
+  // Con el zoom de Ajustes el renderer mide el viewport dividido por el factor: se compara en píxeles de dispositivo.
+  await page.waitForFunction(({ width, height }) => Math.abs(window.innerWidth * window.devicePixelRatio - width) < 2 && Math.abs(window.innerHeight * window.devicePixelRatio - height) < 2, size);
 }
 
 /**
