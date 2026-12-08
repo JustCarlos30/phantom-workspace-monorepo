@@ -36,7 +36,6 @@ import {
   VoiceAura,
   type CanvasTool,
   type CommandHandlers,
-  type MapItem,
   type MinimapMeta,
   type PhantomAlert,
   type PhantomStep,
@@ -62,11 +61,16 @@ import { themeStore } from '@ds/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createMesaSource, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
+import type { CanvasObjectDocument } from '../../shared/canvas-objects';
 import type { HostStatus } from '../../shared/workspace';
+import { useCanvasObjects } from './objects/useCanvasObjects';
 import { TaskInspector } from './TaskInspector';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
+
+/** La barra abre también «En el mapa»: ahí están los objetos del lienzo, y elegirlos vuela hasta ellos. */
+const RAIL_OPEN = ['attention', 'working', 'map'] satisfies NonNullable<Parameters<typeof SessionRail>[0]['defaultExpanded']>;
 
 /** Lo que tapan la barra superior y el centro de mandos: «Ajustar» deja ese aire. */
 const FIT_PADDING = 112;
@@ -137,7 +141,8 @@ export function Mesa() {
   const goToSpace = useCallback((id: string) => setSpaceByProject((all) => ({ ...all, [activeProjectId]: id })), [activeProjectId]);
   const [live, setLive] = useState<Session[]>(() => data.sessions);
   const [presence, setPresence] = useState<Record<string, SessionPresence>>({});
-  const [created, setCreated] = useState<MapItem[]>([]);
+  /* Objetos del lienzo (notas, imágenes, navegadores, grupos): los guarda la fuente; la lógica vive en `./objects`. */
+  const [objectDocs, setObjectDocs] = useState<readonly CanvasObjectDocument[]>([]);
   const [snoozed, setSnoozed] = useState<string[]>([]);
   const patch = useCallback((id: string, change: (session: Session) => Session) => setLive((all) => all.map((session) => (session.id === id ? change(session) : session))), []);
   const list = useMemo<SidebarSession[]>(() => live.map((session) => railSession(session, activeProjectId)), [live, activeProjectId]);
@@ -188,6 +193,7 @@ export function Mesa() {
       tasks: setTasks,
       harness: setHarness,
       providers: next => setProviders(next ?? []),
+      objects: setObjectDocs,
       workspace: (project, sessions, status) => {
         setHost(status); setLive(sessions);
         setProjects(project ? [{ id: project.id, name: project.name, branch: project.branch, ambient: 'blue' }] : []);
@@ -206,10 +212,6 @@ export function Mesa() {
 
   const stopSession = (id: string) => act(data.stop(id));
 
-  const create = useCallback(
-    (kind: MapItem['kind'], title: string) => setCreated((items) => [...items, { id: uid('c'), kind, title, projectId: activeProjectId }]),
-    [activeProjectId],
-  );
   const openSession = useCallback(async (title: string) => {
     const session = await data.createSession(title);
     setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
@@ -223,6 +225,21 @@ export function Mesa() {
     setLive((all) => all.filter((session) => session.id !== id));
     setSelectedId((current) => (current === id ? null : current));
   };
+
+  const sessionNodes = useMemo<CanvasFreeNode[]>(
+    () =>
+      live.map((session, index) => ({
+        id: session.id,
+        ...sessionSlot(index, live.length > 6 ? 4 : 3),
+        attention: sessionAttention(session),
+        hold: voice.listening && session.id === selectedId,
+      })),
+    [live, selectedId, voice.listening],
+  );
+  const goToSession = useCallback((id: string) => { setSelectedId(id); canvas.current?.flyToTask(id); }, []);
+  const sendTo = useCallback((id: string, text: string) => data.send(id, text), []);
+  const objects = useCanvasObjects({ source: data.objects, docs: objectDocs, sessions: live, sessionNodes, canvas, projectId: activeProjectId, spaceId: activeSpaceId, send: sendTo, goToSession, fail });
+  const nodes = useMemo(() => [...sessionNodes, ...objects.nodes], [sessionNodes, objects.nodes]);
 
   const handlers = useMemo<CommandHandlers>(
     () => ({
@@ -239,11 +256,8 @@ export function Mesa() {
        'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
        'session.close': (ctx) => ctx.session && closeSession(ctx.session.id),
       'session.stop': (ctx) => ctx.session && act(data.stop(ctx.session.id)),
-      ...(data.mode === 'host' ? {} : {
-        'canvas.terminal': () => create('terminal', 'zsh'),
-        'canvas.browser': () => create('browser', 'Nueva pestaña'),
-        'canvas.note': () => create('note', 'Nota sin título'),
-      }),
+      /* Nota, navegador y grupo: de los objetos. La terminal no tiene manejador (no hay PTY): el dock no la ofrece. */
+      ...objects.handlers,
       'tool.select': () => setTool('select'),
       'tool.hand': () => setTool('hand'),
       'tool.comment': () => setTool('comment'),
@@ -251,14 +265,13 @@ export function Mesa() {
       'help.shortcuts': () => setHelpOpen((open) => !open),
       ...Object.fromEntries(SPACE_COMMANDS.slice(0, projectSpaces.length).map((id, index) => [id, () => goToSpace(projectSpaces[index]!.id)])),
     }),
-    [pending, selectedId, newSession, create, voice.toggle, projectSpaces, goToSpace],
+    [pending, selectedId, newSession, objects.handlers, voice.toggle, projectSpaces, goToSpace],
   );
 
   const perform = (step: PhantomPlanStep) => {
     if (step.flyTo) canvas.current?.flyToTask(step.flyTo);
-    else if (step.command === 'canvas.terminal') create('terminal', step.label);
-    else if (step.command === 'canvas.browser') create('browser', step.label);
-    else if (step.command === 'canvas.note') create('note', step.label);
+    else if (step.command === 'canvas.browser') objects.create('browser', step.label);
+    else if (step.command === 'canvas.note') objects.create('note', step.label);
     else if (step.command === 'session.new') newSession(step.label);
     else if (step.command === 'settings.open') setSettingsOpen(true);
   };
@@ -405,16 +418,6 @@ export function Mesa() {
 
   /* ---------- El lienzo ---------- */
 
-  const nodes = useMemo<CanvasFreeNode[]>(
-    () =>
-      live.map((session, index) => ({
-        id: session.id,
-        ...sessionSlot(index, live.length > 6 ? 4 : 3),
-        attention: sessionAttention(session),
-        hold: voice.listening && session.id === selectedId,
-      })),
-    [live, selectedId, voice.listening],
-  );
   // La identidad llega por RPC: enfocar solo después de que el nodo exista en el layout del Canvas.
   useLayoutEffect(() => {
     if (pendingSessionFocus && nodes.some(node => node.id === pendingSessionFocus) && canvas.current) {
@@ -424,13 +427,13 @@ export function Mesa() {
   const renderNode = useCallback(
     (id: string, detail: CanvasDetail, onscreen: boolean) => {
       const session = live.find((item) => item.id === id);
-      if (!session) return null;
+      if (!session) return objects.render(id, detail, onscreen) ?? null;
       const hearing = voice.listening && session.id === selectedId;
       return (
         <Heard source={hearing ? voice.transcript : undefined}>
           {(transcript) => (
             <SessionNode
-              session={session}
+              {...objects.sessionProps(session)}
               detail={detail}
               onscreen={onscreen}
               selected={session.id === selectedId}
@@ -462,13 +465,14 @@ export function Mesa() {
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, voice.listening],
+    [live, selectedId, presence, voice.listening, objects.render, objects.sessionProps],
   );
 
   const minimapMeta = useMemo(
     () =>
-      new Map<string, MinimapMeta>(
-        live.map((session) => [
+      new Map<string, MinimapMeta>([
+        ...objects.meta,
+        ...live.map((session): [string, MinimapMeta] => [
           session.id,
           {
             kind: 'session',
@@ -476,12 +480,12 @@ export function Mesa() {
             label: session.title,
           },
         ]),
-      ),
-    [live],
+      ]),
+    [live, objects.meta],
   );
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
-  const items = [...data.mapItems, ...created];
+  const items = [...data.mapItems, ...objects.mapItems];
   const usage = [...(harness ? [harnessLine(harness)] : []), ...providers.map(providerLine)].join(' · ');
 
   /* Guardar la apariencia cambia el tema de verdad; el resto lo guarda la fuente. */
@@ -494,7 +498,7 @@ export function Mesa() {
   return (
     <CommandProvider handlers={handlers}>
       <div ref={mesa} className={styles.mesa} data-ambient={project.ambient} data-rail={railCollapsed ? 'collapsed' : 'open'} data-material="satin" data-satin="neutral" data-listening={voice.listening ? 'border' : undefined}>
-        <Canvas
+        {objects.provide(<Canvas
           className={styles.table}
           chrome="none"
           handleRef={canvas}
@@ -508,20 +512,22 @@ export function Mesa() {
           defaultCamera={FOCUS}
           tool={tool}
           emptyActions={<Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(data.openFolder())}>Abrir otra carpeta</Button>}
-        />
+        />)}
+        {objects.notices}
         <div className={styles.rail}>
         <SessionRail
           className={styles.railInner}
            projects={projects}
           sessions={list}
           mapItems={items}
+          defaultExpanded={RAIL_OPEN}
           providers={providers}
           host={data.mode === 'host' ? host : undefined}
           onNewSession={() => newSession()}
           collapsed={railCollapsed}
           onCollapsedChange={setRailCollapsed}
           selectedId={selectedId}
-          onSelect={(id) => (live.some((session) => session.id === id) ? goTo(id) : setSelectedId(null))}
+          onSelect={(id) => { if (live.some((session) => session.id === id)) return goTo(id); setSelectedId(null); if (objects.has(id)) objects.reveal(id); }}
         />
         </div>
         <VoiceAura variant="border" active={voice.listening && !selected} />

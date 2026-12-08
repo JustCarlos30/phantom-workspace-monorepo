@@ -20,6 +20,7 @@ import {
   spacesOf,
   typographyReview,
 } from '@ds/demo';
+import { createMemoryObjects } from './objects';
 import type { MesaSink, MesaSource } from './source';
 
 /** Ritmo de la demo: cuánto tarda Phantom en pensar y en cada paso, y una sesión en volver o integrarse. */
@@ -55,6 +56,8 @@ export function createDemoSource(): MesaSource {
     timers.add(timer);
   };
   const patch: MesaSink['patchSession'] = (id, change) => sink?.patchSession(id, change);
+  const objects = createMemoryObjects();
+  let leaveObjects = () => {};
 
   return {
     projects,
@@ -79,9 +82,11 @@ export function createDemoSource(): MesaSource {
       saved: settingsDemo.savedSettings,
     },
     claudeModels: ['fable', 'opus', 'sonnet', 'haiku'],
+    objects,
 
     connect(next) {
       sink = next;
+      leaveObjects = objects.subscribe((list) => next.objects?.(list));
       /* Algo se bloquea mientras trabajas: Phantom lo cuenta sin que preguntes. */
       later(LIVE_BLOCK_MS, () =>
         patch('working', (session) => ({
@@ -95,6 +100,7 @@ export function createDemoSource(): MesaSource {
       return () => {
         timers.forEach((timer) => window.clearTimeout(timer));
         timers.clear();
+        leaveObjects();
         sink = null;
       };
     },

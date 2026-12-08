@@ -1,3 +1,5 @@
+import type { CanvasObjectDocument } from './canvas-objects';
+
 export interface ProjectDocument {
   id: string;
   name: string;
@@ -24,6 +26,8 @@ export interface WorkspaceSnapshot {
   status: HostStatus;
   project: ProjectDocument | null;
   sessions: SessionDocument[];
+  /** Notas, imágenes, navegadores y grupos del proyecto, tal como los guarda el host. */
+  objects: CanvasObjectDocument[];
 }
 export type SessionCommand =
   | { type: 'send'; text: string }

@@ -61,6 +61,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
           const sessions = state.sessions.map(session => ({ ...toSession(session, state.project), offline: state.status.state !== 'connected' }));
           revision = state.revision;
           sink.workspace?.(state.project, sessions, state.status);
+          sink.objects?.(state.objects ?? []);
         } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }); }
       };
       const offLimits = bridge.limits.onUpdate(providers => { if (live) sink.providers?.(providers); });
@@ -80,6 +81,11 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     answerPermission: (id, requestId, decision) => bridge.workspace.command(id, { type: 'permission', requestId, decision }),
     answerQuestion: (id, requestId, answers) => bridge.workspace.command(id, { type: 'question', requestId, answers }),
     openFolder: bridge.workspace.openFolder,
+    objects: bridge.workspace.objects ? {
+      storage: 'host', liveBrowser: true,
+      create: bridge.workspace.objects.create, addImage: bridge.workspace.objects.addImage, update: bridge.workspace.objects.update,
+      remove: bridge.workspace.objects.remove, readImage: bridge.workspace.objects.readImage, openExternal: bridge.workspace.openExternal,
+    } : undefined,
     task: bridge.workspace.task, runTask: bridge.workspace.runTask, reviewTask: bridge.workspace.review,
     ask(_text, _working, reply) { reply.open(); reply.close('El coordinador del proyecto aún no está conectado: no puedo integrar ni resolver desde aquí. Selecciona una sesión para escribirle a su agente.'); },
     approveStep() { throw new Error('No hay una acción real pendiente de aprobación'); },

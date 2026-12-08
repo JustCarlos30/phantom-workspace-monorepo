@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron';
+import { newImageSchema, newObjectSchema, objectPatchSchema } from './canvas-objects';
+import { BROWSER_PARTITION, isWebUrl } from '../shared/canvas-browser';
 import { connectHarness } from './harness';
 import { watchLimits } from './limits';
 import type { HarnessProviders } from '../shared/harness';
@@ -85,6 +87,17 @@ ipcMain.handle('workspace:create-session', async (event, title: unknown) => {
 ipcMain.handle('workspace:session-command', async (event, id: unknown, command: unknown) => {
   requireSender(event); await workspace.command(identifier(id), sessionCommandSchema.parse(command));
 });
+/* Objetos del lienzo: lo que llega del renderer se valida entero antes de pedirle nada al host. */
+ipcMain.handle('workspace:object-create', (event, input: unknown) => { requireSender(event); return workspace.createObject(newObjectSchema.parse(input)); });
+ipcMain.handle('workspace:object-image', (event, input: unknown) => { requireSender(event); return workspace.addImage(newImageSchema.parse(input)); });
+ipcMain.handle('workspace:object-update', (event, id: unknown, patch: unknown) => { requireSender(event); return workspace.updateObject(identifier(id), objectPatchSchema.parse(patch)); });
+ipcMain.handle('workspace:object-remove', (event, id: unknown) => { requireSender(event); return workspace.removeObject(identifier(id)); });
+ipcMain.handle('workspace:object-read-image', (event, id: unknown) => { requireSender(event); return workspace.readImage(identifier(id)); });
+ipcMain.handle('workspace:open-external', async (event, url: unknown) => {
+  requireSender(event);
+  if (!isWebUrl(url)) throw new Error('Solo se abren fuera direcciones http o https');
+  await shell.openExternal(url);
+});
 ipcMain.handle('workspace:task', (event, id: unknown) => { requireSender(event); return toTaskRecord(currentTask(id)); });
 ipcMain.handle('workspace:run-task', async (event, id: unknown) => {
   requireSender(event);
@@ -116,7 +129,21 @@ function createWindow(): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // El nodo navegador del lienzo monta la página en un <webview>; lo que puede hacer se acota abajo.
+      webviewTag: true,
     },
+  });
+
+  // Un <webview> solo nace con una dirección web, sin preload ni Node, aislado, en la partición del navegador.
+  win.webContents.on('will-attach-webview', (event, preferences, params) => {
+    if (!isWebUrl(params.src) || params.partition !== BROWSER_PARTITION) return event.preventDefault();
+    delete preferences.preload;
+    preferences.nodeIntegration = false;
+    preferences.nodeIntegrationInSubFrames = false;
+    preferences.contextIsolation = true;
+    preferences.sandbox = true;
+    preferences.webSecurity = true;
+    preferences.allowRunningInsecureContent = false;
   });
 
   windows.add(win);
@@ -153,7 +180,25 @@ function createWindow(): void {
   else void win.loadFile(rendererFile);
 }
 
+// Las páginas del navegador del lienzo: no abren ventanas, no salen de http(s) y no llevan <webview> dentro.
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() !== 'webview') return;
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isWebUrl(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  const guard = (event: Electron.Event, url: string) => { if (!isWebUrl(url)) event.preventDefault(); };
+  contents.on('will-navigate', guard);
+  contents.on('will-redirect', guard);
+  contents.on('will-attach-webview', event => event.preventDefault());
+});
+
 app.whenReady().then(() => {
+  // La partición del navegador no concede permisos (cámara, micrófono, ubicación, avisos…) ni descarga archivos.
+  const browsing = session.fromPartition(BROWSER_PARTITION);
+  browsing.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  browsing.setPermissionCheckHandler(() => false);
+  browsing.on('will-download', event => event.preventDefault());
   const harnessListener = {
     status(status) {
       broadcast(harnessState.update({ status }));

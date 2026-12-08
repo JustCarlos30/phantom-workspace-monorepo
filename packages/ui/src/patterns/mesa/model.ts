@@ -105,11 +105,13 @@ export function groupByState(sessions: readonly SidebarSession[]): SidebarGroup[
 }
 
 /** Lo que vive en el lienzo además de las sesiones. */
-export type MapKind = 'browser' | 'note' | 'editor' | 'terminal';
+export type MapKind = 'browser' | 'note' | 'image' | 'group' | 'editor' | 'terminal';
 
 export const MAP_KIND: Record<MapKind, { icon: IconName; label: string }> = {
   browser: { icon: 'browser', label: 'Navegador' },
   note: { icon: 'note', label: 'Nota' },
+  image: { icon: 'image', label: 'Imagen' },
+  group: { icon: 'layers', label: 'Grupo' },
   editor: { icon: 'code', label: 'Editor' },
   terminal: { icon: 'terminal', label: 'Terminal' },
 };

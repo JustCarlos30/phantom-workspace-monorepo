@@ -15,6 +15,7 @@ import type { SettingsFacts, SettingsValues } from '@ds/patterns/settings';
 import type { CanvasTask } from '@ds/patterns/canvas';
 import type { HarnessStatus } from '../../preload/index';
 import type { HostStatus, ProjectDocument } from '../../shared/workspace';
+import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../../shared/canvas-objects';
 import type { TaskRecord } from '@ds/patterns/task';
 
 export type { HarnessStatus };
@@ -36,6 +37,25 @@ export interface PhantomPlanStep {
   confirm?: boolean;
 }
 
+/**
+ * Notas, imágenes, navegadores y grupos del lienzo. Las órdenes se confirman por promesa con el documento que
+ * quedó guardado; la lista completa llega por `MesaSink.objects`. En Electron los guarda el host; la demo, en
+ * memoria.
+ */
+export interface CanvasObjectsSource {
+  /** Dónde se guardan: `host` sobrevive a recargar la app; `memory` vive lo que la ventana. */
+  storage: 'host' | 'memory';
+  /** La app puede montar la página viva de un navegador (`<webview>` de Electron). */
+  liveBrowser: boolean;
+  create(input: NewCanvasObject): Promise<CanvasObjectDocument>;
+  addImage(input: NewCanvasImage): Promise<CanvasObjectDocument>;
+  update(id: string, patch: CanvasObjectPatch): Promise<CanvasObjectDocument>;
+  remove(id: string): Promise<void>;
+  readImage(id: string): Promise<{ bytes: Uint8Array; mime: string }>;
+  /** Abre una dirección http(s) en el navegador del sistema. */
+  openExternal(url: string): Promise<void>;
+}
+
 /** Lo que la fuente le cuenta a la mesa mientras está conectada. Lo implementa la mesa. */
 export interface MesaSink {
   /** Cambia una sesión (llega un evento del host). */
@@ -51,6 +71,8 @@ export interface MesaSink {
   /** Cambió el uso de proveedores (`null`: sin dato). Solo en modo host. */
   providers?(providers: Provider[] | null): void;
   workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus): void;
+  /** Los objetos del lienzo del proyecto abierto: la lista completa. */
+  objects?(objects: CanvasObjectDocument[]): void;
 }
 
 /** Cómo llega la respuesta de Phantom a un pedido, paso a paso. Lo implementa la mesa. */
@@ -84,6 +106,8 @@ export interface MesaSource {
   harness?: HarnessStatus;
   /** Modelos que se ofrecen a una sesión de Claude. */
   claudeModels: readonly string[];
+  /** Objetos del lienzo. Sin ella, la mesa no ofrece crearlos. */
+  objects?: CanvasObjectsSource;
 
   /** Conecta la mesa a los eventos vivos. Devuelve la desconexión. */
   connect(sink: MesaSink): () => void;

@@ -41,7 +41,8 @@ flowchart LR
 | Tareas del lienzo | harness | `goal`, `status`, `lane`, `checks` con `passed`, `budget.tokensSpent`, `cause`, `next`, `waiting`, `supersedes`. |
 | Estado de la conexión | harness (main) | `connecting`, `connected`, `off`. |
 | Proyecto | host + Git | Identidad y carpeta del host, rama consultada a Git. |
-| Espacios y objetos del mapa | pendientes en modo real | No se crean terminales ni objetos simulados desde el dock real. |
+| Objetos del lienzo | host (`MesaSink.objects`) | Notas, imágenes, navegadores y grupos: ver [objetos-lienzo.md](objetos-lienzo.md). En la demo, memoria. |
+| Espacios y terminales | pendientes en modo real | Sin PTY no se ofrece la terminal, tampoco en la demo. |
 | Chats, permisos y preguntas | host | La conversación se relee y sus órdenes esperan confirmación. PTY/xterm sigue pendiente. |
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |
 | Respuestas principales de Phantom | pendientes | La fuente real indica abrir una sesión; no simula una respuesta de IA. |
@@ -61,7 +62,7 @@ flowchart LR
 - **Sin `review` ni `draft` como estado de tarea.** «Esperando revisión» es de las sesiones (`CanvasAttention`), no de las tareas; `failed` es de un run.
 - **Las fixtures llevan ids `task_…` legibles**, no uuids; los `flyTo` de la demo de Phantom apuntan a ellos.
 - **`Mesa.stories.tsx` tiene su propia demo** y no usa `data/`.
-- **Conectar algo nuevo es escribir otra fuente o extender la del harness**, nunca tocar `Mesa.tsx` para meter datos.
+- **Conectar algo nuevo es escribir otra fuente o extender la del harness**, nunca tocar `Mesa.tsx` para meter datos. Los objetos del lienzo siguen esa regla: `Mesa.tsx` solo cablea `useCanvasObjects`.
 - **Desconocido no es cero:** `CanvasTask.budget` admite `null` para consumo no medido y para tope no declarado; el nodo lo dice y solo dibuja progreso cuando conoce ambos números.
 - **Controlador perdido no es tarea fallida:** `controller` es una observación separada del estado durable. El nodo muestra el motivo y el lienzo lo incluye en la atención fuera de pantalla.
 - **La fuente real es una vertical acotada**, descrita en [sesiones-host.md](sesiones-host.md); la demo permanece solo para Storybook y no acredita capacidades del host.

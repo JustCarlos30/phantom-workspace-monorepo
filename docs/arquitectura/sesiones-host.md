@@ -32,6 +32,7 @@ flowchart LR
 | Adaptador | `renderer/data/workspace.ts` | Convierte chat a Session, informa desconexiones y descarta fotos antiguas. Los estados desconocidos no se convierten en permisos pendientes. |
 | Ficha | `main/task-record.ts`, `mesa/TaskInspector.tsx` | Proyección validada de la tarea del cache MCP; muestra checks, consumo y resultado reales. |
 | Revisión | `main/task-review.ts` | Lee únicamente el parche del run dentro de artifacts y convierte el diff a líneas de ReviewSheet de solo lectura. |
+| Objetos del lienzo | `main/canvas-objects.ts`, `main/workspace.ts` | Notas, imágenes, navegadores y grupos como nodos del host; detalle en [objetos-lienzo.md](objetos-lienzo.md). |
 | Cierre accesible | `patterns/mesa/commands.ts` | `session.close` vive también en el menú de la fila, independientemente del zoom del lienzo. |
 
 ## Flujos
@@ -50,7 +51,7 @@ flowchart LR
 - Socket: `PHANTOM_HOST_SOCKET`; por defecto `<PHANTOM_WORKSPACE_HOME o XDG_STATE_HOME/phantom-workspace>/host.sock`. Si el host no está, se informa el error; el cliente no crea un daemon detached.
 - Harness: `PHANTOM_HOME`/XDG como antes. `PHANTOM_DESKTOP_DATA` permite separar el perfil de Electron.
 - El host usa `streaming` como estado de respuesta, mientras las tareas del harness usan `running`. El esfuerzo de la UI se envía al host como `reasoning`.
-- Esta vertical conecta chats y tareas directas. PTY/xterm, ficha completa de cards con entregas hijas, integración de ramas, contexto, ajustes y la conversación principal de Phantom siguen pendientes. Los controles de creación demo no se ofrecen en el modo real y los ajustes/contexto informan que no están conectados.
+- Esta vertical conecta chats y tareas directas. Los objetos del lienzo sí están conectados ([objetos-lienzo.md](objetos-lienzo.md)). PTY/xterm, ficha completa de cards con entregas hijas, integración de ramas, contexto, ajustes y la conversación principal de Phantom siguen pendientes. La terminal no se ofrece y los ajustes/contexto informan que no están conectados.
 - La revisión es histórica y de texto: hasta 512 KiB, sin symlinks ni salida del directorio del run. No vuelve a ejecutar los checks ni afirma que el workspace actual siga idéntico al snapshot. La cabecera identifica la rama del proyecto abierto, no una rama hija deducida.
 - Las conversaciones del proyecto se releen completas y de forma secuencial. El recorrido está acreditado funcionalmente; todavía no es un presupuesto de rendimiento con cientos de sesiones.
 
