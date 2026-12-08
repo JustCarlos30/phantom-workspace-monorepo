@@ -58,7 +58,7 @@ test('layout: mover y redimensionar una sesión, crear y renombrar un espacio y 
     await expect(frame).toHaveCount(1);
     await expect.poll(async () => sessionsOf(await projectOf(f, 'inicio-e2e')).length).toBe(1);
     const born = sessionsOf(await projectOf(f, 'inicio-e2e'))[0];
-    expect([born.width, born.height, born.data.spaceId]).toEqual([520, 660, undefined]);
+    expect([born.width, born.height, born.data.spaceId]).toEqual([520, 600, undefined]);
 
     /* Moverla por su cabecera: el host guarda la posición nueva, en las mismas coordenadas del plano. */
     const zoom = async () => Number((await page.getByRole('button', { name: /^Zoom / }).getAttribute('aria-label')).match(/Zoom (\d+)/)[1]) / 100;
@@ -74,7 +74,7 @@ test('layout: mover y redimensionar una sesión, crear y renombrar un espacio y 
     await expect.poll(async () => sessionsOf(await projectOf(f, 'inicio-e2e'))[0].width).not.toBe(520);
     const sized = sessionsOf(await projectOf(f, 'inicio-e2e'))[0];
     expect(Math.abs(sized.width - 520 - 80 / z)).toBeLessThanOrEqual(2);
-    expect(Math.abs(sized.height - 660 + 60 / z)).toBeLessThanOrEqual(2);
+    expect(Math.abs(sized.height - 600 + 60 / z)).toBeLessThanOrEqual(2);
     expect([sized.x, sized.y]).toEqual([moved.x, moved.y]);
 
     /* Un espacio nuevo: la app va a él y ahí no está la sesión del principal. */

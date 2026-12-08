@@ -64,7 +64,7 @@ globalStyle(`${node}[data-detail="mid"]`, {
 
 /*
  * Lejos, la tarjeta mide lo que lleva: el hueco del lienzo sigue siendo el de near (los nodos no se mueven
- * al hacer zoom), pero no se pinta una caja de 660 px con tres líneas arriba.
+ * al hacer zoom), pero no se pinta una caja de 600 px con tres líneas arriba.
  */
 globalStyle(`${node}:not([data-detail="near"])`, {
   height: 'auto',

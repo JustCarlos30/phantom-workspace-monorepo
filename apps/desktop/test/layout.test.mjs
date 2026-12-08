@@ -81,7 +81,7 @@ test('las sesiones sin posición (apiladas en la misma esquina o sin caja) caen 
   assert.deepEqual(relocated, ['b', 'c', 'd', 'e']);
   const all = [...boxes.values(), note];
   for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) assert.ok(!hit(all[i], all[j]), `se pisan ${i} y ${j}`);
-  assert.deepEqual([boxes.get('e').width, boxes.get('e').height], [520, 660], 'sin caja en el host nace con el tamaño de sesión');
+  assert.deepEqual([boxes.get('e').width, boxes.get('e').height], [520, 600], 'sin caja en el host nace con el tamaño de sesión');
   assert.deepEqual([...boxes.keys()], ['a', 'b', 'c', 'd', 'e'], 'en el orden pedido');
   assert.deepEqual(model.arrangeSessions(['a', 'b', 'c', 'd', 'e'], places, [note]), { boxes, relocated }, 'mismo estado, mismo sitio');
 });

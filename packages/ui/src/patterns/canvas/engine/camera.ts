@@ -16,10 +16,12 @@ export interface Rect {
 
 export const MIN_Z = 0.1;
 export const MAX_Z = 4;
-/** Umbrales de banda: far < 0.6 ≤ mid < 1.2 ≤ near. */
+/** Umbrales de banda: far < 0.6 ≤ mid < 1.1 ≤ near. */
 export const BAND_MID = 0.6;
-export const BAND_NEAR = 1.2;
+export const BAND_NEAR = 1.1;
 export const BAND_HYSTERESIS = 0.05;
+/** La escala más baja que sostiene la banda cercana cuando ya se está en ella (umbral menos histéresis). */
+export const NEAR_FLOOR = BAND_NEAR - BAND_HYSTERESIS;
 /** Paso de acercar y alejar: el mismo para botones, teclas y quien controle el lienzo desde fuera. */
 export const ZOOM_STEP = 1.2;
 
@@ -87,6 +89,19 @@ export function focusTarget(rect: Rect, z: number, width: number, height: number
   const cx = left + (width - left) / 2;
   const cy = tall <= bottom - top ? top + (bottom - top) / 2 : bottom - tall / 2;
   return { ...rect, x: rect.x + (width / 2 - cx) / z, y: rect.y + (height / 2 - cy) / z };
+}
+
+/**
+ * La escala a la que volar a un nodo de alto `tall` (unidades del plano) para que quepa entero en el alto libre:
+ * la pedida si cabe; si no, la que lo ajusta al alto libre, sin bajar de `floor` (por debajo el nodo dejaría la
+ * banda en la que se trabaja con él). Si no cabe ni a `floor`, se queda en `floor` y `focusTarget` decide qué sobra.
+ */
+export function focusZoom(tall: number, z: number, height: number, occlusion: Occlusion = {}, floor = NEAR_FLOOR): number {
+  const top = Math.max(0, occlusion.top ?? 0);
+  const bottom = height - Math.min(Math.max(0, occlusion.bottom ?? 0), height * OCCLUDE_BOTTOM_MAX);
+  const free = bottom - top;
+  if (tall <= 0 || free <= 0 || tall * z <= free) return z;
+  return Math.min(z, Math.max(floor, free / tall));
 }
 
 /** Área del mundo visible, ampliada `margin` pantallas por lado. */

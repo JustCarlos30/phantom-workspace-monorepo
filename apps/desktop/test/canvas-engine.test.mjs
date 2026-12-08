@@ -17,13 +17,46 @@ test('sin nada que tape, volar a un nodo lo centra como siempre', () => {
   assert.deepEqual(camera.focusTarget(rect, 1.25, 1440, 900), rect);
 });
 
-test('una sesión que no cabe entre la barra y el centro de mandos queda con el pie sobre el centro de mandos (1440×900)', () => {
+test('a una escala a la que no cabe, una sesión queda con el pie sobre el centro de mandos (1440×900)', () => {
   const rect = { x: 0, y: 0, width: 520, height: 660 };
   const occlusion = { left: 300, top: 64, bottom: 80 };
   const at = landed(rect, camera.focusTarget(rect, 1.25, 1440, 900, occlusion), 1.25, 1440, 900);
   assert.equal(Math.round(at.bottom), 820, 'el borde inferior, justo encima de la franja tapada');
   assert.ok(at.top < 64, 'lo que no cabe sale por arriba');
   assert.equal(Math.round((at.left + at.right) / 2), 300 + (1440 - 300) / 2, 'centrada en el ancho libre, no en la ventana');
+});
+
+test('una sesión con el alto por defecto cabe entera a 125 % entre la barra y el centro de mandos (1440×900)', () => {
+  const rect = { x: 0, y: 0, width: 520, height: 600 };
+  const occlusion = { top: 64, bottom: 80 };
+  const z = camera.focusZoom(rect.height, 1.25, 900, occlusion);
+  assert.equal(z, 1.25, 'cabe: no se toca la escala');
+  const at = landed(rect, camera.focusTarget(rect, z, 1440, 900, occlusion), z, 1440, 900);
+  assert.ok(at.top >= 64 && at.bottom <= 820, 'cabecera bajo la barra no, pie bajo el centro de mandos tampoco');
+});
+
+test('una sesión guardada más alta baja de escala hasta caber, sin salir de la banda cercana', () => {
+  const rect = { x: 0, y: 0, width: 520, height: 660 };
+  const occlusion = { top: 64, bottom: 80 };
+  const z = camera.focusZoom(rect.height, 1.25, 900, occlusion);
+  assert.ok(Math.abs(z - 756 / 660) < 1e-9, 'la escala que ajusta su alto al libre');
+  assert.equal(camera.bandFor(z, 'near'), 'near', 'el vuelo llega en la cercana y esa escala la sostiene');
+  const at = landed(rect, camera.focusTarget(rect, z, 1440, 900, occlusion), z, 1440, 900);
+  assert.ok(Math.round(at.top) >= 64 && Math.round(at.bottom) <= 820, 'entera en lo libre');
+  assert.equal(camera.focusZoom(rect.height, 2, 900, occlusion), z, 'también si se venía con más zoom');
+});
+
+test('si ni en el mínimo de la banda cercana cabe, se queda en ese mínimo con el pie sobre el centro de mandos', () => {
+  const rect = { x: 0, y: 0, width: 520, height: 900 };
+  const occlusion = { top: 64, bottom: 80 };
+  const z = camera.focusZoom(rect.height, 1.25, 900, occlusion);
+  assert.equal(z, camera.NEAR_FLOOR);
+  assert.equal(camera.bandFor(z, 'near'), 'near', 'el mínimo sigue siendo banda cercana');
+  assert.equal(camera.bandFor(z - 0.01, 'near'), 'mid');
+  const at = landed(rect, camera.focusTarget(rect, z, 1440, 900, occlusion), z, 1440, 900);
+  assert.equal(Math.round(at.bottom), 820);
+  assert.ok(at.top < 64, 'lo que no cabe sale por arriba');
+  assert.equal(camera.focusZoom(700, 1.25, 900), 1.25, 'sin nada que tape, el alto libre es la ventana');
 });
 
 test('un nodo que cabe queda centrado en el alto libre', () => {
