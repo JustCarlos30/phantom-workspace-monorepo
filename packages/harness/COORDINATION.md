@@ -218,8 +218,23 @@ instala nada ni da al agente un shell para hacerlo.
   `ERR_MODULE_NOT_FOUND` en su evidencia: el entorno se diagnostica y no se entrega un falso verde.
 - El enlace es **compartido** entre workspaces: no hay aislamiento físico de `node_modules`;
   que sea de solo lectura es una convención, no una barrera.
-- Solo se enlaza el `node_modules` de la raíz. No se prueban monorepos ni `node_modules`
-  anidados por paquete; no los des por soportados.
+- **Monorepos con workspaces npm.** Si alguna entrada del `node_modules` raíz (también bajo
+  `@scope/`) es un symlink que resuelve dentro del repositorio y fuera del propio `node_modules`
+  (p. ej. `phantom-harness -> ../packages/harness`), un único symlink haría que el worktree
+  importara el paquete hermano del árbol **original**, sin los cambios de la tarea. En ese caso
+  el worktree recibe un `node_modules` **sombra**: directorio real con un symlink por entrada al
+  `realpath` del origen, y cada enlace de workspace recreado como enlace relativo que resuelve
+  dentro del worktree (solo si el destino existe allí; si no, se omite). `.bin` y los ámbitos con
+  enlaces de workspace se materializan un nivel más; el resto de ámbitos se enlaza entero.
+  Enlaces rotos se omiten; los que salen del repositorio son dependencias normales.
+- La sombra solo se crea si Git ignora `node_modules/` en el worktree (snapshot y estado no
+  cambian); si no, se conserva el enlace único. Sin enlaces de workspace el comportamiento es
+  idéntico al anterior: un solo symlink. La retirada (`git worktree remove --force` o `rm`
+  recursivo) borra la sombra sin seguir sus enlaces: el `node_modules` del origen no se toca.
+- Coste medido (createWorktree, mediana de 5): con 5000 paquetes, 200 ámbitos y 1000 entradas
+  en `.bin`, ~42 ms sin enlaces de workspace (~27 ms sin `node_modules`) y ~143 ms con sombra.
+- No se enlazan `node_modules` anidados por paquete (`apps/x/node_modules`): el worktree solo
+  ve el de la raíz. Si el único enlace al repositorio está dentro de `.bin`, no se activa la sombra.
 - Está probado con una dependencia real de este proyecto (`jsonc-parser`) en dos hijos
   aislados y en el worktree de integración, y que snapshots, HEAD, índice y el origen no se alteran.
 
