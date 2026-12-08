@@ -1092,10 +1092,6 @@ globalStyle(`${field}:focus-within`, {
   borderColor: vars.fieldFocusBorder,
 });
 
-globalStyle(`${field}[data-listening]`, {
-  alignItems: 'center',
-});
-
 export const fieldwrap = style({
   display: 'flex',
   flex: '1',
