@@ -55,11 +55,13 @@ async function* jsonFiles(directory) {
   }
 }
 
-async function* jsonLines(filename) {
+// `marker`: texto que una línea debe contener, tal cual, para interesar al llamador; las demás no se parsean.
+async function* jsonLines(filename, marker) {
   const stream = createReadStream(filename, { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
   try {
     for await (const line of lines) {
+      if (marker && !line.includes(marker)) continue;
       const value = parse(line);
       if (value && typeof value === 'object') yield value;
     }
@@ -67,6 +69,30 @@ async function* jsonLines(filename) {
     lines.close();
     stream.destroy();
   }
+}
+
+/**
+ * Un valor por archivo, en el orden de jsonFiles. `cache` (Map del llamador: ruta → { size, mtimeMs, value }) evita
+ * releer un archivo con el mismo tamaño y mtime, y olvida los que ya no se visitan. `skip(stat)` lo salta sin leerlo.
+ */
+async function* fileValues(directory, extract, { cache, skip } = {}) {
+  const visited = new Set();
+  for await (const filename of jsonFiles(directory)) {
+    let value;
+    if (cache || skip) {
+      const stat = await fs.stat(filename);
+      if (skip?.(stat)) continue;
+      visited.add(filename);
+      const known = cache?.get(filename);
+      if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) value = known.value;
+      else {
+        value = await extract(filename);
+        cache?.set(filename, { size: stat.size, mtimeMs: stat.mtimeMs, value });
+      }
+    } else value = await extract(filename);
+    yield value;
+  }
+  if (cache) for (const filename of [...cache.keys()]) if (!visited.has(filename)) cache.delete(filename);
 }
 
 /** Read OpenCode's aggregate session counters without changing its database. */
@@ -182,17 +208,19 @@ export async function codexRecords(directory, { since } = {}) {
   return finish(records, since);
 }
 
-/** Return the newest timestamped primary quota snapshot across all rollouts. */
-export async function codexQuota(directory) {
+/** Return the newest timestamped primary quota snapshot across all rollouts. `cache`: see fileValues. */
+export async function codexQuota(directory, { cache } = {}) {
   let latest = null;
-  for await (const filename of jsonFiles(directory)) {
-    for await (const line of jsonLines(filename)) {
+  // Entre instantes iguales gana el último leído, dentro del archivo y entre archivos.
+  const newest = async filename => {
+    let found = null;
+    for await (const line of jsonLines(filename, '"rate_limits"')) {
       const payload = line.payload;
       if (line.type !== 'event_msg' || payload?.type !== 'token_count' || !payload.rate_limits?.primary) continue;
       const at = iso(line.timestamp);
-      if (!at || (latest && at < latest.at)) continue;
+      if (!at || (found && at < found.at)) continue;
       const primary = payload.rate_limits.primary;
-      latest = {
+      found = {
         usedPercent: primary.used_percent,
         windowMinutes: primary.window_minutes,
         resetsAt: iso(typeof primary.resets_at === 'number' ? primary.resets_at * 1000 : primary.resets_at),
@@ -200,32 +228,52 @@ export async function codexQuota(directory) {
         at,
       };
     }
+    return found;
+  };
+  for await (const found of fileValues(directory, newest, { cache })) {
+    if (found && !(latest && found.at < latest.at)) latest = found;
   }
-  return latest;
+  return latest && { ...latest };
 }
 
-/** Limit notices ("You've hit your ... limit") in Claude transcripts, once per message. */
-export async function claudeLimitHits(directory, { since } = {}) {
+const DAY_MS = 86400000;
+
+/**
+ * Limit notices ("You've hit your ... limit") in Claude transcripts, once per message.
+ * Con `since`, un archivo cuya última modificación es más de un día anterior a esa fecha no se lee: una
+ * transcripción solo crece, así que no contiene líneas de la ventana. `cache`: see fileValues.
+ */
+export async function claudeLimitHits(directory, { since, cache } = {}) {
   const hits = [];
   const seen = new Set();
-  for await (const filename of jsonFiles(directory)) {
-    for await (const line of jsonLines(filename)) {
+  // Candidatos del archivo sin filtrar por fecha ni deduplicar: eso depende de la llamada, no del archivo.
+  const candidates = async filename => {
+    const found = [];
+    for await (const line of jsonLines(filename, 'hit your')) {
       const content = line.message?.content;
       const text = typeof content === 'string' ? content
         : Array.isArray(content) ? content.map(block => typeof block?.text === 'string' ? block.text : '').join('\n') : '';
       if (line.isApiErrorMessage !== true && line.error !== 'rate_limit') continue;
       if (!text.includes("You've hit your") || !/limit/i.test(text)) continue;
       const at = iso(line.timestamp);
-      if (!at || (since && localDay(at) < since)) continue;
-      const key = line.message?.id ?? line.uuid ?? `${filename}:${at}:${text}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (!at) continue;
       const type = line.quotaLimits?.rateLimitType;
       const fromType = typeof type !== 'string' || !type ? null : type === 'five_hour' ? '5-hour' : /week|seven_day/i.test(type) ? 'weekly' : type;
       const epoch = line.quotaLimits?.resetsAt;
       const resetsAt = typeof epoch === 'number' && Number.isFinite(epoch) ? iso(epoch * 1000) : null;
-      hits.push({ class: fromType ?? (/5-hour/i.test(text) ? '5-hour' : /weekly/i.test(text) ? 'weekly' : /session/i.test(text) ? 'session' : 'other'),
-        at, text: text.trim().split('\n')[0].slice(0, 160), resetsAt, sessionId: line.sessionId ?? path.basename(filename, '.jsonl') });
+      found.push({ key: line.message?.id ?? line.uuid ?? `${filename}:${at}:${text}`,
+        hit: { class: fromType ?? (/5-hour/i.test(text) ? '5-hour' : /weekly/i.test(text) ? 'weekly' : /session/i.test(text) ? 'session' : 'other'),
+          at, text: text.trim().split('\n')[0].slice(0, 160), resetsAt, sessionId: line.sessionId ?? path.basename(filename, '.jsonl') } });
+    }
+    return found;
+  };
+  const skip = since ? stat => localDay(stat.mtimeMs + DAY_MS) < since : undefined;
+  for await (const found of fileValues(directory, candidates, { cache, skip })) {
+    for (const { key, hit } of found) {
+      if (since && localDay(hit.at) < since) continue;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      hits.push({ ...hit });
     }
   }
   return hits;

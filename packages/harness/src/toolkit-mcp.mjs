@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { limitsStatus } from './limits.mjs';
+import { limitsStatus, limitsCache } from './limits.mjs';
 import { randomUUID } from 'node:crypto';
 import { UsageLedger, usageMetrics } from './usage-ledger.mjs';
 import { docsStatus } from './docs-drift.mjs';
@@ -131,7 +131,7 @@ export class Toolkit {
       skillFields(args, ['workspace'], 'limits');
       const now = Date.now();
       if (!this._limits || now - this._limits.at >= 60000) {
-        this._limits = { at: now, value: limitsStatus({ codexDir: this.codexDir, claudeDir: this.claudeDir, now }) };
+        this._limits = { at: now, value: limitsStatus({ codexDir: this.codexDir, claudeDir: this.claudeDir, now, cache: this._limitsFiles ??= limitsCache() }) };
         this._limits.value.catch(() => { this._limits = null; });
       }
       return this._limits.value;

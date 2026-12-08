@@ -11,14 +11,19 @@ const day = time => {
 };
 const KINDS = new Set(['5-hour', 'weekly', 'session']);
 
-/** Uso de proveedores para la barra de sesiones. Sin dato, el campo falta. */
-export async function limitsStatus({ codexDir, claudeDir, now = Date.now() }) {
+export const limitsCache = () => ({ codex: new Map(), claude: new Map() });
+
+/**
+ * Uso de proveedores para la barra de sesiones. Sin dato, el campo falta.
+ * `cache` (limitsCache(), del llamador que repite la lectura) evita releer las transcripciones que no cambiaron.
+ */
+export async function limitsStatus({ codexDir, claudeDir, now = Date.now(), cache }) {
   const providers = [];
 
   const codexConnected = await exists(codexDir);
   const codex = { id: 'codex', label: 'Codex', connected: codexConnected };
   if (codexConnected) {
-    const quota = await codexQuota(codexDir);
+    const quota = await codexQuota(codexDir, { cache: cache?.codex });
     if (quota) {
       if (Number.isFinite(quota.usedPercent)) codex.usedPercent = quota.usedPercent;
       if (Number.isFinite(quota.windowMinutes)) codex.windowMinutes = quota.windowMinutes;
@@ -29,7 +34,7 @@ export async function limitsStatus({ codexDir, claudeDir, now = Date.now() }) {
   const claudeConnected = await exists(claudeDir);
   const claude = { id: 'claude', label: 'Claude', connected: claudeConnected };
   if (claudeConnected) {
-    const hits = await claudeLimitHits(claudeDir, { since: day(now - 7 * 86400000) });
+    const hits = await claudeLimitHits(claudeDir, { since: day(now - 7 * 86400000), cache: cache?.claude });
     const classes = new Map();
     for (const hit of hits) {
       const kind = KINDS.has(hit.class) ? hit.class : 'other';
