@@ -69,7 +69,7 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     const restartingHarness = f.restartHarness();
     await expect(page.getByText('Harness sin conexión', { exact: false })).toBeVisible();
     await restartingHarness;
-    await expect(page.getByText('Harness 0.10.1', { exact: false })).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText('Harness 0.11.0', { exact: false })).toBeVisible({ timeout: 20000 });
     await page.getByRole('button', { name: /Opciones de vista/ }).click();
     await page.getByRole('menuitem', { name: /Ajustar todo/ }).click();
     await expect(page.locator(`[data-task-id="${id}"]`)).toBeVisible();

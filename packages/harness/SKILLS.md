@@ -234,6 +234,13 @@ Code) recibe tres herramientas; Claude Code las ve como `mcp__phantom__skills_*`
 | `phantom_skills_load` | Instrucciones y lista de recursos de una referencia exacta. |
 | `phantom_skills_resource` | Contenido de un recurso de esa misma versión. |
 
+Fuera de una ejecución controlada, `skills_resolve` del MCP `phantom` admite además
+`list: true` para enumerar las skills vigentes (generales y del proyecto) sin acción
+ni consulta: pagina con `limit` (1–100, 20 por defecto) y `offset`, en orden estable
+(ámbito, id), y devuelve `total`, `offset` y `truncated`. `action` y `query` siguen
+valiendo como filtros. Sin `list` nada cambia: exige acción o consulta y devuelve
+20 como mucho. `phantom_skills_resolve` no enumera: fija al intento lo que resuelve.
+
 Estas consultas también funcionan cuando la Card no declara `skills.actions`.
 El modelo decide si necesita conocimiento adicional. Las acciones obligatorias
 se expresan en el contrato: todavía no hay un clasificador automático de toda

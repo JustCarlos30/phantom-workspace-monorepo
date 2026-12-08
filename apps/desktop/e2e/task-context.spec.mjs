@@ -30,7 +30,7 @@ test('contexto real del proyecto y ficha que recupera, verifica y cancela una ta
     await page.getByRole('menuitem', { name: 'Abrir carpeta…' }).click();
     await expect(page.getByRole('button', { name: /proyecto-e2e, rama main/ })).toBeVisible();
     await page.getByRole('button', { name: 'Abrir la conversación', exact: true }).click();
-    await expect(page.getByText('Harness 0.10.1', { exact: false })).toBeVisible();
+    await expect(page.getByText('Harness 0.11.0', { exact: false })).toBeVisible();
 
     /* ---------- Contexto: lo que el harness tiene del proyecto, leído por MCP ---------- */
     const composer = page.getByRole('combobox', { name: 'Pide a Phantom o escribe / para un comando', exact: true });

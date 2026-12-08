@@ -51,7 +51,7 @@ sequenceDiagram
 ## Límites y trampas
 
 - Solo el proyecto abierto. La vista «Todos» de la hoja tiene un único proyecto.
-- `skills_resolve` no lista: exige acción o consulta y devuelve 20 como mucho, sin `offset`. Se consulta con las vocales, que casan con cualquier id o descripción; si hay más de 20, la pestaña lo avisa con el total.
+- Las skills se enumeran con `skills_resolve` y `list: true`, por páginas de 100 (`offset`), hasta el final. Hace falta un harness 0.11.0 o posterior en el servicio: uno anterior rechaza `list` y la pestaña enseña ese error. Una paginación que no avanza también se dice en la pestaña.
 - El harness no guarda propuestas por consolidar, quién lee cada documento ni de qué tarea salió una memoria. Esas partes de la hoja van vacías; no se rellenan con demo.
 - No hay escritura. La hoja no tiene control para editar o retirar una memoria existente, y «Guardar propuesta» no tiene datos detrás. `memory_edit` y `memory_retire` existen en el MCP pero la app no los llama.
 - No se enseñan convenciones (`conventions_query`): la hoja no tiene dónde.

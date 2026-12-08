@@ -14,7 +14,7 @@
     "package": "node scripts/package.mjs"
   },
   "dependencies": {
-    "phantom-harness": "0.10.1",
+    "phantom-harness": "0.11.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"

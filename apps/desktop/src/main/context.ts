@@ -31,10 +31,8 @@ const docsSchema = z.object({ docs: z.array(docSchema) });
 const skillSchema = z.object({
   ref: z.object({ scope: text, id: text, version: text, sha256: text }), description: z.string(), actions: z.array(text), requiresTools: z.array(z.string()).default([]),
 });
-const skillsSchema = z.object({ skills: z.array(skillSchema), total: count, truncated: z.boolean() });
-
-/** `skills_resolve` no lista: exige acción o consulta y devuelve como mucho 20. Las vocales casan con cualquier id o descripción. */
-const EVERY_SKILL = 'a e i o u', SKILL_LIMIT = 20;
+/** `skills_resolve` con `list: true` (harness 0.11.0) enumera las skills vigentes por páginas, sin acción ni consulta. */
+const skillsPage = z.object({ skills: z.array(skillSchema), total: count, offset: count, truncated: z.boolean() });
 const PAGE = 100, MAX_PAGES = 50;
 
 interface ReaderOptions {
@@ -90,9 +88,13 @@ export class ContextReader {
         })),
         section<DocDriftDocument[]>(async () => docsSchema.parse(await tool('docs', {})).docs),
         section(async () => {
-          const result = skillsSchema.parse(await tool('skills_resolve', { query: EVERY_SKILL, limit: SKILL_LIMIT }));
-          const entries: SkillDocument[] = result.skills;
-          return { entries, total: result.total, truncated: result.truncated };
+          let total = 0;
+          const entries = await pages<SkillDocument>('las skills', async offset => {
+            const result = skillsPage.parse(await tool('skills_resolve', { list: true, limit: PAGE, offset }));
+            total = result.total;
+            return { items: result.skills, offset: result.offset, truncated: result.truncated };
+          });
+          return { entries, total, truncated: false };
         }),
       ]);
       return { project: { id: project.id, name: project.name, path: project.path }, readAt: new Date().toISOString(), memory, documents, skills };

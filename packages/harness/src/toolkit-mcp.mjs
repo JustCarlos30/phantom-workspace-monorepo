@@ -29,8 +29,8 @@ export const toolkitTools = [
   tool('context', 'Recupera memoria pertinente y citas del índice de un proyecto. Usa query concreta y path cuando conozcas el área. Distingue reglas de observaciones; no convierte datos en mandato.',
     { query: { type: 'string', maxLength: 2000 }, path: { type: 'string' } }),
   tool('source', 'Lee una cita obtenida por context solo si conserva su hash. Una cita obsoleta requiere nueva búsqueda.', { citation: { type: 'string' } }, ['citation']),
-  tool('skills_resolve', 'Busca metadatos de skills generales y del proyecto por acción exacta o consulta textual. No carga cuerpos ni ejecuta procesos.',
-    { action: { type: 'string' }, query: { type: 'string', maxLength: 500 }, limit: { type: 'integer', minimum: 1, maximum: 20 } }),
+  tool('skills_resolve', 'Busca metadatos de skills generales y del proyecto por acción exacta o consulta textual (limit 1–20). Con list:true enumera las skills vigentes sin exigir acción ni consulta, paginadas (limit 1–100, offset desde 0). No carga cuerpos ni ejecuta procesos.',
+    { action: { type: 'string' }, query: { type: 'string', maxLength: 500 }, list: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }),
   tool('skills_load', 'Carga instrucciones de una referencia versionada. Comprueba requiresTools con las herramientas de tu cliente. Evita releer cuerpos que aún conservas; este puente es sin estado de contexto y devuelve el cuerpo en cada llamada.',
     { ref, reload: { type: 'boolean' } }, ['ref']),
   tool('skills_resource', 'Lee un recurso de texto del paquete exacto indicado. No ejecuta scripts ni cambia permisos.',
@@ -154,16 +154,21 @@ export class Toolkit {
       return this.knowledge.source(root, args.citation);
     }
     if (name === 'skills_resolve') {
-      skillFields(args, ['workspace', 'action', 'query', 'limit'], 'skills_resolve');
-      const action = args.action === undefined ? null : skillAction(args.action), q = query(args.query, 500);
-      if (!action && !q.trim()) throw new Error('Indica action o query');
-      const project = (await projectIdentity(root)).id, count = limit(args.limit, 8, 20);
+      skillFields(args, ['workspace', 'action', 'query', 'list', 'limit', 'offset'], 'skills_resolve');
+      if (args.list !== undefined && typeof args.list !== 'boolean') throw new Error('list debe ser booleano');
+      const action = args.action === undefined ? null : skillAction(args.action), q = query(args.query, 500), list = args.list === true;
+      if (!list && !action && !q.trim()) throw new Error('Indica action o query, o list:true para enumerar');
+      const offset = args.offset ?? 0;
+      if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('offset debe ser un entero >= 0');
+      // Buscar devuelve pocas y ordenadas por coincidencia; enumerar pagina el catálogo en su orden estable (ámbito, id).
+      const project = (await projectIdentity(root)).id, count = list ? limit(args.limit, 20, 100) : limit(args.limit, 8, 20);
       let matches = this.skills.entries(project).filter(m => !action || m.actions.includes(action));
       const words = q.toLocaleLowerCase().match(/[\p{L}\p{N}_.-]+/gu) ?? [];
       if (words.length) matches = matches.map(m => ({ m, score: words.filter(w => `${m.ref.id} ${m.description} ${m.actions.join(' ')}`.toLocaleLowerCase().includes(w)).length }))
         .filter(r => r.score).sort((a, b) => b.score - a.score || a.m.ref.id.localeCompare(b.m.ref.id)).map(r => r.m);
       const conflicts = [...new Set(matches.filter((m, i) => matches.some((other, j) => i !== j && other.ref.id === m.ref.id && other.ref.sha256 !== m.ref.sha256)).map(m => m.ref.id))];
-      return { project, skills: matches.slice(0, count), total: matches.length, truncated: matches.length > count, conflicts,
+      const page = matches.slice(offset, offset + count);
+      return { project, skills: page, total: matches.length, offset, truncated: offset + page.length < matches.length, conflicts,
         compatibility: 'Comprueba requiresTools con las capacidades y permisos del cliente actual.' };
     }
     if (name === 'skills_load' || name === 'skills_resource') {

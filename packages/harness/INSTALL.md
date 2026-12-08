@@ -20,7 +20,7 @@ en la raíz. Desde la raíz del monorepo:
 ```sh
 npm ci
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.10.0.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.11.0.tgz
 "$HOME/.local/bin/phantom" --version
 ```
 
@@ -147,7 +147,7 @@ El servidor MCP se llama `phantom` y expone trece herramientas (`tools/list`):
 |---|---|
 | `context` | Memoria pertinente y fuentes del índice, acotadas por pregunta y ruta. |
 | `source` | Leer una cita si conserva su hash. |
-| `skills_resolve` | Buscar metadatos por acción o texto. |
+| `skills_resolve` | Buscar metadatos por acción o texto (hasta 20). Con `list: true` enumera las skills vigentes sin acción ni consulta, paginadas con `limit` (1–100, 20 por defecto) y `offset`; la respuesta trae `total`, `offset` y `truncated`. |
 | `skills_load` | Cargar una versión exacta del procedimiento. |
 | `skills_resource` | Leer un recurso de ese paquete. |
 | `tasks` | Consultar tareas/eventos o el comando CLI y motor con `operation: "runtime"`. `list` pagina con `limit`/`offset`; `show` con `detail: "full"` devuelve el mismo documento que `phantom show` (para apps); en tareas vivas, `controller` dice si su controlador sigue (`alive`) o se perdió (`gone`, `reused`…) y hace falta `phantom recover`. |
@@ -266,7 +266,7 @@ clientes en vivo. El controlador informa el resultado de sus checks.
 ```sh
 # Desde la raíz del monorepo, usando siempre un prefijo de usuario explícito:
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.10.0.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.11.0.tgz
 "$HOME/.local/bin/phantom" install-status --target all --user --data "$HOME/.local/state/phantom"
 
 # Solo cuando se necesita crear/cambiar registros de los clientes:

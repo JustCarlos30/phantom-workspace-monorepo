@@ -4,7 +4,7 @@ Toolkit local instalable en **Claude Code, Codex y OpenCode**, con ejecución co
 
 Vive en `packages/harness` del monorepo `phantom-workspace` (paquete `phantom-harness`).
 
-**Estado: prototipo 0.10.1, con recuperación explícita y referencias de contexto verificadas, además de memoria, índice, skills y coordinación de hijos aislados.** Ejecuta conversación, inspección, cambios directos y cards con plan explícito. Phantom conserva la autoridad sobre sus tareas/cards, intentos y aceptación. El núcleo usa JavaScript ESM y SQLite/FTS5 nativo de Node; los esquemas de herramientas de OpenCode usan Zod.
+**Estado: prototipo 0.11.0, con recuperación explícita y referencias de contexto verificadas, además de memoria, índice, skills y coordinación de hijos aislados.** Ejecuta conversación, inspección, cambios directos y cards con plan explícito. Phantom conserva la autoridad sobre sus tareas/cards, intentos y aceptación. El núcleo usa JavaScript ESM y SQLite/FTS5 nativo de Node; los esquemas de herramientas de OpenCode usan Zod.
 
 ## Instalar en los clientes
 
@@ -13,7 +13,7 @@ Desde la raíz del monorepo (el `package-lock.json` está allí):
 ```sh
 npm ci
 npm run package -w phantom-harness
-npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.10.1.tgz
+npm install -g --prefix "$HOME/.local" --ignore-scripts ./packages/harness/.phantom/packages/phantom-harness-0.11.0.tgz
 phantom install --target all --user
 ```
 

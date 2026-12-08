@@ -204,3 +204,46 @@ test('MCP stdio sirve herramientas desde la CLI sin OpenCode en PATH y cierra li
   assert.equal(f.store.list().length, 0);
   child.stdin.end(); assert.equal(await exited, 0, stderr); lines.close();
 });
+
+test('skills_resolve enumera con list:true y pagina con offset sin cambiar la búsqueda', async t => {
+  const f = await fixture(t), data = path.join(f.home, 'state');
+  const skills = new Skills(path.join(data, 'skills.sqlite')), toolkit = new Toolkit({ data, client: 'claude' });
+  t.after(() => { toolkit.close(); skills.close(); });
+  const ids = Array.from({ length: 23 }, (_, index) => `skill-${String(index).padStart(2, '0')}`);
+  for (const id of ids) await skills.publish(null, { id, version: '1.0.0', description: `Procedimiento ${id}`, actions: [id === 'skill-07' ? 'sum.fix' : 'other.do'], body: `BODY_${id}` });
+  // Sin vocales en id ni descripción: una consulta por vocales no la encuentra; la enumeración sí.
+  await skills.publish(f.root, { id: 'xyz', version: '1.0.0', description: 'ZZZ', actions: ['xyz.zzz'], body: 'BODY_xyz' });
+  const call = args => toolkit.call('skills_resolve', { workspace: f.root, ...args });
+
+  const first = await call({ list: true });
+  assert.equal(first.total, 24); assert.equal(first.offset, 0); assert.equal(first.skills.length, 20); assert.equal(first.truncated, true);
+  const second = await call({ list: true, offset: 20 });
+  assert.equal(second.total, 24); assert.equal(second.offset, 20); assert.equal(second.skills.length, 4); assert.equal(second.truncated, false);
+  const listed = [...first.skills, ...second.skills];
+  assert.deepEqual(listed.map(skill => skill.ref.id), [...ids, 'xyz'], 'orden estable: generales por id y después las del proyecto');
+  assert.equal(listed.at(-1).ref.scope.startsWith('project:'), true);
+  assert.equal(JSON.stringify(listed).includes('BODY_'), false, 'enumerar no entrega cuerpos');
+  const all = await call({ list: true, limit: 100 });
+  assert.deepEqual(all.skills, listed); assert.equal(all.truncated, false);
+  assert.deepEqual((await call({ list: true, offset: 24 })).skills, []);
+  assert.equal((await call({ list: true, offset: 24 })).truncated, false);
+  // list admite los filtros de siempre, y pagina dentro del filtro.
+  assert.deepEqual((await call({ list: true, action: 'sum.fix' })).skills.map(skill => skill.ref.id), ['skill-07']);
+  const filtered = await call({ list: true, action: 'other.do', limit: 5, offset: 20 });
+  assert.equal(filtered.total, 22); assert.deepEqual(filtered.skills.map(skill => skill.ref.id), ['skill-21', 'skill-22']);
+
+  // El uso actual no cambia: exige action o query, 8 por defecto, 20 como máximo, y la misma página sin offset.
+  await assert.rejects(call({}), /Indica action o query/);
+  await assert.rejects(call({ list: false }), /Indica action o query/);
+  await assert.rejects(call({ query: 'skill', limit: 21 }), /limit debe estar entre 1 y 20/);
+  const search = await call({ query: 'procedimiento' });
+  assert.equal(search.skills.length, 8); assert.equal(search.total, 23); assert.equal(search.truncated, true); assert.equal(search.offset, 0);
+  assert.deepEqual((await call({ query: 'procedimiento', limit: 20, offset: 20 })).skills.map(skill => skill.ref.id), ['skill-20', 'skill-21', 'skill-22']);
+  assert.equal((await call({ query: 'a e i o u', limit: 20 })).total, 23, 'la consulta por vocales que usaba la app no ve la skill sin vocales');
+  await assert.rejects(call({ list: true, limit: 101 }), /limit debe estar entre 1 y 100/);
+  await assert.rejects(call({ list: true, offset: -1 }), /offset/);
+  await assert.rejects(call({ list: 'true' }), /list debe ser booleano/);
+  await assert.rejects(call({ list: true, extra: 1 }));
+  const schema = toolkitTools.find(tool => tool.name === 'skills_resolve').inputSchema;
+  assert.equal(schema.properties.list.type, 'boolean'); assert.equal(schema.properties.offset.minimum, 0); assert.deepEqual(schema.required, []);
+});

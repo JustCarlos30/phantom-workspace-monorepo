@@ -64,7 +64,12 @@ const tools = (overrides = {}) => ({
     { path: 'docs/arquitectura/a.md', status: 'stale', sources: ['src/a.ts'], commits: [{ hash: 'abc1234', date: '2026-12-07', subject: 'Cambia a' }], commitCount: 1, uncommitted: ['src/a.ts'], lastUpdate: 'def5678' },
     { path: 'docs/arquitectura/b.md', status: 'current', sources: ['src/b.ts'], lastUpdate: 'def5678' },
   ] }),
-  skills_resolve: () => ({ project: 'p', skills: [skill('phantom-card'), skill('local', 'project:p')], total: 2, truncated: false, conflicts: [], compatibility: '…' }),
+  skills_resolve: ({ list, offset = 0 }) => {
+    if (list !== true) throw new Error('Indica action o query, o list:true para enumerar');
+    // Una por página, para ejercitar la paginación aunque se pidan cien.
+    const all = [skill('phantom-card'), skill('local', 'project:p')], skills = all.slice(offset, offset + 1);
+    return { project: 'p', skills, total: all.length, offset, truncated: offset + skills.length < all.length, conflicts: [], compatibility: '…' };
+  },
   ...overrides,
 });
 
@@ -77,7 +82,8 @@ test('lee memoria paginada, documentos y skills del harness y los traduce a la h
   // Del registro de Knowledge solo sale lo que la hoja usa: ni la raíz absoluta ni el hash de la evidencia.
   assert.deepEqual(document.memory.value[0].evidence, [{ path: 'a.txt', observedAt: '2026-12-07T00:00:00Z' }]);
   assert.equal('workspaceId' in document.memory.value[0], false);
-  assert.deepEqual(calls.map(call => call.name).sort(), ['docs', 'memory_query', 'memory_query', 'skills_resolve']);
+  assert.deepEqual(calls.map(call => call.name).sort(), ['docs', 'memory_query', 'memory_query', 'skills_resolve', 'skills_resolve']);
+  assert.deepEqual(calls.filter(call => call.name === 'skills_resolve').map(call => [call.args.list, call.args.limit, call.args.offset, call.args.query]), [[true, 100, 0, undefined], [true, 100, 1, undefined]]);
   assert.ok(calls.every(call => call.args.workspace === '/repo'), 'cada llamada nombra la raíz del proyecto abierto');
   assert.deepEqual(calls.filter(call => call.name === 'memory_query').map(call => [call.args.operation, call.args.offset]), [['list', 0], ['list', 2]]);
 
@@ -102,14 +108,15 @@ test('lee memoria paginada, documentos y skills del harness y los traduce a la h
 test('una parte que falla o llega incompleta se dice en su pestaña y no tapa las demás', async t => {
   const { reader } = await fakeMcp(t, tools({
     docs: () => { throw new Error('git no respondió a tiempo'); },
-    skills_resolve: () => ({ project: 'p', skills: [skill('a')], total: 31, truncated: true, conflicts: [], compatibility: '…' }),
+    // Un harness que dice tener más y repite la primera página: se dice, no se da la lista por completa.
+    skills_resolve: () => ({ project: 'p', skills: [skill('a')], total: 31, offset: 0, truncated: true, conflicts: [], compatibility: '…' }),
   }));
   const document = await reader.read(project);
   assert.equal(document.memory.ok, true);
   assert.deepEqual(document.documents, { ok: false, message: 'git no respondió a tiempo' });
   const { data, problems } = toContextView(document);
   assert.equal(problems.documents.text, 'git no respondió a tiempo');
-  assert.match(problems.skills.text, /31/);
+  assert.match(problems.skills.text, /Paginación de las skills sin avance/);
   assert.equal(problems.memory, undefined);
   assert.equal(data.projects[0].drift, undefined, 'sin lectura no se afirma que no haya documentos viejos');
   assert.equal(data.projects[0].memories.length, 4);
