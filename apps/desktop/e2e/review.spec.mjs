@@ -1,12 +1,11 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
 /** Una orden al host por su socket, como la app anterior: solo para dejar la mesa como la dejaría ella. */
 function hostRpc(socketPath, method, payload) {
@@ -41,11 +40,8 @@ test('una sesión edita → revisar → descartar un trozo → pedir cambios →
     await writeFile(path.join(f.project, 'notas.txt'), notes());
     git(f.project, 'add', '.'); git(f.project, 'commit', '-qm', 'notas');
 
-    app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f); app = started.app;
+    const { page, errors } = started;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }); }, f.project);
     await page.getByRole('button', { name: /Cambiar de proyecto/ }).click();

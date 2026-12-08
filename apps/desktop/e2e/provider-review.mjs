@@ -7,9 +7,11 @@ const replace = async (file, change) => { const before = await readFile(file, 'u
 
 /** Atiende el turno si es de este recorrido; si no, devuelve false y sigue el doble general. */
 export async function reviewDouble(prompt, emit) {
-  const asked = prompt.slice(prompt.lastIndexOf('</mesa-estado>') + 1);
-  if (prompt.includes('<mesa-estado') && OPEN.test(asked)) {
-    const state = JSON.parse(/<mesa-estado turno="[^"]*">\n(.*)\n<\/mesa-estado>/.exec(prompt)[1]);
+  // Solo cuenta lo escrito tras un bloque de estado real: el preámbulo del coordinador nombra `<mesa-estado>` y la
+  // orden «abre la revisión…», y el mensaje que reinicia el hilo lo trae sin bloque (lo atiende el doble general).
+  const desk = /<mesa-estado turno="[^"]*">\n(.*)\n<\/mesa-estado>/.exec(prompt);
+  if (desk && OPEN.test(prompt.slice(desk.index + desk[0].length))) {
+    const state = JSON.parse(desk[1]);
     const session = state.sesiones.find(item => item.title === 'Sesión de revisión');
     const text = session ? `Te abro sus cambios.\n\n\`\`\`phantom-mesa\n${JSON.stringify({ orders: [{ do: 'review.open', id: session.id }] })}\n\`\`\`` : 'No veo esa sesión en la mesa.';
     emit({ type: 'system', subtype: 'init', session_id: 'e2e-coordinator', model: 'sonnet' });

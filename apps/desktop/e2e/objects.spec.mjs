@@ -1,10 +1,8 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
-const launch = (f) => electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
 
 test('objetos del lienzo: nota, imagen, grupo y navegador se crean, se guardan en el host y sobreviven al reinicio', async () => {
   const f = await fixture();
@@ -14,11 +12,9 @@ test('objetos del lienzo: nota, imagen, grupo y navegador se crean, se guardan e
   const address = `http://127.0.0.1:${site.address().port}/`;
   let app;
   try {
-    app = await launch(f);
-    let page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f); app = started.app;
+    let page = started.page;
+    const errors = started.errors;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     const dock = page.getByRole('region', { name: 'Crear' });
     /* La terminal se ofrece porque hay PTY detrás (el host): su caso está en `terminal.spec.mjs`. */
@@ -86,10 +82,7 @@ test('objetos del lienzo: nota, imagen, grupo y navegador se crean, se guardan e
     const process = app.process();
     await app.close(); app = undefined;
     await expect.poll(() => process.exitCode).toBe(0);
-    app = await launch(f);
-    page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    ({ app, page } = await launch(f, { errors }));
     const railAgain = page.getByRole('navigation', { name: 'Resumen del espacio' });
     await expect(railAgain.getByText('Plan del lienzo')).toBeVisible();
     await expect(railAgain.getByText('Página E2E')).toBeVisible();

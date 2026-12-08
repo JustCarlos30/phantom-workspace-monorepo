@@ -1,9 +1,10 @@
-import { test, expect, _electron as electron } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { fixture } from './fixture.mjs';
+import { launch } from './launch.mjs';
 const require = createRequire(import.meta.url);
 const run = promisify(execFile);
 
@@ -20,11 +21,9 @@ test('una sola instancia, menú, permisos, bandeja y notificación que lleva al 
   const env = { ...f.env, PHANTOM_DESKTOP_SHELL: 'test' };
   let app;
   try {
-    app = await electron.launch({ executablePath: executable, args: base, env });
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f, { executablePath: executable, args: base.slice(1), env });
+    app = started.app;
+    const { page, errors } = started;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
 
     // Versión real y si corre empaquetada.

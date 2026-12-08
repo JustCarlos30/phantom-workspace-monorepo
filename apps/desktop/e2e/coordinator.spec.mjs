@@ -1,7 +1,6 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
 // El coordinador contra el host real: conversación principal del proyecto, órdenes de mesa con aprobación y
 // compactación por el uso de contexto que reporta el motor. Solo el modelo es un doble (e2e/provider.mjs).
@@ -9,11 +8,8 @@ test('Phantom conversa, mueve la mesa con órdenes reales, pide el sí para cerr
   const f = await fixture();
   let app;
   try {
-    app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f); app = started.app;
+    const { page, errors } = started;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     await page.getByRole('button', { name: 'Abrir la conversación', exact: true }).click();
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();

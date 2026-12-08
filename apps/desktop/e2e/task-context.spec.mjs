@@ -1,10 +1,9 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
 test('contexto real del proyecto y ficha que recupera, verifica y cancela una tarea sin controlador', async () => {
   test.setTimeout(150000);
@@ -23,11 +22,8 @@ test('contexto real del proyecto y ficha que recupera, verifica y cancela una ta
       { key: 'bug.suma.resta', kind: 'fact', title: 'La suma resta en vez de sumar', body: 'sum.mjs devuelve a - b.', evidence: ['sum.mjs'], space: 'project' },
     ]) { await writeFile(note, JSON.stringify(memory)); phantom('memory-add', note, '--workspace', f.project); }
 
-    app = await electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
-    const page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f); app = started.app;
+    const { page, errors } = started;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     await app.evaluate(({ dialog }, directory) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [directory] }); }, f.project);
     await page.getByRole('button', { name: /Cambiar de proyecto/ }).click();

@@ -1,12 +1,10 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
+import { launch } from './launch.mjs';
 
-const launch = (f) => electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
 
 /** Lo que guarda el host aislado, leído por su socket (solo lectura): la prueba no se fía de lo que pinta la app. */
 const hostState = (f) => new Promise((resolve, reject) => {
@@ -47,11 +45,9 @@ test('layout: mover y redimensionar una sesión, crear y renombrar un espacio y 
   const f = await fixture();
   let app;
   try {
-    app = await launch(f);
-    let page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    const errors = [];
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    const started = await launch(f); app = started.app;
+    let page = started.page;
+    const errors = started.errors;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     const dock = page.getByRole('region', { name: 'Crear' });
 
@@ -122,10 +118,7 @@ test('layout: mover y redimensionar una sesión, crear y renombrar un espacio y 
     const process = app.process();
     await app.close(); app = undefined;
     await expect.poll(() => process.exitCode).toBe(0);
-    app = await launch(f);
-    page = await app.firstWindow();
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    ({ app, page } = await launch(f, { errors }));
     /* La ventana recuerda en qué espacio estaba, y el lienzo abre con la cámara guardada de ese espacio. */
     await expect(page.getByRole('button', { name: /^Espacio Revisión, 2 de 2/ })).toBeVisible();
     await expect(page.locator('[data-canvas-session]')).toHaveCount(1);
