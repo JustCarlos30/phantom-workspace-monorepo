@@ -7,6 +7,7 @@
  * carriles y causas son los de `../task/model` (vocabulario del harness); aquí no se declaran otros.
  */
 import type { BlockCause, TaskLane, TaskStatus, TaskWaiting } from '../task/model';
+import type { TaskController } from 'phantom-harness/task-protocol';
 
 export type CanvasLane = TaskLane;
 
@@ -51,13 +52,15 @@ export interface CanvasTask {
   /** `contract.lane`. */
   lane: CanvasLane;
   status: CanvasStatus;
+  /** Observación del controlador, distinta del estado durable de la tarea. */
+  controller?: TaskController | null;
   /** `contract.model`, por ejemplo `claude-code/sonnet`. */
   model: string;
   /** `contract.scope`: archivos que puede escribir. */
   scope: string[];
   checks: CanvasCheck[];
   /** `run.tokensSpent` (o la suma de `run.childTokens` en una card) frente a `contract.budget.maxTokens`. */
-  budget: { tokensSpent: number; maxTokens: number };
+  budget: { tokensSpent: number | null; maxTokens: number | null };
   /** `contract.dependencies`: ids de las tareas de las que depende. */
   dependencies: string[];
   /** Motivo de bloqueo o cierre (`task.reason`). */

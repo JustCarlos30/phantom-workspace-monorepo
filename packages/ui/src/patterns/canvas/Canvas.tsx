@@ -427,7 +427,7 @@ export function Canvas({
     () =>
       layout.nodes.flatMap((node) => {
         const task = taskById.get(node.id);
-        const status: CanvasAttention | undefined = task ? (task.status === 'blocked' ? 'blocked' : undefined) : freeById.get(node.id)?.attention;
+        const status: CanvasAttention | undefined = task ? (task.status === 'blocked' || task.controller === 'gone' || task.controller === 'reused' ? 'blocked' : undefined) : freeById.get(node.id)?.attention;
         return status ? [{ ...node, status }] : [];
       }),
     [layout, taskById, freeById],

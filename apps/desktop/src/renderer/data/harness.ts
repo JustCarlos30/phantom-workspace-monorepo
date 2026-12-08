@@ -1,74 +1,51 @@
-/**
- * La fuente con harness, paso uno: las tareas del lienzo salen del harness real (por el main, ver
- * `../../main/harness.ts`) y se actualizan en vivo. Sesiones, revisión, Phantom y ajustes siguen en la demo
- * hasta que tengan su propio origen: el harness no los conoce (ver `./source.ts`).
- */
-import type { CanvasCheck, CanvasTask } from '@ds/patterns/canvas';
-import { BLOCK_CAUSES, TASK_STATUSES, type BlockCause, type TaskLane, type TaskStatus, type TaskWaiting } from '@ds/patterns/task';
-import type { HarnessStatus, HarnessTaskDocument } from '../../preload/index';
+/** Tareas reales por el puente del main. El resto conserva su origen demo hasta conectar el host. */
+import { taskTokens } from 'phantom-harness/task-vocabulary';
+import type { CanvasTask } from '@ds/patterns/canvas';
+import type { HarnessStatus, HarnessTaskDocument, HarnessUpdate } from '../../shared/harness';
 import { createDemoSource } from './demo';
 import type { MesaSource } from './source';
 
-type Json = Record<string, unknown>;
-const object = (value: unknown): Json => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {});
-const text = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
-const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
-const number = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
-
-const LANES: readonly TaskLane[] = ['inspect', 'direct', 'coordinated', 'live'];
-/** Un controlador que ya no existe: la tarea sigue `running` en el registro hasta `phantom recover`. */
-const LOST_CONTROLLER = new Set(['gone', 'reused']);
-
-/** `tasks show detail:full` → tarea del lienzo. Mismos nombres que el harness; lo que falta queda vacío. */
+/** Documento validado en la frontera MCP → modelo de presentación, sin inventar estados ni mediciones. */
 export function toCanvasTask(document: HarnessTaskDocument): CanvasTask {
-  const contract = object(document['contract']);
-  const run = object(document['run']);
-  const status = TASK_STATUSES.includes(document['status'] as TaskStatus) ? (document['status'] as TaskStatus) : 'blocked';
-  const lane = LANES.includes(contract['lane'] as TaskLane) ? (contract['lane'] as TaskLane) : 'direct';
-  const evidence = Array.isArray(run['evidence']) ? run['evidence'] : [];
-  const verified = new Map(
-    (Array.isArray(object(evidence.at(-1))['checks']) ? (object(evidence.at(-1))['checks'] as unknown[]) : [])
-      .map(object)
-      .filter((check) => typeof check['name'] === 'string')
-      .map((check) => [check['name'] as string, check['passed'] === true] as const),
-  );
-  const checks: CanvasCheck[] = (Array.isArray(contract['checks']) ? contract['checks'] : [])
-    .map(object)
-    .filter((check) => typeof check['name'] === 'string')
-    .map((check) => {
-      const name = check['name'] as string;
-      return verified.has(name) ? { name, passed: verified.get(name) } : { name };
-    });
-  const childTokens = Object.values(object(run['childTokens'])).reduce<number>((sum, value) => sum + (number(value) ?? 0), 0);
-  const tokensSpent = number(run['tokensSpent']) ?? childTokens;
-  const cause = BLOCK_CAUSES.includes(document['cause'] as BlockCause) ? (document['cause'] as BlockCause) : undefined;
-  const lost = LOST_CONTROLLER.has(String(document['controller']));
-  const reason = lost ? 'Su controlador ya no existe: recupérala con `phantom recover`.' : text(document['reason']);
-  const waiting = document['waiting'] && typeof document['waiting'] === 'object' ? (document['waiting'] as TaskWaiting) : undefined;
+  const { contract, run } = document;
+  const verified = new Map(run?.evidence.at(-1)?.checks.map((check) => [check.name, check.passed]) ?? []);
+  const lost = document.controller === 'gone' || document.controller === 'reused';
+  const reason = lost ? 'Su controlador ya no existe: recupérala con `phantom recover`.' : document.reason;
   return {
-    id: document.id,
-    goal: text(contract['goal']) ?? document.id,
-    kind: document['kind'] === 'card' ? 'card' : 'task',
-    ...(text(document['parentTaskId']) ? { parentTaskId: text(document['parentTaskId']) } : {}),
-    lane,
-    status,
-    model: text(contract['model']) ?? '',
-    scope: strings(contract['scope']),
-    checks,
-    budget: { tokensSpent, maxTokens: number(object(contract['budget'])['maxTokens']) ?? 0 },
-    dependencies: strings(contract['dependencies']),
-    ...(reason ? { reason } : {}),
-    ...(cause ? { cause } : {}),
-    ...(text(document['next']) ? { next: text(document['next']) } : {}),
-    ...(waiting ? { waiting } : {}),
-    ...(text(document['supersedes']) ? { supersedes: text(document['supersedes']) } : {}),
-    updatedAt: text(document['updatedAt']) ?? new Date(0).toISOString(),
+    id: document.id, goal: contract.goal, kind: document.kind, lane: contract.lane, status: document.status,
+    controller: document.controller,
+    ...(document.parentTaskId ? { parentTaskId: document.parentTaskId } : {}),
+    model: contract.model ?? '', scope: contract.scope, dependencies: contract.dependencies,
+    checks: contract.checks.map(({ name }) => verified.has(name) ? { name, passed: verified.get(name) } : { name }),
+    budget: { tokensSpent: taskTokens(run), maxTokens: contract.budget.maxTokens ?? null },
+    ...(reason ? { reason } : {}), ...(document.cause ? { cause: document.cause } : {}),
+    ...(document.next ? { next: document.next } : {}), ...(document.waiting ? { waiting: document.waiting } : {}),
+    ...(document.supersedes ? { supersedes: document.supersedes } : {}), updatedAt: document.updatedAt,
   };
 }
 
-/** Texto corto del estado de la conexión, para el pie de Phantom. */
 export const harnessLine = (status: HarnessStatus): string =>
-  status.state === 'connected' ? `Harness ${status.version}` : status.state === 'off' ? 'Harness apagado' : 'Conectando con el harness…';
+  status.state === 'connected' ? `Harness ${status.version}` : status.state === 'off' ? 'Harness sin conexión' : 'Conectando con el harness…';
+
+/** Réplica ordenada por la revisión del main: una foto reemplaza; un lote posterior actualiza. */
+export function createTaskReplica() {
+  let revision = -1;
+  let status: HarnessStatus = { state: 'connecting' };
+  const tasks = new Map<string, CanvasTask>();
+  return {
+    apply(update: HarnessUpdate): boolean {
+      if (update.protocol !== 1) throw new Error('Versión IPC de tareas no soportada');
+      if (update.revision <= revision) return false;
+      if (!update.replace && update.revision !== revision + 1) throw new Error('Falta un lote de tareas del main');
+      const translated = update.tasks.map(toCanvasTask); // Valida todo antes de mutar la colección.
+      if (update.replace) tasks.clear();
+      for (const task of translated) tasks.set(task.id, task);
+      revision = update.revision; status = update.status;
+      return true;
+    },
+    snapshot: () => ({ tasks: [...tasks.values()], status }),
+  };
+}
 
 export function createHarnessSource(bridge: NonNullable<Window['phantom']>['harness']): MesaSource {
   const demo = createDemoSource();
@@ -77,27 +54,29 @@ export function createHarnessSource(bridge: NonNullable<Window['phantom']>['harn
     workspace: { ...demo.workspace, tasks: [] },
     harness: { state: 'connecting' },
     connect(sink) {
-      const leaveDemo = demo.connect(sink);
-      const tasks = new Map<string, CanvasTask>();
-      const publish = () => sink.tasks([...tasks.values()]);
-      let live = true;
-      const offStatus = bridge.onStatus((status) => sink.harness(status));
-      const offTask = bridge.onTask((document) => {
-        tasks.set(document.id, toCanvasTask(document));
-        publish();
+      const leaveDemo = demo.connect(sink), replica = createTaskReplica();
+      const pending: HarnessUpdate[] = [];
+      let live = true, ready = false;
+      const publish = () => {
+        const snapshot = replica.snapshot();
+        sink.tasks(snapshot.tasks); sink.harness(snapshot.status);
+      };
+      const fail = (error: unknown) => {
+        if (live) sink.harness({ state: 'off', message: error instanceof Error ? error.message : String(error) });
+      };
+      const off = bridge.onUpdate((update) => {
+        if (!live) return;
+        if (!ready) { pending.push(update); return; }
+        try { if (replica.apply(update)) publish(); } catch (error) { fail(error); }
       });
       void bridge.snapshot().then((snapshot) => {
-        if (!live || !snapshot) return;
-        for (const document of snapshot.tasks) if (!tasks.has(document.id)) tasks.set(document.id, toCanvasTask(document));
-        publish();
-        sink.harness(snapshot.status);
-      });
-      return () => {
-        live = false;
-        offStatus();
-        offTask();
-        leaveDemo();
-      };
+        if (!live) return;
+        if (!snapshot || !snapshot.replace) throw new Error('El main no devolvió una foto de tareas');
+        replica.apply(snapshot);
+        for (const update of pending) replica.apply(update);
+        pending.length = 0; ready = true; publish();
+      }).catch(fail);
+      return () => { live = false; off(); leaveDemo(); };
     },
   };
 }

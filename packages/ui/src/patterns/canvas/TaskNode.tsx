@@ -79,9 +79,12 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
   const passedCount = task.checks.filter((check) => check.passed === true).length;
   const hasFailed = task.checks.some((check) => check.passed === false);
   const statusLabel = CANVAS_STATUS_LABEL[task.status];
+  const lost = task.controller === 'gone' || task.controller === 'reused';
   const showWord = detail !== 'far' || task.status === 'blocked';
   const { tokensSpent, maxTokens } = task.budget;
-  const percent = maxTokens > 0 ? Math.min(100, Math.round((tokensSpent / maxTokens) * 100)) : 0;
+  const measured = tokensSpent !== null && maxTokens !== null;
+  const percent = measured ? Math.min(100, Math.round((tokensSpent / maxTokens) * 100)) : 0;
+  const budgetLabel = `${tokensSpent === null ? 'Consumo no disponible' : `${formatTokens(tokensSpent)} tokens`} · ${maxTokens === null ? 'sin tope declarado' : `tope ${formatTokens(maxTokens)}`}`;
   const label =
     total === 0
       ? `${task.goal}, ${statusLabel}`
@@ -128,19 +131,19 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
             {task.scope.length === 1 ? 'archivo' : 'archivos'}
           </div>
           <div className={styles.budget}>
-            <div
+            {measured && <div
               className={styles.track}
               role="progressbar"
               aria-label="Presupuesto de tokens"
               aria-valuemin={0}
               aria-valuemax={maxTokens}
               aria-valuenow={Math.min(tokensSpent, maxTokens)}
-              aria-valuetext={`${formatTokens(tokensSpent)} de ${formatTokens(maxTokens)} tokens`}
+              aria-valuetext={budgetLabel}
             >
               <div className={styles.fill} style={{ width: `${percent}%` }} />
-            </div>
+            </div>}
             <span className={styles.meta}>
-              {formatTokens(tokensSpent)} / {formatTokens(maxTokens)}
+              {budgetLabel}
             </span>
           </div>
         </>
@@ -148,9 +151,9 @@ export const TaskNode = memo(function TaskNode({ task, detail = 'mid', className
 
       {detail === 'near' ? (
         <>
-          {task.status === 'blocked' && task.reason ? (
+          {(task.status === 'blocked' || lost) && task.reason ? (
             <p className={styles.reason}>
-              <span className={styles.label}>Motivo</span> {task.reason}
+              <span className={styles.label}>{lost ? 'Controlador perdido' : 'Motivo'}</span> {task.reason}
             </p>
           ) : null}
           {task.scope.length > 0 ? (

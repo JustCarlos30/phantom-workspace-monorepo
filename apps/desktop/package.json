@@ -5,16 +5,19 @@
   "description": "Phantom Workspace: la app de escritorio (Electron) construida con el sistema de diseño de la raíz",
   "main": "out/main/index.js",
   "scripts": {
+    "test": "node --test test/*.test.mjs",
     "dev": "install-electron && electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "phantom-harness": "0.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "@types/node": "24.19.4",
     "@vanilla-extract/vite-plugin": "5.2.6",
     "@vitejs/plugin-react": "6.3.1",

@@ -6,43 +6,22 @@
  * cada hijo con `phantom show` de su `taskId`. Todo lo demás se deriva aquí, sin estado ni React, para que la
  * hoja de la mesa y el `.html` exportado digan lo mismo.
  *
- * Ojo al conectar: es la salida de la CLI (`bin/phantom.mjs`, `show`: el documento de la tarea más el run
- * completo). La operación `show` del MCP (`toolkit-mcp.mjs`, herramienta `tasks`) es una proyección más corta:
- * su `run` no trae `evidence`, `judge`, `timings`, `tokensSpent` ni `childTokens`, y la tarea no trae
- * `cause`, `next` ni `waiting`. Con solo el MCP, la ficha se queda sin checks, juez ni presupuesto.
+ * MCP `tasks show detail:full` devuelve tarea y run completos; `summary` es una proyección. Los tipos de
+ * vocabulario se derivan del contrato puro publicado por el harness; TaskRecord es el modelo de esta ficha.
  */
 import type { StatusKey } from '../../components/Status/Status';
+import type { BlockCause, RunStatus, TaskLane, TaskStatus, TaskWaiting } from 'phantom-harness/task-protocol';
+import { taskTokens } from 'phantom-harness/task-vocabulary';
+export { BLOCK_CAUSES, TASK_STATUSES } from 'phantom-harness/task-vocabulary';
+export type { BlockCause, RunStatus, TaskLane, TaskStatus, TaskWaiting } from 'phantom-harness/task-protocol';
 
 /* ---------- Vocabulario del harness ---------- */
 /*
- * Espejo de `packages/harness`, que es la fuente de verdad: si allí cambia un valor, cambia aquí. Lo demás de
- * la UI (canvas, sesión, revisión) importa estos tipos en vez de declarar los suyos.
+ * Contrato puro de `packages/harness`: esquema y tipos salen de la misma fuente. Lo demás de la UI importa
+ * estos tipos; TaskRecord sigue siendo la proyección de presentación de la ficha, no todo el transporte.
  */
 
 /** `task.status` (`store.mjs`). `verifying` es la fase de verificación de un intento (`store.phase`). */
-export type TaskStatus =
-  | 'ready'
-  | 'running'
-  | 'verifying'
-  | 'recovering'
-  | 'blocked'
-  | 'completed'
-  | 'cancelled'
-  | 'expired'
-  | 'superseded';
-
-/** Orden de ciclo de vida: lo que espera, lo que corre, lo parado y lo cerrado. */
-export const TASK_STATUSES: readonly TaskStatus[] = [
-  'ready',
-  'running',
-  'verifying',
-  'recovering',
-  'blocked',
-  'completed',
-  'cancelled',
-  'expired',
-  'superseded',
-];
 
 /** Cerrada sin completar: no vuelve a correr (`retention.mjs`, `TERMINAL_TASK` menos `completed`). */
 export const isDiscarded = (status: TaskStatus) => status === 'cancelled' || status === 'expired' || status === 'superseded';
@@ -54,25 +33,12 @@ export const isLive = (status: TaskStatus) => status === 'running' || status ===
  * `run.status` (`store.mjs`). Un intento que acaba con la tarea `blocked` queda `failed`; uno que la
  * recuperación cierra sin evidencia queda `interrupted`. `failed` es de los intentos, nunca de la tarea.
  */
-export type RunStatus = 'running' | 'recovering' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 /** `contract.lane` (`contract.mjs`). */
-export type TaskLane = 'live' | 'direct' | 'coordinated' | 'inspect';
 
 /** `task.cause`: `classifyBlock` de `board.mjs`. Solo existe mientras la tarea está `blocked`. */
-export type BlockCause = 'judge' | 'provider' | 'budget' | 'harness' | 'contract' | 'work' | 'interrupted' | 'unknown';
-
-export const BLOCK_CAUSES: readonly BlockCause[] = ['judge', 'provider', 'budget', 'harness', 'contract', 'work', 'interrupted', 'unknown'];
 
 /** `task.waiting`: aviso de límite del proveedor leído del motivo (`waiting.mjs`, `parseLimitWait`). */
-export interface TaskWaiting {
-  kind: '5-hour' | 'weekly' | 'session' | 'other';
-  /** El texto literal del aviso («resets 3pm (Europe/Madrid)»). */
-  resetsText: string | null;
-  /** ISO 8601; null si no se pudo leer la hora. */
-  resetsAt: string | null;
-  since: string;
-}
 
 /** Veredicto del judge por ítem (`judge.mjs`, `parseVerdict`). */
 export type JudgeVerdictStatus = 'met' | 'unmet' | 'unverifiable';
@@ -109,7 +75,7 @@ export interface TaskBudget {
   maxTurns: number;
   maxTools: number;
   maxRepairs: number;
-  maxTokens: number;
+  maxTokens?: number;
 }
 
 export interface ChildContract {
@@ -183,9 +149,9 @@ export interface TaskRun {
   turns: number;
   tools: number;
   /** Tarea directa: tokens de este intento. */
-  tokensSpent?: number;
+  tokensSpent?: number | null;
   /** Card: tokens de cada hijo, por run. */
-  childTokens?: Record<string, number>;
+  childTokens?: Record<string, number | null>;
   timings?: { mode?: string; phases: RunPhase[]; totalMs: number };
   /** Una entrada por verificación: en orden, la última manda. */
   evidence: { stage?: string; passed: boolean; checks: CheckResult[] }[];
@@ -407,11 +373,7 @@ const meter = (label: string, used: number, max: number, format: (n: number) => 
 
 /** Tokens del intento: los del ejecutor en una directa, la suma de los hijos en una card. */
 export function tokensUsed(task: TaskRecord): number | undefined {
-  const run = task.run;
-  if (!run) return undefined;
-  if (run.tokensSpent != null) return run.tokensSpent;
-  if (run.childTokens) return Object.values(run.childTokens).reduce((sum, n) => sum + n, 0);
-  return undefined;
+  return taskTokens(task.run) ?? undefined;
 }
 
 export function runDurationMs(task: TaskRecord): number | undefined {
@@ -426,7 +388,7 @@ export function budgetMeters(task: TaskRecord): Meter[] {
   const budget = task.contract.budget;
   const meters: Meter[] = [];
   const tokens = tokensUsed(task);
-  if (tokens != null) meters.push(meter('Tokens', tokens, budget.maxTokens, formatTokens));
+  if (tokens != null && budget.maxTokens !== undefined) meters.push(meter('Tokens', tokens, budget.maxTokens, formatTokens));
   const time = runDurationMs(task);
   if (time != null) meters.push(meter('Tiempo', time, budget.timeoutMs, formatDuration));
   if (task.run) {
@@ -554,7 +516,7 @@ export function childSummary(child: TaskRecord): ChildSummary {
     scope: child.contract.scope,
     startedAt: child.run?.startedAt,
     durationMs: runDurationMs(child),
-    tokens: tokens != null ? meter('Tokens', tokens, child.contract.budget.maxTokens, formatTokens) : undefined,
+    tokens: tokens != null && child.contract.budget.maxTokens !== undefined ? meter('Tokens', tokens, child.contract.budget.maxTokens, formatTokens) : undefined,
     checks: { passed: rows.filter((row) => row.state === 'passed').length, total: rows.length },
     rounds: Math.max(1, child.run?.evidence.length ?? 0),
     changed: child.run?.result?.changed ?? [],
