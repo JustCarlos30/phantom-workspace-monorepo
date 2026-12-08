@@ -81,13 +81,28 @@ export function formatCost(usd: number): string {
   return usd > 0 && usd < 0.01 ? '< 0.01 USD' : `${usd.toFixed(2)} USD`;
 }
 
+/**
+ * La última compactación, si falló y el hilo no ha seguido después. El host la deja en `compactions` con
+ * `status: 'error'`: la orden ya respondió (o caducó) cuando llega, así que solo se ve aquí. Un mensaje posterior
+ * al fallo la da por vista; sin fechas para comparar, se enseña.
+ */
+export function compactionFailure(chat: SessionDocument['chat']): { reason: string; at?: string } | undefined {
+  const last = chat.compactions?.at(-1);
+  if (!last || last.status !== 'error') return undefined;
+  const failedAt = last.finishedAt ? Date.parse(last.finishedAt) : NaN, latest = chat.messages.at(-1)?.createdAt;
+  const spokenAt = latest ? Date.parse(latest) : NaN;
+  if (!Number.isNaN(failedAt) && !Number.isNaN(spokenAt) && spokenAt > failedAt) return undefined;
+  const at = clock(last.finishedAt);
+  return { reason: (last.error ?? '').trim().replace(/\.$/, '') || 'el host no dio el motivo', ...(at ? { at } : {}) };
+}
+
 const providerWord = (id: string) => SESSION_PROVIDER_LABEL[id as SessionProvider] ?? id;
 
 /** Archivada en el host (`node.data.hidden`): sigue viva, pero no se pinta en el lienzo. */
 export const isArchived = (document: SessionDocument) => document.side?.hidden === true;
 
 export function toSession(document: SessionDocument, project?: WorkspaceSnapshot['project']): Session {
-  const chat = document.chat, side = document.side, meta = chat.meta, relay = side?.relay;
+  const chat = document.chat, side = document.side, meta = chat.meta, relay = side?.relay, failure = compactionFailure(chat);
   return {
     id: document.id, title: document.title, provider: chat.provider, view: 'chat', running: chat.running,
     permissionMode: chat.mode,
@@ -107,6 +122,7 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
     // Con el turno parado y mensajes en espera, la cola no avanza sola: espera a que la reanudes.
     ...(!chat.running && chat.queue.length > 0 ? { queuePaused: true } : {}),
     ...(chat.operation === 'compact' ? { compacting: true } : {}),
+    ...(chat.operation !== 'compact' && failure ? { compactionFailed: failure } : {}),
     // El medidor solo existe con tokens medidos por el motor; la ventana, si el proveedor la informó.
     ...(typeof meta?.contextTokens === 'number' && meta.contextTokens > 0 ? { context: { tokens: meta.contextTokens, ...(typeof meta.contextWindow === 'number' ? { window: meta.contextWindow } : {}) } } : {}),
     ...(typeof meta?.costUsd === 'number' && meta.costUsd > 0 ? { cost: formatCost(meta.costUsd) } : {}),

@@ -24,6 +24,8 @@ const chatSchema = z.object({
   messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())),
     error: z.string().optional(), createdAt: z.string().optional(), usage: z.object({ durationMs: z.number().optional(), costUsd: z.number().optional() }).passthrough().optional() })),
   queue: z.array(z.object({ id: text, text: z.string() })),
+  // Del registro de cada compactación solo cruza su resultado; `before` y el resumen del proveedor se quedan en el host.
+  compactions: z.array(z.object({ id: text, status: z.string(), error: z.string().optional(), startedAt: z.string().optional(), finishedAt: z.string().optional() })).optional(),
 });
 /** `chat.models`: el catálogo del proveedor de un chat. Solo se conservan los ids. */
 const modelsSchema = z.object({ items: z.array(z.object({ id: text.max(200) }).passthrough()).max(2000) }).passthrough();

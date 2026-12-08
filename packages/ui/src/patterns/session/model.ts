@@ -364,6 +364,8 @@ export interface Session {
   running?: boolean;
   /** Compactando el contexto (`operation: 'compact'`). */
   compacting?: boolean;
+  /** La última compactación falló y nada ha pasado después en el hilo: el motivo, tal como lo dio el host. */
+  compactionFailed?: { reason: string; at?: string };
   messages: SessionMessage[];
   /** Mensajes en espera: se envían al terminar el turno. */
   queue?: { id: string; text: string }[];

@@ -656,6 +656,9 @@ export const terminalAsking: Session = {
 export const fresh: Session = { id: 'fresh', title: 'Nueva sesión', provider: 'claude', view: 'chat', project, model: { requested: 'opus', effort: 'medium' }, permissionMode: 'auto', messages: [], updated: 'ahora', duration: '0 min' };
 
 /** Todas, en el orden «lo que te necesita primero». */
+/** La compactación falló después del último turno: el hilo lo dice al final y sigue entero. */
+export const compactionFailed: Session = { ...idle, id: 'compaction-failed', title: 'Auditoría de accesibilidad', context: { tokens: 171_000, window: 200_000 }, compactionFailed: { reason: 'El proveedor cerró la sesión antes de entregar el resumen', at: '19:12' } };
+
 export const allSessions: Session[] = [permission, question, blocked, review, conflict, stalled, loop, working, delegated, verifying, coordinating, compacting, awaitingTask, awaitingProcess, idle, waiting, failed, queued, integrated, pendingClose, finished, terminal, terminalAsking, offline, fresh];
 
 /* ---------- Contexto: lo colgado ---------- */

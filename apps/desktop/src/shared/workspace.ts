@@ -21,6 +21,8 @@ export interface ChatDocument {
   meta?: { model?: string; contextTokens?: number; contextWindow?: number; costUsd?: number };
   messages: { id: string; role: 'user' | 'assistant'; status?: 'streaming' | 'done' | 'error' | 'stopped'; parts: Record<string, unknown>[]; error?: string; createdAt?: string; usage?: { durationMs?: number; costUsd?: number } }[];
   queue: { id: string; text: string }[];
+  /** Compactaciones pedidas a este hilo, la más reciente al final (`thread.compactions` del host). */
+  compactions?: { id: string; status: string; error?: string; startedAt?: string; finishedAt?: string }[];
 }
 export interface SessionDocument {
   id: string;

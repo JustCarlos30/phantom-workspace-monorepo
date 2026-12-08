@@ -49,6 +49,7 @@ const SESSIONS = {
   awaitingProcess: fixtures.awaitingProcess,
   pendingClose: fixtures.pendingClose,
   compacting: fixtures.compacting,
+  compactionFailed: fixtures.compactionFailed,
   offline: fixtures.offline,
   terminal: fixtures.terminal,
   terminalAsking: fixtures.terminalAsking,
@@ -299,3 +300,6 @@ export const MatrixMid: Story = {
     </div>
   ),
 };
+
+/** La compactación falló: el hilo lo dice al final, con el motivo del host, y la conversación sigue entera. */
+export const CompactionFailed: Story = { args: { state: 'compactionFailed' } };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadModule } from './load.mjs';
 const { toSession, toSessionTree, isArchived, effortsFor, modelsNote, formatDuration, formatCost, part } = await loadModule('../src/renderer/data/session-adapter.ts');
 const { sessionsView } = await loadModule('../src/renderer/data/session-ops.ts');
+const { compactionFailure } = await loadModule('../src/renderer/data/session-adapter.ts');
 const { sessionMenu } = await loadModule('../src/renderer/mesa/session/model.ts');
 
 const chat = (fields = {}) => ({ provider: 'claude', running: false, messages: [], queue: [], ...fields });
@@ -94,4 +95,23 @@ test('el menú de la sesión no ofrece lo que el host rechazaría', () => {
   assert.deepEqual(ids({ messages: [] }), ['rename', 'archive']);
   assert.deepEqual(ids({ queue: [{ id: 'q', text: 'x' }] }), ['rename', 'resume', 'clear', 'archive']);
   assert.deepEqual(ids({ provider: 'codex' }, { compaction: false, archived: 2 }), ['rename', 'clear', 'continue', 'archive', 'archived']);
+});
+
+test('una compactación fallida se dice en el hilo hasta que la conversación sigue', () => {
+  const chat = (compactions, messages = [{ id: 'm1', role: 'assistant', parts: [], createdAt: '2026-12-07T19:00:00.000Z' }], operation = null) => ({ provider: 'claude', running: false, operation, messages, queue: [], ...(compactions ? { compactions } : {}) });
+  const failed = { id: 'c2', status: 'error', error: 'El proveedor cerró la sesión.', startedAt: '2026-12-07T19:10:00.000Z', finishedAt: '2026-12-07T19:12:00.000Z' };
+  assert.equal(compactionFailure(chat(undefined)), undefined);
+  assert.equal(compactionFailure(chat([{ id: 'c1', status: 'done' }])), undefined);
+  assert.equal(compactionFailure(chat([failed, { id: 'c3', status: 'done' }])), undefined, 'solo cuenta la última');
+  assert.equal(compactionFailure(chat([{ id: 'c1', status: 'cancelled', error: 'aborted' }])), undefined, 'cancelarla no es un fallo');
+  const failure = compactionFailure(chat([{ id: 'c1', status: 'done' }, failed]));
+  assert.equal(failure.reason, 'El proveedor cerró la sesión');
+  assert.match(failure.at, /^\d\d:\d\d$/);
+  // Un mensaje posterior al fallo lo da por visto; sin fechas que comparar, se enseña.
+  assert.equal(compactionFailure(chat([failed], [{ id: 'm2', role: 'user', parts: [], createdAt: '2026-12-07T19:13:00.000Z' }])), undefined);
+  assert.deepEqual(compactionFailure(chat([{ id: 'c1', status: 'error' }], [])), { reason: 'el host no dio el motivo' });
+  const document = chatDocument => ({ id: 's', title: 'Sesión', chat: chatDocument });
+  assert.deepEqual(toSession(document(chat([failed]))).compactionFailed, failure);
+  assert.equal(toSession(document(chat([failed], undefined, 'compact'))).compactionFailed, undefined, 'mientras se reintenta manda «Compactando»');
+  assert.equal(toSession(document(chat([{ id: 'c1', status: 'done' }]))).compactionFailed, undefined);
 });

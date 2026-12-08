@@ -77,6 +77,18 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(page.getByText('Eco: segundo', { exact: true })).toBeVisible();
     await expect(queue).toHaveCount(0);
 
+    // Compactación fallida: el doble no compacta, el host deja el fallo en `compactions` y el hilo lo dice al final;
+    // en cuanto la conversación sigue, el aviso se retira.
+    await page.getByRole('button', { name: 'Acciones de la sesión Suma del proyecto', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Compactar el contexto', exact: true }).click();
+    const failed = page.getByText(/No se pudo compactar el contexto.*La conversación sigue completa\./);
+    await expect(failed).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText('Eco: segundo', { exact: true })).toBeVisible();
+    await field.fill('e2e:eco tercero');
+    await field.press('Enter');
+    await expect(page.getByText('Eco: tercero', { exact: true })).toBeVisible();
+    await expect(failed).toHaveCount(0);
+
     // Conversación nueva (`chat.clear`): el hilo queda vacío en el mismo nodo.
     await page.getByRole('button', { name: 'Acciones de la sesión Suma del proyecto', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Conversación nueva', exact: true }).click();

@@ -347,7 +347,7 @@ export function SessionThread({ session, empty }: { session: Session; empty?: Re
   useLayoutEffect(() => {
     const el = ref.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [session.messages]);
+  }, [session.messages, session.compactionFailed]);
 
   if (session.messages.length === 0) return <div className={styles.threadempty}>{empty}</div>;
 
@@ -369,6 +369,11 @@ export function SessionThread({ session, empty }: { session: Session; empty?: Re
         {session.messages.map((message) => (
           <Message key={message.id} message={message} run={session.run} />
         ))}
+        {session.compactionFailed ? (
+          <p className={styles.notice} data-tone="error" role="status">
+            <Icon name="error" size="sm" /> No se pudo compactar el contexto{session.compactionFailed.at ? ` (${session.compactionFailed.at})` : ''}: {session.compactionFailed.reason}. La conversación sigue completa.
+          </p>
+        ) : null}
       </div>
       {away ? (
         <Button
