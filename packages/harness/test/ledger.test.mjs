@@ -327,3 +327,41 @@ test('phantomRecords suma listCost por modelo y da null si falta precio o caché
   assert.equal(phantomRecords(store, { prices: noCache }).find(row => row.sessionId === 'run-multi').listCost, null);
   assert.equal(phantomRecords(store, { prices: full }).find(row => row.sessionId === 'run-empty').listCost, null);
 });
+
+test('phantomRecords tarifa el tramo por petición, no por el total del run', t => {
+  const { store } = fixture(t);
+  const tier = price(1, 5, { cacheReadPerMTok: 0.1, above: { promptTokens: 1000, inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5 } });
+  const run = store.run('run-failed');
+  run.usage.reports = [
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 600, cache: { read: 400 }, output: 10 }, cost: 0 }, // 1000: base
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 600, cache: { read: 401 }, output: 10 }, cost: 0 }, // 1001: alta
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 100, output: 10 }, cost: 0 },
+  ];
+  store.saveRun(run);
+  const prices = new Map([['anthropic/model-b', tier]]);
+  const row = phantomRecords(store, { prices }).find(item => item.sessionId === 'run-failed');
+  const expected = (600 * 1 + 400 * 0.1 + 10 * 5) + (600 * 5 + 401 * 0.5 + 10 * 25) + (100 * 1 + 10 * 5);
+  assert.ok(Math.abs(row.listCost - expected / 1e6) < 1e-12);
+  // Tarifar el total del run daría otro valor (todo en el tramo alto).
+  const aggregate = (1300 * 5 + 801 * 0.5 + 30 * 25) / 1e6;
+  assert.notEqual(Math.round(row.listCost * 1e9), Math.round(aggregate * 1e9));
+  // Sin precio de caché en el tramo alto, la petición con caché por encima del umbral da null.
+  const noCache = new Map([['anthropic/model-b', price(1, 5, { cacheReadPerMTok: 0.1, above: { promptTokens: 1000, inputPerMTok: 5, outputPerMTok: 25 } })]]);
+  assert.equal(phantomRecords(store, { prices: noCache }).find(item => item.sessionId === 'run-failed').listCost, null);
+});
+
+test('phantomRecords cobra razonamiento a tarifa de salida, también si es lo único del report', t => {
+  const { store } = fixture(t);
+  const run = store.run('run-failed');
+  run.usage.reports = [
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 10, output: 5, reasoning: 20 }, cost: 0 },
+    { provider: 'anthropic', model: 'model-b', tokens: { reasoning: 100 }, cost: 0 },
+  ];
+  store.saveRun(run);
+  const row = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) }).find(item => item.sessionId === 'run-failed');
+  assert.ok(Math.abs(row.listCost - (10 * 2 + 25 * 10 + 100 * 10) / 1e6) < 1e-12);
+  run.usage.reports = [{ provider: 'anthropic', model: 'model-b', tokens: { reasoning: 100 }, cost: 0 }];
+  store.saveRun(run);
+  const only = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) }).find(item => item.sessionId === 'run-failed');
+  assert.ok(Math.abs(only.listCost - 1000 / 1e6) < 1e-12);
+});

@@ -125,13 +125,18 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
     }));
     if (method === 'POST' && route === `/session/${sessionId}/abort`) { if (active) { active.abort(); await active.closed; } return true; }
     if (method !== 'POST' || route !== `/session/${sessionId}/message`) throw new Error(`Claude Code: ruta no soportada ${method} ${route}`);
+    // Modelo y esfuerzo por mensaje: el escalado cambia de peldaño dentro de la misma sesión. Sin modelo en el
+    // cuerpo (judge, conversación) se conserva el del arranque; con el mismo modelo el argv no cambia.
+    const messageModel = body.model?.modelID ?? model;
+    if (typeof messageModel !== 'string' || !messageModel) throw new Error('Claude Code: modelo del mensaje inválido');
+    if (body.model?.providerID !== undefined && body.model.providerID !== 'claude-code') throw new Error(`Claude Code: el mensaje pide otro cliente (${body.model.providerID})`);
     const effort = claudeEffort(body.variant);
     const textPrompt = body.parts[0].text;
     let prompt = firstPrompt === undefined ? textPrompt : firstPrompt + '\n\nRONDA ANTERIOR (misma tarea; el workspace conserva tus cambios). Tu respuesta final fue:\n' + previousText.slice(0, 8000) + '\n\nNUEVA INSTRUCCIÓN:\n' + textPrompt;
     firstPrompt ??= textPrompt;
     prompt = prompt.replace(/(?<!mcp__)phantom_skills_/g, 'mcp__phantom__skills_')
       .replace(/(?<!mcp__)phantom_context/g, 'mcp__phantom__context').replace(/(?<!mcp__)phantom_source/g, 'mcp__phantom__source');
-    const args = [...priorArgs, '-p', '--model', model, ...effort,
+    const args = [...priorArgs, '-p', '--model', messageModel, ...effort,
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
       '--permission-mode', 'dontAsk', '--setting-sources', '', '--strict-mcp-config', '--tools', builtin.join(','), '--allowedTools', [...builtin, ...own].join(','),
       '--disable-slash-commands', '--settings', '{}', '--plugin-dir', temp];
@@ -175,7 +180,7 @@ export async function startClaudeCode({ root, gate, lane, model, binary = 'claud
     if (!text.trim()) throw new Error('claude_code_empty');
     if (processError) throw processError;
     previousText = text;
-    return { info: { id: lastId, role: 'assistant', modelID: messages.get(lastId)?.model ?? model, providerID: 'claude-code' }, parts: [{ type: 'text', text }] };
+    return { info: { id: lastId, role: 'assistant', modelID: messages.get(lastId)?.model ?? messageModel, providerID: 'claude-code' }, parts: [{ type: 'text', text }] };
   }
   function stop() {
     stopping ??= (async () => {

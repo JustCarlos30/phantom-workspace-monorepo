@@ -18,9 +18,41 @@ import { Skills, SkillSession } from './skills.mjs';
 import { responsePolicy, economyPolicy, encodeContext, declaredExecution } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
 import { initialContext } from './context-delivery.mjs';
-import { judgePolicy, judgeRequiredFiles, engineDenial } from './policy.mjs';
+import { judgePolicy, judgeRequiredFiles, engineDenial, declaredModels } from './policy.mjs';
 import { assertQuotaDataOutside, createQuotaController, executionRoute } from './quota-controller.mjs';
 import { classifyBlocker } from './run-blockers.mjs';
+import { loadModelPlan, modelTier, VARIANTS } from './model-routing.mjs';
+
+/**
+ * "El judge nunca es más débil que el ejecutor" con escalado: `floor` es el peldaño alcanzado ({ model, variant, tier })
+ * y `ladders` las escaleras de los contratos implicados. El tier del judge sale de esas escaleras o, si no figura,
+ * de phantom.models.json; con tier desconocido o sin `floor` se conserva el judge tal cual.
+ * Al elevarlo, el judge pasa al modelo del peldaño con variante no inferior a la declarada; sin variante declarada
+ * en Claude Code no se fija ninguna, porque allí solo se ejecuta la declarada.
+ */
+export async function escalatedJudge({ root, ladders = [], floor, model, variant, declaredVariant }) {
+  const keep = { model, variant, elevated: false };
+  if (!floor || typeof model !== 'string') return keep;
+  const listed = ladders.flat().filter(rung => rung.model === model).map(rung => rung.tier);
+  let tier = listed.length ? Math.max(...listed) : null;
+  if (tier === null) {
+    try { tier = modelTier(await loadModelPlan(root), model); }
+    catch { tier = null; }
+  }
+  if (tier === null || tier >= floor.tier) return keep;
+  let elevated;
+  if (floor.model.startsWith('claude-code/')) {
+    const rank = value => VARIANTS.indexOf(value);
+    elevated = declaredVariant === undefined ? undefined
+      : floor.variant !== undefined && rank(floor.variant) > rank(declaredVariant) ? floor.variant : declaredVariant;
+  } else elevated = declaredVariant ?? floor.variant;
+  return { model: floor.model, variant: elevated, elevated: true, from: { model, variant: variant ?? null, tier } };
+}
+
+// Spec que recibe el judge: si se elevó, model y variant viajan en spec.judge (Claude Code solo ejecuta la declarada).
+export const judgeSpecFor = (spec, effective) => effective.elevated
+  ? { ...spec, judge: { ...spec.judge, model: effective.model, ...(effective.variant !== undefined ? { variant: effective.variant } : {}) } }
+  : spec;
 
 export function promptFor(spec, profile, { responseMode = 'brief', contextFormat = 'compact' } = {}) {
   return `Eres el ejecutor de Phantom. Trabaja exclusivamente dentro del mandato adjunto.
@@ -117,9 +149,11 @@ async function executeAttempt(store, taskId, options, quotaContext) {
       const files = judgeRequiredFiles(policy, contract.scope);
       if (files.length) throw new Error('judge_required_by_policy: el alcance toca rutas que exigen judge (phantom.policy.json): ' + files.join(', '));
     }
-    // engines al iniciar: el modelo efectivo del ejecutor (contrato u opción) y el del judge si se declara.
-    const denial = engineDenial(policy, [options.model, ...(contract.judge?.model !== undefined ? [contract.judge.model] : [])], 'run');
+    // engines al iniciar: el modelo efectivo del ejecutor (contrato u opción) y todo lo declarado (peldaños de escalado y judge).
+    const denial = engineDenial(policy, [...new Set([options.model, ...declaredModels(contract)])], 'run');
     if (denial) throw new Error(denial);
+    // carry reset exigiría restaurar el scope a mitad de sesión con el motor vivo; no se admite (ver EVENTS.md).
+    if (contract.escalation?.carry === 'reset' && contract.escalation.maxSteps > 0) throw new Error('escalation_carry_unsupported: carry "reset" no está implementado; usa carry "patch" o maxSteps 0');
     if (store.task(taskId).contract.lane === 'coordinated') {
       const { executeCoordinated } = await import('./coordination.mjs');
       return await executeCoordinated(store, taskId, { ...options, knowledge, skills,
@@ -200,10 +234,25 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
   let gitPrepared = base;
   const baseline = [];
   let gate, engine, sessionId, skillSession, startupJob, blocker, repairs = 0, stopped = false;
+  // Escalado dentro del run: mismo lease, base, originales, baseline, gate y contador de tokens.
+  // `rung` es el peldaño actual, `stepRound` la ronda dentro de él y `current` el modelo que recibe el siguiente mensaje.
+  const escalation = spec.escalation ?? null;
+  let rung = 0, escalations = 0, stepRound = 0, rungStart = 0, lastSpent = 0, round = 0, roundStarted = -1, recordedRound = -1, current = { model, variant };
+  const models = [];
+  // Gasto de la ronda (delta del contador acumulado del motor) con el peldaño y el modelo que la ejecutaron.
+  const recordRound = (spent, interrupted = false) => {
+    if (roundStarted < 0 || recordedRound === roundStarted) return;
+    recordedRound = roundStarted;
+    const measurable = Number.isSafeInteger(spent) && spent >= 0 && lastSpent !== null;
+    models.push({ round: roundStarted, rung, model: current.model, variant: current.variant ?? null, tokens: measurable ? spent - lastSpent : null, ...(interrupted ? { interrupted: true } : {}) });
+    lastSpent = Number.isSafeInteger(spent) && spent >= 0 ? spent : null;
+    store.patchRun(run.id, { models, repairs, escalations, rung, finalModel: current.model, finalVariant: current.variant ?? null });
+  };
   const save = async (name, data) => { await writeFile(path.join(directory, name), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 }); return path.join(directory, name); };
   const stop = async () => { if (engine && !stopped) { stopped = true; await timed('engine_shutdown', () => engine.stop()); } };
   const start = () => {
-    startupJob = timed('engine_startup', () => prepareEngine({ root, gate, budget: spec.budget, provider, binary, env, signal: bootstrapSignal, tracker, model, lane: spec.lane }))
+    startupJob = timed('engine_startup', () => prepareEngine({ root, gate, budget: spec.budget, provider, binary, env, signal: bootstrapSignal, tracker, model, lane: spec.lane,
+      ...(escalation ? { models: [...new Set(escalation.ladder.map(step => step.model))] } : {}) }))
       .then(value => { engine = value.engine; store.patchRun(run.id, { enginePid: engine.pid }); return { value }; })
       .catch(error => ({ error }));
   };
@@ -286,7 +335,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     const connection = await timed('session_attach', () => attachSession(initialized.value, { gate, signal: stopSignal }));
     engine = connection.engine; sessionId = connection.session.id;
     gate.meter(engine.spent ? () => engine.spent() : async () => spentTokens(await engine.request('GET', '/session/' + sessionId + '/message', undefined, AbortSignal.timeout(10000))));
-    store.patchRun(run.id, { sessionId, artifacts: directory, engineVersion: connection.health.version, requestedModel: model, requestedVariant: variant ?? null });
+    store.patchRun(run.id, { sessionId, artifacts: directory, engineVersion: connection.health.version, requestedModel: model, requestedVariant: variant ?? null,
+      rung, escalations, repairs, models, finalModel: current.model, finalVariant: current.variant ?? null });
     store.event(taskId, run.id, 'engine.connected', { sessionId, version: connection.health.version });
     const delivery = await initialContext(root, profile, { reuse: contextReuse });
     await save('prompt-context.json', delivery.profile); await save('context-delivery.json', delivery.metrics);
@@ -296,7 +346,50 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     timings.compactPromptBytes = Buffer.byteLength(promptFor(spec, delivery.profile, { responseMode, contextFormat: 'compact' }));
     await writeFile(path.join(directory, 'prompt.txt'), prompt, { mode: 0o600 });
     store.patchRun(run.id, { communication: { responseMode, contextFormat, promptBytes: Buffer.byteLength(prompt) }, contextDelivery: delivery.metrics });
-    for (let round = 0; round <= spec.budget.maxRepairs; round++) {
+    // Rondas del peldaño actual: el inicial conserva 1 + maxRepairs; cada peldaño escalado, roundsPerStep.
+    const roundsInRung = () => rung === 0 ? spec.budget.maxRepairs + 1 : escalation.roundsPerStep;
+    const lastInRung = () => stepRound === roundsInRung() - 1;
+    const rungAvailable = () => Boolean(escalation) && escalations < escalation.maxSteps && rung + 1 < escalation.ladder.length;
+    // Un rechazo del judge solo se repara (y por tanto solo escala) en direct, como hoy.
+    const triggerAllowed = trigger => Boolean(escalation) && escalation.on.includes(trigger) && (trigger !== 'judge_rejected' || spec.lane === 'direct');
+    const escalable = trigger => triggerAllowed(trigger) && rungAvailable();
+    const denied = (trigger, reason) => {
+      if (!store.events(taskId).some(e => e.run_id === run.id && e.type === 'model.escalation_denied' && e.data.round === round && e.data.trigger === trigger)) {
+        store.event(taskId, run.id, 'model.escalation_denied', { trigger, reason, round, rung, model: current.model, variant: current.variant ?? null });
+      }
+    };
+    // Fallo con disparador que no puede escalar: deja constancia del motivo (sin escalation, nada).
+    const refuse = trigger => {
+      if (!escalation) return;
+      if (!triggerAllowed(trigger)) denied(trigger, 'not_escalable');
+      else if (!rungAvailable()) denied(trigger, 'no_rung');
+    };
+    // Número de intento del siguiente prompt: en el peldaño inicial, el de hoy (ronda/maxRepairs); en uno escalado, n/roundsPerStep.
+    const nextAttempt = () => rung === 0 ? [round + 1, spec.budget.maxRepairs] : [round + 1 - rungStart + 1, escalation.roundsPerStep];
+    // Decisión de escalado en el punto de fallo: devuelve el texto para el nuevo peldaño o lanza `failure`.
+    // Sin escalation lanza exactamente el error de hoy. El escalado no amplía el presupuesto: si no queda, se bloquea por presupuesto.
+    const escalateOrFail = (trigger, failure) => {
+      if (!escalable(trigger)) { refuse(trigger); throw new Error(failure); }
+      if (!deadline.aborted) stopSignal.throwIfAborted();
+      const observed = store.run(run.id);
+      const exhausted = deadline.aborted ? 'Presupuesto de tiempo agotado'
+        : gate.turns >= spec.budget.maxTurns ? 'Presupuesto de turnos agotado'
+          : spec.budget.maxTokens === undefined ? null
+            : observed.tokensSpent === null ? 'Consumo de tokens no medible'
+              : observed.tokensSpent >= spec.budget.maxTokens ? 'Presupuesto de tokens agotado' : null;
+      if (exhausted) { denied(trigger, 'budget'); throw new Error(exhausted); }
+      const from = { model: current.model, variant: current.variant ?? null, rung };
+      rung++; escalations++; rungStart = round + 1;
+      const step = escalation.ladder[rung];
+      current = { model: step.model, variant: step.variant };
+      const to = { model: current.model, variant: current.variant ?? null, rung };
+      if (!store.events(taskId).some(e => e.run_id === run.id && e.type === 'model.escalated' && e.data.round === round)) {
+        store.event(taskId, run.id, 'model.escalated', { from, to, trigger, round, tokensSoFar: observed.tokensSpent ?? null });
+      }
+      store.patchRun(run.id, { rung, escalations, finalModel: current.model, finalVariant: current.variant ?? null });
+      return `Phantom escaló el ejecutor a ${current.model}${current.variant ? ` (${current.variant})` : ''} tras ${trigger === 'judge_rejected' ? 'el rechazo del judge' : 'agotar las reparaciones con la verificación fallida'}. El workspace conserva el parche del intento anterior; revísalo y corrígelo.\n`;
+    };
+    for (; ; round++) {
       stopSignal.throwIfAborted();
       if (gate.turns >= spec.budget.maxTurns) throw new Error('Presupuesto de turnos agotado');
       const observed = store.run(run.id);
@@ -304,11 +397,13 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         if (observed.tokensSpent === null) throw new Error('Consumo de tokens no medible');
         if (observed.tokensSpent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
       }
-      if (round) repairs++;
+      stepRound = round - rungStart;
+      if (stepRound) repairs++;
+      roundStarted = round;
       let response, summary;
       try {
         response = await timed(`agent_round_${round}`, () => engine.request('POST', `/session/${sessionId}/message`, {
-          model: selectedModel, ...(variant ? { variant } : {}), agent: 'phantom', parts: [{ type: 'text', text: prompt }],
+          model: rung ? modelRef(current.model) : selectedModel, ...(current.variant ? { variant: current.variant } : {}), agent: 'phantom', parts: [{ type: 'text', text: prompt }],
         }, stopSignal));
         summary = resultText(response);
       } catch (error) {
@@ -329,6 +424,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       const spent = engine.spent ? engine.spent() : spentTokens(messages);
       if (Number.isSafeInteger(spent) && spent >= 0) store.chargeTokens(run.id, spent);
       else store.patchRun(run.id, { tokensSpent: null });
+      recordRound(spent);
       const verificationStart = stamp();
       store.phase(run.id, 'verifying');
       const beforeChecks = await snapshot(root);
@@ -337,7 +433,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       assertNoLinkChanges(acceptanceBase, beforeChecks, changed);
       if (violations.length || beforeChecks.index !== gitPrepared.index || beforeChecks.revision !== base.revision) throw new Error(`Cambio fuera del mandato: ${violations.join(', ') || 'índice/HEAD de Git'}`);
       const results = [], rawResults = [];
-      const lastRound = round === spec.budget.maxRepairs;
+      // Última ronda posible de verdad: la última del peldaño y sin peldaño al que escalar por checks.
+      const lastRound = lastInRung() && !escalable('checks_exhausted');
       const recheckRoot = path.join(directory, 'workspaces', 'base-recheck');
       let recheck = null;
       // La base se reconstruye solo si la ronda bloquearía: fuera del scope el workspace actual, dentro los originales.
@@ -375,7 +472,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       const verificationEnd = stamp();
       timings.phases.push({ name: `verification_${round}`, startMs: verificationStart, endMs: verificationEnd, durationMs: verificationEnd - verificationStart, status: passed ? 'completed' : 'failed' });
       if (passed) {
-        const repairable = Boolean(spec.judge) && spec.lane === 'direct' && round < spec.budget.maxRepairs;
+        // Queda alguna ronda tras un rechazo del judge: de reparación en este peldaño o de escalado.
+        const repairable = Boolean(spec.judge) && spec.lane === 'direct' && (!lastInRung() || escalable('judge_rejected'));
         if (!repairable) await stop();
         stopSignal.throwIfAborted();
         if (knowledge) await knowledge.assertPolicy(root, spec.scope, policyStamp);
@@ -389,12 +487,15 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
           const verification = verificationSummary({ root, snapshot: verified.hash, checks: results });
           const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
           if (origin) await quotaContext.authorize(run.id);
-          const judgeModel = origin ? quotaContext.judgeModel : spec.judge.model ?? model;
-          const judgeVariant = origin ? quotaContext.judgeVariant : spec.judge.variant ?? (spec.judge.model ? undefined : variant);
-          store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash });
+          // Judge nunca más débil que el peldaño actual: se evalúa en cada ronda, también en la ruta de cuota.
+          const effective = await escalatedJudge({ root, ladders: escalation ? [escalation.ladder] : [], floor: escalation ? escalation.ladder[rung] : null,
+            model: origin ? quotaContext.judgeModel : spec.judge.model ?? model,
+            variant: origin ? quotaContext.judgeVariant : spec.judge.variant ?? (spec.judge.model ? undefined : variant), declaredVariant: spec.judge.variant });
+          const judgeModel = effective.model, judgeVariant = effective.variant, judgeSpec = judgeSpecFor(spec, effective);
+          store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: verified.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
           let result, parsed;
           const judgeBudget = spec.judge.budget, judgeStart = Date.now();
-          let judgeSpent = 0, attemptSpec = spec;
+          let judgeSpent = 0, attemptSpec = judgeSpec;
           for (let attempt = 0; ; attempt++) {
             try {
               result = await timed('judge', () => (judge ?? runJudge)({ root, spec: attemptSpec, items, changed, patch: text.slice(0, 60000), truncated, verification,
@@ -409,7 +510,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
               if (Number.isFinite(error?.spent)) judgeSpent += error.spent;
               const tokensLeft = judgeBudget.maxTokens === undefined ? Infinity : Number.isFinite(error?.spent) ? judgeBudget.maxTokens - judgeSpent : 0;
               if (attempt === 0 && message.startsWith('judge_invalid_verdict') && remaining > 0 && tokensLeft > 0) {
-                attemptSpec = { ...spec, judge: { ...spec.judge, budget: { ...judgeBudget, timeoutMs: remaining, ...(judgeBudget.maxTokens === undefined ? {} : { maxTokens: tokensLeft }) } } };
+                attemptSpec = { ...judgeSpec, judge: { ...judgeSpec.judge, budget: { ...judgeBudget, timeoutMs: remaining, ...(judgeBudget.maxTokens === undefined ? {} : { maxTokens: tokensLeft }) } } };
                 store.event(taskId, run.id, 'judge.retry', { reason: 'invalid_verdict' });
                 continue;
               }
@@ -421,18 +522,22 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
             if ((await snapshot(root)).hash !== verified.hash) throw new Error('El workspace cambió después de verificar');
           } catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
           const { usage, sessionId } = result;
-          const file = await save('judge.json', { passed, snapshot: verified.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
+          // Se registra la variante que runJudge dice haber ejecutado, no la heredada que pudo ignorarse.
+          const executedVariant = result.variant ?? null;
+          const file = await save('judge.json', { passed, snapshot: verified.hash, model: judgeModel, variant: executedVariant, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
           if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
           if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
-          store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
+          store.patchRun(run.id, { judge: { passed, snapshot: verified.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
           const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
-          store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet });
+          store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: verified.hash, unmet, model: judgeModel, variant: executedVariant });
+          const rejected = `judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`;
           if (!passed && repairable) {
+            const note = lastInRung() ? escalateOrFail('judge_rejected', rejected) : '';
             store.phase(run.id, 'running');
-            prompt = judgeRepairPrompt(verdicts, round + 1, spec.budget.maxRepairs);
+            prompt = note + judgeRepairPrompt(verdicts, ...nextAttempt());
             continue;
           }
-          if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
+          if (!passed) { refuse('judge_rejected'); throw new Error(rejected); }
         }
         if (repairable) {
           await stop();
@@ -457,11 +562,22 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         await recordTimings();
         return store.finish(run.id, 'completed', 'Aceptación declarada comprobada sobre el artefacto final', { snapshot: final.hash, summary, changed, artifacts: directory });
       }
+      // No escalan: checks que modifican el artefacto ni "sin cambio" con checks ya en verde.
       if (!stable) throw new Error('Los checks modificaron el artefacto; la evidencia no acredita el resultado final');
-      if (spec.lane === 'direct' && !changed.length) throw new Error(`No hay un cambio atribuible que satisfaga el encargo; ${results.every(c => c.passed) ? 'los checks ya pasan, revisa si el objetivo requiere un cambio o una inspección' : 'los checks siguen fallando, consulta la evidencia de verificación'}`);
-      if (round === spec.budget.maxRepairs) throw new Error(`Verificación fallida; margen de reparación agotado: ${checkFailureReason(results) || 'el cambio no acredita el encargo'}`);
+      const checksFailing = !results.every(c => c.passed);
+      let note = '';
+      if (spec.lane === 'direct' && !changed.length) {
+        const failure = `No hay un cambio atribuible que satisfaga el encargo; ${checksFailing ? 'los checks siguen fallando, consulta la evidencia de verificación' : 'los checks ya pasan, revisa si el objetivo requiere un cambio o una inspección'}`;
+        if (!checksFailing) throw new Error(failure);
+        // Sin cambio y con checks fallando: hoy bloquea sin reparar; con escalera, sube de peldaño.
+        note = escalateOrFail('checks_exhausted', failure);
+      } else if (lastInRung()) {
+        const failure = `Verificación fallida; margen de reparación agotado: ${checkFailureReason(results) || 'el cambio no acredita el encargo'}`;
+        if (!checksFailing) throw new Error(failure);
+        note = escalateOrFail('checks_exhausted', failure);
+      }
       store.phase(run.id, 'running');
-      prompt = repairPrompt(results, round + 1, spec.budget.maxRepairs);
+      prompt = note + repairPrompt(results, ...nextAttempt());
     }
   } catch (error) {
     if (!sessionId) bootstrapAbort.abort(error);
@@ -475,6 +591,7 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
         const spent = engine.spent ? engine.spent() : spentTokens(messages);
         if (Number.isSafeInteger(spent) && spent >= 0 && !(blocker?.category === 'quota' && spent === 0 && gate.turns > 0)) store.chargeTokens(run.id, spent);
         else store.patchRun(run.id, { tokensSpent: null });
+        try { recordRound(spent, true); } catch { /* La medición por ronda es informativa; el gasto ya quedó cargado. */ }
       } catch (failure) {
         store.patchRun(run.id, { tokensSpent: null });
         store.event(taskId, run.id, 'usage.unavailable', { reason: failure.message });
@@ -490,14 +607,17 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       await save('interrupted-workspace.json', { snapshot: interrupted, diff: diff(root) });
       store.event(taskId, run.id, 'workspace.observed_after_stop', { snapshot: interrupted.hash, changed: changes(base, interrupted) });
       if (status === 'blocked' && !deadline.aborted && blocker?.category === 'quota') {
-        const route = executionRoute(model), changed = changes(base, interrupted);
+        // La ruta de cuota es la del peldaño actual: el sucesor continúa desde ahí.
+        const route = executionRoute(current.model), changed = changes(base, interrupted);
         assertNoLinkChanges(base, interrupted, changed);
         const rejected = store.events(taskId).some(event => event.run_id === run.id && event.type === 'control.rejected');
         if (route && !rejected && interrupted.revision === base.revision && interrupted.index === base.index && changed.every(file => spec.scope.includes(file))) {
           for (const file of changed) await boundedPath(root, file, { write: true });
           const evidence = Object.fromEntries(await Promise.all(['baseline-checks.json', 'originals.json'].map(async name =>
             [name, hash(await readFile(path.join(directory, name)))])));
-          quota = { blocker, route, snapshot: interrupted.hash, rootTaskId: quotaContext.rootTaskId, repairs, evidence };
+          // `repairs` son las reparaciones del peldaño actual (en el inicial, las de hoy); con escalera, también peldaño y subidas.
+          quota = { blocker, route, snapshot: interrupted.hash, rootTaskId: quotaContext.rootTaskId, repairs: stepRound, evidence,
+            ...(escalation ? { rung, escalations } : {}) };
         }
       }
     } catch (failure) { store.event(taskId, run.id, 'workspace.observation_failed', { reason: failure.message }); }

@@ -80,7 +80,7 @@ export function normalizeRecord(obj) {
 }
 
 /** One row per run, including attempts preceding task.latestRun. Reads only. */
-/** Con `prices` (Map de priceTable) añade `listCost`: costo a precio de lista, por modelo y sumado; null si algún modelo con tokens no tiene precio. */
+/** Con `prices` (Map de priceTable) añade `listCost`: costo a precio de lista por petición (report) y sumado; null si algún report con tokens no tiene precio. */
 export function phantomRecords(store, { exclusiveSessions = false, prices } = {}) {
   const records = [];
   const owners = exclusiveSessions ? new Map(store.db.prepare('SELECT document FROM runs').all().map(row => {
@@ -104,7 +104,8 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
         return !owner?.sessionId || owner.id === run.id || report.messageId == null ||
           !owner.usage?.reports?.some(item => item.messageId === report.messageId);
       });
-      const tokens = emptyTokens(), models = new Set(), perModel = new Map();
+      const tokens = emptyTokens(), models = new Set();
+      let sum = 0, priced = true, measured = false;
       let maxContext = 0;
       for (const report of reports) {
         if (report.model) models.add(report.model.includes('/') || !report.provider
@@ -115,11 +116,11 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
           cacheWrite: count(raw.cache?.write, 'cache.write'), output: count(raw.output, 'output'), reasoning: count(raw.reasoning, 'reasoning'),
         };
         for (const key of tokenFields) tokens[key] += message[key];
-        if (prices) {
+        if (prices && totalTokens(message)) {
+          // El tramo por tamaño de prompt depende de cada petición: se tarifa report por report y se suma.
           const label = report.model ? (report.model.includes('/') || !report.provider ? report.model : `${report.provider}/${report.model}`) : null;
-          const entry = perModel.get(label) ?? { raw: report.model ?? null, tokens: emptyTokens() };
-          for (const key of tokenFields) entry.tokens[key] += message[key];
-          perModel.set(label, entry);
+          const value = listCost(message, prices.get(label) ?? prices.get(report.model));
+          if (value === null) priced = false; else { sum += value; measured = true; }
         }
         maxContext = Math.max(maxContext, message.input + message.cacheRead + message.cacheWrite);
       }
@@ -128,18 +129,7 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
       const reportedCost = (reports.length || reported !== reports.length) && reports.every(report => Number.isFinite(report.cost))
         ? reports.reduce((sum, report) => sum + report.cost, 0) : null;
       const cost = run.judge?.usage || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
-      let runListCost;
-      if (prices) {
-        runListCost = null;
-        let sum = 0, priced = true;
-        for (const [label, entry] of perModel) {
-          if (!totalTokens(entry.tokens)) continue;
-          const value = listCost(entry.tokens, prices.get(label) ?? prices.get(entry.raw));
-          if (value === null) { priced = false; break; }
-          sum += value;
-        }
-        if (priced && perModel.size) runListCost = [...perModel.values()].some(entry => totalTokens(entry.tokens)) ? sum : null;
-      }
+      const runListCost = prices ? (priced && measured ? sum : null) : undefined;
       records.push(normalizeRecord({
         source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
         // Legacy runs without an observed workspace retain their historical fallback.

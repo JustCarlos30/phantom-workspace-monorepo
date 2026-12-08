@@ -12,6 +12,7 @@ import { SkillSession } from './skills.mjs';
 import { modelRef } from './opencode.mjs';
 import { responsePolicy, encodeContext } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
+import { escalatedJudge, judgeSpecFor } from './runtime.mjs';
 
 const tools = ['read', 'glob', 'grep', 'list', 'edit', 'write', 'apply_patch', 'phantom_context', 'phantom_source', 'phantom_skills_resolve', 'phantom_skills_load', 'phantom_skills_resource'];
 const within = (root, target) => { const relative = path.relative(root, target); return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
@@ -296,13 +297,24 @@ export async function executeCoordinated(store, taskId, options) {
       const judge = options.judge ?? runJudge, items = judgeItems(spec);
       const verification = verificationSummary({ root: integrationRoot, snapshot: integrationProof.snapshot, checks: integrationProof.checks });
       const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
-      const judgeModel = spec.judge.model ?? model;
-      const judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : variant);
-      store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash });
+      // Judge del padre: como mínimo el tier máximo alcanzado por cualquier hijo con escalera (peldaño final de su intento).
+      const ladders = [];
+      let floor = null;
+      for (const child of ordered) {
+        const delivery = deliveries.get(child.key), childTask = store.task(delivery.taskId), ladder = childTask.contract.escalation?.ladder;
+        if (!ladder) continue;
+        ladders.push(ladder);
+        const attempt = store.run(delivery.runId ?? childTask.latestRun), step = ladder[attempt.rung ?? 0];
+        if (step && (!floor || step.tier > floor.tier)) floor = step;
+      }
+      const effective = await escalatedJudge({ root, ladders, floor, model: spec.judge.model ?? model,
+        variant: spec.judge.variant ?? (spec.judge.model ? undefined : variant), declaredVariant: spec.judge.variant });
+      const judgeModel = effective.model, judgeSpec = judgeSpecFor(spec, effective);
+      store.event(taskId, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: expected.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
       let result;
       try {
-        result = await timed('judge', () => judge({ root: integrationRoot, spec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
-          model: judgeModel, variant: judgeVariant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
+        result = await timed('judge', () => judge({ root: integrationRoot, spec: judgeSpec, items, changed: Object.keys(combined), patch: text.slice(0, 60000), truncated, verification,
+          model: judgeModel, variant: effective.variant, provider, binary, env, signal: stopSignal, tracker, store, runId: run.id }));
       } catch (error) {
         if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
         if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
@@ -313,12 +325,14 @@ export async function executeCoordinated(store, taskId, options) {
       try { await assertSnapshot(integrationRoot, expected); }
       catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
       const { usage, sessionId } = result;
-      const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
+      // Variante realmente ejecutada según runJudge (en Claude Code solo la declarada), no la heredada.
+      const executedVariant = result.variant ?? null;
+      const file = await save('judge.json', { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, items, verdicts, summary, usage: usage ?? null, sessionId: sessionId ?? null });
       if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
       if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
-      store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
+      store.patchRun(run.id, { judge: { passed, snapshot: expected.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts, summary, usage: usage ?? null, file } });
       const unmet = verdicts.filter(verdict => verdict.status !== 'met').map(verdict => verdict.id);
-      store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet });
+      store.event(taskId, run.id, 'judge.verdict', { passed, snapshot: expected.hash, unmet, model: judgeModel, variant: executedVariant });
       if (!passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
     }
     await save('publication.json', { status: 'intended', base: base.hash, expected: expected.hash, changed: Object.keys(combined), children: receipts, patch });

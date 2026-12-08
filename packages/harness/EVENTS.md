@@ -107,6 +107,59 @@ texto libre, credenciales ni rutas. Las filas con campos requeridos inválidos
 no se entregan; los opcionales inválidos se omiten, igual que referencias a
 sucesores inexistentes o ajenos al proyecto.
 
+### Escalado de modelo dentro del run
+
+Un contrato con `escalation` (direct, inspect o cada hijo de coordinated) empieza
+en `ladder[0]` y puede subir de peldaño **dentro del mismo run**: mismo lease,
+base, originales, baseline, gate y contador de tokens. El escalado no amplía el
+presupuesto del contrato; consume lo que queda. Sin `escalation` no se emite
+ninguno de estos eventos y el run se comporta como siempre.
+
+```ts
+// model.escalated
+{ from: { model: string, variant: string | null, rung: number },
+  to:   { model: string, variant: string | null, rung: number },
+  trigger: 'checks_exhausted' | 'judge_rejected',
+  round: number,              // ronda que falló; la siguiente usa `to`
+  tokensSoFar: number | null } // gasto del run al decidir
+// model.escalation_denied
+{ trigger: 'checks_exhausted' | 'judge_rejected',
+  reason: 'no_rung' | 'budget' | 'not_escalable',
+  round: number, rung: number, model: string, variant: string | null }
+```
+
+- **Disparadores** (decididos en código en el punto de fallo, nunca por el texto
+  del motivo): checks fallidos con las rondas del peldaño agotadas, `judge_rejected`
+  (solo en direct, que es donde hoy se repara) y "no hay cambio atribuible" con
+  checks aún fallando (`trigger: 'checks_exhausted'`).
+- `model.escalation_denied` se registra cuando ocurre un disparador y no se sube:
+  `not_escalable` (el disparador no está en `escalation.on`, o `judge_rejected`
+  fuera de direct), `no_rung` (`maxSteps` alcanzado o escalera agotada) o `budget`
+  (sin turnos, tokens o tiempo; el run se bloquea por presupuesto).
+- **No escalan ni registran nada**: cambio fuera del mandato, checks que modifican
+  el artefacto, rechazos del gate, errores de proveedor o de cuota (siguen su ruta
+  de cuota), `judge_failed`/`judge_invalid_verdict`, preflight/baseline y "sin
+  cambio" con checks en verde.
+- Cada peldaño escalado dispone de `roundsPerStep` rondas; el inicial conserva
+  `1 + budget.maxRepairs`. Como máximo `maxSteps` subidas. Solo se admite
+  `carry: "patch"` (el peldaño superior recibe el workspace con el parche y los
+  diagnósticos o veredictos); `carry: "reset"` con `maxSteps > 0` se rechaza al
+  iniciar con `escalation_carry_unsupported`.
+- El judge nunca es más débil que el peldaño actual (tiers de la escalera o de
+  `phantom.models.json`; con tier desconocido no cambia). `judge.started` lleva
+  `elevatedFrom` cuando se elevó y `judge.verdict` añade `model` y `variant`
+  (la variante que el judge dice haber ejecutado). En coordinated, el judge del
+  padre usa como mínimo el tier máximo alcanzado por cualquier hijo.
+- El run registra `models: [{ round, rung, model, variant, tokens }]` (delta de
+  gasto por ronda; `interrupted: true` en la ronda cortada), `repairs`,
+  `escalations`, `rung`, `finalModel` y `finalVariant`. `requestedModel` y
+  `requestedVariant` conservan el modelo inicial. `rung` se persiste al escalar,
+  antes de la siguiente ronda: `recover` lo informa en `escalation` y `verify --judge`
+  eleva el judge a ese peldaño. `result.quota` añade `rung` y `escalations`; el
+  sucesor por cuota continúa en el peldaño alcanzado con la escalera recortada.
+- Son eventos del journal (`phantom events`, `store.events`); la proyección MCP
+  `phantom.task.activity` aún no los incluye en su lista blanca.
+
 ### `events/poll`
 
 `params: { name, arguments, cursor, maxAgeMs?, maxEvents? }` (`maxEvents` 1–500,

@@ -9,6 +9,7 @@ import { Knowledge } from './knowledge.mjs';
 import { Skills } from './skills.mjs';
 import { check, checkTiming, measuredCheck } from './checks.mjs';
 import { sweepOrphans } from './process-sweep.mjs';
+import { escalatedJudge, judgeSpecFor } from './runtime.mjs';
 
 const save = (file, value) => writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 const inside = (root, file) => { const rel = path.relative(root, file); return rel === '' || rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel); };
@@ -87,6 +88,9 @@ export async function recover(store, taskId, { signal, waitMs = 5000, abandon = 
         indexPreserved: current.index === run.base.index, headPreserved: current.revision === run.base.revision,
         patch, patchError, unconfirmedActions, diff: diff(root), admittedTurns: run.turns, admittedTools: run.tools,
         usage: run.usage, usageStatus: run.turns && !run.usage?.reports?.length ? 'unavailable_after_crash' : 'recorded_or_no_model_calls',
+        // Peldaño persistido por el runtime al escalar: un run muerto a mitad de escalado conserva dónde estaba.
+        ...(task.contract.escalation ? { escalation: { rung: run.rung ?? 0, escalations: run.escalations ?? 0, model: run.finalModel ?? task.contract.model ?? null,
+          variant: run.finalVariant ?? null, rounds: run.models ?? [] } } : {}),
         attribution: 'Cambios observados desde la base; no acredita autoría exclusiva ni repetición segura de efectos externos.' });
     }
     const report = { claim, state: abandon ? 'abandoned' : 'reconciled', reports, swept, checkedAt: new Date().toISOString(), effectsReplayed: false, modelsCalled: 0 };
@@ -114,7 +118,9 @@ export async function verifyRecovered(store, taskId, { artifacts, signal, judge 
   const artifactRoot = await realpath(artifacts);
   if (inside(root, artifactRoot) || (previous.children ?? []).some(c => inside(c.workspace, artifactRoot))) throw new Error('La evidencia debe estar fuera de los workspaces');
   const run = store.begin(task.id, previous.base, root, { recoveryOf: previous.id }), directory = path.join(artifactRoot, run.id);
-  store.patchRun(run.id, { artifacts: directory, policyStamp: previous.policyStamp ?? null, skills: previous.skills ?? null, originalsFrom: previous.originalsFrom ?? previous.artifacts });
+  store.patchRun(run.id, { artifacts: directory, policyStamp: previous.policyStamp ?? null, skills: previous.skills ?? null, originalsFrom: previous.originalsFrom ?? previous.artifacts,
+    // El peldaño alcanzado viaja a cada verificación sucesiva: fija el tier mínimo del judge.
+    ...(previous.rung !== undefined ? { rung: previous.rung } : {}) });
   if (spec.judge) store.patchRun(run.id, { judge: previous.judge ?? null });
   const tracker = processTracker(store, run.id, directory), timeout = AbortSignal.timeout(spec.budget.timeoutMs), stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let memory, skills;
@@ -157,12 +163,15 @@ export async function verifyRecovered(store, taskId, { artifacts, signal, judge 
       const { judgeItems, parseVerdict, runJudge, verificationSummary } = await import('./judge.mjs');
       const items = judgeItems(spec), verification = verificationSummary({ root, snapshot: final.hash, checks });
       const text = await readFile(patch, 'utf8'), truncated = text.length > 60000;
-      const judgeModel = spec.judge.model ?? judge.model, judgeVariant = spec.judge.variant ?? (spec.judge.model ? undefined : judge.variant);
-      store.event(task.id, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: final.hash });
+      // Judge no más débil que el peldaño que alcanzó el intento interrumpido.
+      const effective = await escalatedJudge({ root, ladders: spec.escalation ? [spec.escalation.ladder] : [], floor: spec.escalation ? spec.escalation.ladder[previous.rung ?? 0] ?? null : null,
+        model: spec.judge.model ?? judge.model, variant: spec.judge.variant ?? (spec.judge.model ? undefined : judge.variant), declaredVariant: spec.judge.variant });
+      const judgeModel = effective.model;
+      store.event(task.id, run.id, 'judge.started', { model: judgeModel, items: items.map(item => item.id), snapshot: final.hash, ...(effective.elevated ? { elevatedFrom: effective.from } : {}) });
       let result;
       try {
-        result = await (judge.run ?? runJudge)({ root, spec, items, changed, patch: text.slice(0, 60000), truncated, verification,
-          model: judgeModel, variant: judgeVariant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker, store, runId: run.id });
+        result = await (judge.run ?? runJudge)({ root, spec: judgeSpecFor(spec, effective), items, changed, patch: text.slice(0, 60000), truncated, verification,
+          model: judgeModel, variant: effective.variant, provider: judge.provider, binary: judge.binary, env: judge.env, signal: stop, tracker, store, runId: run.id });
       } catch (error) {
         if (typeof error?.prompt === 'string') await writeFile(path.join(directory, 'judge-prompt.txt'), error.prompt, { mode: 0o600 });
         if (typeof error?.response === 'string') await writeFile(path.join(directory, 'judge-response.txt'), error.response, { mode: 0o600 });
@@ -174,12 +183,14 @@ export async function verifyRecovered(store, taskId, { artifacts, signal, judge 
       catch (error) { throw new Error(`judge_modified_workspace: ${error.message}`); }
       const { usage, sessionId } = result;
       const file = path.join(directory, 'judge.json');
-      await save(file, { passed: verdict.passed, snapshot: final.hash, model: judgeModel, variant: judgeVariant ?? null, items, verdicts: verdict.verdicts, summary: verdict.summary, usage: usage ?? null, sessionId: sessionId ?? null });
+      // Variante realmente ejecutada según runJudge, no la heredada.
+      const executedVariant = result.variant ?? null;
+      await save(file, { passed: verdict.passed, snapshot: final.hash, model: judgeModel, variant: executedVariant, items, verdicts: verdict.verdicts, summary: verdict.summary, usage: usage ?? null, sessionId: sessionId ?? null });
       if (result.prompt !== undefined) await writeFile(path.join(directory, 'judge-prompt.txt'), result.prompt, { mode: 0o600 });
       if (result.response !== undefined) await writeFile(path.join(directory, 'judge-response.txt'), result.response, { mode: 0o600 });
-      store.patchRun(run.id, { judge: { passed: verdict.passed, snapshot: final.hash, model: judgeModel, sessionId: sessionId ?? null, verdicts: verdict.verdicts, summary: verdict.summary, usage: usage ?? null, file } });
+      store.patchRun(run.id, { judge: { passed: verdict.passed, snapshot: final.hash, model: judgeModel, variant: executedVariant, sessionId: sessionId ?? null, verdicts: verdict.verdicts, summary: verdict.summary, usage: usage ?? null, file } });
       const unmet = verdict.verdicts.filter(v => v.status !== 'met').map(v => v.id);
-      store.event(task.id, run.id, 'judge.verdict', { passed: verdict.passed, snapshot: final.hash, unmet });
+      store.event(task.id, run.id, 'judge.verdict', { passed: verdict.passed, snapshot: final.hash, unmet, model: judgeModel, variant: executedVariant });
       if (!verdict.passed) throw new Error(`judge_rejected: requisitos sin acreditar: ${unmet.join(', ')}`);
       summary = verdict.summary || summary;
     }

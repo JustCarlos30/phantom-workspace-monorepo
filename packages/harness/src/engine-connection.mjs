@@ -37,6 +37,8 @@ export async function prepareEngine(options) {
     const health = await engine.request('GET', '/global/health', undefined, startup);
     await engine.request('GET', '/agent', undefined, startup);
     if (options.model) await assertModelAvailable(engine, options.model, startup);
+    // Peldaños de escalado: se comprueban al arrancar para no descubrir un modelo ausente a mitad del run.
+    for (const extra of options.models ?? []) if (extra !== options.model) await assertModelAvailable(engine, extra, startup);
     if (!options.gate.ready) throw new Error('OpenCode no confirmó el plugin de control de Phantom; revisa sus dependencias con npm ci y el log de arranque');
     if (options.gate.capabilities?.skills) {
       const status = await engine.request('GET', '/mcp', undefined, startup);
