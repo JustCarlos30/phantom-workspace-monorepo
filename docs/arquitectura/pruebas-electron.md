@@ -26,7 +26,7 @@ flowchart LR
 | --- | --- | --- |
 | Configuración | `apps/desktop/playwright.config.ts` | Un smoke serial, timeout acotado, cero reintentos que puedan esconder fallos. |
 | Entorno | `e2e/fixture.mjs` | Repositorios Git, HOME/XDG, perfil de Electron, socket, estado y ejecutables temporales; lista explícita de variables sin claves de proveedores. |
-| Arranque | `e2e/launch.mjs` | El único `electron.launch` de la suite: app compilada, primera ventana con viewport fijo de 1440×900 (el tamaño con el que nace en producción), tema oscuro, movimiento reducido y errores del renderer recogidos. Todas las specs lo usan; ninguna lanza Electron por su cuenta. |
+| Arranque | `e2e/launch.mjs` | El único `electron.launch` de la suite: app compilada, primera ventana con viewport fijo de 1440×900 (el tamaño con el que nace en producción), tema oscuro, movimiento reducido y errores del renderer recogidos. Arranca sin ventana en el escritorio (`--ozone-platform=headless`), para no robar foco ni recolocar las ventanas de quien trabaja; `PHANTOM_E2E_HEADED=1` la enseña para depurar. Todas las specs lo usan; ninguna lanza Electron por su cuenta. |
 | Servicios | `e2e/fixture-service.mjs` | Arranca la implementación real del host y `serveToolkitHttp`, permite reiniciarlos y espera su cierre. |
 | Frontera de IA | `e2e/provider.mjs` | Registra una tarea nativa y ejecuta el doble de Claude que pasa por el gate y realiza la edición real. No reemplaza Store, checks ni el veredicto de aceptación del controlador. |
 | Recorrido | `e2e/workflow.spec.mjs` | Proyecto, sesión, pedido, tarea, ejecución, evidencia, revisión, reinicios y cierre persistente de sesión y app. |

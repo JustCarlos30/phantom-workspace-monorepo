@@ -5,6 +5,11 @@ const require = createRequire(import.meta.url);
 /** El tamaño con el que nace la ventana en producción (`createWindow` en `src/main/index.ts`). */
 export const VIEWPORT = { width: 1440, height: 900 };
 const MAIN = new URL('../out/main/index.js', import.meta.url).pathname;
+/**
+ * Sin ventana en el escritorio: Chromium pinta en su plataforma sin pantalla y la suite no roba foco ni recoloca
+ * las ventanas de quien esté trabajando. `PHANTOM_E2E_HEADED=1` la enseña para depurar.
+ */
+const HIDDEN = process.env.PHANTOM_E2E_HEADED === '1' ? [] : ['--ozone-platform=headless'];
 
 /**
  * Fija el viewport de una ventana sin pasar por el gestor de ventanas: en un escritorio en mosaico (Hyprland)
@@ -26,7 +31,7 @@ export async function fixViewport(page, size = VIEWPORT) {
  * prueba del shell (carpeta de la app o ejecutable empaquetado). Al relanzar, `errors` acumula sobre la lista anterior.
  */
 export async function launch(f, { env = f.env, args = [MAIN], executablePath = require('electron'), viewport = VIEWPORT, errors = [] } = {}) {
-  const app = await electron.launch({ executablePath, args: ['--no-sandbox', ...args], env });
+  const app = await electron.launch({ executablePath, args: ['--no-sandbox', ...HIDDEN, ...args], env });
   try {
     const page = await app.firstWindow();
     page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });

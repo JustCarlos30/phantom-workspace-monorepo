@@ -18,7 +18,7 @@ test('un turno en una sesión no vuelve a construir los nodos de las otras', asy
     await field.fill('e2e:eco hola desde una');
     // Que la mesa se asiente (lecturas de la creación, cámara) antes de contar.
     const built = () => page.evaluate(() => ({ ...window.__phantomCells.byId }));
-    await expect.poll(async () => { const a = await built(); await page.waitForTimeout(400); return JSON.stringify(a) === JSON.stringify(await built()); }).toBe(true);
+    await expect.poll(async () => { const a = await built(); await page.waitForTimeout(1500); return JSON.stringify(a) === JSON.stringify(await built()); }).toBe(true);
     const before = await built();
     expect(Object.keys(before)).toHaveLength(3);
     await field.press('Enter');
