@@ -115,6 +115,7 @@ Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, traye
 - **Caja fija.** A diferencia de `TaskNode`, un nodo libre no cambia de alto con la banda: nada se mueve al cruzar un umbral.
 - **Fuera del fundido de banda.** Se montan en un contenedor sin `key` de banda para conservar su estado (lo que escribes). Mientras hay foco en un campo de dentro, o el nodo declara `hold`, su banda no cambia.
 - **Volar a un nodo libre** lleva a z = 1,25 (banda cercana): es donde se trabaja con él.
+- **Lo que tapan los instrumentos** (`occludeLeft`, `occludeTop`, `occludeBottom`, en px de pantalla). `flyToTask` no centra en el viewport sino en lo que queda libre (`focusTarget` en `engine/camera.ts`): si el nodo cabe en el alto libre, centrado; si no cabe (una sesión de 660 a z = 1,25 mide 825 px y una ventana de 900 deja unos 760), su borde inferior queda en el borde libre de abajo y lo que sobra sale por arriba, porque lo que se usa de una sesión (campo, modelo, esfuerzo, permisos) está abajo. No se baja el zoom: por debajo de 1,25 viniendo de la banda media el nodo no entra en la cercana y esos controles no existen. De `occludeBottom` solo cuenta hasta el 40 % del alto (`OCCLUDE_BOTTOM_MAX`).
 - **Rueda.** Dentro de `[data-canvas-scroll]` con desbordamiento, la rueda desplaza ese contenido y no se escapa al lienzo al llegar al final. Ctrl/⌘ + rueda sigue siendo zoom.
 - **Doble clic** sobre un control o sobre texto que se desplaza no vuela.
 - `fitPadding`: aire de «Ajustar», para lo que tapan las barras que flotan.

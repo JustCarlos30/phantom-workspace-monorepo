@@ -63,6 +63,32 @@ export function centerOn(rect: Rect, width: number, height: number, z: number): 
   };
 }
 
+/** Lo que tapan los instrumentos que flotan sobre el lienzo, en px de pantalla desde cada orilla. */
+export interface Occlusion {
+  left?: number;
+  top?: number;
+  bottom?: number;
+}
+
+/** De la franja inferior solo se respeta hasta esta fracción del alto: una conversación muy larga no echa el nodo de la vista. */
+export const OCCLUDE_BOTTOM_MAX = 0.4;
+
+/**
+ * La caja a la que hay que volar para que `rect`, a la escala `z`, quede en la parte libre del viewport y no
+ * bajo lo que flota. Si cabe en el alto libre, centrada en él; si no cabe, con su borde inferior en el borde
+ * libre de abajo (ahí está lo que se usa de una sesión: el campo y sus controles) y lo que sobra, por arriba.
+ * Sin nada que tape devuelve la misma caja.
+ */
+export function focusTarget(rect: Rect, z: number, width: number, height: number, occlusion: Occlusion = {}): Rect {
+  const left = Math.max(0, occlusion.left ?? 0);
+  const top = Math.max(0, occlusion.top ?? 0);
+  const bottom = height - Math.min(Math.max(0, occlusion.bottom ?? 0), height * OCCLUDE_BOTTOM_MAX);
+  const tall = rect.height * z;
+  const cx = left + (width - left) / 2;
+  const cy = tall <= bottom - top ? top + (bottom - top) / 2 : bottom - tall / 2;
+  return { ...rect, x: rect.x + (width / 2 - cx) / z, y: rect.y + (height / 2 - cy) / z };
+}
+
 /** Área del mundo visible, ampliada `margin` pantallas por lado. */
 export function visibleWorld(camera: Camera, width: number, height: number, margin = 0): Rect {
   const w = width / camera.z;

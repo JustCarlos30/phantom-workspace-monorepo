@@ -74,6 +74,7 @@ import { useSetups } from './setup/useSetups';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
+import { useOcclusion } from './useOcclusion';
 import { useSettingsDesk } from './settings/useSettingsDesk';
 import { useSessionDesk } from './session/useSessionDesk';
 
@@ -168,6 +169,10 @@ export function Mesa() {
   const [renaming, setRenaming] = useState<RenameTarget>();
   const composer = useRef<HTMLInputElement>(null);
   const mesa = useRef<HTMLDivElement>(null);
+  /* Lo que tapan la barra superior y el centro de mandos: volar a un nodo lo deja en lo que queda libre. */
+  const topBar = useRef<HTMLElement>(null);
+  const commandCenter = useRef<HTMLDivElement>(null);
+  const occlusion = useOcclusion(mesa, topBar, commandCenter);
   const voice = useVoice(mesa, undefined, voiceEngine);
   /* El campo sigue al dictado mientras se escucha y hasta que el motor entrega el texto definitivo. */
   const dictating = voice.listening || voice.transcribing;
@@ -619,6 +624,8 @@ export function Mesa() {
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
           occludeLeft={sessionRailOcclusion(railCollapsed)}
+          occludeTop={occlusion.top}
+          occludeBottom={occlusion.bottom}
           defaultCamera={FOCUS}
           tool={tool}
           emptyActions={<><Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(layout.flush().then(() => data.openFolder!()))}>Abrir otra carpeta</Button>{sessionDesk.archivedButton}</>}
@@ -643,6 +650,7 @@ export function Mesa() {
         </div>
         <VoiceAura variant="border" active={voice.listening && !selected} />
         <TopBar
+          ref={topBar}
           className={styles.top}
           projects={layout.projects ?? projects}
           activeProjectId={activeProjectId}
@@ -665,7 +673,7 @@ export function Mesa() {
           helpOpen={helpOpen}
           onHelpOpenChange={setHelpOpen}
         />
-        <div className={styles.command}>
+        <div ref={commandCenter} className={styles.command}>
           <Phantom
             onVoice={voice.toggle}
             listening={voice.listening && !selected}

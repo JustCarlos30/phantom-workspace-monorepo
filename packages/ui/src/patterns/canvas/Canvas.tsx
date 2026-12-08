@@ -25,7 +25,7 @@ import { occludeLeft as occludeLeftVar } from './AttentionIndicators.css';
 import { assignInlineVars } from '@vanilla-extract/dynamic';
 import * as styles from './Canvas.css';
 import { CanvasBackground } from './CanvasBackground';
-import { bandFor, clampZ, fitRect, intersects, visibleWorld, ZOOM_STEP, type Camera, type Rect } from './engine/camera';
+import { bandFor, clampZ, fitRect, focusTarget, intersects, visibleWorld, ZOOM_STEP, type Camera, type Rect } from './engine/camera';
 import type { CanvasStore } from './engine/canvasStore';
 import { createSpatialIndex, cullCell, snapToCells } from './engine/spatialIndex';
 import { useCamera } from './engine/useCamera';
@@ -141,6 +141,13 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
    * lienzo sigue debajo de toda la ventana, pero encuadrar, «Ajustar» y los indicadores del borde lo evitan.
    */
   occludeLeft?: number;
+  /**
+   * Píxeles que tapan por arriba y por abajo los instrumentos que flotan (la barra superior, el centro de
+   * mandos). Volar a un nodo lo deja en la parte libre: si no cabe en ese alto, su borde inferior queda sobre
+   * la franja de abajo y lo que sobra sale por arriba. De `occludeBottom` solo cuenta hasta el 40 % del alto.
+   */
+  occludeTop?: number;
+  occludeBottom?: number;
   /** Avisa cuando cambia el zoom (1 = 100 %), redondeado al porcentaje entero: para la barra que lo enseñe fuera. */
   onZoomChange?: (zoom: number) => void;
   /**
@@ -272,6 +279,8 @@ export function Canvas({
   chrome = 'header',
   fitPadding,
   occludeLeft = 0,
+  occludeTop = 0,
+  occludeBottom = 0,
   onZoomChange,
   tool = 'select',
   className,
@@ -495,13 +504,18 @@ export function Canvas({
     [withFree, layoutFor, fitCamera, fitPadding, occludeLeft],
   );
 
+  /* Lo que tapan los instrumentos, leído al volar: cambiarlo no mueve la cámara ni rehace `flyToTask`. */
+  const occlusion = useRef({ left: occludeLeft, top: occludeTop, bottom: occludeBottom });
+  occlusion.current = { left: occludeLeft, top: occludeTop, bottom: occludeBottom };
+
   const flyToTask = useCallback(
     (id: string, onArrive?: () => void) => {
       const z = clampZ(Math.max(freeById.has(id) ? FREE_FLY_Z : 1, controller.get().z));
       const target = withFree(layoutFor(bandFor(z, controller.band()))).nodes.find((node) => node.id === id);
       if (!target) return;
       setFocusId(null);
-      controller.flyTo(target, {
+      const { width, height } = controller.size();
+      controller.flyTo(width > 0 ? focusTarget(target, z, width, height, occlusion.current) : target, {
         z,
         onDone: () => {
           setFocusId(id);
