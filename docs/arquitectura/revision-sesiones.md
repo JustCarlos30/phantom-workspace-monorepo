@@ -30,7 +30,7 @@ flowchart LR
 | Pieza | Archivo | Qué hace |
 | --- | --- | --- |
 | Documentos y funciones puras | `shared/session-review.ts` | `SessionReviewDocument`, lectura del diff de un archivo (`parseFileDiff`), deshacer un trozo sobre el contenido actual (`revertHunk`), atribución por herramientas (`touchedPaths`) y los mensajes a la sesión. |
-| Controlador | `main/session-review.ts` | Decide dónde trabaja la sesión, lee cambios y diffs, y ejecuta descartar, registrar, integrar, pedir cambios y pedir que resuelva. Valida las respuestas del host con zod. Registra los canales `review:*`. |
+| Controlador | `main/session-review.ts` | Decide dónde trabaja la sesión, lee cambios y diffs, y ejecuta descartar, registrar, integrar, pedir cambios y pedir que resuelva. Valida las respuestas del host con zod. Registra los canales `review:*`. `leftover` (canal `review:leftover`) dice qué quedaría en disco al cerrar un nodo con copia propia; lo usa el aviso de cierre ([sesion-worktree.md](sesion-worktree.md)). |
 | Enlace | `main/workspace.ts` (`link()`) | Da al controlador el mismo socket y el proyecto abierto, nada más. |
 | Espera larga | `main/host-rpc.ts` | `request` admite un tiempo de espera propio: integrar corre las pruebas del proyecto en el host. |
 | Fuente | `renderer/data/review.ts` | Sigue las fotos de sesiones, relee al terminar cada turno, entrega la vuelta nueva y guarda lo visto. |

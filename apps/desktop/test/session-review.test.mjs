@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadModule } from './load.mjs';
-const { parseFileDiff, revertHunk, revertHunks, touchedPaths, changesMessage, resolveMessage, fileId, signature } = await loadModule('../src/shared/session-review.ts');
+const { parseFileDiff, revertHunk, revertHunks, touchedPaths, changesMessage, resolveMessage, fileId, signature, leftoverSummary } = await loadModule('../src/shared/session-review.ts');
 const { SessionReviewController, registerSessionReview } = await loadModule('../src/main/session-review.ts');
 
 const numbered = (count, change = {}) => Array.from({ length: count }, (_, index) => change[index + 1] ?? `línea ${index + 1}`);
@@ -88,6 +88,28 @@ function host({ node, running = false, tools = [], files, overview, status, answ
   };
   return { controller: new SessionReviewController(link), calls, methods: () => calls.map(call => call.method) };
 }
+
+test('antes de cerrar: una sesión con copia propia y cambios dice qué rama y qué carpeta se quedan en disco', async () => {
+  const dirty = host({ files: [{ path: 'sum.mjs', status: 'M', added: 2, removed: 2, committed: true, uncommitted: false }, { path: 'nuevo.txt', status: 'A', added: 1, removed: 0, committed: false, uncommitted: true }] });
+  const left = await dirty.controller.leftover('s');
+  assert.deepEqual(left, { branch: 'phantom/terminal-s', path: '/wt/s', files: 2, uncommitted: 1 });
+  assert.deepEqual(dirty.calls, [{ method: 'repo.changes', payload: { workspaceId: 'w', tree: '/wt/s' } }], 'una sola lectura, de su copia');
+  assert.equal(leftoverSummary(left), 'Tiene 2 archivos con cambios sin incorporar (1 sin registrar). Si la cierras, el host no los borra: su copia y su rama se quedan en disco.');
+  assert.match(leftoverSummary({ ...left, files: 1, uncommitted: 1 }), /^Tiene 1 archivo con cambios sin incorporar, sin registrar\./);
+  assert.match(leftoverSummary({ ...left, files: 3, uncommitted: 0 }), /^Tiene 3 archivos con cambios sin incorporar\./);
+});
+
+test('antes de cerrar: sin cambios, o sin copia propia, no hay nada que avisar y no se le pregunta a Git de más', async () => {
+  const clean = host({ files: [] });
+  assert.equal(await clean.controller.leftover('s'), null, 'copia limpia e incorporada: el host la retira al cerrar');
+  const checkout = host({ node: { cwd: '/repo' } });
+  assert.equal(await checkout.controller.leftover('s'), null, 'trabaja en la carpeta del proyecto: cerrar no deja copia');
+  assert.deepEqual(checkout.calls, []);
+  await assert.rejects(clean.controller.leftover('otra'), /no pertenece al proyecto abierto/);
+  // Si el host no puede leer la copia, el fallo llega a la mesa, que pregunta sin saber: no se da por limpia.
+  const broken = host({ answers: { 'repo.changes': () => { throw new Error('git no responde'); } } });
+  await assert.rejects(broken.controller.leftover('s'), /git no responde/);
+});
 
 test('lee los cambios de la rama de la sesión: archivos, trozos, cuenta y estado de integración', async () => {
   const { controller, calls } = host({});
@@ -197,7 +219,7 @@ test('pedir cambios y pedir que resuelva van a la conversación; los ajustes de 
   assert.match(sent[1].text, /phantom\/terminal-s choca con main en sum\.mjs/);
   const handlers = new Map(), seen = [];
   registerSessionReview((channel, run) => handlers.set(channel, run), () => ({ project: () => project, node: () => undefined, session: () => undefined, request: async (method, payload) => { seen.push({ method, payload }); return { available: true, enabled: false, checks: { command: 'node check.mjs', configured: true } }; } }));
-  assert.deepEqual([...handlers.keys()].sort(), ['review:commit', 'review:discard', 'review:integrate', 'review:read', 'review:request-changes', 'review:resolve'],
+  assert.deepEqual([...handlers.keys()].sort(), ['review:commit', 'review:discard', 'review:integrate', 'review:leftover', 'review:read', 'review:request-changes', 'review:resolve'],
     'un solo camino para merge.configure: Ajustes (settings:save); la revisión no lo expone');
   assert.equal(typeof controller.configureGit, 'undefined');
   assert.deepEqual(seen, []);

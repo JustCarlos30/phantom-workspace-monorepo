@@ -9,7 +9,7 @@ import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinat
 import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { CommentCommand } from '../shared/canvas-comments';
-import type { DiscardTarget, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
+import type { DiscardTarget, IntegrateResult, SessionLeftover, SessionReviewDocument } from '../shared/session-review';
 import type { Box, LayoutChange, SessionPlace, SpaceDocument } from '../shared/layout';
 import type { EnvActionName, EnvDocument } from '../shared/environment';
 import type { HistoryCommitDetail, HistoryDiff, HistoryGraph } from '../shared/history';
@@ -109,6 +109,8 @@ const phantom = {
   /** Revisión de los cambios de una sesión (archivos y diff del host) y lo que se decide sobre ellos. */
   review: {
     read: (sessionId: string) => ipcRenderer.invoke('review:read', sessionId) as Promise<SessionReviewDocument>,
+    /** Lo que se quedaría en disco al cerrar esa sesión o terminal; `null` si nada. */
+    leftover: (sessionId: string) => ipcRenderer.invoke('review:leftover', sessionId) as Promise<SessionLeftover | null>,
     discard: (sessionId: string, target: DiscardTarget) => ipcRenderer.invoke('review:discard', sessionId, target) as Promise<SessionReviewDocument>,
     commit: (sessionId: string) => ipcRenderer.invoke('review:commit', sessionId) as Promise<SessionReviewDocument>,
     integrate: (sessionId: string) => ipcRenderer.invoke('review:integrate', sessionId) as Promise<IntegrateResult>,

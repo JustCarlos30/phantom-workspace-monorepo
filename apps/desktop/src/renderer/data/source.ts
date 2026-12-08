@@ -22,6 +22,7 @@ import type { CanvasCommentDocument, CommentCommand } from '../../shared/canvas-
 import type { TaskRecord } from '@ds/patterns/task';
 import type { CoordinatorDesk } from '../coordinator/conversation';
 import type { TaskAction, TaskActionOffer } from '../../shared/task-actions';
+import type { SessionLeftover } from '../../shared/session-review';
 import type { ContextSource } from './context';
 import type { ProjectLayout, RecentProject, SessionPlace } from '../../shared/layout';
 import type { LayoutSource } from './layout';
@@ -192,6 +193,11 @@ export interface MesaSource {
   send(id: string, text: string): Promise<void>;
   stop(id: string): Promise<void>;
   closeSession?(id: string): Promise<void>;
+  /**
+   * Antes de cerrar: lo que se quedaría en disco (copia y rama con cambios sin incorporar), o `null` si cerrar
+   * no deja nada. Sin ella (la demo) se cierra sin preguntar.
+   */
+  closeCheck?(id: string): Promise<SessionLeftover | null>;
   configure(id: string, change: SessionConfig): Promise<void>;
   removeQueued(id: string, queuedId: string): Promise<void>;
   answerPermission(id: string, requestId: string, decision: PermissionDecision): Promise<void>;

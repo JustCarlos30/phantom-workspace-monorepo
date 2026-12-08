@@ -110,11 +110,38 @@ test('sesión nueva: nace con worktree y rama, enseña la instalación y su fall
     const task = JSON.parse(execFileSync(process.execPath, [f.env.PHANTOM_CLI, 'create', contract, '--data', f.env.PHANTOM_HOME, '--json'], { cwd: tree, env: f.env, encoding: 'utf8' }));
     await expect(page.locator(`[data-task-id="${task.id}"]`)).toBeAttached();
 
-    // Cerrar la sesión termina su PTY y, como no hay nada que perder, el host retira la copia y la rama.
     const rail = page.getByRole('navigation', { name: 'Resumen del espacio' });
-    await rail.getByRole('option', { name: /^Nueva sesión,/ }).hover();
-    await page.getByRole('button', { name: 'Más acciones de Nueva sesión', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Cerrar sesión', exact: true }).click();
+    const closeFromRail = async () => {
+      await rail.getByRole('option', { name: /^Nueva sesión,/ }).hover();
+      await page.getByRole('button', { name: 'Más acciones de Nueva sesión', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Cerrar sesión', exact: true }).click();
+    };
+
+    // Con cambios sin incorporar, cerrar pregunta antes y dice qué se queda en disco: la rama y la carpeta.
+    // «Volver» no cierra nada.
+    await writeFile(path.join(tree, 'pendiente.txt'), 'sin incorporar\n');
+    await closeFromRail();
+    const ask = page.getByRole('alertdialog', { name: '¿Cerrar «Nueva sesión» con cambios sin incorporar?' });
+    await expect(ask).toContainText('Tiene 1 archivo con cambios sin incorporar, sin registrar.');
+    await expect(ask).toContainText(branch);
+    await expect(ask).toContainText(tree);
+    await ask.getByRole('button', { name: 'Volver', exact: true }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(sessionNode).toHaveCount(1);
+    expect((await hostProject(f, 'proyecto-e2e')).nodes.some(item => item.id === node.id)).toBe(true);
+    // «Revisar cambios» abre la revisión de esa sesión en vez de cerrarla.
+    await closeFromRail();
+    await ask.getByRole('button', { name: 'Revisar cambios', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Revisión de Nueva sesión' });
+    await expect(sheet.getByRole('region', { name: 'pendiente.txt', exact: true })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Cerrar la revisión (Esc)', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(sessionNode).toHaveCount(1);
+    await rm(path.join(tree, 'pendiente.txt'));
+
+    // Sin cambios, cerrar no pregunta: termina su PTY y, como no hay nada que perder, el host retira la copia y la rama.
+    await closeFromRail();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await expect(sessionNode).toHaveCount(0);
     await expect.poll(() => existsSync(tree)).toBe(false);
     expect(git(f.project, 'branch', '--list', branch)).toBe('');
@@ -185,6 +212,22 @@ test('terminal: nace en un hueco libre, se mueve por su cabecera y se redimensio
     const painted = await frame.boundingBox();
     expect(Math.abs(painted.width - sized.width * zoom)).toBeLessThanOrEqual(3);
     expect(Math.abs(painted.height - sized.height * zoom)).toBeLessThanOrEqual(3);
+
+    // Quitar del lienzo una terminal con cambios sin incorporar también pregunta; al confirmar, el nodo se va y
+    // el host deja en disco la copia y la rama, que es lo que el diálogo dijo.
+    const kept = sized.data.worktree;
+    await writeFile(path.join(kept.path, 'pendiente.txt'), 'sin incorporar\n');
+    await press(page, page.locator('[data-terminal-node]').getByRole('button', { name: 'Más acciones de Terminal 1', exact: true }));
+    await page.getByRole('menuitem', { name: 'Terminar y quitar del lienzo', exact: true }).click();
+    const ask = page.getByRole('alertdialog', { name: '¿Cerrar «Terminal 1» con cambios sin incorporar?' });
+    await expect(ask).toContainText(kept.branch);
+    await expect(ask).toContainText(kept.path);
+    await expect(ask.getByRole('button', { name: 'Revisar cambios', exact: true })).toHaveCount(0);
+    await ask.getByRole('button', { name: 'Cerrar y dejar en disco', exact: true }).click();
+    await expect(page.locator('[data-terminal-node]')).toHaveCount(0);
+    await expect.poll(async () => (await nodes()).terminal).toBeUndefined();
+    expect(existsSync(path.join(kept.path, 'pendiente.txt'))).toBe(true);
+    expect(git(f.initial, 'branch', '--list', kept.branch)).toContain(kept.branch);
     expect(errors).toEqual([]);
     const process_ = app.process();
     await app.close(); app = undefined;

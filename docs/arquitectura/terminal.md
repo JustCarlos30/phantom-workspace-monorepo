@@ -63,7 +63,7 @@ El enlace con el host es el mismo `HostRpc` que usan el coordinador y los avisos
 
 El aviso de Phantom de una terminal de este proyecto lo da la propia sesión (acción «Ver»: vuela al nodo); el de otro proyecto lo da `main/attention.ts` y, al cambiar de proyecto, la mesa vuela al nodo.
 
-**Cerrar:** «Cerrar la vista» guarda `viewClosed` en el nodo y no toca el proceso. «Terminar el proceso» es `terminal.stop` (queda el nodo y su historial). «Quitar del lienzo» es `terminal.close`: el host mata el proceso, quita el nodo y libera el worktree solo si no se pierde nada.
+**Cerrar:** «Cerrar la vista» guarda `viewClosed` en el nodo y no toca el proceso. «Terminar el proceso» es `terminal.stop` (queda el nodo y su historial). «Quitar del lienzo» es `terminal.close`: el host mata el proceso, quita el nodo y libera el worktree solo si no se pierde nada. Si la copia tiene cambios sin incorporar, la mesa lo pregunta antes y dice qué rama y qué carpeta se quedan en disco ([sesion-worktree.md](sesion-worktree.md), flujo 7).
 
 ## Límites y trampas
 

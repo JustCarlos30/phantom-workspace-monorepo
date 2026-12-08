@@ -9,7 +9,7 @@ import type { ProjectDocument, SessionDocument } from '../shared/workspace';
 import {
   fileId, parseFileDiff, resolveMessage, revertHunks, signature, toReviewFile, touchedPaths,
   type ChangeEntry, type DiscardTarget, type IntegrateResult, type ParsedHunk, type ReviewScope,
-  type SessionChangeSummary, type SessionIntegration, type SessionReviewDocument,
+  type SessionChangeSummary, type SessionIntegration, type SessionLeftover, type SessionReviewDocument,
 } from '../shared/session-review';
 
 /** Lo que este módulo necesita del controlador del proyecto (`WorkspaceController.link()`). */
@@ -86,6 +86,20 @@ export class SessionReviewController {
     // En la carpeta del proyecto solo cuenta lo que la propia conversación editó: lo demás es de otra sesión o tuyo.
     const own = place.scope === 'checkout' ? touchedPaths(place.session.chat, place.tree) : null;
     return { ...value, own: own ? value.files.filter(file => own.has(file.path)) : value.files, foreign: own ? value.files.filter(file => !own.has(file.path)) : [] };
+  }
+
+  /**
+   * Lo que quedaría en disco al cerrar: la copia y la rama de un nodo con worktree propio y cambios respecto a
+   * la base. `null` si no tiene copia propia o no hay nada sin incorporar (el host la retira al cerrar). Vale
+   * para una conversación y para una terminal: solo se mira el nodo, no el hilo.
+   */
+  async leftover(nodeId: string): Promise<SessionLeftover | null> {
+    const project = this.link.project(), node = this.link.node(nodeId);
+    if (!node) throw new Error('La sesión no pertenece al proyecto abierto');
+    const worktree = node.data['worktree'] as { path?: unknown; branch?: unknown } | null | undefined;
+    if (!worktree || typeof worktree.path !== 'string' || !worktree.path || typeof worktree.branch !== 'string' || !worktree.branch) return null;
+    const { files } = changesSchema.parse(await this.link.request('repo.changes', { workspaceId: project.id, tree: worktree.path }));
+    return files.length ? { branch: worktree.branch, path: worktree.path, files: files.length, uncommitted: files.filter(file => file.uncommitted).length } : null;
   }
 
   async read(sessionId: string): Promise<SessionReviewDocument> {
@@ -243,6 +257,7 @@ export function registerSessionReview(handle: (channel: string, run: (...args: u
   const id = (value: unknown): string => { if (typeof value !== 'string' || !/^[\w:-]{1,200}$/.test(value)) throw new Error('Identificador inválido'); return value; };
   const message = (value: unknown): string => { if (typeof value !== 'string' || !value.trim() || value.length > 64 * 1024) throw new Error('Mensaje inválido'); return value; };
   handle('review:read', sessionId => now().read(id(sessionId)));
+  handle('review:leftover', sessionId => now().leftover(id(sessionId)));
   handle('review:discard', (sessionId, target) => now().discard(id(sessionId), discardTargetSchema.parse(target)));
   handle('review:commit', sessionId => now().commit(id(sessionId)));
   handle('review:integrate', sessionId => now().integrate(id(sessionId)));
