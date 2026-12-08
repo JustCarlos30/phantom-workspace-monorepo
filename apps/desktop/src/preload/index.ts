@@ -3,6 +3,7 @@ import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 import type { VoiceStatus } from '../shared/voice';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
+import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 
@@ -55,6 +56,16 @@ const phantom = {
     review: (id: string) => ipcRenderer.invoke('workspace:review', id) as Promise<Review>,
     /** Cambia la mesa a otro proyecto que el host ya conoce, por su id. */
     openProject: (id: string) => ipcRenderer.invoke('workspace:open-project', id) as Promise<void>,
+    /** Objetos del lienzo (nota, imagen, navegador, grupo): los guarda el host; llegan en la foto del proyecto. */
+    objects: {
+      create: (input: NewCanvasObject) => ipcRenderer.invoke('workspace:object-create', input) as Promise<CanvasObjectDocument>,
+      addImage: (input: NewCanvasImage) => ipcRenderer.invoke('workspace:object-image', input) as Promise<CanvasObjectDocument>,
+      update: (id: string, patch: CanvasObjectPatch) => ipcRenderer.invoke('workspace:object-update', id, patch) as Promise<CanvasObjectDocument>,
+      remove: (id: string) => ipcRenderer.invoke('workspace:object-remove', id) as Promise<void>,
+      readImage: (id: string) => ipcRenderer.invoke('workspace:object-read-image', id) as Promise<{ bytes: Uint8Array; mime: string }>,
+    },
+    /** Abre una dirección http(s) en el navegador del sistema. */
+    openExternal: (url: string) => ipcRenderer.invoke('workspace:open-external', url) as Promise<void>,
   },
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {

@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 
 // Compila el módulo TS real sin arrancar Electron. Solo la fuente demo se sustituye: no es parte del test.
 export async function loadModule(file) {
-  const result = await build({ entryPoints: [new URL(file, import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm',
+  const result = await build({ entryPoints: [new URL(file, import.meta.url).pathname], bundle: true, write: false, platform: 'node', format: 'esm', alias: { '@ds': new URL('../../../packages/ui/src', import.meta.url).pathname },
     plugins: [{ name: 'demo-boundary', setup(builder) {
       builder.onResolve({ filter: /^\.\/demo$/ }, args => args.importer.endsWith('/data/harness.ts') ? { path: 'demo', namespace: 'test' } : undefined);
       builder.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: 'export const createDemoSource = () => ({workspace:{tasks:[]}, connect(){return ()=>{}}});' }));

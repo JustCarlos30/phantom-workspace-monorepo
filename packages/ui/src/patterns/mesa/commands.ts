@@ -75,6 +75,8 @@ export const COMMANDS = {
   'canvas.terminal': { label: 'Terminal', icon: 'terminal', shortcut: 'T', surfaces: ['dock', 'composer'] },
   'canvas.browser': { label: 'Navegador', icon: 'browser', shortcut: 'B', surfaces: ['dock', 'composer'] },
   'canvas.note': { label: 'Nota', icon: 'note', shortcut: 'N', surfaces: ['dock', 'composer'] },
+  /* El grupo es la misión dibujada (Patterns/Canvas/GroupNode). Sin atajo: G abre las secuencias «G, …». */
+  'canvas.group': { label: 'Grupo', icon: 'layers', surfaces: ['dock', 'composer'] },
   'session.new': { label: 'Nueva sesión', icon: 'plus', shortcut: 'A', surfaces: ['dock', 'composer'] },
 
   'voice.toggle': { label: 'Hablar con Phantom', shortcut: 'V', surfaces: [] },

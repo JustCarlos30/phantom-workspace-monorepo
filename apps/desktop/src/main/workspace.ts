@@ -4,12 +4,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { HostRpc } from './host-rpc';
+import { fromHostNode, hostCreate, hostImage, hostUpdate, readImageFile, type HostNode } from './canvas-objects';
+import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { ChatDocument, ChatProvider, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 const run = promisify(execFile);
 const text = z.string().min(1);
-const nodeSchema = z.object({ id: text, title: z.string(), type: text, data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
+const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
 const stateSchema = z.object({ workspaces: z.array(workspaceSchema) }).passthrough();
+const referencePathsSchema = z.array(z.object({ id: text, path: z.string().nullable().optional() }).passthrough());
 const chatSchema = z.object({
   provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), reasoning: z.record(z.string(), z.string()).optional(), mode: z.enum(['ask', 'auto', 'full']).optional(),
   meta: z.object({ model: z.string().optional(), contextTokens: z.number().nonnegative().optional(), contextWindow: z.number().positive().optional() }).passthrough().optional(),
@@ -40,8 +43,13 @@ export const sessionCommandSchema = z.discriminatedUnion('type', [
 /** Proyecto y sesiones del host. La conexión nunca posee ni apaga el daemon compartido. */
 export class WorkspaceController {
   private readonly rpc: HostRpc;
-  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {} };
+  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [] };
   private readonly catalogs = new Map<ChatProvider, { at: number; ok: boolean }>();
+  /** Nodos del host tal como se leyeron: `node.update` sustituye `data` entero y hay que partir del vigente. */
+  private nodes = new Map<string, HostNode>();
+  private imagePaths = new Map<string, string>();
+  /** Las escrituras de objetos van de una en una: dos cambios seguidos al mismo nodo no se pisan. */
+  private objectQueue: Promise<unknown> = Promise.resolve();
   private epoch = 0;
   private refreshTimer: ReturnType<typeof setTimeout> | undefined;
   private refreshing: Promise<void> | undefined;
@@ -87,7 +95,8 @@ export class WorkspaceController {
     if (epoch !== this.epoch || this.closed) return;
     const project = { id: workspace.id, name: workspace.name, path: root, branch: branch.trim() };
     this.catalogs.clear();
-    this.emit({ project, sessions: [], models: {}, status: { state: 'connected' } });
+    this.nodes.clear(); this.imagePaths.clear();
+    this.emit({ project, sessions: [], models: {}, objects: [], status: { state: 'connected' } });
     await this.projectChanged(project);
     if (epoch === this.epoch) await this.refresh();
   }
@@ -107,7 +116,83 @@ export class WorkspaceController {
       const chat: ChatDocument = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
       sessions.push({ id: node.id, title: node.title, chat });
     }
-    if (epoch === this.epoch && revision === this.readRevision && !this.closed) { this.emit({ sessions, status: { state: 'connected' } }); this.readModels(sessions); }
+    const nodes = workspace.nodes as HostNode[];
+    const paths = new Map<string, string>();
+    if (nodes.some(node => node.type === 'reference' && node.data['kind'] === 'image')) {
+      for (const reference of referencePathsSchema.parse(await this.rpc.request('reference.list', { workspaceId: project.id }))) if (reference.path) paths.set(reference.id, reference.path);
+    }
+    if (epoch !== this.epoch || revision !== this.readRevision || this.closed) return;
+    this.nodes = new Map(nodes.map(node => [node.id, node])); this.imagePaths = paths;
+    this.emit({ sessions, objects: this.objectsNow(), status: { state: 'connected' } }); this.readModels(sessions);
+  }
+  private objectsNow(): CanvasObjectDocument[] {
+    return [...this.nodes.values()].flatMap(node => fromHostNode(node, this.imagePaths) ?? []);
+  }
+  /** Una escritura de objeto: en cola, descarta la lectura en vuelo (traería la caja vieja) y publica el resultado. */
+  private write<T>(work: (project: ProjectDocument) => Promise<T>): Promise<T> {
+    const run = async () => {
+      const project = this.selected(), epoch = this.epoch;
+      const value = await work(project);
+      if (epoch !== this.epoch) throw new Error('El proyecto cambió; el objeto se conserva en su proyecto original');
+      ++this.readRevision; this.emit({ objects: this.objectsNow() }); this.schedule();
+      return value;
+    };
+    const next = this.objectQueue.then(run, run); this.objectQueue = next.catch(() => {});
+    return next;
+  }
+  private owner(id: string | null | undefined) {
+    if (id && !this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
+  }
+  private document(node: HostNode): CanvasObjectDocument {
+    const doc = fromHostNode(node, this.imagePaths);
+    if (!doc) throw new Error('El host devolvió un nodo que no es un objeto del lienzo');
+    return doc;
+  }
+  createObject(input: NewCanvasObject): Promise<CanvasObjectDocument> {
+    return this.write(async project => {
+      if (input.kind === 'note') this.owner(input.owner);
+      const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, ...hostCreate(input, new Date().toISOString()) })) as HostNode;
+      this.nodes.set(node.id, node);
+      return this.document(node);
+    });
+  }
+  addImage(input: NewCanvasImage): Promise<CanvasObjectDocument> {
+    return this.write(async project => {
+      this.owner(input.owner);
+      const { add, extra } = hostImage(input, new Date().toISOString());
+      const created = nodeSchema.parse(await this.rpc.request('reference.add', { workspaceId: project.id, ...add })) as HostNode;
+      this.nodes.set(created.id, created);
+      const node = nodeSchema.parse(await this.rpc.request('node.update', { workspaceId: project.id, id: created.id, patch: { data: { ...created.data, ...extra } } })) as HostNode;
+      this.nodes.set(node.id, node);
+      for (const reference of referencePathsSchema.parse(await this.rpc.request('reference.list', { workspaceId: project.id }))) if (reference.path) this.imagePaths.set(reference.id, reference.path);
+      return this.document(node);
+    });
+  }
+  updateObject(id: string, change: CanvasObjectPatch): Promise<CanvasObjectDocument> {
+    return this.write(async project => {
+      const current = this.nodes.get(id);
+      if (!current) throw new Error('El objeto no pertenece al proyecto abierto');
+      this.owner(change.owner);
+      const { patch } = hostUpdate(current, change, new Date().toISOString());
+      if (Object.keys(patch).length === 0) return this.document(current);
+      const node = nodeSchema.parse(await this.rpc.request('node.update', { workspaceId: project.id, id, patch })) as HostNode;
+      this.nodes.set(node.id, node);
+      return this.document(node);
+    });
+  }
+  removeObject(id: string): Promise<void> {
+    return this.write(async project => {
+      const current = this.nodes.get(id);
+      if (!current || !fromHostNode(current)) throw new Error('El objeto no pertenece al proyecto abierto');
+      await this.rpc.request('node.remove', { workspaceId: project.id, id });
+      this.nodes.delete(id); this.imagePaths.delete(id);
+    });
+  }
+  async readImage(id: string): Promise<{ bytes: Uint8Array; mime: string }> {
+    this.selected();
+    const node = this.nodes.get(id), doc = node ? fromHostNode(node, this.imagePaths) : null;
+    if (doc?.kind !== 'image' || !doc.path) throw new Error('La imagen no pertenece al proyecto abierto');
+    return { bytes: await readImageFile(doc.path), mime: doc.mime };
   }
   /**
    * Catálogo de modelos por proveedor, con `chat.models` de una de sus sesiones. No frena la foto de sesiones

@@ -19,6 +19,13 @@ export const page = style({
   overflow: 'hidden',
 });
 
+/** El sitio de la página viva: ocupa toda la página, sobre la foto. */
+export const live = style({
+  position: 'absolute',
+  inset: '0',
+  display: 'flex',
+});
+
 export const snapshot = style({
   display: 'block',
   width: '100%',

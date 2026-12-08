@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { Input as AriaInput, TextField as AriaTextField } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -23,6 +23,11 @@ export interface BrowserNodeProps extends Pick<ObjectNodeProps, 'selected' | 'on
   onAction?: (action: BrowserAction) => void;
   onPinPick?: (threadId: string) => void;
   threadHandlers?: ThreadHandlers;
+  /**
+   * La página viva, que la app monta sobre la foto (un `<webview>`). Solo se pinta cerca y con la vista
+   * despierta; el nodo no sabe qué es: le da el sitio.
+   */
+  live?: ReactNode;
 }
 
 /** La línea de estado: en una vista de sesión manda su ciclo; en lo demás, si carga y de dónde sale. */
@@ -150,7 +155,7 @@ function BrowserBar({ browser, onNavigate, onBack, onForward, onReload, onAction
  *
  * @status alpha
  */
-export const BrowserNode = memo(function BrowserNode({ browser, detail = 'near', onNavigate, onBack, onForward, onReload, onAction, onPinPick, threadHandlers, activeThread, ...rest }: BrowserNodeProps) {
+export const BrowserNode = memo(function BrowserNode({ browser, detail = 'near', onNavigate, onBack, onForward, onReload, onAction, onPinPick, threadHandlers, activeThread, live, ...rest }: BrowserNodeProps) {
   const preview = browser.preview;
   const covered = preview && preview.state !== 'ready';
   const asleep = preview?.state === 'asleep';
@@ -164,6 +169,7 @@ export const BrowserNode = memo(function BrowserNode({ browser, detail = 'near',
       {snapshot && preview?.state !== 'starting' && preview?.state !== 'failed' ? (
         <img className={styles.snapshot} src={snapshot.src} width={snapshot.width} height={snapshot.height} alt={`Última foto de ${browser.title}, hace ${snapshot.age}`} draggable={false} />
       ) : null}
+      {near && !covered && live ? <div className={styles.live}>{live}</div> : null}
       {covered && preview ? <PreviewCover preview={preview} detail={detail} onAction={onAction} /> : null}
       {near && !covered ? <CommentPins threads={browser.threads} active={activeThread} onPick={onPinPick} /> : null}
       {near && snapshot && !covered ? <span className={styles.age}>Foto de hace {snapshot.age}</span> : null}
