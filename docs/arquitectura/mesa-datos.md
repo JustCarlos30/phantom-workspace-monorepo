@@ -54,6 +54,7 @@ flowchart LR
 | Contexto (memoria, documentos, skills) | harness, vía main | `MesaSource.liveContext`; se lee al abrir la hoja. `MesaSource.context` son los datos de demo y solo se usan sin esa fuente. |
 | Acciones de tarea | host (`phantom.control`) | La oferta la calcula el main; ver [acciones-tarea.md](acciones-tarea.md). |
 | Ajustes del host | pendientes | La fuente real rechaza las capacidades aún no conectadas. |
+| Entorno (Docker) e Historial (Git) | host, a demanda (`MesaSource.environment`, `MesaSource.history`) | Sin eventos: cada hoja lee al abrirse. Sin puente (la demo) no hay fuente y la barra superior no las ofrece: ver [hojas-entorno-historial.md](hojas-entorno-historial.md). |
 
 ## Flujos
 

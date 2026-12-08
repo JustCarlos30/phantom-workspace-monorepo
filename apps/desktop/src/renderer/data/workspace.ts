@@ -1,10 +1,12 @@
 import type { Session, SessionPart, SessionQuestion } from '@ds/patterns/session';
 import type { SessionDocument, WorkspaceSnapshot } from '../../shared/workspace';
 import { createCoordinatorDesk } from '../coordinator/conversation';
+import { createEnvironmentSource } from './environment';
 import { createHarnessSource } from './harness';
 import { createContextSource } from './context';
 import { createSessionReviews } from './review';
 import { createLayoutSource, plainError } from './layout';
+import { createHistorySource } from './history';
 import type { MesaSource } from './source';
 
 const string = (value: unknown) => typeof value === 'string' ? value : '';
@@ -103,6 +105,8 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       create: bridge.workspace.objects.create, addImage: bridge.workspace.objects.addImage, update: bridge.workspace.objects.update,
       remove: bridge.workspace.objects.remove, readImage: bridge.workspace.objects.readImage, openExternal: bridge.workspace.openExternal,
     } : undefined,
+    ...(bridge.env ? { environment: createEnvironmentSource(bridge.env) } : {}),
+    ...(bridge.repo ? { history: createHistorySource(bridge.repo) } : {}),
     task: bridge.workspace.task, runTask: bridge.workspace.runTask, reviewTask: bridge.workspace.review,
     taskActions: bridge.workspace.taskActions, taskAction: bridge.workspace.taskAction,
     ...(bridge.context ? { liveContext: createContextSource(bridge.context) } : {}),

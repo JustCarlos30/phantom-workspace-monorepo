@@ -22,6 +22,8 @@ import { ContextReader } from './context';
 import type { WorkspaceSnapshot } from '../shared/workspace';
 import { VoiceBridge } from './voice';
 import { startShell } from './shell';
+import { EnvBridge } from './env';
+import { RepoBridge } from './repo';
 
 if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
@@ -175,6 +177,22 @@ ipcMain.handle('coordinator:question', async (event, requestId: unknown, answers
   const valid = answers === null || (typeof answers === 'object' && !Array.isArray(answers) && Object.values(answers as object).every(value => typeof value === 'string'));
   if (!valid) throw new Error('Respuesta inválida');
   await coordinatorNow().question(identifier(requestId), answers as Record<string, string> | null);
+});
+/* ---------- Hojas: Entorno (Docker del host) e Historial (Git del proyecto abierto) ---------- */
+// Van por el segundo enlace con el host: una lectura lenta de Docker no retrasa las fotos del proyecto abierto.
+const hostLink = { request: (method: string, payload?: Record<string, unknown>, timeoutMs?: number) => { if (!coordinatorLink) throw new Error('El host aún no arrancó'); return coordinatorLink.request(method, payload, timeoutMs); } };
+const env = new EnvBridge(hostLink, () => workspace?.snapshot().project ?? null);
+const repo = new RepoBridge(hostLink, () => workspace?.snapshot().project ?? null);
+ipcMain.handle('env:list', event => { requireSender(event); return env.list(); });
+ipcMain.handle('env:logs', (event, project: unknown, service: unknown) => { requireSender(event); return env.logs(project, service); });
+ipcMain.handle('env:action', (event, project: unknown, service: unknown, action: unknown, confirmed: unknown) => { requireSender(event); return env.action(project, service, action, confirmed); });
+ipcMain.handle('repo:graph', (event, limit: unknown) => { requireSender(event); return repo.graph(limit ?? undefined); });
+ipcMain.handle('repo:commit', (event, oid: unknown) => { requireSender(event); return repo.commit(oid); });
+ipcMain.handle('repo:diff', (event, oid: unknown, file: unknown, from: unknown) => { requireSender(event); return repo.diff(oid, file, from); });
+ipcMain.handle('repo:open-file', async (event, file: unknown) => {
+  requireSender(event);
+  const failure = await shell.openPath(await repo.file(file));
+  if (failure) throw new Error(failure);
 });
 // El renderer nombra un proyecto por su id; la ruta sale de lo que el host listó, nunca del renderer.
 ipcMain.handle('workspace:open-project', async (event, id: unknown) => {

@@ -52,7 +52,7 @@ export class HostRpc {
       this.timer = setTimeout(() => this.open(), 1000);
     });
   }
-  /** `timeoutMs`: solo para operaciones que el host tarda en confirmar por diseño (integrar corre las pruebas del proyecto). */
+  /** `timeoutMs`: solo para operaciones que el host tarda en confirmar por diseño (integrar corre las pruebas del proyecto; Docker levanta un servicio). */
   async request(method: string, payload: Record<string, unknown> = {}, timeoutMs = 30_000): Promise<unknown> {
     if (this.closed) throw new Error('Conexión al host cerrada');
     await this.connecting;

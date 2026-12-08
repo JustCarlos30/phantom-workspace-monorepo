@@ -35,6 +35,7 @@ flowchart LR
 | Réplica del main | `apps/desktop/src/shared/harness.ts` y `main/index.ts` | Colección, estado y revisión monotónica por lote. La foto sustituye; el delta actualiza. |
 | Puente | `apps/desktop/src/preload/index.ts` | `snapshot()` y `onUpdate()`; el token no cruza. Solo ventanas propias reciben datos. El mismo puente lleva `voice`, que no toca al harness ([voz.md](voz.md)). |
 | Réplica de vista | `apps/desktop/src/renderer/data/harness.ts` | Ordena foto y eventos de IPC por revisión y traduce documentos ya validados. |
+| Hojas del host | `main/index.ts`, `preload/index.ts` | Los canales `env:*` y `repo:*` (Entorno e Historial) comparten IPC y puente, pero hablan con el host por socket, no con el harness: ver [hojas-entorno-historial.md](hojas-entorno-historial.md). |
 
 ## Flujos
 

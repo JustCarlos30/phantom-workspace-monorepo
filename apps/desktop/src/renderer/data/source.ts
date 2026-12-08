@@ -12,6 +12,8 @@ import type { CommandId, MapItem, MesaSpace, Provider, SidebarProject } from '@d
 import type { Review, ReviewComment } from '@ds/patterns/review';
 import type { PermissionDecision, Session, SessionConfig, SessionProvider } from '@ds/patterns/session';
 import type { SettingsFacts, SettingsValues } from '@ds/patterns/settings';
+import type { EnvAction, EnvProject, EnvService, EnvSnapshot } from '@ds/patterns/environment';
+import type { HistoryCommitDetail, HistoryDiff, HistoryFile, HistoryGraph } from '@ds/patterns/history';
 import type { CanvasTask } from '@ds/patterns/canvas';
 import type { HarnessStatus } from '../../preload/index';
 import type { HostStatus, ProjectDocument } from '../../shared/workspace';
@@ -66,6 +68,23 @@ export interface CanvasObjectsSource {
   readImage(id: string): Promise<{ bytes: Uint8Array; mime: string }>;
   /** Abre una dirección http(s) en el navegador del sistema. */
   openExternal(url: string): Promise<void>;
+}
+
+/** Hoja «Entorno»: servicios Docker Compose de los proyectos del host. Se lee a demanda; no hay eventos. */
+export interface EnvironmentSource {
+  read(): Promise<EnvSnapshot>;
+  logs(project: EnvProject, service: EnvService): Promise<string>;
+  /** Pide la acción una vez; termina cuando el host contesta. No relee: eso lo decide quien llama. */
+  act(project: EnvProject, service: EnvService, action: EnvAction): Promise<void>;
+}
+
+/** Hoja «Historial»: commits del repositorio del proyecto abierto, de solo lectura. */
+export interface HistorySource {
+  graph(limit?: number): Promise<HistoryGraph>;
+  commit(oid: string): Promise<HistoryCommitDetail>;
+  diff(oid: string, file: HistoryFile): Promise<HistoryDiff>;
+  /** Abre un archivo del proyecto con la aplicación del sistema. */
+  openFile?(path: string): Promise<void>;
 }
 
 /** Lo que la fuente le cuenta a la mesa mientras está conectada. Lo implementa la mesa. */
@@ -126,6 +145,11 @@ export interface MesaSource {
   objects?: CanvasObjectsSource;
   /** Posiciones, cámara, espacios y proyectos guardados en el host. Sin ella (la demo), la mesa usa su rejilla. */
   layout?: LayoutSource;
+
+  /** Hoja «Entorno». Sin ella (la demo), la barra superior no la ofrece. */
+  environment?: EnvironmentSource;
+  /** Hoja «Historial». Sin ella (la demo), la barra superior no la ofrece. */
+  history?: HistorySource;
 
   /** Conecta la mesa a los eventos vivos. Devuelve la desconexión. */
   connect(sink: MesaSink): () => void;

@@ -58,8 +58,8 @@ export interface CanvasObjects {
   has(id: string): boolean;
   /** Va al objeto; si estaba cerrado, lo reabre. */
   reveal(id: string): void;
-  /** Crea un objeto (un paso de Phantom, un comando). */
-  create(kind: 'note' | 'browser' | 'group', label?: string): void;
+  /** Crea un objeto (un paso de Phantom, un comando). `url`: la dirección con la que nace un navegador. */
+  create(kind: 'note' | 'browser' | 'group', label?: string, url?: string): void;
   sessionProps(session: Session): SessionObjectProps;
   /** Avisos propios (borrado con Deshacer). */
   notices: ReactNode;
@@ -201,13 +201,13 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
   }, []);
 
   const create = useCallback(
-    (kind: 'note' | 'browser' | 'group', label?: string) => {
+    (kind: 'note' | 'browser' | 'group', label?: string, url = '') => {
       const { source: store, spaceId: space } = state.current;
       if (!store) return;
       const where = space ? { spaceId: space } : {};
       let input: NewCanvasObject;
       if (kind === 'note') input = { kind, ...spot(OBJECT_NODE_SIZE.note), ...where, markdown: label ? `# ${label}\n` : '' };
-      else if (kind === 'browser') input = { kind, ...spot(OBJECT_NODE_SIZE.browser), ...where, title: label ?? 'Nueva pestaña', url: '' };
+      else if (kind === 'browser') input = { kind, ...spot(OBJECT_NODE_SIZE.browser), ...where, title: label ?? 'Nueva pestaña', url };
       else {
         const center = viewCenter();
         input = { kind, ...clampBox(center ? centered(center, GROUP_SIZE) : { x: 0, y: 0, ...GROUP_SIZE }), ...where, title: label ?? 'Misión nueva', tone: 'blue' };

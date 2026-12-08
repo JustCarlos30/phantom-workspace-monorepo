@@ -36,6 +36,7 @@ flowchart LR
 | Contrato y demo | `renderer/data/source.ts`, `renderer/data/objects.ts` | `CanvasObjectsSource` (`storage: 'host' \| 'memory'`, `liveBrowser`) y el almacén en memoria. |
 | Modelo de vista | `mesa/objects/model.ts` | Puro: qué se pinta por espacio, barra, sitio de lo nuevo, miembros de un grupo, y el estado de cada entrega leído de la conversación. |
 | Lógica y pintura | `mesa/objects/useCanvasObjects.tsx`, `ObjectView.tsx` | Estado optimista, crear/pegar/soltar, arrastre y tamaño, entregas, Deshacer; el marco de cada nodo y la página viva. `Mesa.tsx` solo cablea. |
+| Navegador con dirección | `mesa/objects/useCanvasObjects.tsx` | `create('browser', título, url)`: la hoja Entorno abre la dirección de un servicio como navegador del lienzo ([hojas-entorno-historial.md](hojas-entorno-historial.md)). Sin `url`, nace en blanco como antes. |
 
 ## Flujos
 

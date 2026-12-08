@@ -65,6 +65,8 @@ import type { CanvasObjectDocument } from '../../shared/canvas-objects';
 import type { HostStatus } from '../../shared/workspace';
 import { useCanvasObjects } from './objects/useCanvasObjects';
 import { RenameDialog, type RenameTarget } from './RenameDialog';
+import { EnvironmentPanel } from './sheets/EnvironmentPanel';
+import { HistoryPanel } from './sheets/HistoryPanel';
 import { TaskInspector } from './TaskInspector';
 import { ContextInspector } from './ContextInspector';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
@@ -142,6 +144,8 @@ export function Mesa() {
   const [settings, setSettings] = useState(initialSettings);
   const [contextOpen, setContextOpen] = useState(false);
   const closeContext = useCallback(() => setContextOpen(false), []);
+  /* Hojas de la barra superior: Entorno (Docker del host) e Historial (Git del proyecto). */
+  const [sheet, setSheet] = useState<'environment' | 'history' | null>(null);
   const [railCollapsed, setRailCollapsed] = useState(false);
   /* Tareas del lienzo y conexión con el harness: las cambia la fuente (foto inicial y actividad en vivo). */
   const [tasks, setTasks] = useState<CanvasTask[]>(() => data.workspace.tasks);
@@ -266,6 +270,7 @@ export function Mesa() {
   const goToSession = useCallback((id: string) => { setSelectedId(id); flyTo(id); }, [flyTo]);
   const sendTo = useCallback((id: string, text: string) => data.send(id, text), []);
   const objects = useCanvasObjects({ source: data.objects, docs: layout.objects, sessions: live, sessionNodes, canvas, projectId: activeProjectId, spaceId: activeSpaceId, send: sendTo, goToSession, fail, ...(layout.real ? { plane: true, moveSessions: layout.moveSessions } : {}) });
+  const sessionTitles = useMemo(() => Object.fromEntries(live.map((session) => [session.id, session.title])), [live]);
   const nodes = useMemo(() => [...sessionNodes, ...objects.nodes], [sessionNodes, objects.nodes]);
 
   const handlers = useMemo<CommandHandlers>(
@@ -278,6 +283,9 @@ export function Mesa() {
       'palette.open': () => composer.current?.focus(),
       'settings.open': () => data.mode === 'host' ? fail(new Error('Los ajustes del host aún no están conectados a esta mesa')) : setSettingsOpen(true),
       'context.open': () => setContextOpen(true),
+      /* Sin fuente (la demo) no hay manejador: la barra superior no ofrece la hoja. */
+      ...(data.environment ? { 'environment.open': () => setSheet('environment') } : {}),
+      ...(data.history ? { 'history.open': () => setSheet('history') } : {}),
       'voice.toggle': voice.toggle,
       'session.new': () => newSession(),
        'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
@@ -724,6 +732,19 @@ export function Mesa() {
           }}
         />
         {renaming ? <RenameDialog target={renaming} onClose={() => setRenaming(undefined)} /> : null}
+        {data.environment ? (
+          <EnvironmentPanel
+            source={data.environment}
+            isOpen={sheet === 'environment'}
+            onClose={() => setSheet(null)}
+            projectId={activeProjectId}
+            onOpenInCanvas={data.objects ? (url, title) => { setSheet(null); objects.create('browser', title, url); } : undefined}
+            onOpenExternal={data.objects ? (url) => act(data.objects!.openExternal(url)) : undefined}
+          />
+        ) : null}
+        {data.history ? (
+          <HistoryPanel source={data.history} isOpen={sheet === 'history'} onClose={() => setSheet(null)} project={project} sessions={sessionTitles} fail={fail} />
+        ) : null}
         {taskId && tasks.find(task => task.id === taskId) ? <TaskInspector task={tasks.find(task => task.id === taskId)!} source={data} close={closeTask} review={setTaskReview} fail={fail} /> : null}
         {taskReview ? <ReviewSheet review={taskReview} isOpen onClose={() => setTaskReview(undefined)} readOnly={{ tone: 'done', word: 'Evidencia del intento', reason: 'Consulta del parche verificado; esta vista no integra ni descarta cambios.' }} /> : null}
         {(error || host?.state === 'off') ? <div className={styles.connection}>

@@ -36,6 +36,7 @@ flowchart LR
 | Revisión de sesión | `main/session-review.ts` | Cambios reales de una sesión, descartar, registrar e integrar su rama: ver [revision-sesiones.md](revision-sesiones.md). `WorkspaceController.link()` le presta el socket y el proyecto abierto. |
 | Objetos del lienzo | `main/canvas-objects.ts`, `main/workspace.ts` | Notas, imágenes, navegadores y grupos como nodos del host; detalle en [objetos-lienzo.md](objetos-lienzo.md). |
 | Cierre accesible | `patterns/mesa/commands.ts` | `session.close` vive también en el menú de la fila, independientemente del zoom del lienzo. |
+| Hojas del host | `main/env.ts`, `main/repo.ts` | Entorno e Historial usan el segundo enlace (`coordinatorLink`) y los canales `env:*` y `repo:*`; `HostRpc.request` admite un tiempo de espera por petición (30 s por defecto) porque `docker.action` puede tardar hasta 120 s en el host. Se abren con los comandos `environment.open` e `history.open`: ver [hojas-entorno-historial.md](hojas-entorno-historial.md). |
 
 ## Flujos
 

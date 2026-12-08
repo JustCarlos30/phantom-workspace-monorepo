@@ -7,6 +7,8 @@ import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { DiscardTarget, GitSettings, GitSettingsChange, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
 import type { Box, LayoutChange, SessionPlace, SpaceDocument } from '../shared/layout';
+import type { EnvActionName, EnvDocument } from '../shared/environment';
+import type { HistoryCommitDetail, HistoryDiff, HistoryGraph } from '../shared/history';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 import type { TaskAction, TaskActionOffer } from '../shared/task-actions';
@@ -96,6 +98,21 @@ const phantom = {
     /** Ajustes de Git del proyecto en el host: cola de incorporaciones, integrar sola y comando de pruebas. */
     gitSettings: () => ipcRenderer.invoke('review:git-settings') as Promise<GitSettings>,
     configureGit: (change: GitSettingsChange) => ipcRenderer.invoke('review:configure-git', change) as Promise<GitSettings>,
+  },
+  /** Entorno: servicios Docker Compose de los proyectos del host. Leer no cambia nada; `action` sí. */
+  env: {
+    list: () => ipcRenderer.invoke('env:list') as Promise<EnvDocument>,
+    logs: (project: string, service: string) => ipcRenderer.invoke('env:logs', project, service) as Promise<string>,
+    /** `confirmed`: ya dijiste que sí a actuar sobre un proyecto que no es el abierto. */
+    action: (project: string, service: string, action: EnvActionName, confirmed: boolean) => ipcRenderer.invoke('env:action', project, service, action, confirmed) as Promise<void>,
+  },
+  /** Historial Git del proyecto abierto, de solo lectura. */
+  repo: {
+    graph: (limit?: number) => ipcRenderer.invoke('repo:graph', limit) as Promise<HistoryGraph>,
+    commit: (oid: string) => ipcRenderer.invoke('repo:commit', oid) as Promise<HistoryCommitDetail>,
+    diff: (oid: string, path: string, from?: string) => ipcRenderer.invoke('repo:diff', oid, path, from) as Promise<HistoryDiff>,
+    /** Abre un archivo del proyecto con la aplicación del sistema. */
+    openFile: (path: string) => ipcRenderer.invoke('repo:open-file', path) as Promise<void>,
   },
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {

@@ -9,7 +9,7 @@ import { createWorkspaceSource } from './workspace';
 
 export { harnessLine } from './harness';
 export { createVoiceEngine } from './voice';
-export type { CanvasObjectsSource, HarnessStatus, MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
+export type { CanvasObjectsSource, EnvironmentSource, HarnessStatus, HistorySource, MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
 
 export const createMesaSource = (): MesaSource => {
   const bridge = typeof window !== 'undefined' ? window.phantom : undefined;
