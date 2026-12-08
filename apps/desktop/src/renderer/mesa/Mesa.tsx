@@ -193,6 +193,10 @@ export function Mesa() {
   const voice = useMemo(() => dictation.active ? { ...microphone, listening: false, transcribing: false } : microphone, [dictation.active, microphone]);
   /* El campo sigue al dictado mientras se escucha y hasta que el motor entrega el texto definitivo. */
   const dictating = voice.listening || voice.transcribing;
+  /* El destino queda fijado cuando empieza el dictado (la sesión elegida o la isla): cambiar de selección a mitad no lo pasa a otro campo. */
+  const dictationOwner = useRef<string | null>(null), wasDictating = useRef(false);
+  if (dictating && !wasDictating.current) dictationOwner.current = selectedId ?? null;
+  wasDictating.current = dictating;
   /* Sin motor, sin micrófono o con el motor caído: se dice, no se finge que se escucha. */
   useEffect(() => { if (voice.problem) fail(new Error(voice.problem)); }, [voice.problem, fail]);
   const [rounds, setRounds] = useState<Record<string, ReviewRound>>(() => Object.fromEntries(Object.entries(data.reviews).map(([id, review]) => [id, roundOf(review)])));
@@ -250,9 +254,9 @@ export function Mesa() {
   const project: SidebarProject = projects.find((item) => item.id === activeProjectId) ?? projects[0] ?? { id: '', name: 'Sin proyecto', branch: '', ambient: 'blue' };
   const pending = useMemo(() => list.filter(needsYou), [list]);
   const selected = list.find((session) => session.id === selectedId);
-  const hearsPhantom = dictating && !selected;
+  const hearsPhantom = dictating && dictationOwner.current === null;
   /* Al terminar un dictado a Phantom, el campo toma el foco: Enter envía lo dicho. */
-  useEffect(() => { if (!dictating && !selectedId && voice.transcript.get()) composer.current?.focus(); }, [dictating]);
+  useEffect(() => { if (!dictating && dictationOwner.current === null && voice.transcript.get()) composer.current?.focus(); }, [dictating]);
 
   const stopSession = (id: string) => act(data.stop(id));
 
@@ -287,7 +291,7 @@ export function Mesa() {
         /* La caja real del host; en la demo (sin layout guardado), la rejilla. */
         ...(layout.boxes.get(session.id) ?? sessionSlot(index, layout.sessions.length > 6 ? 4 : 3)),
         attention: sessionAttention(session),
-        hold: voice.listening && session.id === selectedId,
+        hold: voice.listening && session.id === dictationOwner.current,
       })),
     [layout.sessions, layout.boxes, selectedId, voice.listening],
   );
@@ -589,8 +593,8 @@ export function Mesa() {
       if (!session) return objects.render(id, detail, onscreen) ?? null;
       const terminal = terminals.render(session, detail, onscreen, session.id === selectedId);
       if (terminal !== undefined) return layout.frame(session, terminal);
-      return cells(id, [session, detail, onscreen, session.id === selectedId, dictating && session.id === selectedId, presence[session.id], models[session.provider], Boolean(rounds[session.id]), voice.transcript, voice.toggle, objects.sessionProps, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, setups.band], () => {
-      const hearing = dictating && session.id === selectedId;
+      return cells(id, [session, detail, onscreen, session.id === selectedId, dictating && session.id === dictationOwner.current, presence[session.id], models[session.provider], Boolean(rounds[session.id]), voice.transcript, voice.toggle, objects.sessionProps, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, setups.band], () => {
+      const hearing = dictating && session.id === dictationOwner.current;
       return layout.frame(session,
         <Heard source={hearing ? voice.transcript : undefined}>
           {(transcript) => (
