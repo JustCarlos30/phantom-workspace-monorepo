@@ -58,6 +58,7 @@ import {
 } from '@ds/patterns/session';
 import { SettingsWindow } from '@ds/patterns/settings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useGlobalDictation } from './dictation/useGlobalDictation';
 import { createMesaSource, createVoiceEngine, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
 import type { CanvasObjectDocument } from '../../shared/canvas-objects';
@@ -169,7 +170,10 @@ export function Mesa() {
   const [renaming, setRenaming] = useState<RenameTarget>();
   const composer = useRef<HTMLInputElement>(null);
   const mesa = useRef<HTMLDivElement>(null);
-  const voice = useVoice(mesa, undefined, voiceEngine);
+  const microphone = useVoice(mesa, undefined, voiceEngine);
+  /* Ctrl+Shift+M dicta al campo con foco con el mismo micrófono; mientras dura, la isla y la sesión no lo toman como suyo. */
+  const dictation = useGlobalDictation(microphone, fail);
+  const voice = useMemo(() => dictation.active ? { ...microphone, listening: false, transcribing: false } : microphone, [dictation.active, microphone]);
   /* El campo sigue al dictado mientras se escucha y hasta que el motor entrega el texto definitivo. */
   const dictating = voice.listening || voice.transcribing;
   /* Sin motor, sin micrófono o con el motor caído: se dice, no se finge que se escucha. */
@@ -647,6 +651,7 @@ export function Mesa() {
         />
         </div>
         <VoiceAura variant="border" active={voice.listening && !selected} />
+        {dictation.status}
         <TopBar
           className={styles.top}
           projects={layout.projects ?? projects}

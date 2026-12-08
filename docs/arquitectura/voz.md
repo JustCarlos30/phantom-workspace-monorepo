@@ -1,5 +1,5 @@
 ---
-sources: [packages/ui/src/patterns/mesa/useVoice.ts, packages/ui/src/patterns/mesa/dictation.ts, apps/desktop/src/main/voice.ts, apps/desktop/src/shared/voice.ts, apps/desktop/src/renderer/data/voice.ts]
+sources: [packages/ui/src/patterns/mesa/useVoice.ts, packages/ui/src/patterns/mesa/dictation.ts, apps/desktop/src/main/voice.ts, apps/desktop/src/shared/voice.ts, apps/desktop/src/renderer/data/voice.ts, apps/desktop/src/renderer/mesa/dictation/model.ts, apps/desktop/src/renderer/mesa/dictation/dom.ts, apps/desktop/src/renderer/mesa/dictation/useGlobalDictation.tsx]
 ---
 # Voz: dictar a Phantom o a una sesión
 
@@ -52,6 +52,17 @@ sequenceDiagram
 3. **Parar.** Se cierra el micrófono (`listening` falso) y se pide el pase definitivo (`transcribing`). El cierre aborta el avance en curso. El campo sigue al dictado hasta que llega el texto.
 4. **Cierre del dictado.** El texto queda en el campo, no se envía solo: se corrige o se envía con Enter. Dictando a Phantom, el campo toma el foco al terminar.
 5. **Salir.** `before-quit` mata el pase en curso y borra el directorio temporal.
+
+## Dictado al campo con foco (Ctrl+Shift+M)
+
+Con el cursor en cualquier campo de texto de la app (el de Phantom, el de una sesión, una nota, un campo de Ajustes o una terminal), Ctrl+Shift+M (⌘⇧M en Mac) empieza a dictar ahí con el mismo micrófono y el mismo motor (`useGlobalDictation` recibe el `Voice` de la mesa). El atajo es un `keydown` de la ventana en fase de captura: no se registra en el sistema y fuera de la app no existe. También se oye dentro de la terminal y de los campos, donde el registro de comandos no escucha.
+
+1. Al pulsarlo, `focusedTarget` fija el destino: el elemento con foco. `dictationKind` decide si vale: campo de texto, contenido editable o terminal (el área de entrada de xterm). Una contraseña, un campo bloqueado o ningún campo se rechazan con el motivo, sin abrir el micrófono.
+2. Un aviso arriba dice dónde se dicta y enseña lo que se va oyendo. Mientras dura, la isla y la sesión elegida no se pintan como escuchando: la mesa les pasa la voz con `listening` y `transcribing` apagados.
+3. El mismo atajo termina: cuando el motor entrega el texto definitivo se escribe donde estaba el cursor del destino fijado, aunque el foco se haya ido a otra parte. En un campo se usa `insertText` (React ve el cambio y deshacer funciona), con un espacio delante si quedaría pegado a la palabra anterior. En la terminal va como un pegado de xterm y antes se cambian por espacios los saltos de línea y los caracteres de control (`terminalText`): nunca se envía Enter.
+4. Esc cancela sin escribir. Si el destino ya no está en la página, no se escribe y el aviso trae lo dictado.
+
+Límites: no hay revisión previa del texto como en la app anterior (se corrige en el propio campo); el atajo no está en el registro de comandos, así que Ajustes → Atajos no lo lista ni deja cambiarlo; solo hay un dictado a la vez.
 
 ## Configuración
 
