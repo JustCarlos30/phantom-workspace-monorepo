@@ -13,6 +13,7 @@ import { permissionDefaultSchema, sessionActionSchema, sessionProviderSchema } f
 import { HostRpc } from './host-rpc';
 import { AttentionController } from './attention';
 import { CoordinatorController } from './coordinator';
+import { PendingSummaryFile } from './coordinator-pending';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import { taskReview } from './task-review';
 import { registerSessionReview } from './session-review';
@@ -366,7 +367,8 @@ app.whenReady().then(() => {
   coordinatorLink = new HostRpc(hostSocketPath(), (connected, message) => { attention?.connection(connected, message); coordinator?.connection(connected, message); terminals?.connection(connected, message); setups?.connection(connected); },
     event => { attention?.event(event); coordinator?.event(event); terminals?.event(event); setups?.event(event); });
   attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => { send('attention:update', snapshot); desktop.attention(snapshot); });
-  coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat });
+  // El resumen de una compactación a medias se apunta en el perfil: el siguiente arranque lo entrega (`coordinator-pending.ts`).
+  coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat, pending: new PendingSummaryFile(join(app.getPath('userData'), 'coordinator-pending.json')) });
   coordinator.setProject(workspace.snapshot().project);
   terminals = new TerminalController(coordinatorLink, (snapshot: TerminalSnapshot) => send('terminal:update', snapshot), (event: TerminalStreamEvent) => send('terminal:stream', event));
   terminals.setProject(workspace.snapshot().project);

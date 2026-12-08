@@ -1,5 +1,5 @@
 ---
-sources: [apps/desktop/src/main/coordinator.ts, apps/desktop/src/main/attention.ts, apps/desktop/src/shared/coordinator.ts, apps/desktop/src/shared/mesa-orders.ts, apps/desktop/src/renderer/coordinator, apps/desktop/src/renderer/mesa/useCoordinatorDesk.ts, apps/desktop/e2e/coordinator.spec.mjs, apps/desktop/e2e/coordinator-history.spec.mjs]
+sources: [apps/desktop/src/main/coordinator.ts, apps/desktop/src/main/coordinator-pending.ts, apps/desktop/src/main/attention.ts, apps/desktop/src/shared/coordinator.ts, apps/desktop/src/shared/mesa-orders.ts, apps/desktop/src/renderer/coordinator, apps/desktop/src/renderer/mesa/useCoordinatorDesk.ts, apps/desktop/e2e/coordinator.spec.mjs, apps/desktop/e2e/coordinator-history.spec.mjs]
 ---
 # El coordinador (la sesión de abajo)
 
@@ -30,6 +30,7 @@ flowchart LR
 | Documentos | `shared/coordinator.ts` | Avisos, foto de la conversación, uso de contexto (`contextOf`), umbral `COMPACT_AT` y las marcas del protocolo de texto. |
 | Catálogo de órdenes | `shared/mesa-orders.ts` | Las once órdenes, cuáles esperan el sí, `parseReply` y `validateOrder`. Puro: lo usan main y renderer. |
 | Conversación | `main/coordinator.ts` | Envía, lee y compacta el hilo `phantom:<proyecto>`. Añade el preámbulo al primer mensaje de cada hilo. |
+| Resumen pendiente | `main/coordinator-pending.ts` | `PendingSummaryFile`: el resumen de una compactación, apuntado en `userData/coordinator-pending.json` mientras no está en el hilo nuevo. Un pendiente por proyecto; no es memoria. |
 | Avisos | `main/attention.ts` | `deriveAttention` (pura) y el controlador que relee solo lo que cambió. |
 | Enlace | `main/index.ts` | Un segundo `HostRpc` para coordinador y avisos; canales `coordinator:*`, `attention:*` y `workspace:open-project`. |
 | Puente de órdenes | `renderer/coordinator/desk.ts` | `MesaOrderPort`, `planOrder` (orden → paso con su acción) y `deskBlock` (estado de la mesa para el agente). |
@@ -49,7 +50,7 @@ flowchart LR
 6. **Detener.** Mientras Phantom responde, el botón del campo pasa a «Detener a Phantom» (`Composer.onStop` → `desk.stop()` → `coordinator:stop` → `chat.stop`). La respuesta se cierra como detenida; si el host paró antes de crear la respuesta, el pedido se cierra con «Phantom se detuvo antes de responder».
 7. **Historial al abrir.** La primera foto con conversación de cada proyecto pasa por `historyTurns` y `Mesa` la pone como turnos de la isla: lo que escribió Carlos (sin preámbulo ni `<mesa-estado>`) y el texto de cada respuesta. No se rehidrata al reconectar ni tras compactar.
 8. **Avisos.** Al conectar, el main lee `state.get`, `global.feed`, `terminal.list` de los proyectos con terminales y `chat.get` de cada conversación. Después, cada evento ensucia solo su parte (`chat.update` una conversación, `session.changed` las terminales de un proyecto) y una pasada agrupada (400 ms) relee lo sucio. Un aviso de otro proyecto lleva a él con `workspace:open-project`; la ruta la pone el main.
-9. **Compactación.** Tras ver terminar un turno, o antes de enviar, si `contextTokens / contextWindow ≥ 0,8`: turno de consolidación (guardar en memoria por MCP y resumir entre `<resumen-hilo>`), `chat.clear`, y primer mensaje del hilo nuevo con preámbulo y resumen. Lo que Carlos escriba mientras tanto entra en la cola del host.
+9. **Compactación.** Tras ver terminar un turno, o antes de enviar, si `contextTokens / contextWindow ≥ 0,8`: turno de consolidación (guardar en memoria por MCP y resumir entre `<resumen-hilo>`), `chat.clear`, y primer mensaje del hilo nuevo con preámbulo y resumen. Lo que Carlos escriba mientras tanto entra en la cola del host. Antes de `chat.clear` el resumen se apunta en el perfil y se quita cuando el hilo nuevo arrancó. Si la app muere (o el envío falla) en medio, el siguiente arranque no gasta un turno: el resumen viaja delante del primer mensaje que Carlos envíe (`carriedSummary`). Si el hilo ya lo tiene o no llegó a borrarse, el pendiente se descarta.
 
 ```mermaid
 stateDiagram-v2
@@ -74,7 +75,7 @@ stateDiagram-v2
 - Un permiso de otro proyecto no se contesta desde el aviso: primero se va al proyecto.
 - El feed del host se agrupa en un aviso por proyecto y no interrumpe. Hoy trae tareas antiguas de la app anterior.
 - Cada pasada relee conversaciones completas (`chat.get`); con muchas conversaciones largas transmitiendo a la vez no hay presupuesto medido. Una pasada completa contra el host real (16 proyectos, 13 conversaciones) tardó 0,5 s el 2026-12-07.
-- Si la app muere entre `chat.clear` y el arranque del hilo nuevo, el resumen se pierde; lo guardado en memoria, no.
+- El resumen pendiente se entrega con el siguiente mensaje de Carlos, no al abrir: hasta entonces el hilo nuevo está vacío. Si el archivo del perfil se borra o se daña en ese intervalo, el resumen se pierde; lo guardado en memoria, no.
 - `Mesa.tsx` solo cablea: la lógica está en `renderer/coordinator` y en el hook.
 
 ## Cómo verificarlo
@@ -87,6 +88,7 @@ PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm run test:e2e
 - `test/mesa-orders.test.mjs`: catálogo, validación, aprobación y ejecución contra un puerto.
 - `test/attention.test.mjs`: avisos entre proyectos, relectura por eventos y cortes.
 - `test/coordinator.test.mjs`: preámbulo, umbral, compactación completa y sus fallos.
+- `test/coordinator-pending.test.mjs`: muerte de la app antes y después de `chat.clear`, entrega en el siguiente arranque, envío fallido y sin doble entrega.
 - `test/coordinator-desk.test.mjs`: seguimiento de la respuesta, cola, pérdida y desconexión.
 - `test/coordinator-history.test.mjs`: historial desde el hilo, registro de resultados, qué viaja en el siguiente pedido y detener.
 - `e2e/coordinator-history.spec.mjs`: Electron y host reales; resultados de órdenes en el turno siguiente, detener y reabrir la app con el historial.

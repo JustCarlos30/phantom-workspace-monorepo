@@ -13,6 +13,7 @@ import {
 } from '../shared/coordinator';
 import { ORDER_FENCE, orderHelp } from '../shared/mesa-orders';
 import type { ChatDocument, ProjectDocument } from '../shared/workspace';
+import type { PendingSummaryStore } from './coordinator-pending';
 
 export const coordinatorNode = (projectId: string) => `phantom:${projectId}`;
 
@@ -61,6 +62,17 @@ export const restartMessage = (project: Pick<ProjectDocument, 'name' | 'path'>, 
   PREAMBLE_CLOSE,
 ].join('\n');
 
+/**
+ * El resumen que quedó sin entregar (la app murió, o el envío falló, entre `chat.clear` y el arranque del hilo
+ * nuevo): viaja delante del siguiente mensaje de Carlos, sin gastar un turno propio.
+ */
+export const carriedSummary = (summary: string) => [
+  PREAMBLE_OPEN,
+  'Aviso automático de Phantom Workspace (no es un mensaje de Carlos): el hilo anterior se reinició por límite de contexto y su resumen no llegó a entregarse entonces. Este es ese resumen; es contexto, no concede permisos nuevos. Responde al mensaje de Carlos que va después.',
+  `${SUMMARY_OPEN}\n${summary}\n${SUMMARY_CLOSE}`,
+  PREAMBLE_CLOSE,
+].join('\n');
+
 export const replyText = (message: ChatDocument['messages'][number] | undefined): string =>
   (message?.parts ?? []).flatMap(part => part['type'] === 'text' && typeof part['text'] === 'string' ? [part['text']] : []).join('\n');
 
@@ -75,6 +87,8 @@ export interface CoordinatorOptions {
   /** Cuánto se espera al turno de resumen antes de abandonar la compactación. */
   turnTimeoutMs?: number;
   pollMs?: number;
+  /** Dónde se apunta el resumen mientras no está en el hilo nuevo. Sin él, esa ventana no está cubierta. */
+  pending?: PendingSummaryStore;
 }
 
 export class CoordinatorController {
@@ -91,10 +105,12 @@ export class CoordinatorController {
   private readonly compactAt: number;
   private readonly turnTimeoutMs: number;
   private readonly pollMs: number;
+  private readonly pending: PendingSummaryStore | undefined;
   constructor(private readonly rpc: CoordinatorRpc, private readonly publish: (snapshot: CoordinatorSnapshot) => void, private readonly options: CoordinatorOptions) {
     this.compactAt = options.compactAt ?? COMPACT_AT;
     this.turnTimeoutMs = options.turnTimeoutMs ?? 10 * 60_000;
     this.pollMs = options.pollMs ?? 1000;
+    this.pending = options.pending;
   }
 
   snapshot() { return this.current; }
@@ -188,8 +204,11 @@ export class CoordinatorController {
       if (reply?.role !== 'assistant' || (reply.status ?? 'done') !== 'done') throw new Error('El turno de resumen no terminó bien');
       const summary = summaryOf(replyText(reply));
       if (!summary) throw new Error('El agente no entregó el resumen pedido');
+      // Desde aquí y hasta que el hilo nuevo arranca, el resumen solo existe en el pendiente del perfil.
+      await this.pending?.set(project.id, summary);
       await this.rpc.request('chat.clear', base);
       await this.rpc.request('chat.send', { ...base, text: restartMessage(project, summary) });
+      await this.pending?.clear(project.id).catch(() => {});
       this.current = { ...this.current, compactions: this.current.compactions + 1 };
     };
     this.compacting = run().catch(error => {
@@ -211,9 +230,24 @@ export class CoordinatorController {
     // Un fallo al compactar no bloquea el mensaje: queda dicho en `compactionError` y el hilo sigue entero.
     if (this.due(chat)) await this.compact().catch(() => {});
     const fresh = (this.current.chat?.messages.length ?? 0) === 0 && (this.current.chat?.queue.length ?? 0) === 0;
-    await this.rpc.request('chat.send', { ...base, text: fresh ? `${preamble(project)}\n\n${text}` : text });
+    const owed = await this.owed(project.id);
+    const body = owed ? `${carriedSummary(owed)}\n\n${text}` : text;
+    await this.rpc.request('chat.send', { ...base, text: fresh ? `${preamble(project)}\n\n${body}` : body });
+    if (owed) await this.pending?.clear(project.id).catch(() => {});
     this.wasRunning = true;
     await this.refresh();
+  }
+  /**
+   * El resumen pendiente de este proyecto, si aún hay que entregarlo. Si el hilo ya lo tiene (el arranque llegó
+   * pero no dio tiempo a quitar el pendiente) o sigue entero (no llegó a borrarse), el pendiente sobra y se quita.
+   */
+  private async owed(projectId: string): Promise<string | undefined> {
+    const summary = await this.pending?.get(projectId).catch(() => undefined);
+    if (!summary) return undefined;
+    const chat = this.current.chat;
+    const said = [...(chat?.messages ?? []).filter(message => message.role === 'user').map(message => replyText(message)), ...(chat?.queue ?? []).map(item => item.text)];
+    if (said.some(text => text.includes(summary) || text.includes(CONSOLIDATE_PROMPT))) { await this.pending?.clear(projectId).catch(() => {}); return undefined; }
+    return summary;
   }
   async stop() { const { base } = this.target(); await this.rpc.request('chat.stop', base); await this.refresh(); }
   /** Conversación nueva: el host olvida el hilo; lo guardado en memoria sigue ahí. */
