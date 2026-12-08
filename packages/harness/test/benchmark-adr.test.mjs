@@ -11,12 +11,14 @@ import { lintContract } from '../src/contract.mjs';
 import { priceTable } from '../src/pricing.mjs';
 import {
   ARMS, DEFAULTS, SUBAGENT_TOOL, armAArgv, armAPrompt, buildContract, buildSteps, evaluateOutcome, executeRun, formatDryRun, parseArgs, planRuns, renderSummary, runBenchmark, runPaths, runValidate,
-  timeoutFor, BASELINE_CLI, ROUTING_CLI,
+  timeoutFor,
 } from '../scripts/benchmark-adr.mjs';
 import { loadModels, summarize, TASK_ID_PLACEHOLDER } from '../scripts/benchmark-routing.mjs';
 
 // Ningún test lanza modelos reales: `runProcess` es falso y simula claude/phantom escribiendo (o no) en un clon real del repo de main.
 const hasMain = existsSync(path.join(MAIN_REPO, '.git'));
+// CLI falsas y propias de los tests: no dependen de dónde esté el checkout ni de que exista el worktree de línea base.
+const BASELINE_CLI = '/fake/phantom-baseline/packages/harness/bin/phantom.mjs', ROUTING_CLI = '/fake/phantom-routing/packages/harness/bin/phantom.mjs';
 const scratch = async t => { const dir = await mkdtemp(path.join(tmpdir(), 'phantom-adr-test-')); t.after(() => rm(dir, { recursive: true, force: true })); return dir; };
 const models = await loadModels();
 const prices = priceTable(models.doc);
@@ -166,7 +168,7 @@ test('C pasa --models a create y a run, B no; los dos usan --data y PHANTOM_HOME
   const out = '/o', modelsFile = '/o/phantom.models.json';
   for (const caseDef of CASES) {
     const paths = runPaths(out, `${caseDef.id}-x`);
-    const b = buildSteps({ caseDef, arm: 'B', paths, models, modelsFile }), c = buildSteps({ caseDef, arm: 'C', paths, models, modelsFile });
+    const b = buildSteps({ caseDef, arm: 'B', paths, models, modelsFile, options: base() }), c = buildSteps({ caseDef, arm: 'C', paths, models, modelsFile, options: base() });
     assert.deepEqual(b.map(step => step.name), ['create', 'run']);
     assert.deepEqual(c.map(step => step.name), ['create', 'run']);
     assert.ok(c.every(step => step.argv.includes('--models') && step.argv[step.argv.indexOf('--models') + 1] === modelsFile));
@@ -446,4 +448,21 @@ test('--validate comprueba escalera en C y política en T2 con procesos inyectad
   assert.equal(bad.ok, false);
   assert.ok(bad.reports[0].problems.some(problem => /no lleva escalation\.ladder/.test(problem)));
   assert.ok(bad.reports[0].problems.some(problem => /debía rechazarse por política/.test(problem)));
+});
+
+test('--models: parseArgs lo acepta, se resuelve a ruta absoluta y un archivo con judge.cascade y retryChildren carga y asigna', async t => {
+  const options = parseArgs(['--out', '/o', '--models', 'alt/models.json']);
+  assert.equal(options.models, path.resolve('alt/models.json'));
+  assert.equal(parseArgs(['--out', '/o']).models, null);
+  const dir = await scratch(t), file = path.join(dir, 'phantom.models.json'), doc = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'evaluations/routing/phantom.models.json'), 'utf8'));
+  const { writeFileSync } = await import('node:fs');
+  const lanes = structuredClone(doc.lanes);
+  lanes.direct.judge.cascade = { first: { model: 'haiku', variant: 'medium' } };
+  lanes.coordinated.judge.retryChildren = { maxRounds: 2 };
+  writeFileSync(file, JSON.stringify({ ...doc, lanes }));
+  const loaded = await loadModels(file);
+  assert.ok(loaded.plan.lanes.direct.judge.cascade && loaded.plan.lanes.coordinated.judge.retryChildren, 'el plan carga con judge.cascade y retryChildren');
+  const out = path.join(dir, 'salida'), lines = [];
+  await runBenchmark(base({ out, dryRun: true, arms: ['C'], models: file }), { models: loaded, log: line => lines.push(line) });
+  assert.match(lines.join('\n'), /Plan de 4 ejecuciones/);
 });

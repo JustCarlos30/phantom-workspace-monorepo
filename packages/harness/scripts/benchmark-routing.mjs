@@ -1,7 +1,7 @@
 import { appendFile, mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { CASES, MODELS_FILE, caseById } from '../evaluations/routing/cases.mjs';
 import { prepareWorkspace, changedFiles, outsideScope, runProcess as spawnProcess, runVisibleChecks, runOracle } from '../evaluations/routing/protocol.mjs';
 import { listCost, priceTable } from '../src/pricing.mjs';
@@ -16,13 +16,33 @@ import { listCost, priceTable } from '../src/pricing.mjs';
 const project = fileURLToPath(new URL('..', import.meta.url));
 export const ARMS = Object.freeze(['A', 'B', 'C']);
 export const ARM_NAMES = Object.freeze({ A: 'Claude Code virgen (claude -p, Sonnet)', B: 'Harness base, modelo único (claude-code/sonnet)', C: 'Harness con ruteo y escalado' });
-export const BASELINE_CLI = '/home/carlosj/Documents/phantom-main/packages/harness/bin/phantom.mjs';
+// Línea base (brazo B): worktree fijo en el commit anterior a los cambios, NO el checkout de main (main ya contiene los cambios y
+// B y C medirían lo mismo). Orden de precedencia: --baseline-cli > PHANTOM_BENCH_BASELINE_CLI > este valor por omisión.
+// Para recrearlo:  git -C <repo> worktree add --detach /home/carlosj/Documents/phantom-baseline cd6f520
+export const BASELINE_COMMIT = 'cd6f520';
+export const BASELINE_WORKTREE = '/home/carlosj/Documents/phantom-baseline';
+export const DEFAULT_BASELINE_CLI = `${BASELINE_WORKTREE}/packages/harness/bin/phantom.mjs`;
+export const BASELINE_CLI_ENV = 'PHANTOM_BENCH_BASELINE_CLI';
+export const BASELINE_CLI = process.env[BASELINE_CLI_ENV] || DEFAULT_BASELINE_CLI;
 export const ROUTING_CLI = fileURLToPath(new URL('../bin/phantom.mjs', import.meta.url));
 export const FIXED_MODEL = 'claude-code/sonnet';
 export const FIXED_VARIANT = 'medium';
 export const TASK_ID_PLACEHOLDER = '<TASK_ID>';
 export const DEFAULTS = Object.freeze({ reps: 1, timeoutMs: 900000, maxRuns: 20, claudeBin: 'claude', baselineCli: BASELINE_CLI, routingCli: ROUTING_CLI });
 export const MAX_REPS = 20;
+
+/**
+ * Comprueba las CLI de los brazos seleccionados: deben existir y B y C no pueden ser el mismo archivo (rutas reales).
+ * Se invoca desde main() de los scripts, no desde las funciones puras (los tests inyectan CLI falsas).
+ */
+export function assertCliPaths(options, { exists = existsSync, real = realpathSync } = {}) {
+  const arms = options.arms ?? ARMS, useB = arms.includes('B'), useC = arms.includes('C');
+  const baseHint = `Recrea la línea base con: git worktree add --detach ${BASELINE_WORKTREE} ${BASELINE_COMMIT}, o indica otra con --baseline-cli o ${BASELINE_CLI_ENV}.`;
+  const check = (label, file, hint) => { if (!exists(file)) throw new Error(`La CLI ${label} no existe: ${file}. ${hint}`); return real(file); };
+  const b = useB ? check('de línea base (brazo B)', options.baselineCli, baseHint) : null;
+  const c = useC ? check('de ruteo (brazo C)', options.routingCli, 'Indica otra con --routing-cli.') : null;
+  if (b && c && b === c) throw new Error(`La CLI de línea base y la de ruteo son el mismo archivo (${b}): B y C medirían lo mismo. ${baseHint}`);
+}
 export const LIMITS = Object.freeze([
   'Con una repetición por celda no se calcula significancia ni intervalos: las diferencias entre brazos son anécdotas, no evidencia. Con más repeticiones el resumen solo da medias y sumas.',
   'El brazo A no tiene alcance impuesto, presupuesto de turnos, judge ni verificación: se le pide en prosa lo mismo y se evalúa igual (checks visibles y oráculo reejecutados por el script), pero la comparación mezcla modelo, harness y disciplina.',
@@ -496,6 +516,7 @@ export async function runBenchmark(options, { runProcess = spawnProcess, log = c
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  assertCliPaths(options);
   const { rows } = await runBenchmark(options);
   if (!options.dryRun && rows.some(row => row.error)) process.exitCode = 1;
 }

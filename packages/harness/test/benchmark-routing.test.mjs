@@ -10,11 +10,13 @@ import { lintContract } from '../src/contract.mjs';
 import { priceTable } from '../src/pricing.mjs';
 import {
   ARMS, DEFAULTS, FIXED_MODEL, parseArgs, rotate, planRuns, assertPlanWithinLimit, assertOutsideProject, buildSteps, buildContract, armAPrompt, loadModels, formatDryRun, runPaths,
-  parseHarnessResult, parseClaudeResult, summarizeUsage, listCostOfReports, isFalseAccept, executeRun, runBenchmark, summarize, renderSummary, TASK_ID_PLACEHOLDER, ROUTING_CLI, BASELINE_CLI, shellLine,
+  parseHarnessResult, parseClaudeResult, summarizeUsage, listCostOfReports, isFalseAccept, executeRun, runBenchmark, summarize, renderSummary, TASK_ID_PLACEHOLDER, shellLine,
 } from '../scripts/benchmark-routing.mjs';
 
 // Ningún test lanza modelos reales: los ejecutores son falsos y simulan claude/phantom aplicando la solución de referencia (o no) al workspace.
 const ANSWER = 'src/billing/late-fee.mjs | lateFee | 42,00';
+// CLI falsas y propias de los tests: no dependen de dónde esté el checkout ni de que exista el worktree de línea base.
+const BASELINE_CLI = '/fake/phantom-baseline/packages/harness/bin/phantom.mjs', ROUTING_CLI = '/fake/phantom-routing/packages/harness/bin/phantom.mjs';
 const scratch = async t => { const dir = await mkdtemp(path.join(tmpdir(), 'phantom-routing-test-')); t.after(() => rm(dir, { recursive: true, force: true })); return dir; };
 const models = await loadModels();
 const prices = priceTable(models.doc);
@@ -118,7 +120,7 @@ test('cada caso se lanza con el comando previsto y B y C reciben el mismo carril
   const launches = Object.fromEntries(CASES.map(item => [item.id, item.launch]));
   assert.deepEqual(launches, { 1: 'do', 2: 'create', 3: 'create', 4: 'inspect', '5a': 'create', '5b': 'do' });
   for (const caseDef of CASES) {
-    const stepsB = buildSteps({ caseDef, arm: 'B', paths: runPaths(out, 'b'), models }), stepsC = buildSteps({ caseDef, arm: 'C', paths: runPaths(out, 'b'), models });
+    const stepsB = buildSteps({ caseDef, arm: 'B', paths: runPaths(out, 'b'), models, options: base() }), stepsC = buildSteps({ caseDef, arm: 'C', paths: runPaths(out, 'b'), models, options: base() });
     assert.deepEqual(stepsB.map(step => step.name), stepsC.map(step => step.name));
     if (caseDef.launch === 'create') {
       const [cb, cc] = [stepsB[0].contract.content, stepsC[0].contract.content];
@@ -438,4 +440,17 @@ test('los checks de cada caso apuntan a archivos que existen en el repo y están
     assert.equal(existsSync(path.join(workspace, 'solution')), false);
     assert.equal(existsSync(path.join(workspace, 'oracle.test.mjs')), false, 'el oráculo nunca se copia al workspace');
   }
+});
+
+// ---------- CLI de línea base ----------
+test('assertCliPaths: falla con mensaje claro si la línea base no existe o coincide con la de ruteo (rutas reales)', async t => {
+  const { assertCliPaths, DEFAULT_BASELINE_CLI } = await import('../scripts/benchmark-routing.mjs');
+  const dir = await scratch(t), real = path.join(dir, 'phantom.mjs'), link = path.join(dir, 'enlace.mjs'), other = path.join(dir, 'otra.mjs');
+  const { writeFileSync, symlinkSync } = await import('node:fs');
+  writeFileSync(real, ''); writeFileSync(other, ''); symlinkSync(real, link);
+  assert.match(DEFAULT_BASELINE_CLI, /phantom-baseline\/packages\/harness\/bin\/phantom\.mjs$/);
+  assert.doesNotThrow(() => assertCliPaths({ arms: ['B', 'C'], baselineCli: other, routingCli: real }));
+  assert.throws(() => assertCliPaths({ arms: ['B', 'C'], baselineCli: path.join(dir, 'no-existe.mjs'), routingCli: real }), /línea base.*no existe.*git worktree add --detach .*cd6f520/s);
+  assert.throws(() => assertCliPaths({ arms: ['B', 'C'], baselineCli: link, routingCli: real }), /mismo archivo/);
+  assert.doesNotThrow(() => assertCliPaths({ arms: ['A', 'C'], baselineCli: path.join(dir, 'no-existe.mjs'), routingCli: real }), 'sin brazo B no se exige la línea base');
 });

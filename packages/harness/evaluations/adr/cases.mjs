@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 export const adrDir = fileURLToPath(new URL('.', import.meta.url));
 export const MODELS_FILE = fileURLToPath(new URL('../routing/phantom.models.json', import.meta.url));
-export const MAIN_REPO = '/home/carlosj/Documents/phantom-main';
+// Repositorio de origen de los clones de trabajo (debe contener BASE_COMMIT y node_modules); NO es la CLI de línea base.
+// Sobrescribible con PHANTOM_BENCH_BASE_REPO.
+export const MAIN_REPO = process.env.PHANTOM_BENCH_BASE_REPO || '/home/carlosj/Documents/phantom-main';
 export const BASE_COMMIT = 'cd6f520ecbefef3ac25854682e9c0c7bca4eae14';
 
 /** Regla común de §2: se añade al final de CADA objetivo (de la tarea y de cada hijo). */

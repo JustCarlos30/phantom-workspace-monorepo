@@ -9,13 +9,13 @@ import {
 } from '../evaluations/adr/protocol.mjs';
 import {
   ARMS, FIXED_MODEL, FIXED_VARIANT, TASK_ID_PLACEHOLDER, acceptedFor, assertOutsideProject, assertPlanWithinLimit, collectHarness, isFalseAccept, loadModels,
-  parseClaudeResult, parseHarnessResult, planRuns, rotate, runPaths, shellLine, shellQuote, summarize, tryJson, BASELINE_CLI, ROUTING_CLI,
+  parseClaudeResult, parseHarnessResult, planRuns, rotate, runPaths, shellLine, shellQuote, summarize, tryJson, BASELINE_CLI, ROUTING_CLI, assertCliPaths,
 } from './benchmark-routing.mjs';
 import { priceTable } from '../src/pricing.mjs';
 
 // Benchmark de tres brazos con tareas reales del monorepo (diseño §2, §4, §5). Mismos brazos que el benchmark de ruteo:
 //   A  Claude Code virgen (`claude -p`, Sonnet), sin harness.
-//   B  harness base (CLI de /home/carlosj/Documents/phantom-main), modelo único claude-code/sonnet.
+//   B  harness base (CLI del worktree de línea base cd6f520; --baseline-cli o PHANTOM_BENCH_BASELINE_CLI; ver benchmark-routing.mjs), modelo único claude-code/sonnet.
 //   C  harness de la rama con ruteo y escalado: `--models <out>/phantom.models.json` en `create` y en `run`; el archivo NO se copia al workspace.
 // Reutiliza las funciones puras de scripts/benchmark-routing.mjs (plan, rotación, parseo, agregados) y el proceso de evaluations/routing/protocol.mjs.
 // Sin --dry-run ni --validate este script lanza modelos reales. Los tests inyectan `runProcess`.
@@ -35,7 +35,7 @@ export const ARM_A_BASE_ALLOWED = Object.freeze(['Read', 'Edit', 'Write', 'Glob'
 export const LIMITS = Object.freeze([
   'Con una repetición por celda no se calcula significancia ni intervalos: las diferencias entre brazos son anécdotas. No permite concluir que C ahorre un X %, que el escalado se dispare con cierta frecuencia, que coordinated sea más rápido o barato que un solo ejecutor, ni diferencias de pasa/falla o de costo menores de unas 2-3×. Sí sirve para validar la mecánica, el orden de magnitud de costo y tiempo y casos de aceptación falsa o modos de fallo como pruebas de existencia.',
   'El brazo A no tiene alcance impuesto, judge ni verificación propia; corre tests libremente (los hijos de B y C no tienen shell) y en las coordinadas el paralelismo depende de que decida usar subagentes, en el mismo árbol, sin aislamiento ni integración. `CLAUDE.md` (= AGENTS.md) le pide usar el MCP `phantom`, que A no tiene.',
-  'C corre sobre la CLI de la rama y B sobre la de main: cualquier otro cambio de la rama (ledger, recuperación, precios) también cuenta, y C usa un phantom.models.json con un cambio sin commit (se registra su sha256). `create` no resuelve modelos: el script resuelve model/escalation/judge del contrato de C con `assignModels` (el camino de `card`/`do`), no la CLI.',
+  'C corre sobre la CLI de la rama y B sobre la línea base (worktree en cd6f520): cualquier otro cambio de la rama (ledger, recuperación, precios) también cuenta, y C usa un phantom.models.json con un cambio sin commit (se registra su sha256). `create` no resuelve modelos: el script resuelve model/escalation/judge del contrato de C con `assignModels` (el camino de `card`/`do`), no la CLI.',
   'Tope de gasto por ejecución ($3 un ejecutor, $6 coordinadas): en A se aplica con `--max-budget-usd` de Claude Code. El harness (B y C) no tiene tope en dólares: lo acotan `maxTokens` (no cuenta caché), `timeoutMs` del contrato y el SIGKILL del proceso; la fila marca `overCap` si el costo de lista final supera el tope.',
   'El costo de lista usa la tabla de phantom.models.json (la del operador, no contrastada con precios oficiales). El costo que informa Claude Code (`total_cost_usd`) solo existe de forma fiable en A. El uso del judge que rechazó antes de escalar no queda en `run.judge`: el costo de C se subestima si hubo rechazos.',
   'Los objetivos llevan la especificación (tareas de «especificación a código»), más fáciles que el trabajo real de un ADR; tres de las cuatro tareas salen de documentos que no son ADR. Los alias `sonnet`/`haiku` cambian de versión: compara `modelUsage`. Las cuotas de la suscripción pueden provocar esperas y la caché de prompt puede favorecer al brazo que corre después; en los hijos `@types/node` es el de la raíz (26) y no el de `apps/desktop` (24).',
@@ -45,8 +45,8 @@ export const LIMITS = Object.freeze([
 // ---------- Argumentos ----------
 export function parseArgs(argv) {
   const options = { out: null, cases: [...CASE_IDS], arms: [...ARMS], reps: DEFAULTS.reps, dryRun: false, validate: false, keepWorkspaces: false, timeoutMs: DEFAULTS.timeoutMs, maxRuns: DEFAULTS.maxRuns,
-    claudeBin: DEFAULTS.claudeBin, baselineCli: DEFAULTS.baselineCli, routingCli: DEFAULTS.routingCli };
-  const valued = { '--out': 'out', '--cases': 'cases', '--arms': 'arms', '--reps': 'reps', '--timeout-ms': 'timeoutMs', '--max-runs': 'maxRuns', '--claude-bin': 'claudeBin', '--baseline-cli': 'baselineCli', '--routing-cli': 'routingCli' };
+    claudeBin: DEFAULTS.claudeBin, baselineCli: DEFAULTS.baselineCli, routingCli: DEFAULTS.routingCli, models: null };
+  const valued = { '--out': 'out', '--cases': 'cases', '--arms': 'arms', '--reps': 'reps', '--timeout-ms': 'timeoutMs', '--max-runs': 'maxRuns', '--claude-bin': 'claudeBin', '--baseline-cli': 'baselineCli', '--routing-cli': 'routingCli', '--models': 'models' };
   const switches = { '--dry-run': 'dryRun', '--validate': 'validate', '--keep-workspaces': 'keepWorkspaces' };
   const seen = new Set();
   const integer = (flag, value, min, max) => {
@@ -71,6 +71,7 @@ export function parseArgs(argv) {
       options[valued[flag]] = list;
     } else options[valued[flag]] = value;
   }
+  if (options.models) options.models = path.resolve(options.models);
   if (!options.out) throw new Error('--out DIR es obligatorio');
   if (options.dryRun && options.validate) throw new Error('--dry-run y --validate son excluyentes');
   return options;
@@ -293,6 +294,7 @@ export async function runBenchmark(options, { runProcess = spawnProcess, log = c
   assertOutsideProject(out);
   const plan = planRuns({ cases: options.cases, arms: options.arms, reps: options.reps });
   assertPlanWithinLimit(plan, options.maxRuns);
+  modelsSource = options.models ?? modelsSource;
   const loaded = models ?? (options.arms.includes('C') ? await loadModels(modelsSource) : null);
   if (options.dryRun) { log(formatDryRun(plan, { out, options, models: loaded })); return { plan, rows: [], summary: null }; }
   await mkdir(out, { recursive: true });
@@ -437,6 +439,7 @@ export async function validateCase(caseDef, { out, options, models, deps, runPro
 export async function runValidate(options, { runProcess = spawnProcess, log = console.log, models, prepare, withDeps = true, modelsSource = MODELS_FILE } = {}) {
   const out = path.resolve(options.out);
   assertOutsideProject(out);
+  modelsSource = options.models ?? modelsSource;
   const loaded = models ?? await loadModels(modelsSource);
   await mkdir(out, { recursive: true });
   const copied = await prepareModelsFile(out, modelsSource);
@@ -463,6 +466,7 @@ export async function runValidate(options, { runProcess = spawnProcess, log = co
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
+  assertCliPaths(options);
   if (options.validate) { const { ok } = await runValidate(options); if (!ok) process.exitCode = 1; return; }
   const { rows } = await runBenchmark(options);
   if (!options.dryRun && rows.some(row => row.error)) process.exitCode = 1;
