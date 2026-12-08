@@ -11,7 +11,7 @@ const itemRadius = createVar();
 export const root = style({
   vars: { [shadow]: vars.sheetRelief },
   display: 'flex',
-  flex: '1 1 auto',
+  flex: '1 1 0',
   alignItems: 'flex-end',
   gap: vars.gapInline,
   boxSizing: 'border-box',
@@ -59,7 +59,7 @@ export const send = style({
 
 export const combo = style({
   display: 'flex',
-  flex: '1 1 auto',
+  flex: '1 1 0',
   minWidth: 0,
 });
 
@@ -67,6 +67,8 @@ export const input = style({
   flex: '1 1 auto',
   minWidth: 0,
   // El campo crece con lo escrito hasta ocho líneas; pasado el tope hay scroll, con la barra solo al pasar el puntero.
+  // `field-sizing: content` también ensancharía el campo con el texto: el ancho lo manda la barra, no lo escrito.
+  width: '100%',
   fieldSizing: 'content',
   maxHeight: `calc(8lh + ${vars.sizeControl} - 1lh)`,
   padding: `calc((${vars.sizeControl} - 1lh) / 2) 0`,
@@ -84,6 +86,8 @@ export const input = style({
   letterSpacing: vars.trackingControl,
   selectors: {
     '&::placeholder': { color: vars.ink3 },
+    // Vacío, el aviso va en una sola línea (con «…» si no cabe): partido en dos, field-sizing haría crecer el campo.
+    '&:placeholder-shown': { overflowY: 'hidden', overflowX: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
     // Escribiendo no asoma la barra: solo al pasar el puntero sin teclear.
     '&:hover:not(:focus)': { scrollbarColor: `${vars.borderStrong} transparent` },
   },
