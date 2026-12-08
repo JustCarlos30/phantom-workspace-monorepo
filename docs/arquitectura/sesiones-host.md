@@ -1,5 +1,5 @@
 ---
-sources: [packages/ui/src/patterns/session/SessionNode.tsx, apps/desktop/src/main/host-rpc.ts, apps/desktop/src/main/workspace.ts, apps/desktop/src/main/index.ts, apps/desktop/src/main/task-record.ts, apps/desktop/src/main/task-review.ts, apps/desktop/src/shared/workspace.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/renderer/data/workspace.ts, apps/desktop/src/renderer/data/source.ts, apps/desktop/src/renderer/mesa/Mesa.tsx, apps/desktop/src/renderer/mesa/TaskInspector.tsx, packages/ui/src/patterns/mesa/commands.ts]
+sources: [packages/ui/src/patterns/session/SessionNode.tsx, apps/desktop/src/main/host-rpc.ts, apps/desktop/src/main/workspace.ts, apps/desktop/src/main/index.ts, apps/desktop/src/main/task-record.ts, apps/desktop/src/main/task-review.ts, apps/desktop/src/shared/workspace.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/renderer/data/workspace.ts, apps/desktop/src/renderer/data/session-adapter.ts, apps/desktop/src/renderer/data/source.ts, apps/desktop/src/renderer/mesa/Mesa.tsx, apps/desktop/src/renderer/mesa/TaskInspector.tsx, packages/ui/src/patterns/mesa/commands.ts]
 ---
 # Sesiones del host y recorrido real de la mesa
 
@@ -30,7 +30,7 @@ flowchart LR
 | IPC | `main/index.ts`, `preload/index.ts` | Solo acepta frames propios. Expone operaciones concretas, no un `invoke` genérico, comandos de shell ni lectura arbitraria de archivos. Los canales `voice:*` del dictado son aparte: [voz.md](voz.md). `workspace:open-project` cambia de proyecto por id; la ruta sale de lo que el host listó. |
 | Documentos | `shared/workspace.ts` | Foto con revisión, proyecto, estado del host, conversaciones y catálogos de modelos por proveedor. No contiene credenciales del host. |
 | Modelo y esfuerzo | `main/workspace.ts`, `patterns/session/SessionNode.tsx` | El main lee `chat.models` por proveedor y lo publica en la foto; el nodo ofrece dos menús, modelo y esfuerzo, con lo elegido marcado. |
-| Adaptador | `renderer/data/workspace.ts` | Convierte chat a Session, informa desconexiones y descarta fotos antiguas. Los estados desconocidos no se convierten en permisos pendientes. |
+| Adaptador | `renderer/data/session-adapter.ts`, `renderer/data/workspace.ts` | `toSession` convierte chat a Session (puro, en su archivo); la fuente informa desconexiones y descarta fotos antiguas. Los estados desconocidos no se convierten en permisos pendientes. |
 | Ficha | `main/task-record.ts`, `mesa/TaskInspector.tsx` | Proyección validada de la tarea del cache MCP; muestra checks, consumo y resultado reales, las entregas hijas de una card y las acciones que la tarea admite. Detalle en [acciones-tarea.md](acciones-tarea.md). |
 | Revisión de tarea | `main/task-review.ts` | Lee únicamente el parche del run dentro de artifacts y convierte el diff a líneas de ReviewSheet de solo lectura. |
 | Revisión de sesión | `main/session-review.ts` | Cambios reales de una sesión, descartar, registrar e integrar su rama: ver [revision-sesiones.md](revision-sesiones.md). `WorkspaceController.link()` le presta el socket y el proyecto abierto. |
