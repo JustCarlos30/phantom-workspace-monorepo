@@ -270,8 +270,11 @@ export const thread = style({
   outline: 'none',
   cursor: 'auto',
   overscrollBehavior: 'contain',
+  // Barra fina y transparente en reposo: solo asoma al pasar el puntero.
   scrollbarWidth: 'thin',
+  scrollbarColor: 'transparent transparent',
   userSelect: 'text',
+  selectors: { '&:hover': { scrollbarColor: `${vars.borderStrong} transparent` } },
 });
 
 globalStyle(`${thread}:focus-visible`, {
@@ -1111,6 +1114,10 @@ export const input = style({
   font: vars.typeBody,
   letterSpacing: vars.trackingBody,
   resize: 'none',
+  // Cuando el texto pasa del alto máximo la barra es fina y solo asoma al pasar el puntero.
+  scrollbarWidth: 'thin',
+  scrollbarColor: 'transparent transparent',
+  selectors: { '&:hover, &:focus': { scrollbarColor: `${vars.borderStrong} transparent` } },
 });
 
 globalStyle(`${input}::placeholder`, {
