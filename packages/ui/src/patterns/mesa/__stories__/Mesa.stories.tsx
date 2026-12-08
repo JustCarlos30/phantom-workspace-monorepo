@@ -142,7 +142,7 @@ function Mesa({ scene, material, tone = 'neutral', start = 'avisos', open = fals
   const [busy, setBusy] = useState(false);
   const [doing, setDoing] = useState<string | null>(null);
   const canvas = useRef<CanvasHandle>(null);
-  const composer = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const timers = useRef<number[]>([]);
   const mesa = useRef<HTMLDivElement>(null);
   const voice = useVoice(mesa, listening ? 'abre una terminal y llévame al canvas' : undefined);
