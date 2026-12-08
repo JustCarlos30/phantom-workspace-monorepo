@@ -98,6 +98,7 @@ export const notices = style({
   display: 'flex',
   flexDirection: 'column',
   gap: vars.space8,
-  maxWidth: vars.widthMenu,
+  width: 'max-content',
+  maxWidth: `min(${vars.widthMenu}, calc(100% - ${vars.insetFloat} * 2))`,
   transform: 'translateX(-50%)',
 });
