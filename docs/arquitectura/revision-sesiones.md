@@ -3,6 +3,8 @@ sources: [apps/desktop/src/main/session-review.ts, apps/desktop/src/shared/sessi
 ---
 # Revisión e integración de los cambios de una sesión
 
+<!-- 2026-12-07 (rendimiento): `main/host-rpc.ts` lee el socket por trozos sin recorrer el buffer entero en cada uno; el protocolo, los límites y los tiempos de espera no cambiaron. Detalle y mediciones en sesiones-host.md. -->
+
 ## Qué es
 
 La hoja de revisión (`ReviewSheet`) enseña lo que una sesión del host cambió y deja decidir sobre ello: comentar y pedir cambios, descartar un archivo o un trozo, marcar visto, registrar lo pendiente e integrar la rama. Git es del host: la app solo traduce cada decisión a su RPC público (`repo.*`, `branch.*`, `merge.*`, `chat.send`) y pinta lo que el host devuelve. La decisión de diseño está en el [ADR 0017](../adr/0017-revision-e-integracion-de-sesiones.md) (propuesto).

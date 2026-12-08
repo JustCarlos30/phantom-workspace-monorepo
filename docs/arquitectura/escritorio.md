@@ -4,6 +4,7 @@ sources: [apps/desktop/src/main/shell, apps/desktop/src/shared/shell.ts, apps/de
 # Shell de escritorio: instancia única, menú, bandeja, avisos, permisos y paquete
 
 <!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los comentarios del lienzo, «Pegar aquí» y los controles de espacios (lienzo-seleccion-comentarios.md); lo que este documento explica no cambió. -->
+<!-- 2026-12-07 (rendimiento): `main/index.ts` y `preload/index.ts` cambiaron el canal de la foto del host (`workspace:delta`); el shell no cambió. Detalle y mediciones en sesiones-host.md. -->
 
 ## Qué es
 

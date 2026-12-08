@@ -4,6 +4,7 @@ sources: [apps/desktop/src/renderer/data, apps/desktop/src/shared/harness.ts, ap
 # Datos de la mesa
 
 <!-- 2026-12-07: `Mesa.tsx` monta la capa de páginas de agente junto al lienzo (navegador-agentes.md); los datos de la mesa no cambiaron. -->
+<!-- 2026-12-07 (rendimiento): la fuente (`data/workspace.ts`) recibe incrementos (`workspace.onDelta`) y recompone la foto; `toSession` y `sessionsView` conservan la identidad de lo que no cambia, y `Mesa.tsx` guarda el nodo de cada sesión (`mesa/cells.ts`). El contrato `MesaSource`/`MesaSink` no cambió. Detalle y mediciones en sesiones-host.md. -->
 
 ## Qué es
 

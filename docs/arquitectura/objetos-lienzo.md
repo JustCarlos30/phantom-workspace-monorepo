@@ -3,6 +3,8 @@ sources: [apps/desktop/src/shared/canvas-objects.ts, apps/desktop/src/shared/can
 ---
 # Objetos del lienzo
 
+<!-- 2026-12-07 (rendimiento): la foto llega a la ventana como `workspace:delta`; `deliveriesIn` recuerda su respuesta por lista de mensajes y el contexto de objetos solo cambia si cambia el nombre o el estado de una sesión (`sameOwners`), no con cada texto. Las escrituras y lo que se pinta no cambiaron. Detalle y mediciones en sesiones-host.md. -->
+
 <!-- 2026-12-07: `main/workspace.ts`, `main/index.ts`, `preload/index.ts` y `data/source.ts` ganaron las acciones de tarea y el contexto (acciones-tarea.md, contexto.md); los objetos del lienzo no cambiaron. -->
 
 ## Qué es
@@ -19,7 +21,7 @@ flowchart LR
   Main -- "valida y traduce" --> Map["main/canvas-objects.ts"]
   Main -- "RPC node.create / node.update /<br/>node.remove / reference.add / reference.list" --> Host[(host)]
   Host -- "state.changed → foto con objects" --> Main
-  Main -- "IPC workspace:update" --> Src
+  Main -- "IPC workspace:delta" --> Src
   Src -- "MesaSink.objects" --> Mesa["Mesa.tsx"] --> Hook
   Hook -- "send(sesión, entrega con marca)" --> Src
   View["ObjectView"] -- "<webview> partición propia" --> Web((web))

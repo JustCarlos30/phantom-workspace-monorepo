@@ -3,6 +3,8 @@ sources: [apps/desktop/src/shared/layout.ts, apps/desktop/src/main/layout.ts, ap
 ---
 # Layout de la mesa: posiciones, cámara, espacios y proyectos
 
+<!-- 2026-12-07 (rendimiento): `main/workspace.ts` aplica los `chat.update` en memoria y solo relee lo que cambió; mover un nodo cuesta un `state.get` y ningún `chat.get`. El layout no cambió. Detalle y mediciones en sesiones-host.md. -->
+
 ## Qué es
 
 Dónde está cada sesión y cada terminal del lienzo, qué espacio se ve, con qué cámara y qué proyectos se pueden abrir. Todo lo guarda el host (el mismo documento que lee la app anterior); la mesa lo lee en cada foto y lo escribe con `node.update` y `workspace.update`. La demo no tiene layout: rejilla fija y espacios de muestra.

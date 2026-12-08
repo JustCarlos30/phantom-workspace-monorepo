@@ -3,6 +3,8 @@ sources: [apps/desktop/src/shared/settings.ts, apps/desktop/src/main/preferences
 ---
 # Ajustes
 
+<!-- 2026-12-07 (rendimiento): el valor del contexto de `CommandProvider` ya no cambia con cada objeto `handlers` (los lee al momento); cambia con los atajos y con qué comandos tienen manejador. Los ajustes y los atajos no cambiaron. Detalle y mediciones en sesiones-host.md. -->
+
 ## Qué es
 
 La ventana de Ajustes (`G, A`) de la app. Cada ajuste se guarda con quien lo consume: lo que usa el host va al host por su socket, y lo que usa la app (ventana, teclado, avisos, voz) va al perfil de Electron. Lo que todavía no está conectado lo dice en su fila («No conectado») y no ofrece un control que no guarda. La decisión de reparto está propuesta en el ADR 0019.
