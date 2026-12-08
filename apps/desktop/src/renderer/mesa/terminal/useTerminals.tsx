@@ -31,10 +31,12 @@ export interface TerminalsOptions {
   onCreated(session: Session): void;
   onSelect(id: string): void;
   onOpen(id: string): void;
+  /** Quitar una terminal del lienzo: la mesa pregunta antes si deja copia y rama en disco. */
+  onRemove?(id: string): void;
   fail(error: unknown): void;
 }
 
-export function useTerminals({ source, spot, band, onCreated, onSelect, onOpen, fail }: TerminalsOptions): TerminalsView {
+export function useTerminals({ source, spot, band, onCreated, onSelect, onOpen, onRemove, fail }: TerminalsOptions): TerminalsView {
   const docs = useSyncExternalStore(source?.subscribe ?? noSubscription, source?.documents ?? (() => NONE));
   const handlers = useMemo<CommandHandlers>(
     () => (source ? { 'canvas.terminal': () => void source.create(undefined, spot?.(TERMINAL_BOX)).then(onCreated, fail) } : {}),
@@ -44,9 +46,9 @@ export function useTerminals({ source, spot, band, onCreated, onSelect, onOpen, 
     (session: Session, detail: CanvasDetail, onscreen: boolean, selected: boolean) => {
       const doc = session.provider === 'terminal' ? docs.find((item) => item.id === session.id) : undefined;
       if (!source || !doc) return undefined;
-      return <TerminalNode session={session} doc={doc} band={band?.(session.id)} detail={detail} onscreen={onscreen} selected={selected} source={source} onSelect={onSelect} onOpen={onOpen} fail={fail} />;
+      return <TerminalNode session={session} doc={doc} band={band?.(session.id)} detail={detail} onscreen={onscreen} selected={selected} source={source} onSelect={onSelect} onOpen={onOpen} onRemove={onRemove} fail={fail} />;
     },
-    [source, docs, band, onSelect, onOpen, fail],
+    [source, docs, band, onSelect, onOpen, onRemove, fail],
   );
   return { handlers, render };
 }

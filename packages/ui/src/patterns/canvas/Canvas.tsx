@@ -25,7 +25,7 @@ import { occludeLeft as occludeLeftVar } from './AttentionIndicators.css';
 import { assignInlineVars } from '@vanilla-extract/dynamic';
 import * as styles from './Canvas.css';
 import { CanvasBackground } from './CanvasBackground';
-import { bandFor, clampZ, fitRect, focusTarget, intersects, visibleWorld, ZOOM_STEP, type Camera, type Rect } from './engine/camera';
+import { bandFor, clampZ, fitRect, focusTarget, focusZoom, intersects, visibleWorld, ZOOM_STEP, type Camera, type Rect } from './engine/camera';
 import type { CanvasStore } from './engine/canvasStore';
 import { createSpatialIndex, cullCell, snapToCells } from './engine/spatialIndex';
 import { useCamera } from './engine/useCamera';
@@ -145,8 +145,9 @@ export interface CanvasProps extends Omit<ComponentProps<'div'>, 'children'> {
   occludeLeft?: number;
   /**
    * Píxeles que tapan por arriba y por abajo los instrumentos que flotan (la barra superior, el centro de
-   * mandos). Volar a un nodo lo deja en la parte libre: si no cabe en ese alto, su borde inferior queda sobre
-   * la franja de abajo y lo que sobra sale por arriba. De `occludeBottom` solo cuenta hasta el 40 % del alto.
+   * mandos). Volar a un nodo lo deja en la parte libre: un nodo libre que no cabe en ese alto baja de escala
+   * hasta caber, sin salir de la banda cercana; si ni así cabe, su borde inferior queda sobre la franja de
+   * abajo y lo que sobra sale por arriba. De `occludeBottom` solo cuenta hasta el 40 % del alto.
    */
   occludeTop?: number;
   occludeBottom?: number;
@@ -189,7 +190,10 @@ const DETAILS: readonly CanvasDetail[] = ['near', 'mid', 'far'];
 /** Aire entre las tareas y la zona de nodos libres, y margen del plano. */
 const FREE_GAP = 96;
 const FREE_MARGIN = 48;
-/** Al volar a un nodo libre se llega a la banda cercana: es donde se trabaja con él. */
+/**
+ * Al volar a un nodo libre se llega a la banda cercana, que es donde se trabaja con él, a esta escala; menos
+ * si a esta no cabe en el alto libre (`focusZoom`), sin salir de la banda.
+ */
 const FREE_FLY_Z = 1.25;
 /** Aire lateral del encuadre a lo ancho. */
 const FIT_WIDTH_PAD = 48;
@@ -547,13 +551,17 @@ export function Canvas({
 
   const flyToTask = useCallback(
     (id: string, onArrive?: () => void) => {
-      const z = clampZ(Math.max(freeById.has(id) ? FREE_FLY_Z : 1, controller.get().z));
-      const target = withFree(layoutFor(bandFor(z, controller.band()))).nodes.find((node) => node.id === id);
+      const free = freeById.has(id);
+      const wanted = clampZ(Math.max(free ? FREE_FLY_Z : 1, controller.get().z));
+      const target = withFree(layoutFor(bandFor(wanted, controller.band()))).nodes.find((node) => node.id === id);
       if (!target) return;
       setFocusId(null);
       const { width, height } = controller.size();
+      /* Un nodo libre tiene caja fija: si a la escala pedida no cabe en lo que dejan libre los instrumentos, se baja. */
+      const z = free && height > 0 ? focusZoom(target.height, wanted, height, occlusion.current) : wanted;
       controller.flyTo(width > 0 ? focusTarget(target, z, width, height, occlusion.current) : target, {
         z,
+        band: free ? 'near' : undefined,
         onDone: () => {
           setFocusId(id);
           onArrive?.();

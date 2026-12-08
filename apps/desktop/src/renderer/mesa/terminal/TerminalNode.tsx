@@ -29,6 +29,8 @@ export interface TerminalNodeProps {
   onSelect(id: string): void;
   /** Vuela al nodo y lo selecciona. */
   onOpen(id: string): void;
+  /** Quitar del lienzo pasando por la mesa, que pregunta si deja copia y rama en disco. Sin ella, directo al host. */
+  onRemove?(id: string): void;
   fail(error: unknown): void;
 }
 
@@ -48,7 +50,7 @@ function useTail(source: TerminalSource, doc: TerminalDocument, watching: boolea
   return tail;
 }
 
-export const TerminalNode = memo(function TerminalNode({ session, doc, detail, onscreen, selected, source, band, onSelect, onOpen, fail }: TerminalNodeProps) {
+export const TerminalNode = memo(function TerminalNode({ session, doc, detail, onscreen, selected, source, band, onSelect, onOpen, onRemove, fail }: TerminalNodeProps) {
   const act = (work: Promise<unknown>) => void work.catch(fail);
   const tail = useTail(source, doc, detail === 'mid' && onscreen);
   const shown = useMemo<Session>(() => (session.terminal ? { ...session, terminal: { ...session.terminal, tail } } : session), [session, tail]);
@@ -63,7 +65,7 @@ export const TerminalNode = memo(function TerminalNode({ session, doc, detail, o
   const onMenu = (key: string) => {
     if (key === 'show' || key === 'hide') act(source.configure(doc.id, { viewClosed: key === 'hide' }));
     else if (key === 'stop') act(source.stop(doc.id));
-    else if (key === 'remove') act(source.remove(doc.id));
+    else if (key === 'remove') onRemove ? onRemove(doc.id) : act(source.remove(doc.id));
   };
 
   /* xterm, solo cerca y a la vista. Con la vista cerrada no se monta nunca: el proceso sigue en el host. */

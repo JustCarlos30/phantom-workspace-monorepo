@@ -54,6 +54,27 @@ export interface IntegrateResult {
 
 export interface DiscardTarget { fileId: string; hunkId?: string }
 
+/**
+ * Lo que se queda en disco si se cierra una sesión (o una terminal) con copia propia y cambios sin incorporar:
+ * el host solo retira la copia y la rama cuando no se pierde nada.
+ */
+export interface SessionLeftover {
+  branch: string;
+  /** Carpeta de la copia de trabajo (el worktree). */
+  path: string;
+  /** Archivos que cambian respecto a la base, registrados o no. */
+  files: number;
+  /** De ellos, los que tienen cambios sin registrar (commit). */
+  uncommitted: number;
+}
+
+/** La consecuencia de cerrar, en una frase: qué tiene y qué se queda. */
+export function leftoverSummary(leftover: SessionLeftover): string {
+  const files = `${leftover.files} ${leftover.files === 1 ? 'archivo' : 'archivos'}`;
+  const loose = leftover.uncommitted === 0 ? '' : leftover.uncommitted === leftover.files ? ', sin registrar' : ` (${leftover.uncommitted} sin registrar)`;
+  return `Tiene ${files} con cambios sin incorporar${loose}. Si la cierras, el host no los borra: su copia y su rama se quedan en disco.`;
+}
+
 /* ---------- Diff de un archivo ---------- */
 
 export interface ParsedHunk extends Hunk {

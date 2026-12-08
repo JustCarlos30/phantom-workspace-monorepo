@@ -42,7 +42,15 @@ test('terminal real: se crea desde el dock, ejecuta en el PTY del host, y se rec
     await expect(node).toHaveCount(1);
     let view = page.getByRole('group', { name: 'Terminal de Terminal 1' });
     await expect(view).toHaveAttribute('data-process', 'running');
-    /* El host le dio un worktree propio: la rama va en el chip. */
+    /* Su fila en la barra solo ofrece lo que una terminal puede hacer: renombrar, archivar y reanudar son de una
+       conversación, y el main los rechazaba con «La sesión no pertenece al proyecto abierto». */
+    const row = page.getByRole('navigation', { name: 'Resumen del espacio' });
+    await row.getByRole('option', { name: /^Terminal 1,/ }).hover();
+    await row.getByRole('button', { name: 'Más acciones de Terminal 1', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Abrir', exact: true })).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveText(['Abrir', 'Cerrar sesión']);
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('no pertenece al proyecto abierto', { exact: false })).toHaveCount(0);
     await expect(view.locator('[data-place="branch"]')).toContainText(/^phantom\/terminal-/);
     /* La salida es la del proceso, no el eco de lo tecleado: la shell hace la cuenta. */
     await run(page, view, 'echo hola-$((40+2))');

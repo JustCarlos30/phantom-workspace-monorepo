@@ -19,6 +19,13 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(first).toBeVisible();
     const rail = page.getByRole('navigation', { name: 'Resumen del espacio' });
 
+    // A 1440×900 la sesión enfocada cabe entera en lo que dejan libre la barra superior y el centro de mandos.
+    const frame = await page.locator('[data-canvas-session]').boundingBox();
+    const bar = await page.getByRole('button', { name: /inicio-e2e, rama main/ }).boundingBox();
+    const dock = await page.getByRole('region', { name: 'Crear' }).boundingBox();
+    expect(frame.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(dock.y);
+
     // Modelo: elegir uno y volver al predeterminado del proveedor (`model: null`), confirmado por el host.
     await page.getByRole('button', { name: /^Modelo: por defecto/ }).click();
     await page.getByRole('menuitemradio', { name: 'opus', exact: true }).click();
@@ -77,11 +84,8 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(page.getByText('Eco: segundo', { exact: true })).toBeVisible();
     await expect(queue).toHaveCount(0);
 
-    // A 1440×900 la sesión enfocada no cabe entre la barra superior y el centro de mandos: el lienzo deja libre el pie
-    // (donde se escribe) y la cabecera queda bajo la barra. Como una persona: se baja el lienzo con la rueda para alcanzarla.
-    const revealHeader = async () => { await page.mouse.move(440, 450); await page.mouse.wheel(0, -160); };
-    await revealHeader();
-
+    // La sesión enfocada cabe entera entre la barra superior y el centro de mandos: su menú de acciones se alcanza
+    // sin mover el lienzo. Si esto vuelve a pedir un rodeo con la rueda, el encuadre se rompió.
     // Compactación fallida: el doble no compacta, el host deja el fallo en `compactions` y el hilo lo dice al final;
     // en cuanto la conversación sigue, el aviso se retira.
     await page.getByRole('button', { name: 'Acciones de la sesión Suma del proyecto', exact: true }).click();
@@ -111,7 +115,6 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();
     await expect(rail.getByRole('option', { name: /^Suma del proyecto,/ })).toHaveCount(0);
     await rail.getByRole('option', { name: /^Nueva sesión,/ }).click();
-    await revealHeader();
     await page.getByRole('button', { name: 'Acciones de la sesión Nueva sesión', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Archivadas (1)', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Restaurar Suma del proyecto', exact: true }).click();

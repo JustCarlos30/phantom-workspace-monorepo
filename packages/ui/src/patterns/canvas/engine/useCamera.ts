@@ -7,6 +7,11 @@ export type FrameListener = (camera: Camera, frameMs: number) => void;
 export interface FlyOptions {
   /** Escala de destino; por defecto la actual, mínimo 1. */
   z?: number;
+  /**
+   * Banda con la que se llega, si la escala de destino la sostiene (histéresis): volar a un nodo libre lo deja
+   * en la cercana aunque se venga de la media y la escala no alcance el umbral de entrada.
+   */
+  band?: CanvasDetail;
   onDone?: () => void;
 }
 
@@ -64,7 +69,7 @@ export function createCameraController(initial: Camera): CameraController {
   let pendingFit: ((width: number, height: number) => Camera) | null = null;
   let zoom: { target: number; velocity: number; sx: number; sy: number } | null = null;
   let inertia: { vx: number; vy: number } | null = null;
-  let fly: { start: number; duration: number; at: (t: number) => Camera; onDone?: () => void } | null = null;
+  let fly: { start: number; duration: number; at: (t: number) => Camera; band?: CanvasDetail; onDone?: () => void } | null = null;
   const motion = { scale: 1, fly: 480, zoom: 90, inertia: 325 };
   const subscribers = new Set<() => void>();
   const frameListeners = new Set<FrameListener>();
@@ -83,6 +88,10 @@ export function createCameraController(initial: Camera): CameraController {
     motion.inertia = parseDuration(style.getPropertyValue('--ph-canvas-motion-inertia'), 325);
   };
   const instant = () => reduced || motion.scale === 0;
+  /** Al llegar de un vuelo: la banda pedida, solo si la escala la sostiene. */
+  const arrive = (wanted: CanvasDetail | undefined) => {
+    if (wanted && bandFor(cam.z, wanted) === wanted) band = wanted;
+  };
 
   const write = (frameMs: number) => {
     if (plane) plane.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})`;
@@ -104,6 +113,7 @@ export function createCameraController(initial: Camera): CameraController {
       if (t < 1) active = true;
       else {
         const done = fly.onDone;
+        arrive(fly.band);
         fly = null;
         done?.();
       }
@@ -220,13 +230,14 @@ export function createCameraController(initial: Camera): CameraController {
       const target = centerOn(rect, width, height, z);
       if (instant() || width === 0) {
         cam = target;
+        arrive(options.band);
         schedule();
         options.onDone?.();
         return;
       }
       const path = flyPath(cam, target, width, height);
       const factor = Math.min(2, Math.max(0.75, path.length / 2));
-      fly = { start: performance.now(), duration: motion.fly * motion.scale * factor, at: path.at, onDone: options.onDone };
+      fly = { start: performance.now(), duration: motion.fly * motion.scale * factor, at: path.at, band: options.band, onDone: options.onDone };
       if (plane) plane.style.willChange = 'transform';
       schedule();
     },

@@ -385,10 +385,18 @@ export class WorkspaceController {
       });
     }
   }
+  /**
+   * El nodo `id` del proyecto abierto. Una terminal recién creada la conoce antes `TerminalController` (y la mesa,
+   * por su canal) que esta foto, que se relee con retraso tras `state.changed`: antes de darla por ajena se relee.
+   */
+  private async known(id: string): Promise<HostNode | undefined> {
+    if (!this.nodes.has(id)) await this.read({ ...noWork(), state: true });
+    return this.nodes.get(id);
+  }
   /** Mueve o redimensiona una sesión o una terminal: su caja es la del nodo del host, la misma que ve la app anterior. */
   moveSession(id: string, box: Partial<Box>): Promise<void> {
     return this.write(async project => {
-      const current = this.nodes.get(id);
+      const current = await this.known(id);
       if (!current || current.type !== 'terminal') throw new Error('La sesión no pertenece al proyecto abierto');
       const patch = boxPatch(current, box);
       if (Object.keys(patch).length === 0) return;
@@ -418,7 +426,7 @@ export class WorkspaceController {
   /** Cambia el espacio de sesiones y objetos del proyecto abierto (`data.spaceId` del nodo), conservando el resto de `data`. */
   private async moveNodes(projectId: string, ids: readonly string[], spaceId: string, known = true) {
     for (const id of ids) {
-      const current = this.nodes.get(id);
+      const current = await this.known(id);
       if (!current || known && !(fromHostNode(current) || this.current.sessions.some(session => session.id === id))) throw new Error('Eso no pertenece al proyecto abierto');
       const data = spacePatch(current.data, spaceId);
       if (!data) continue;

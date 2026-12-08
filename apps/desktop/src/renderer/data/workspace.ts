@@ -131,6 +131,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),
     stop: id => bridge.workspace.command(id, { type: 'stop' }),
     closeSession: id => bridge.workspace.command(id, { type: 'close' }),
+    ...(bridge.review ? { closeCheck: (id: string) => bridge.review!.leftover(id) } : {}),
     // Volver al predeterminado (`null`) es otra orden del host; el resto va por `chat.configure` tal cual.
     configure: async (id, { model, effort, view: _view, ...rest }) => {
       if (model === null) await bridge.workspace.sessionAction(id, { type: 'resetModel' });

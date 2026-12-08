@@ -21,7 +21,12 @@ export type CommandSurface = 'dock' | 'row-menu' | 'composer' | 'canvas-bar' | '
 /** Lo que el comando necesita saber del momento para decidir si vale. */
 export interface CommandContext {
   /** Sesión sobre la que se actúa (fila del menú). */
-  session?: { id: string; status: StatusKey };
+  session?: {
+    id: string;
+    status: StatusKey;
+    /** Es una terminal (un PTY): no tiene conversación que renombrar, archivar ni cola que reanudar. */
+    terminal?: boolean;
+  };
 }
 
 /**
@@ -59,6 +64,8 @@ export interface CommandSpec {
 
 const running = (ctx: CommandContext) => ctx.session?.status === 'working' || ctx.session?.status === 'attention';
 const hasSession = (ctx: CommandContext) => ctx.session != null;
+/** La fila es una conversación, no una terminal: lo que se hace con el hilo (nombre, archivo, cola) solo vale aquí. */
+const hasChat = (ctx: CommandContext) => ctx.session != null && ctx.session.terminal !== true;
 
 /**
  * Los comandos. El orden aquí es el orden en los menús. La vista del lienzo no está: sus teclas son del
@@ -111,10 +118,10 @@ export const COMMANDS = {
     label: 'Reanudar',
     icon: 'play',
     surfaces: ['row-menu'],
-    when: (ctx) => hasSession(ctx) && !running(ctx),
+    when: (ctx) => hasChat(ctx) && !running(ctx),
   },
-  'session.rename': { label: 'Renombrar', icon: 'edit', surfaces: ['row-menu'], when: hasSession },
-  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasSession, autonomy: 'ask', tool: 'session.archive' },
+  'session.rename': { label: 'Renombrar', icon: 'edit', surfaces: ['row-menu'], when: hasChat },
+  'session.archive': { label: 'Archivar', icon: 'trash', surfaces: ['row-menu'], tone: 'danger', when: hasChat, autonomy: 'ask', tool: 'session.archive' },
 
   /* Organizar: los verbos de Titi (ADR 0008). Sin superficie: los pinta Phantom como pasos, con su nivel. */
   'canvas.arrange': { label: 'Agrupar', icon: 'layers', surfaces: [], autonomy: 'suggest', tool: 'canvas arrange --zones' },

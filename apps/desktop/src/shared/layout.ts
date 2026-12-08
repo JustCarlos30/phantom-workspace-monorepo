@@ -79,7 +79,7 @@ export const MAIN_SPACE = '';
 export const MAIN_SPACE_NAME = 'Principal';
 
 /** Tamaño con el que nace una sesión: el de `SESSION_NODE_SIZE` del sistema de diseño. */
-export const SESSION_SIZE = { width: 520, height: 660 } as const;
+export const SESSION_SIZE = { width: 520, height: 600 } as const;
 /** Por debajo de esto el nodo de sesión deja de leerse. */
 export const SESSION_MIN = { width: 380, height: 320 } as const;
 export const SESSION_MAX = 4000;

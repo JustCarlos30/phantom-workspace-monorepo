@@ -63,7 +63,7 @@ El enlace con el host es el mismo `HostRpc` que usan el coordinador y los avisos
 
 El aviso de Phantom de una terminal de este proyecto lo da la propia sesión (acción «Ver»: vuela al nodo); el de otro proyecto lo da `main/attention.ts` y, al cambiar de proyecto, la mesa vuela al nodo.
 
-**Cerrar:** «Cerrar la vista» guarda `viewClosed` en el nodo y no toca el proceso. «Terminar el proceso» es `terminal.stop` (queda el nodo y su historial). «Quitar del lienzo» es `terminal.close`: el host mata el proceso, quita el nodo y libera el worktree solo si no se pierde nada.
+**Cerrar:** «Cerrar la vista» guarda `viewClosed` en el nodo y no toca el proceso. «Terminar el proceso» es `terminal.stop` (queda el nodo y su historial). «Quitar del lienzo» es `terminal.close`: el host mata el proceso, quita el nodo y libera el worktree solo si no se pierde nada. Si la copia tiene cambios sin incorporar, la mesa lo pregunta antes y dice qué rama y qué carpeta se quedan en disco ([sesion-worktree.md](sesion-worktree.md), flujo 7).
 
 ## Límites y trampas
 
@@ -74,6 +74,7 @@ El aviso de Phantom de una terminal de este proyecto lo da la propia sesión (ac
 - La instalación de dependencias del worktree (`terminal.setup`) se enseña en una banda del nodo, con reintentar si falla: [sesion-worktree.md](sesion-worktree.md).
 - xterm usa el renderer de DOM. Bajo el zoom del lienzo corrige la posición del ratón (`correctScaledMouse`) para que la selección caiga en su celda.
 - Copiar es Ctrl+Mayús+C y pegar Ctrl+Mayús+V; dentro de la terminal la mesa no escucha atajos (`data-keys="terminal"`).
+- **La fila de una terminal en la barra solo ofrece «Abrir» y «Cerrar sesión».** Renombrar, archivar y reanudar la cola son órdenes de conversación (`workspace:session-action`) y el main las rechaza para un PTY con «La sesión no pertenece al proyecto abierto»; el registro de comandos las oculta cuando el contexto trae `terminal: true` (`mesa/commands.ts`, `SessionRail`). Una terminal no se puede renombrar desde la mesa.
 - Un nodo `terminal` con `data.chat.provider` es una conversación: lo lleva `WorkspaceController`, no este sistema.
 
 ## Cómo verificarlo

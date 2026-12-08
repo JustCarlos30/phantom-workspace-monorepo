@@ -52,7 +52,7 @@ import {
 } from './SessionParts';
 
 /** Caja del nodo en unidades del plano. La misma en las tres bandas: al cruzar una, nada se mueve de sitio. */
-export const SESSION_NODE_SIZE = { width: 520, height: 660 } as const;
+export const SESSION_NODE_SIZE = { width: 520, height: 600 } as const;
 
 export type SessionPresence = 'entering' | 'present' | 'leaving';
 

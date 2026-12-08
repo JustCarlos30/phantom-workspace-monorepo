@@ -18,7 +18,7 @@ export const canvas = group('canvas', 'root', {
   'canvas-far-support-size': { value: '22px' },
   'canvas-far-support-line-height': { value: '28px' },
   'canvas-session-width': { value: '520px', description: 'Nodo de sesión: su caja no cambia entre bandas. Debe coincidir con SESSION_NODE_SIZE.' },
-  'canvas-session-height': { value: '660px' },
+  'canvas-session-height': { value: '600px' },
   'canvas-mid-title-size': { value: '26px', description: 'Detalle mid: texto en unidades del plano, legible (≥ micro) desde z = 0,6.' },
   'canvas-mid-title-line-height': { value: '32px' },
   'canvas-mid-text-size': { value: '20px' },

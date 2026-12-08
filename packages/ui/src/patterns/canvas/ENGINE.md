@@ -8,9 +8,9 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 
 - Estado `{ x, y, z }` en un store externo a React (objeto mutable + `subscribe`), no en `useState`.
 - El plano recibe un único `transform: translate3d(x, y, 0) scale(z)` escrito en un `requestAnimationFrame`. Durante pan/zoom React **no** re-renderiza.
-- React solo re-renderiza cuando cambia la **banda de detalle** (`far` < 0.6 ≤ `mid` < 1.2 ≤ `near`) o el **conjunto visible** de nodos.
+- React solo re-renderiza cuando cambia la **banda de detalle** (`far` < 0.6 ≤ `mid` < 1.1 ≤ `near`) o el **conjunto visible** de nodos.
 - Zoom exponencial (`z *= exp(-deltaY * k)`), anclado al punto bajo el cursor, límites `0.1`–`4`.
-- Histéresis de ±0.05 en los umbrales de banda para no parpadear.
+- Histéresis de ±0.05 en los umbrales de banda para no parpadear: a la cercana se entra en 1,15 y se sale por debajo de 1,05 (`NEAR_FLOOR`).
 - La cámara de cada canvas se guarda en su estado (ver §7) y se restaura.
 
 ## 2. Entrada (mouse, trackpad, teclado)
@@ -114,8 +114,8 @@ Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, traye
 - **Guardar la cámara.** `store.set` solo se llama al acabar un gesto o una animación y al desmontar: un paneo con rueda o un zoom instantáneo (movimiento reducido) no avisan. Quien necesite cada cambio sigue `subscribeView`.
 - **Caja fija.** A diferencia de `TaskNode`, un nodo libre no cambia de alto con la banda: nada se mueve al cruzar un umbral.
 - **Fuera del fundido de banda.** Se montan en un contenedor sin `key` de banda para conservar su estado (lo que escribes). Mientras hay foco en un campo de dentro, o el nodo declara `hold`, su banda no cambia.
-- **Volar a un nodo libre** lleva a z = 1,25 (banda cercana): es donde se trabaja con él.
-- **Lo que tapan los instrumentos** (`occludeLeft`, `occludeTop`, `occludeBottom`, en px de pantalla). `flyToTask` no centra en el viewport sino en lo que queda libre (`focusTarget` en `engine/camera.ts`): si el nodo cabe en el alto libre, centrado; si no cabe (una sesión de 660 a z = 1,25 mide 825 px y una ventana de 900 deja unos 760), su borde inferior queda en el borde libre de abajo y lo que sobra sale por arriba, porque lo que se usa de una sesión (campo, modelo, esfuerzo, permisos) está abajo. No se baja el zoom: por debajo de 1,25 viniendo de la banda media el nodo no entra en la cercana y esos controles no existen. De `occludeBottom` solo cuenta hasta el 40 % del alto (`OCCLUDE_BOTTOM_MAX`).
+- **Volar a un nodo libre** lleva a z = 1,25 y lo deja en la banda cercana: es donde se trabaja con él. Si a esa escala no cabe en el alto libre, baja hasta caber (`focusZoom`), sin pasar de 1,05, el mínimo que sostiene la cercana. El vuelo llega con esa banda puesta (`FlyOptions.band`): viniendo de la media, 1,05–1,15 no alcanzaría el umbral de entrada.
+- **Lo que tapan los instrumentos** (`occludeLeft`, `occludeTop`, `occludeBottom`, en px de pantalla). `flyToTask` no centra en el viewport sino en lo que queda libre (`focusTarget` en `engine/camera.ts`): si el nodo cabe en el alto libre, centrado. A 1440×900 quedan unos 756 px: una sesión de 600 cabe a 1,25 (750 px) y una guardada de 660 baja a 1,15. Si no cabe ni a 1,05 (más de 720 de alto, o el centro de mandos crecido), su borde inferior queda en el borde libre de abajo y lo que sobra sale por arriba, porque lo que se usa de una sesión (campo, modelo, esfuerzo, permisos) está abajo. De `occludeBottom` solo cuenta hasta el 40 % del alto (`OCCLUDE_BOTTOM_MAX`).
 - **Rueda.** Dentro de `[data-canvas-scroll]` con desbordamiento, la rueda desplaza ese contenido y no se escapa al lienzo al llegar al final. Ctrl/⌘ + rueda sigue siendo zoom.
 - **Doble clic** sobre un control o sobre texto que se desplaza no vuela.
 - `fitPadding`: aire de «Ajustar», para lo que tapan las barras que flotan.

@@ -187,7 +187,7 @@ V1, V2 y V3 rehicieron tres veces la piel de la sesión sin tocar lo de debajo: 
 - **La voz sigue siendo de Titi.** Con una sesión elegida, lo que dices va a ella; no hay segundo micrófono.
 - **La luz de la voz es un canto, no una pantalla** (Carlos, 2026-12-03): `VoiceAura` recorre el borde de quien te escucha, la ventana si hablas con Phantom o el nodo si hablas con una sesión, y el lienzo no se apaga. Es solo niebla, en olas (Carlos descartó el borde y las figuras geométricas): tres frentes de color que entran desde la orilla y avanzan con la voz. Una sola familia de color, la de Titi (violeta, índigo, azul y un velo lila; sin rosa ni cian, que daban arcoíris). En el nodo la niebla va sobre el fondo y bajo el contenido, para no chocar con textos ni botones. El remolino entero queda como `variant="vortex"`.
 - **Lo que se ve trabajando:** archivos modificados (línea que se abre en la lista), mensajes en espera sobre el campo, y la delegación en Phantom como tarjeta en el hilo firmada por Titi.
-- **Tamaño** (Carlos los vio pequeños): caja de 520 × 660 y la mesa abre encuadrada a lo ancho (`defaultCamera="fit-width"`), no con todo a la vista.
+- **Tamaño** (Carlos los vio pequeños): caja de 520 × 600 (era 520 × 660; a 125 % no cabía entre la barra superior y el centro de mandos en una ventana de 1440 × 900, 2026-12-07) y la mesa abre encuadrada a lo ancho (`defaultCamera="fit-width"`), no con todo a la vista.
 - **El lienzo aloja nodos libres** (`Canvas` `nodes`): viven fuera del fundido de banda para no perder lo que escribes, y sobre lo que se desplaza la rueda es suya.
 - **No se pinta lo que no existe:** permiso dentro de una ejecución del harness, inicio de un check, diffs de Codex, razonamiento de OpenCode.
 

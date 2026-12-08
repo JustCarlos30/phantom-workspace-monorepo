@@ -84,6 +84,7 @@ import { sameList, shallowEqual, useStable } from './stable';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
 import { useOcclusion } from './useOcclusion';
+import { useCloseGuard } from './session/useCloseGuard';
 import { useSettingsDesk } from './settings/useSettingsDesk';
 import { useSessionDesk } from './session/useSessionDesk';
 
@@ -263,7 +264,17 @@ export function Mesa() {
     return session;
   }, [layout.createSession]);
   const newSession = useCallback((title = 'Nueva sesión') => { act(openSession(title)); }, [act, openSession]);
-  const closeSession = (id: string) => data.closeSession ? act(data.closeSession(id)) : setPresence((all) => ({ ...all, [id]: 'leaving' }));
+  /* Cerrar pregunta antes si la sesión deja copia y rama en disco (`./session/useCloseGuard`). */
+  const closeGuard = useCloseGuard({
+    check: data.closeCheck,
+    close: (id) => data.closeSession!(id),
+    titleOf: (id) => liveRef.current.find((session) => session.id === id)?.title ?? 'la sesión',
+    review: (id) => (data.loadReview && liveRef.current.find((session) => session.id === id)?.provider !== 'terminal' ? () => act(data.loadReview!(id).then((found) => { if (found) flyToReview(id); })) : undefined),
+  });
+  const closeSession = (id: string) => data.closeSession ? act(closeGuard.request(id)) : setPresence((all) => ({ ...all, [id]: 'leaving' }));
+  const closeSessionRef = useRef(closeSession);
+  closeSessionRef.current = closeSession;
+  const removeTerminal = useCallback((id: string) => closeSessionRef.current(id), []);
   const removeSession = (id: string) => {
     setLive((all) => all.filter((session) => session.id !== id));
     setSelectedId((current) => (current === id ? null : current));
@@ -299,7 +310,7 @@ export function Mesa() {
   }, []);
   /* Banda de preparación de la copia de trabajo (worktree e instalación): vive en `./setup`. */
   const setups = useSetups({ source: data.setups, fail });
-  const terminals = useTerminals({ source: data.terminals, spot: layout.spot, band: setups.band, onCreated: terminalCreated, onSelect: setSelectedId, onOpen: goToSession, fail });
+  const terminals = useTerminals({ source: data.terminals, spot: layout.spot, band: setups.band, onCreated: terminalCreated, onSelect: setSelectedId, onOpen: goToSession, onRemove: removeTerminal, fail });
   /* Selección múltiple, menú contextual, comentarios y espacios: la lógica vive en `./canvas` y `./comments`. */
   const resetTool = useCallback(() => setTool('select'), []);
   const canvasDesk = useCanvasDesk({ canvas, layout, objects, sessions: live, nodes, comments: data.comments, commentDocs, paste: data.objects?.paste, canCreate: data.objects !== undefined, resetTool, newSession: (at) => act(openSession('Nueva sesión', at)), newTerminal: terminals.handlers['canvas.terminal'] ? () => terminals.handlers['canvas.terminal']!({}) : undefined, closeSession, fail });
@@ -546,7 +557,10 @@ export function Mesa() {
     switchProject: (id) => data.desk!.openProject(id),
     sendTo: (id, text) => data.send(id, text),
     stopSession: (id) => data.stop(id),
-    closeSession: async (id) => { if (!data.closeSession) throw new Error('Cerrar sesiones no está conectado'); await data.closeSession(id); },
+    closeSession: async (id) => {
+      if (!data.closeSession) throw new Error('Cerrar sesiones no está conectado');
+      if (!(await closeGuard.request(id))) throw new Error('No se cerró: tiene cambios sin incorporar y se decidió conservarla');
+    },
   }, { activeProjectId, liveIds: live.map((session) => session.id) }, act);
   /* Al abrir la app o cambiar de proyecto, la isla enseña lo que el host guarda de ese hilo. */
   useEffect(() => { if (desk.history) { setTurns(desk.history.turns); setFocusId(null); } }, [desk.history]);
@@ -813,6 +827,7 @@ export function Mesa() {
           <HistoryPanel source={data.history} isOpen={sheet === 'history'} onClose={() => setSheet(null)} project={project} sessions={sessionTitles} fail={fail} />
         ) : null}
         {sessionDesk.overlays}
+        {closeGuard.overlays}
         {taskId && tasks.find(task => task.id === taskId) ? <TaskInspector task={tasks.find(task => task.id === taskId)!} source={data} close={closeTask} review={setTaskReview} fail={fail} /> : null}
         {taskReview ? <ReviewSheet review={taskReview} isOpen onClose={() => setTaskReview(undefined)} readOnly={{ tone: 'done', word: 'Evidencia del intento', reason: 'Consulta del parche verificado; esta vista no integra ni descarta cambios.' }} /> : null}
         {(error || host?.state === 'off') ? <div className={styles.connection}>
