@@ -522,6 +522,34 @@ export const markdown: Session = {
   ],
 };
 
+/**
+ * Cierre de memoria (AGENTS.md): `memoria: noop (motivo)` no se pinta ni en el hilo ni en el resumen; `add` y
+ * `edit` sí. El texto guardado conserva la línea: la quita `withoutMemoryNoop` al pintar.
+ */
+export const memoryClosing: Session = {
+  ...finished,
+  id: 'memoryClosing',
+  title: 'Cierres de memoria',
+  messages: [
+    user('mc1', '¿Por qué parpadea el indicador de conexión?', '10:02'),
+    {
+      id: 'mc2',
+      role: 'assistant',
+      status: 'done',
+      at: '10:03',
+      parts: [{ type: 'text', text: 'El host reenvía el estado en cada latido; ya lo filtro por revisión.\n\nmemoria: add bug.desktop.indicador-parpadea' }],
+    },
+    user('mc3', 'Renombra la variable a `estado`.', '10:05'),
+    {
+      id: 'mc4',
+      role: 'assistant',
+      status: 'done',
+      at: '10:06',
+      parts: [{ type: 'text', text: 'Renombrada en `Mesa.tsx`; `npm run verify` pasa.\n\nmemoria: noop (cambio mecánico, nada que recordar)' }],
+    },
+  ],
+};
+
 /** Sin avances: lleva quieta más del tope (`ESCALATE_MINUTES`) y sube a «Te esperan». */
 export const stalled: Session = { ...working, changes: undefined,
   id: 'stalled', title: 'Servicios Docker del entorno', stalledMinutes: 18, updated: '18 min', queue: undefined };

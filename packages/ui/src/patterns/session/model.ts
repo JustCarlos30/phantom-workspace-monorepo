@@ -631,13 +631,54 @@ export function runningStep(session: Session): ToolPart | AgentPart | undefined 
   return undefined;
 }
 
-/** Lo último que dijo el agente, en texto. */
+/* ---------- Cierre de memoria ---------- */
+
+/** Negritas, cursivas y código de Markdown que pueden envolver la línea de cierre o sus palabras. */
+const MARKS = /[*_`~]/g;
+/** `memoria: noop`, con o sin motivo detrás. Sobre la línea ya sin marcas ni signo de lista o cita. */
+const MEMORY_NOOP = /^memoria\s*:\s*noop(?:[^\p{L}\p{N}].*)?$/iu;
+/** Lo que se lleva escrito de `memoria: noop` mientras llega: «mem», «memoria:», «memoria: no». */
+const MEMORY_NOOP_PARTIAL = /^m(?:e(?:m(?:o(?:r(?:i(?:a(?:\s*(?::(?:\s*(?:n(?:o(?:o)?)?)?)?)?)?)?)?)?)?)?)?$/i;
+
+/**
+ * Quita del texto del agente la línea de cierre `memoria: noop (motivo)` que pide AGENTS.md: no dice nada a
+ * quien lee el hilo. Solo si es la última línea no vacía y no está dentro de un bloque de código; `add`,
+ * `edit` y `retire` se quedan. Es de presentación: el mensaje guardado y lo que lee el harness no cambian.
+ * Con `streaming`, tampoco enseña la línea a medio escribir, para que no aparezca y desaparezca.
+ */
+export function withoutMemoryNoop(text: string, streaming = false): string {
+  const lines = text.split('\n');
+  let last = lines.length - 1;
+  while (last >= 0 && !lines[last]!.trim()) last -= 1;
+  if (last < 0) return text;
+  const line = lines[last]!.replace(MARKS, '').replace(/^\s*[->]\s*/, '').trim();
+  if (!MEMORY_NOOP.test(line) && !(streaming && MEMORY_NOOP_PARTIAL.test(line))) return text;
+  const fences = lines.slice(0, last).filter((before) => before.trimStart().startsWith('```')).length;
+  if (fences % 2 === 1) return text;
+  return lines.slice(0, last).join('\n').trimEnd();
+}
+
+/**
+ * Las partes de un mensaje tal como se pintan: las del agente sin su cierre `memoria: noop`. Si el texto
+ * final era solo eso, la parte no sale. Las del usuario van intactas.
+ */
+export function shownParts(message: SessionMessage): SessionPart[] {
+  const at = message.parts.length - 1;
+  const part = message.parts[at];
+  if (message.role !== 'assistant' || part?.type !== 'text') return message.parts;
+  const text = withoutMemoryNoop(part.text, message.status === 'streaming');
+  if (text === part.text) return message.parts;
+  return text.trim() ? [...message.parts.slice(0, at), { ...part, text }] : message.parts.slice(0, at);
+}
+
+/** Lo último que dijo el agente, en texto y sin su cierre `memoria: noop`. */
 export function lastSaid(session: Session): string | undefined {
   for (let m = session.messages.length - 1; m >= 0; m -= 1) {
     const message = session.messages[m]!;
     if (message.role !== 'assistant') continue;
-    for (let p = message.parts.length - 1; p >= 0; p -= 1) {
-      const part = message.parts[p]!;
+    const parts = shownParts(message);
+    for (let p = parts.length - 1; p >= 0; p -= 1) {
+      const part = parts[p]!;
       if (part.type === 'text' && part.text.trim()) return part.text.trim();
     }
   }

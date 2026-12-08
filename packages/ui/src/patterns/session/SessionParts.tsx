@@ -29,6 +29,7 @@ import {
   type PermissionPart,
   type QuestionPart,
   runCheckState,
+  shownParts,
   type RunCheckState,
   type Session,
   type SessionActionId,
@@ -287,9 +288,12 @@ function Message({ message, run }: { message: SessionMessage; run?: SessionRun }
     const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
     return <div className={styles.mine}>{text}</div>;
   }
+  /* Sin el cierre `memoria: noop`; si era lo único que había, no queda una burbuja vacía. */
+  const blocks = blocksOf(shownParts(message));
+  if (blocks.length === 0 && message.parts.length > 0 && (message.status === 'done' || message.status === 'streaming')) return null;
   return (
     <div className={styles.reply}>
-      {blocksOf(message.parts).map((block) => {
+      {blocks.map((block) => {
         if (block.kind === 'steps') return <StepGroup key={block.key} parts={block.parts} />;
         const { part } = block;
         if (part.type === 'text') return <Prose key={block.key} text={part.text} />;
