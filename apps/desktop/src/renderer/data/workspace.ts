@@ -7,7 +7,8 @@ import { createSessionReviews } from './review';
 import { createLayoutSource, plainError } from './layout';
 import { createHistorySource } from './history';
 import type { MesaSource } from './source';
-import { toSession } from './session-adapter';
+import { isArchived, toSession } from './session-adapter';
+import { sessionsView } from './session-ops';
 
 export { toSession };
 
@@ -27,9 +28,10 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       let live = true, revision = -1, last: WorkspaceSnapshot | undefined;
       const render = (state: WorkspaceSnapshot, observe: boolean) => {
         try {
-          const sessions = state.sessions.map(session => ({ ...toSession(session, state.project), offline: state.status.state !== 'connected' }));
+          const sessions = state.sessions.filter(session => !isArchived(session)).map(session => ({ ...toSession(session, state.project), offline: state.status.state !== 'connected' }));
           if (observe) reviews?.observe(state.project?.id ?? null, state.status.state === 'connected', sessions);
           sink.workspace?.(state.project, reviews ? sessions.map(reviews.decorate) : sessions, state.status, state.models);
+          sink.sessionsView?.(sessionsView(state));
           return true;
         } catch (error) { sink.workspace?.(state.project, [], { state: 'off', message: error instanceof Error ? error.message : String(error) }, {}); return false; }
       };
@@ -50,12 +52,19 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       });
       return () => { live = false; off(); offLimits(); leaveReviews?.(); leaveHarness(); };
     },
-    createSession: async (title, place) => toSession(await bridge.workspace.createSession(title, place)),
+    createSession: async (title, place, provider) => toSession(await bridge.workspace.createSession(title, place, provider === 'terminal' ? undefined : provider)),
     layout: createLayoutSource(bridge.workspace),
+    ...(bridge.workspace.sessionAction ? { sessionOps: { act: bridge.workspace.sessionAction, setDefaultPermissionMode: bridge.workspace.setSessionDefaults } } : {}),
     send: (id, text) => bridge.workspace.command(id, { type: 'send', text }),
     stop: id => bridge.workspace.command(id, { type: 'stop' }),
     closeSession: id => bridge.workspace.command(id, { type: 'close' }),
-    configure: (id, change) => bridge.workspace.command(id, { type: 'configure', change }),
+    // Volver al predeterminado (`null`) es otra orden del host; el resto va por `chat.configure` tal cual.
+    configure: async (id, { model, effort, view: _view, ...rest }) => {
+      if (model === null) await bridge.workspace.sessionAction(id, { type: 'resetModel' });
+      if (effort === null) await bridge.workspace.sessionAction(id, { type: 'resetEffort' });
+      const change = { ...rest, ...(model ? { model } : {}), ...(effort ? { effort } : {}) };
+      if (Object.keys(change).length > 0) await bridge.workspace.command(id, { type: 'configure', change });
+    },
     removeQueued: (id, queuedId) => bridge.workspace.command(id, { type: 'removeQueued', id: queuedId }),
     answerPermission: (id, requestId, decision) => bridge.workspace.command(id, { type: 'permission', requestId, decision }),
     answerQuestion: (id, requestId, answers) => bridge.workspace.command(id, { type: 'question', requestId, answers }),

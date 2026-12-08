@@ -2,6 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { sessionTurn } from './session-provider.mjs';
 export async function runProvider(config) {
   if (process.argv.includes('--version')) { console.log('9.9.9 (Proveedor E2E)'); return; }
   if (process.env.PHANTOM_CONTROL_URL) {
@@ -18,6 +19,8 @@ export async function runProvider(config) {
   // El recorrido de revisión de sesiones tiene su propio doble (provider-review.mjs).
   if (await (await import('./provider-review.mjs')).reviewDouble(prompt, emit)) return;
   if (prompt.includes('<phantom-coordinador>') || prompt.includes('<mesa-estado')) { coordinatorTurn(prompt, emit); return; }
+  // Sesión completa (subagente, turno lento, eco): `session-provider.mjs`.
+  if (await sessionTurn(prompt, emit)) return;
   emit({ type: 'system', subtype: 'init', session_id: 'e2e-conversation', model: 'sonnet' });
   let id;
   try { id = (await readFile(config.taskId, 'utf8')).trim(); }

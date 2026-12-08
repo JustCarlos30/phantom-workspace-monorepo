@@ -1,5 +1,6 @@
 import type { CanvasObjectDocument } from './canvas-objects';
 import type { ProjectLayout, RecentProject } from './layout';
+import type { SessionExtras, SessionSideDocument } from './session';
 
 export interface ProjectDocument {
   id: string;
@@ -15,14 +16,18 @@ export interface ChatDocument {
   /** Esfuerzo elegido por proveedor (`reasoning` del host). */
   reasoning?: Record<string, string>;
   mode?: 'ask' | 'auto' | 'full';
-  meta?: { model?: string; contextTokens?: number; contextWindow?: number };
-  messages: { id: string; role: 'user' | 'assistant'; status?: 'streaming' | 'done' | 'error' | 'stopped'; parts: Record<string, unknown>[] }[];
+  /** Operación de contexto en curso (`compact`). */
+  operation?: string | null;
+  meta?: { model?: string; contextTokens?: number; contextWindow?: number; costUsd?: number };
+  messages: { id: string; role: 'user' | 'assistant'; status?: 'streaming' | 'done' | 'error' | 'stopped'; parts: Record<string, unknown>[]; error?: string; createdAt?: string; usage?: { durationMs?: number; costUsd?: number } }[];
   queue: { id: string; text: string }[];
 }
 export interface SessionDocument {
   id: string;
   title: string;
   chat: ChatDocument;
+  /** Lo que cuelga del nodo (plan, relevo, archivada, trazas): `shared/session.ts`. */
+  side?: SessionSideDocument;
 }
 export type ChatProvider = ChatDocument['provider'];
 /** Ids de modelo que el host publica (`chat.models`) por proveedor. Sin entrada: aún no leído o el host no lo dio. */
@@ -39,6 +44,8 @@ export interface WorkspaceSnapshot {
   layout: ProjectLayout;
   /** Proyectos recientes del host, el abierto primero. */
   projects: RecentProject[];
+  /** Proveedores, detalle de catálogos y permisos predeterminados: `shared/session.ts`. */
+  extras?: SessionExtras;
 }
 export type SessionCommand =
   | { type: 'send'; text: string }

@@ -8,6 +8,8 @@ import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvas
 import type { ChatDocument, ChatProvider, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 import { boxPatch, branchOf, gitRoot, readLayout, recentProjects } from './layout';
 import { EMPTY_LAYOUT, layoutPatch, sameCamera, MAIN_SPACE, type Box, type LayoutChange, type ProjectLayout, type SessionPlace, type SpaceDocument } from '../shared/layout';
+import { EMPTY_SESSION_EXTRAS, type PermissionModeId, type SessionAction } from '../shared/session';
+import { SessionHost } from './session-host';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
@@ -16,9 +18,10 @@ const stateSchema = z.object({ workspaces: z.array(workspaceSchema) }).passthrou
 type HostNodes = { camera?: unknown; spaces?: unknown; nodes: HostNode[] };
 const referencePathsSchema = z.array(z.object({ id: text, path: z.string().nullable().optional() }).passthrough());
 const chatSchema = z.object({
-  provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), reasoning: z.record(z.string(), z.string()).optional(), mode: z.enum(['ask', 'auto', 'full']).optional(),
+  provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), reasoning: z.record(z.string(), z.string()).optional(), mode: z.enum(['ask', 'auto', 'full']).optional(), operation: z.string().nullable().optional(),
   meta: z.object({ model: z.string().optional(), contextTokens: z.number().nonnegative().optional(), contextWindow: z.number().positive().optional() }).passthrough().optional(),
-  messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())) })),
+  messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())),
+    error: z.string().optional(), createdAt: z.string().optional(), usage: z.object({ durationMs: z.number().optional(), costUsd: z.number().optional() }).passthrough().optional() })),
   queue: z.array(z.object({ id: text, text: z.string() })),
 });
 /** `chat.models`: el catálogo del proveedor de un chat. Solo se conservan los ids. */
@@ -45,10 +48,11 @@ export const sessionCommandSchema = z.discriminatedUnion('type', [
 /** Proyecto y sesiones del host. La conexión nunca posee ni apaga el daemon compartido. */
 export class WorkspaceController {
   private readonly rpc: HostRpc;
-  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [], layout: EMPTY_LAYOUT, projects: [] };
+  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [], layout: EMPTY_LAYOUT, projects: [], extras: EMPTY_SESSION_EXTRAS };
   /** Cámara y espacios del proyecto tal como se leyeron: `workspace.update` sustituye la lista de espacios entera. */
   private view: Pick<ProjectLayout, 'camera' | 'spaces'> = EMPTY_LAYOUT;
   private projectsTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly sessionHost: SessionHost;
   private readonly catalogs = new Map<ChatProvider, { at: number; ok: boolean }>();
   /** Nodos del host tal como se leyeron: `node.update` sustituye `data` entero y hay que partir del vigente. */
   private nodes = new Map<string, HostNode>();
@@ -75,8 +79,9 @@ export class WorkspaceController {
       if (!this.current.project || event['workspaceId'] && event['workspaceId'] !== this.current.project.id) return;
       // La conversación del coordinador (`phantom:<proyecto>`) no es una sesión del lienzo: la lee `coordinator.ts`.
       if (event['type'] === 'chat.update' && typeof event['nodeId'] === 'string' && event['nodeId'].startsWith('phantom:')) return;
-      if (['state.changed', 'chat.update', 'tool.status'].includes(String(event['type']))) this.schedule();
+      if (['state.changed', 'chat.update', 'tool.status', 'agent.traces.changed'].includes(String(event['type']))) this.schedule();
     });
+    this.sessionHost = new SessionHost(this.rpc, () => this.emit({ extras: this.sessionHost.extras() }));
   }
   snapshot() { return this.current; }
   private emit(change: Partial<WorkspaceSnapshot>) {
@@ -101,10 +106,10 @@ export class WorkspaceController {
     const branch = await branchOf(root);
     if (epoch !== this.epoch || this.closed) return;
     const project = { id: workspace.id, name: workspace.name, path: root, branch };
-    this.catalogs.clear();
+    this.catalogs.clear(); this.sessionHost.reset();
     this.nodes.clear(); this.imagePaths.clear();
     const layout = readLayout(workspace as HostNodes); this.view = layout;
-    this.emit({ project, sessions: [], models: {}, objects: [], layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
+    this.emit({ project, sessions: [], models: {}, objects: [], extras: EMPTY_SESSION_EXTRAS, layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
     await this.projectChanged(project);
     if (epoch === this.epoch) await this.refresh();
     this.listProjects();
@@ -140,6 +145,8 @@ export class WorkspaceController {
       sessions.push({ id: node.id, title: node.title, chat });
     }
     const nodes = workspace.nodes as HostNode[];
+    await this.sessionHost.observe(project.id, workspace);
+    for (const session of sessions) session.side = this.sessionHost.side(nodes.find(node => node.id === session.id)!);
     const paths = new Map<string, string>();
     if (nodes.some(node => node.type === 'reference' && node.data['kind'] === 'image')) {
       for (const reference of referencePathsSchema.parse(await this.rpc.request('reference.list', { workspaceId: project.id }))) if (reference.path) paths.set(reference.id, reference.path);
@@ -148,7 +155,7 @@ export class WorkspaceController {
     this.nodes = new Map(nodes.map(node => [node.id, node])); this.imagePaths = paths;
     const layout = readLayout(workspace as HostNodes); this.view = layout;
     const renamed = workspace.name !== project.name && this.current.project?.id === project.id;
-    this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), layout, status: { state: 'connected' } }); this.readModels(sessions);
+    this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), extras: this.sessionHost.extras(), layout, status: { state: 'connected' } }); this.readModels(sessions);
     if (renamed) this.listProjects();
   }
   private objectsNow(): CanvasObjectDocument[] {
@@ -234,12 +241,12 @@ export class WorkspaceController {
       void this.rpc.request('chat.models', { workspaceId: project.id, nodeId: session.id }).then(value => {
         if (epoch !== this.epoch || this.closed) return;
         const ids = [...new Set(modelsSchema.parse(value).items.map(item => item.id))];
-        this.catalogs.set(provider, { at: Date.now(), ok: true });
-        if (JSON.stringify(this.current.models[provider]) !== JSON.stringify(ids)) this.emit({ models: { ...this.current.models, [provider]: ids } });
-      }).catch(() => {
+        this.catalogs.set(provider, { at: Date.now(), ok: true }); this.sessionHost.catalog(provider, value);
+        this.emit({ models: { ...this.current.models, [provider]: ids }, extras: this.sessionHost.extras() });
+      }).catch(error => {
         if (epoch !== this.epoch || this.closed) return;
-        this.catalogs.set(provider, { at: Date.now(), ok: false });
-        if (this.current.models[provider]) { const { [provider]: _gone, ...models } = this.current.models; this.emit({ models }); }
+        this.catalogs.set(provider, { at: Date.now(), ok: false }); this.sessionHost.catalogFailed(provider, error);
+        const { [provider]: _gone, ...models } = this.current.models; this.emit({ models, extras: this.sessionHost.extras() });
       });
     }
   }
@@ -270,11 +277,11 @@ export class WorkspaceController {
       return space;
     });
   }
-  async createSession(title: string, place?: SessionPlace): Promise<SessionDocument> {
+  async createSession(title: string, place?: SessionPlace, provider: ChatProvider = 'claude'): Promise<SessionDocument> {
     const project = this.selected(), epoch = this.epoch;
     if (place?.spaceId && !this.view.spaces.some(space => space.id === place.spaceId)) throw new Error('Ese espacio ya no existe en el proyecto');
     const box = place ? { x: Math.round(place.x), y: Math.round(place.y), width: Math.round(place.width), height: Math.round(place.height) } : {};
-    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, ...box, data: { chat: { provider: 'claude' }, ...(place?.spaceId ? { spaceId: place.spaceId } : {}) } }));
+    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, ...box, data: { chat: { provider }, ...(place?.spaceId ? { spaceId: place.spaceId } : {}) } }));
     const chat = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
     if (epoch !== this.epoch) throw new Error('El proyecto cambió; la sesión creada se conserva en su proyecto original');
     await this.refresh(); return { id: node.id, title: node.title, chat };
@@ -294,6 +301,15 @@ export class WorkspaceController {
     else if (command.type === 'permission') await this.rpc.request('chat.permission.answer', { ...base, requestId: command.requestId, decision: command.decision });
     else await this.rpc.request('chat.question.answer', { ...base, requestId: command.requestId, answers: command.answers });
     await this.refresh();
+  }
+  /** Órdenes de sesión fuera del turno (renombrar, archivar, cola, contexto): las traduce `session-host.ts`. */
+  async sessionAction(id: string, action: SessionAction) {
+    const project = this.selected(), node = this.nodes.get(id);
+    if (!node || !this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
+    try { return await this.sessionHost.action(project.id, node, action); } finally { await this.refresh(); }
+  }
+  async setDefaultPermissionMode(mode: PermissionModeId | null) {
+    await this.sessionHost.setDefaultPermissionMode(this.selected().id, mode); await this.refresh();
   }
   /**
    * Enlace para los módulos del main que actúan sobre el proyecto abierto (la revisión de sesiones): el mismo

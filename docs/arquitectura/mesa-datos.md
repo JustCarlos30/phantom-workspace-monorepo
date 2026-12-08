@@ -32,6 +32,7 @@ flowchart LR
 | Harness | `apps/desktop/src/renderer/data/harness.ts` | Tareas reales con `toCanvasTask`; el resto lo delega en la demo. |
 | Host | `apps/desktop/src/renderer/data/workspace.ts` | Proyecto y sesiones reales, comandos async y acceso a ficha/revisión, acciones de tarea (`taskActions`, `taskAction`) y contexto real (`liveContext`). No conecta los temporizadores de la demo. |
 | Contexto | `apps/desktop/src/renderer/data/context.ts` | Traduce lo que el main leyó del harness al modelo de la hoja; ver [contexto.md](contexto.md). |
+| Sesión completa | `apps/desktop/src/renderer/data/session-adapter.ts`, `session-ops.ts` | `toSession` y la vista de sesiones (`MesaSink.sessionsView`: proveedores, catálogos, árboles, archivadas); `MesaSource.sessionOps` son las órdenes fuera del turno. Detalle en [sesiones-host.md](sesiones-host.md). |
 | Vocabulario | `packages/harness/src/task-protocol.mjs` | Estados, carriles, causas y espera de la tarea, reexportados por la UI; los tipos se derivan de los esquemas de lectura. `TaskRecord` sigue siendo la proyección de presentación de la ficha. |
 | Tarea del lienzo | `packages/ui/src/patterns/canvas/types.ts` | `CanvasTask`: recorte de `tasks.document` y del último run; `checkState` deduce «en curso» de `verifying`. |
 

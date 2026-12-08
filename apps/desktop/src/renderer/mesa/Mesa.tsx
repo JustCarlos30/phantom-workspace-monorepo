@@ -72,6 +72,7 @@ import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
 import { useSettingsDesk } from './settings/useSettingsDesk';
+import { useSessionDesk } from './session/useSessionDesk';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
@@ -143,6 +144,8 @@ export function Mesa() {
   const [objectDocs, setObjectDocs] = useState<readonly CanvasObjectDocument[]>([]);
   const [snoozed, setSnoozed] = useState<string[]>([]);
   const patch = useCallback((id: string, change: (session: Session) => Session) => setLive((all) => all.map((session) => (session.id === id ? change(session) : session))), []);
+  /* La sesión completa (menú, cola, borradores, árbol, archivadas): la lógica vive en `./session`. */
+  const sessionDesk = useSessionDesk({ source: data, live, act, fail });
   const list = useMemo<SidebarSession[]>(() => live.map((session) => railSession(session, activeProjectId)), [live, activeProjectId]);
   const alerts = useMemo<PhantomAlert[]>(() => {
     const all = live.flatMap((session) => sessionAlert(session) ?? []);
@@ -204,6 +207,7 @@ export function Mesa() {
       providers: next => setProviders(next ?? []),
       objects: setObjectDocs,
       layout: layout.accept,
+      sessionsView: sessionDesk.sink,
       workspace: (project, sessions, status, models) => {
         setHost(status); setLive(sessions); setModels(models);
         setProjects(project ? [{ id: project.id, name: project.name, branch: project.branch, ambient: 'blue' }] : []);
@@ -280,6 +284,7 @@ export function Mesa() {
       'session.stop': (ctx) => ctx.session && act(data.stop(ctx.session.id)),
       /* Nota, navegador y grupo: de los objetos. La terminal no tiene manejador (no hay PTY): el dock no la ofrece. */
       ...objects.handlers,
+      ...sessionDesk.handlers,
       'tool.select': () => setTool('select'),
       'tool.hand': () => setTool('hand'),
       'tool.comment': () => setTool('comment'),
@@ -287,7 +292,7 @@ export function Mesa() {
       'help.shortcuts': () => setHelpOpen((open) => !open),
       ...Object.fromEntries(SPACE_COMMANDS.slice(0, projectSpaces.length).map((id, index) => [id, () => goToSpace(projectSpaces[index]!.id)])),
     }),
-    [pending, selectedId, newSession, objects.handlers, voice.toggle, projectSpaces, goToSpace, settings.open],
+    [pending, selectedId, newSession, objects.handlers, sessionDesk.handlers, voice.toggle, projectSpaces, goToSpace, settings.open],
   );
 
   const perform = (step: PhantomPlanStep) => {
@@ -533,7 +538,8 @@ export function Mesa() {
               presence={presence[session.id]}
               onExited={() => removeSession(session.id)}
               models={models[session.provider]}
-              providers={data.mode === 'host' ? undefined : ['claude', 'codex', 'opencode']}
+              providers={['claude', 'codex', 'opencode']}
+              {...sessionDesk.nodeProps(session)}
               onClick={() => setSelectedId(session.id)}
               onPermission={(permissionId, decision) => act(data.answerPermission(session.id, permissionId, decision))}
               onQuestion={(questionId, answers) => act(data.answerQuestion(session.id, questionId, answers))}
@@ -549,14 +555,14 @@ export function Mesa() {
               onConfigure={(change) => act(data.configure(session.id, change))}
               onQueueRemove={(queuedId) => act(data.removeQueued(session.id, queuedId))}
               onOpenChanges={rounds[session.id] ? (path) => openReview(session.id, path) : undefined}
-              actions={<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} />}
+              actions={<>{sessionDesk.menu(session)}<IconButton icon="x" size="sm" aria-label={`Cerrar ${session.title}`} onPress={() => closeSession(session.id)} /></>}
             />
           )}
         </Heard>,
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame],
+    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu],
   );
 
   const minimapMeta = useMemo(
@@ -598,7 +604,7 @@ export function Mesa() {
           occludeLeft={sessionRailOcclusion(railCollapsed)}
           defaultCamera={FOCUS}
           tool={tool}
-          emptyActions={<Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(layout.flush().then(() => data.openFolder!()))}>Abrir otra carpeta</Button>}
+          emptyActions={<><Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(layout.flush().then(() => data.openFolder!()))}>Abrir otra carpeta</Button>{sessionDesk.archivedButton}</>}
         />)}
         {objects.notices}
         <div className={styles.rail}>
@@ -725,6 +731,7 @@ export function Mesa() {
         {data.history ? (
           <HistoryPanel source={data.history} isOpen={sheet === 'history'} onClose={() => setSheet(null)} project={project} sessions={sessionTitles} fail={fail} />
         ) : null}
+        {sessionDesk.overlays}
         {taskId && tasks.find(task => task.id === taskId) ? <TaskInspector task={tasks.find(task => task.id === taskId)!} source={data} close={closeTask} review={setTaskReview} fail={fail} /> : null}
         {taskReview ? <ReviewSheet review={taskReview} isOpen onClose={() => setTaskReview(undefined)} readOnly={{ tone: 'done', word: 'Evidencia del intento', reason: 'Consulta del parche verificado; esta vista no integra ni descarta cambios.' }} /> : null}
         {(error || host?.state === 'off') ? <div className={styles.connection}>

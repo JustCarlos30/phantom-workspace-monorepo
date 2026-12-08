@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
-import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { ChatProvider, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { PermissionModeId, SessionAction, SessionActionResult } from '../shared/session';
 import type { VoiceStatus } from '../shared/voice';
 import type { DesktopPreferences, ExportResult, ImportResult, NoticePreferences, ProvidersSnapshot, SettingsChange, SettingsFolder, SettingsSaveResult, SettingsSnapshot } from '../shared/settings';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
@@ -57,12 +58,16 @@ const phantom = {
     snapshot: () => ipcRenderer.invoke('workspace:snapshot') as Promise<WorkspaceSnapshot>,
     onUpdate: (listener: (snapshot: WorkspaceSnapshot) => void) => on('workspace:update', listener),
     openFolder: () => ipcRenderer.invoke('workspace:open') as Promise<void>,
-    createSession: (title: string, place?: SessionPlace) => ipcRenderer.invoke('workspace:create-session', title, place) as Promise<SessionDocument>,
+    createSession: (title: string, place?: SessionPlace, provider?: ChatProvider) => ipcRenderer.invoke('workspace:create-session', title, place, provider) as Promise<SessionDocument>,
     /** Layout del proyecto abierto: la caja de una sesión, y cámara, espacios y nombre (los guarda el host). */
     layout: {
       moveSession: (id: string, box: Partial<Box>) => ipcRenderer.invoke('workspace:session-box', id, box) as Promise<void>,
       change: (projectId: string, change: LayoutChange) => ipcRenderer.invoke('workspace:layout', projectId, change) as Promise<SpaceDocument | undefined>,
     },
+    /** Órdenes de sesión fuera del turno: renombrar, archivar, cola, conversación nueva, compactar (`shared/session.ts`). */
+    sessionAction: (id: string, action: SessionAction) => ipcRenderer.invoke('workspace:session-action', id, action) as Promise<SessionActionResult>,
+    /** Permisos con los que nacen las sesiones del proyecto; `null` quita el predeterminado. */
+    setSessionDefaults: (mode: PermissionModeId | null) => ipcRenderer.invoke('workspace:session-defaults', mode) as Promise<void>,
     command: (id: string, command: SessionCommand) => ipcRenderer.invoke('workspace:session-command', id, command) as Promise<void>,
     task: (id: string) => ipcRenderer.invoke('workspace:task', id) as Promise<TaskRecord>,
     runTask: (id: string) => ipcRenderer.invoke('workspace:run-task', id) as Promise<void>,

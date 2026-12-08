@@ -9,6 +9,9 @@ import { createWorkspaceSource } from './workspace';
 
 export { harnessLine } from './harness';
 export { createVoiceEngine } from './voice';
+export type { SessionOps, SessionsView } from './session-ops';
+export { EMPTY_SESSIONS_VIEW } from './session-ops';
+export { effortsFor, modelsNote } from './session-adapter';
 export type { CanvasObjectsSource, EnvironmentSource, HarnessStatus, HistorySource, MesaSink, MesaSource, PhantomPlanStep, PhantomReplySink, ReviewPass } from './source';
 
 export const createMesaSource = (): MesaSource => {
