@@ -90,6 +90,8 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   selected?: boolean;
   /** Titi te escucha y lo que digas va a esta sesión. */
   listening?: boolean;
+  /** Empieza o termina de dictar a esta sesión. Sin él, no hay botón de micrófono. */
+  onVoice?: () => void;
   /** Lo que se va oyendo. */
   transcript?: string;
   /** Modelos que ofrece el proveedor (`chat.models`). */
@@ -165,6 +167,7 @@ const modelLine = (session: Session) => {
 function SessionComposer({
   session,
   listening,
+  onVoice,
   transcript,
   models,
   modelsNote,
@@ -181,7 +184,7 @@ function SessionComposer({
   attachable,
   onAttach,
   onPasteImage,
-}: Pick<SessionNodeProps, 'session' | 'listening' | 'transcript' | 'models' | 'modelsNote' | 'efforts' | 'defaultDraft' | 'onDraftChange' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove' | 'onQueueSend' | 'onQueueEdit' | 'attachable' | 'onAttach' | 'onPasteImage'> & { answering: boolean }) {
+}: Pick<SessionNodeProps, 'session' | 'listening' | 'onVoice' | 'transcript' | 'models' | 'modelsNote' | 'efforts' | 'defaultDraft' | 'onDraftChange' | 'onSend' | 'onStop' | 'onConfigure' | 'onQueueRemove' | 'onQueueSend' | 'onQueueEdit' | 'attachable' | 'onAttach' | 'onPasteImage'> & { answering: boolean }) {
   const [draft, setLocalDraft] = useState(defaultDraft ?? '');
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -296,8 +299,11 @@ function SessionComposer({
                 onPasteImage(file);
               }
             }}
-            rows={text.includes('\n') || text.length > 56 ? 3 : 1} placeholder={placeholder} />
+            placeholder={placeholder} />
         </AriaTextField>
+        {onVoice ? (
+          <IconButton icon="mic" variant={listening ? 'secondary' : 'ghost'} size="sm" isDisabled={session.offline} aria-label={listening ? 'Dejar de dictar' : 'Dictar a esta sesión'} aria-pressed={listening === true} onPress={onVoice} />
+        ) : null}
         {busy && !text.trim() ? (
           <IconButton icon="stop" variant="secondary" size="sm" aria-label="Detener la respuesta" onPress={onStop} />
         ) : (
@@ -424,6 +430,7 @@ export const SessionNode = memo(function SessionNode({
   onExited,
   selected = false,
   listening = false,
+  onVoice,
   transcript,
   models,
   modelsNote,
@@ -588,6 +595,7 @@ export const SessionNode = memo(function SessionNode({
           <SessionComposer
             session={session}
             listening={listening}
+            onVoice={onVoice}
             transcript={transcript}
             models={models}
             modelsNote={modelsNote}

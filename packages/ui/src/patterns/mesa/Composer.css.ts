@@ -12,13 +12,13 @@ export const root = style({
   vars: { [shadow]: vars.sheetRelief },
   display: 'flex',
   flex: '1 1 auto',
-  alignItems: 'center',
+  alignItems: 'flex-end',
   gap: vars.gapInline,
   boxSizing: 'border-box',
   minWidth: vars.widthPopover,
-  height: vars.sizeControl,
+  minHeight: vars.sizeControl,
   padding: `0 ${vars.space6} 0 ${vars.insetControl}`,
-  borderRadius: vars.radiusPill,
+  borderRadius: `calc(${vars.sizeControl} / 2)`,
   background: vars.fill,
   boxShadow: shadow,
   selectors: {
@@ -34,6 +34,7 @@ export const target = style({
   flex: 'none',
   alignItems: 'center',
   gap: vars.gapInline,
+  height: vars.sizeControl,
   maxWidth: vars.measureBranch,
   color: vars.ink2,
   font: vars.typeSupport,
@@ -51,6 +52,9 @@ export const send = style({
   vars: { [vars.sizeControlSm]: vars.sizeControlXs },
   display: 'inline-flex',
   flex: 'none',
+  alignItems: 'center',
+  gap: vars.space4,
+  height: vars.sizeControl,
 });
 
 export const combo = style({
@@ -62,16 +66,34 @@ export const combo = style({
 export const input = style({
   flex: '1 1 auto',
   minWidth: 0,
-  padding: 0,
+  // El campo crece con lo escrito hasta ocho líneas; pasado el tope hay scroll, con la barra solo al pasar el puntero.
+  fieldSizing: 'content',
+  maxHeight: `calc(8lh + ${vars.sizeControl} - 1lh)`,
+  padding: `calc((${vars.sizeControl} - 1lh) / 2) 0`,
   border: 0,
   outline: 'none',
+  resize: 'none',
+  overflowY: 'auto',
+  overflowWrap: 'anywhere',
+  overscrollBehavior: 'contain',
+  scrollbarWidth: 'thin',
+  scrollbarColor: 'transparent transparent',
   background: 'transparent',
   color: vars.ink,
   font: vars.typeControl,
   letterSpacing: vars.trackingControl,
   selectors: {
     '&::placeholder': { color: vars.ink3 },
+    // Escribiendo no asoma la barra: solo al pasar el puntero sin teclear.
+    '&:hover:not(:focus)': { scrollbarColor: `${vars.borderStrong} transparent` },
   },
+});
+
+/** Las sugerencias no pasan del ancho de la barra: lo largo se recorta con puntos suspensivos. */
+export const popover = style({
+  boxSizing: 'border-box',
+  width: 'var(--trigger-width)',
+  maxWidth: 'var(--trigger-width)',
 });
 
 /** Los comandos de `/` salen hacia arriba, en vidrio. */
@@ -81,7 +103,7 @@ export const list = style({
   flexDirection: 'column',
   gap: vars.gapStack,
   boxSizing: 'border-box',
-  minWidth: vars.widthMenu,
+  minWidth: 0,
   maxHeight: 'inherit',
   padding: vars.insetMenu,
   overflow: 'auto',

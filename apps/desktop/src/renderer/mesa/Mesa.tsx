@@ -181,7 +181,7 @@ export function Mesa() {
   const layout = useLayout({ source: data.layout, placeHint: terminalPlace, demoSpaces: data.spacesOf(activeProjectId), projectId: activeProjectId, project: projects.find((item) => item.id === activeProjectId), sessions: live, objects: objectDocs, canvas, createSession: (title, place) => data.createSession(title, place), fail });
   const { spaces: projectSpaces, activeSpaceId, goToSpace } = layout;
   const [renaming, setRenaming] = useState<RenameTarget>();
-  const composer = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const mesa = useRef<HTMLDivElement>(null);
   /* Lo que tapan la barra superior y el centro de mandos: volar a un nodo lo deja en lo que queda libre. */
   const topBar = useRef<HTMLElement>(null);
@@ -589,7 +589,7 @@ export function Mesa() {
       if (!session) return objects.render(id, detail, onscreen) ?? null;
       const terminal = terminals.render(session, detail, onscreen, session.id === selectedId);
       if (terminal !== undefined) return layout.frame(session, terminal);
-      return cells(id, [session, detail, onscreen, session.id === selectedId, dictating && session.id === selectedId, presence[session.id], models[session.provider], Boolean(rounds[session.id]), voice.transcript, objects.sessionProps, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, setups.band], () => {
+      return cells(id, [session, detail, onscreen, session.id === selectedId, dictating && session.id === selectedId, presence[session.id], models[session.provider], Boolean(rounds[session.id]), voice.transcript, voice.toggle, objects.sessionProps, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, setups.band], () => {
       const hearing = dictating && session.id === selectedId;
       return layout.frame(session,
         <Heard source={hearing ? voice.transcript : undefined}>
@@ -600,6 +600,7 @@ export function Mesa() {
               onscreen={onscreen}
               selected={session.id === selectedId}
               listening={hearing}
+              onVoice={() => { setSelectedId(session.id); voice.toggle(); }}
               transcript={transcript}
               presence={presence[session.id]}
               onExited={() => removeSession(session.id)}
@@ -630,7 +631,7 @@ export function Mesa() {
       });
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [cells, models, voice.transcript, live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render, setups.band],
+    [cells, models, voice.transcript, voice.toggle, live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render, setups.band],
   );
 
   const minimapMeta = useMemo(

@@ -1114,10 +1114,19 @@ export const input = style({
   font: vars.typeBody,
   letterSpacing: vars.trackingBody,
   resize: 'none',
-  // Cuando el texto pasa del alto máximo la barra es fina y solo asoma al pasar el puntero.
+  // Crece con lo escrito hasta ocho líneas y, pasado el tope, hace scroll por dentro.
+  fieldSizing: 'content',
+  maxHeight: `calc(8lh + ${vars.space6} * 2)`,
+  overflowY: 'auto',
+  overflowWrap: 'anywhere',
+  overscrollBehavior: 'contain',
+  // Barra fina que solo asoma al pasar el puntero; escribiendo, ninguna.
   scrollbarWidth: 'thin',
   scrollbarColor: 'transparent transparent',
-  selectors: { '&:hover, &:focus': { scrollbarColor: `${vars.borderStrong} transparent` } },
+  selectors: {
+    '&:hover:not(:focus)': { scrollbarColor: `${vars.borderStrong} transparent` },
+    '&:focus': { scrollbarWidth: 'none' },
+  },
 });
 
 globalStyle(`${input}::placeholder`, {

@@ -1,5 +1,5 @@
-import { useMemo, useState, type KeyboardEvent, type Ref } from 'react';
-import { ComboBox, Input, ListBox, ListBoxItem } from 'react-aria-components';
+import { useMemo, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent, type Ref } from 'react';
+import { ComboBox, InputContext, ListBox, ListBoxItem, useContextProps } from 'react-aria-components';
 import { Icon } from '../../components/Icon/Icon';
 import type { IconName } from '../../components/Icon/icons';
 import { IconButton } from '../../components/IconButton/IconButton';
@@ -42,7 +42,7 @@ export interface ComposerProps {
   places?: readonly PaletteItem[];
   onGo?: (place: PaletteItem) => void;
   /** El campo, para enfocarlo desde fuera (Ctrl K). */
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: Ref<HTMLTextAreaElement>;
   className?: string;
 }
 
@@ -52,6 +52,15 @@ export const PHANTOM_TARGET: ComposerTarget = { label: 'Phantom' };
 /** Una fila de la lista: un comando (`/`) o un sitio al que ir (texto libre). */
 interface Entry { id: string; command?: Command; place?: PaletteItem }
 const GO = 'go:';
+
+/**
+ * El campo es un `<textarea>` que crece con lo escrito (hasta un tope, con scroll fino dentro): el ComboBox le da
+ * sus atributos por `InputContext`, como a un `Input`, y las sugerencias siguen igual.
+ */
+function GrowingInput({ ref, ...props }: ComponentPropsWithoutRef<'textarea'> & { ref?: Ref<HTMLTextAreaElement> }) {
+  const [merged, mergedRef] = useContextProps(props as never, (ref ?? null) as never, InputContext) as unknown as [ComponentPropsWithoutRef<'textarea'>, Ref<HTMLTextAreaElement>];
+  return <textarea {...merged} ref={mergedRef} rows={1} />;
+}
 
 const slashQuery = (text: string) => (text.startsWith('/') ? text.slice(1).trim().toLowerCase() : null);
 
@@ -76,6 +85,7 @@ export function Composer({
   className,
 }: ComposerProps) {
   const [text, setText] = useState('');
+  const root = useRef<HTMLDivElement>(null);
 
   /* Lo que se oye se suma a lo ya escrito: al callar, queda ahí para corregir o enviar con Enter. */
   useDictationField(listening, transcript, text, setText);
@@ -107,9 +117,9 @@ export function Composer({
     setText('');
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     /* Con una sugerencia resaltada, Enter va a ella (lo resuelve la lista); sin ninguna, envía el texto. */
-    if (event.key === 'Enter' && query == null && !event.currentTarget.getAttribute('aria-activedescendant')) {
+    if (event.key === 'Enter' && !event.shiftKey && query == null && !event.currentTarget.getAttribute('aria-activedescendant')) {
       event.preventDefault();
       send();
     } else if (event.key === 'Escape' && !text) {
@@ -118,7 +128,7 @@ export function Composer({
   };
 
   return (
-    <div className={cx(styles.root, className)} data-listening={listening ? '' : undefined}>
+    <div ref={root} className={cx(styles.root, className)} data-listening={listening ? '' : undefined}>
       <span className={styles.target} title={`Para ${target.label}`}>
         {target.icon && <Icon name={target.icon} size="sm" />}
         <span className={styles.targetLabel}>{target.label}</span>
@@ -144,8 +154,8 @@ export function Composer({
         allowsCustomValue
         menuTrigger="input"
       >
-        <Input ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : `Pide o busca…  / comandos${talk ? `  ${talk} hablar` : ''}`} onKeyDown={onKeyDown} />
-        <PopoverPanel placement="top start">
+        <GrowingInput ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : `Pide o busca…  / comandos${talk ? `  ${talk} hablar` : ''}`} onKeyDown={onKeyDown} />
+        <PopoverPanel placement="top start" triggerRef={root} className={styles.popover}>
           <ListBox<Entry> className={styles.list} aria-label={query != null ? 'Comandos' : 'Ir a'}>
             {({ id, command, place }) =>
               command ? (
@@ -170,6 +180,17 @@ export function Composer({
       </ComboBox>
       {/* Enviar va un tamaño por debajo del campo: su canto y el del campo no se tocan. */}
       <span className={styles.send}>
+        {commands?.can('voice.toggle') && (
+          <IconButton
+            icon="mic"
+            variant={listening ? 'secondary' : 'ghost'}
+            shape="pill"
+            size="sm"
+            aria-label={commandOf('voice.toggle').label}
+            aria-pressed={listening}
+            onPress={() => run?.('voice.toggle')}
+          />
+        )}
         <IconButton
           icon={busy ? 'stop' : 'arrow-up'}
           variant={(busy && onStop) || (text.trim() && query == null) ? 'secondary' : 'ghost'}
