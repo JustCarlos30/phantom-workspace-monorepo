@@ -168,7 +168,10 @@ const MARK = /\[phantom:adjunto (\S+) v(\d+)\]/g;
  * Lo que consta en la conversación del host: por objeto, la última versión que entró como mensaje del usuario
  * (y en qué turno) y la que espera en la cola. Es la evidencia de la entrega: no se da por recibida sin ella.
  */
-export function deliveriesIn(session: Pick<Session, 'messages' | 'queue'>): Map<string, { received?: { version: number; turn: number }; queued?: number }> {
+export function deliveriesIn(session: Pick<Session, 'messages' | 'queue'>): ReadonlyMap<string, { received?: { version: number; turn: number }; queued?: number }> {
+  /* Rendimiento: se pide por cada sesión en cada pintado; con los mismos mensajes y la misma cola, la respuesta es la misma. */
+  const known = delivered.get(session.messages);
+  if (known && known.queue === session.queue) return known.found;
   const found = new Map<string, { received?: { version: number; turn: number }; queued?: number }>();
   const entry = (id: string) => found.get(id) ?? found.set(id, {}).get(id)!;
   let turn = 0;
@@ -190,8 +193,10 @@ export function deliveriesIn(session: Pick<Session, 'messages' | 'queue'>): Map<
       slot.queued = Math.max(slot.queued ?? 0, Number(match[2]));
     }
   }
+  delivered.set(session.messages, { queue: session.queue, found });
   return found;
 }
+const delivered = new WeakMap<object, { queue: Session['queue']; found: Map<string, { received?: { version: number; turn: number }; queued?: number }> }>();
 
 type Owned = NoteDocument | ImageDocument;
 const isOwned = (doc: CanvasObjectDocument): doc is Owned => doc.kind === 'note' || doc.kind === 'image';

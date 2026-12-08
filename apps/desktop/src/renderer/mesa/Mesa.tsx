@@ -79,6 +79,8 @@ import { ContextInspector } from './ContextInspector';
 import { useTerminals } from './terminal/useTerminals';
 import { useSetups } from './setup/useSetups';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
+import { createCells } from './cells';
+import { sameList, shallowEqual, useStable } from './stable';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
 import { useOcclusion } from './useOcclusion';
@@ -109,6 +111,8 @@ interface ReviewRound extends ReviewPass {
   gone?: boolean;
 }
 const roundOf = (review: Review, round = 0): ReviewRound => ({ review, round, viewed: review.viewed ?? [], discardedFiles: [], discardedHunks: [] });
+
+const sameNodes = sameList<CanvasFreeNode>(shallowEqual);
 
 let seq = 0;
 const uid = (prefix: string) => `${prefix}${++seq}`;
@@ -265,7 +269,7 @@ export function Mesa() {
     setSelectedId((current) => (current === id ? null : current));
   };
 
-  const sessionNodes = useMemo<CanvasFreeNode[]>(
+  const sessionNodesNow = useMemo<CanvasFreeNode[]>(
     () =>
       layout.sessions.map((session, index) => ({
         id: session.id,
@@ -276,6 +280,8 @@ export function Mesa() {
       })),
     [layout.sessions, layout.boxes, selectedId, voice.listening],
   );
+  /* Rendimiento: las mismas cajas y avisos son la misma lista (`./stable`); el lienzo no recalcula por una foto que solo trae texto. */
+  const sessionNodes = useStable(sessionNodesNow, sameNodes);
   /* Volar a un nodo; si es una sesión de otro espacio, primero se cambia a él y se vuela cuando su nodo existe. */
   const flyTo = useCallback((id: string) => {
     if (live.some((session) => session.id === id) && !layout.sessions.some((session) => session.id === id)) { layout.reveal(id); setPendingSessionFocus(id); }
@@ -285,7 +291,7 @@ export function Mesa() {
   const sendTo = useCallback((id: string, text: string) => data.send(id, text), []);
   const objects = useCanvasObjects({ source: data.objects, docs: layout.objects, sessions: live, sessionNodes, canvas, projectId: activeProjectId, spaceId: activeSpaceId, send: sendTo, goToSession, fail, ...(layout.real ? { plane: true, moveSessions: layout.moveSessions } : {}) });
   const sessionTitles = useMemo(() => Object.fromEntries(live.map((session) => [session.id, session.title])), [live]);
-  const nodes = useMemo(() => [...sessionNodes, ...objects.nodes], [sessionNodes, objects.nodes]);
+  const nodes = useStable(useMemo(() => [...sessionNodes, ...objects.nodes], [sessionNodes, objects.nodes]), sameNodes);
   /* Terminales (PTY del host): su comando y su nodo viven en `./terminal`. */
   const terminalCreated = useCallback((session: Session) => {
     setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
@@ -560,12 +566,16 @@ export function Mesa() {
       canvas.current.flyToTask(pendingSessionFocus); setPendingSessionFocus(null);
     }
   }, [pendingSessionFocus, nodes]);
+  /* Rendimiento: el nodo de una sesión que no cambió se reutiliza (`./cells`). Lo que su pintado lea y pueda cambiar va en la lista. */
+  const [cells] = useState(createCells);
+  useEffect(() => cells.keep(new Set(live.map((session) => session.id))), [cells, live]);
   const renderNode = useCallback(
     (id: string, detail: CanvasDetail, onscreen: boolean) => {
       const session = live.find((item) => item.id === id);
       if (!session) return objects.render(id, detail, onscreen) ?? null;
       const terminal = terminals.render(session, detail, onscreen, session.id === selectedId);
       if (terminal !== undefined) return layout.frame(session, terminal);
+      return cells(id, [session, detail, onscreen, session.id === selectedId, dictating && session.id === selectedId, presence[session.id], models[session.provider], Boolean(rounds[session.id]), voice.transcript, objects.sessionProps, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, setups.band], () => {
       const hearing = dictating && session.id === selectedId;
       return layout.frame(session,
         <Heard source={hearing ? voice.transcript : undefined}>
@@ -603,9 +613,10 @@ export function Mesa() {
           )}
         </Heard>,
       );
+      });
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render, setups.band],
+    [cells, models, voice.transcript, live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render, setups.band],
   );
 
   const minimapMeta = useMemo(

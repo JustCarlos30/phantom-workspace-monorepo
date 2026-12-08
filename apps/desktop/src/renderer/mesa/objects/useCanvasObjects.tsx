@@ -11,6 +11,8 @@ import { Notice } from '@ds/components/Notice';
 import { groupSummary, imageNodeSize, OBJECT_NODE_SIZE, placeBeside, type Box, type CanvasDetail, type CanvasFreeNode, type CanvasHandle } from '@ds/patterns/canvas';
 import type { CommandHandlers, MapItem, MinimapMeta } from '@ds/patterns/mesa';
 import type { AttachableObject, AttachmentVia, Session, SessionNodeProps } from '@ds/patterns/session';
+import { sessionState } from '@ds/patterns/session';
+import { sameList, useStable } from '../stable';
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { OBJECT_LIMITS, webUrl, type CanvasObjectDocument, type CanvasObjectPatch, type NewCanvasImage, type NewCanvasObject } from '../../../shared/canvas-objects';
 import type { CanvasObjectsSource } from '../../data';
@@ -105,6 +107,13 @@ async function naturalSize(file: Blob): Promise<{ width: number; height: number 
 
 const imageIn = (files: FileList | undefined | null) => (files ? Array.from(files).find((file) => file.type.startsWith('image/')) : undefined);
 const editable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, [role="textbox"]'));
+
+/** Lo que un objeto enseña de una sesión (`ownerOf`, `membersOf`, el selector): nombre y estado. */
+const sameOwners = sameList<Session>((a, b) => {
+  if (a.id !== b.id || a.title !== b.title) return false;
+  const before = sessionState(a), next = sessionState(b);
+  return before.tone === next.tone && before.word === next.word && before.needsYou === next.needsYou;
+});
 
 export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas, projectId, spaceId, send, goToSession, fail, plane = false, moveSessions }: CanvasObjectsOptions): CanvasObjects {
   const clampBox = plane ? planeBox : zoneBox;
@@ -550,9 +559,11 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
     setPendingFocus(null);
   }, [pendingFocus, nodes, canvas]);
 
+  /* Rendimiento: a los objetos les importa de cada sesión su nombre y su estado, no su conversación. Con eso igual, el contexto no cambia (`../stable`). */
+  const sessionsShown = useStable(sessions, sameOwners);
   const context = useMemo<ObjectsContextValue>(
-    () => ({ docs: byId, all, sessions, sessionBoxes, selected, linked, fresh, picking, urls, live, liveBrowser: source?.liveBrowser === true, now, canvas, act, carriesSessions: moveSessions !== undefined }),
-    [byId, all, sessions, sessionBoxes, selected, linked, fresh, picking, urls, live, source, now, canvas, act, moveSessions],
+    () => ({ docs: byId, all, sessions: sessionsShown, sessionBoxes, selected, linked, fresh, picking, urls, live, liveBrowser: source?.liveBrowser === true, now, canvas, act, carriesSessions: moveSessions !== undefined }),
+    [byId, all, sessionsShown, sessionBoxes, selected, linked, fresh, picking, urls, live, source, now, canvas, act, moveSessions],
   );
   const provide = useCallback((children: ReactNode) => createElement(ObjectsContext.Provider, { value: context }, children), [context]);
 

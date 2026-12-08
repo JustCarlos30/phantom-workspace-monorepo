@@ -70,15 +70,20 @@ export function CommandProvider({ handlers, shortcuts = NO_OVERRIDES, children }
   const boundRef = useRef(bound);
   boundRef.current = bound;
 
-  /* El valor cambia con los atajos: quien pinta uno (dock, barra, composer) se vuelve a pintar. */
+  /*
+   * El valor cambia con los atajos (quien pinta uno se vuelve a pintar) y con qué comandos tienen manejador (lo
+   * que decide `can`), no con cada objeto `handlers` nuevo: los manejadores se leen al momento. Este contexto
+   * envuelve la mesa entera y cada cambio suyo obliga a React a recorrer todo el árbol buscando quién lo lee.
+   */
+  const available = Object.keys(handlers).filter((id) => handlers[id as CommandId] != null).sort().join(' ');
   const value = useMemo<CommandsValue>(
     () => ({
-      can: (id, ctx = {}) => usable(handlers, id, ctx),
+      can: (id, ctx = {}) => usable(latest.current, id, ctx),
       run: (id, ctx = {}) => {
-        if (usable(handlers, id, ctx)) handlers[id]!(ctx);
+        if (usable(latest.current, id, ctx)) latest.current[id]!(ctx);
       },
     }),
-    [handlers, bound],
+    [available, bound],
   );
 
   useEffect(() => {

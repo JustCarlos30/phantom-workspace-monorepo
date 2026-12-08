@@ -2,7 +2,7 @@
  * Las piezas de dentro de una sesión: el hilo (mensajes y pasos), el plan o la ejecución, y la decisión.
  * Las monta `SessionNode`; no se usan sueltas. Estado: alpha.
  */
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, memo, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton, Disclosure, DisclosurePanel } from 'react-aria-components';
 import { Button } from '../../components/Button/Button';
 import { Icon } from '../../components/Icon/Icon';
@@ -46,9 +46,9 @@ import * as styles from './SessionNode.css';
 /* ---------- Texto ---------- */
 
 /** Texto del agente en Markdown: el renderizador de las notas (negrita, listas, código, citas, enlaces). */
-function Prose({ text }: { text: string }) {
+const Prose = memo(function Prose({ text }: { text: string }) {
   return <Markdown source={text} className={`${styles.prose} ${styles.markdown}`} />;
-}
+});
 
 /* ---------- Pasos ---------- */
 
@@ -88,7 +88,7 @@ export const OpenChangesContext = createContext<((path?: string) => void) | unde
 const EDITS = /^(edit|multiedit|write)$/i;
 
 /** Un paso. Si trae salida, se abre para verla; si editó un archivo y hay visor, lo abre en él. */
-function ToolRow({ part }: { part: ToolPart }) {
+const ToolRow = memo(function ToolRow({ part }: { part: ToolPart }) {
   const openChanges = useContext(OpenChangesContext);
   if (!part.output && openChanges && part.status === 'done' && EDITS.test(part.name)) {
     return (
@@ -116,10 +116,10 @@ function ToolRow({ part }: { part: ToolPart }) {
       </DisclosurePanel>
     </Disclosure>
   );
-}
+});
 
 /** Subagente: quién es, qué se le pidió y su paso vivo. El historial entero se abre. */
-function AgentRow({ part }: { part: AgentPart }) {
+const AgentRow = memo(function AgentRow({ part }: { part: AgentPart }) {
   const live = part.steps.find((step) => step.status === 'running');
   return (
     <Disclosure className={styles.agent}>
@@ -154,7 +154,7 @@ function AgentRow({ part }: { part: AgentPart }) {
       </DisclosurePanel>
     </Disclosure>
   );
-}
+});
 
 const ANSWER_WORD: Record<Exclude<PermissionPart['status'], 'pending'>, string> = {
   allowed: 'Permitido',
@@ -283,7 +283,11 @@ function Delegation({ part, run }: { part: DelegationPart; run?: SessionRun }) {
   );
 }
 
-function Message({ message, run }: { message: SessionMessage; run?: SessionRun }) {
+/**
+ * Un mensaje del hilo. Con `memo`, un hilo largo solo vuelve a pintar el mensaje que cambia (el que se
+ * transmite): la fuente entrega el mismo objeto para los que siguen igual.
+ */
+const Message = memo(function Message({ message, run }: { message: SessionMessage; run?: SessionRun }) {
   if (message.role === 'user') {
     const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
     return <div className={styles.mine}>{text}</div>;
@@ -333,7 +337,7 @@ function Message({ message, run }: { message: SessionMessage; run?: SessionRun }
       ) : null}
     </div>
   );
-}
+});
 
 /** A cuánto del final se sigue considerando «abajo». */
 const PINNED = 48;

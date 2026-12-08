@@ -602,10 +602,16 @@ const lastOf = <T,>(list: readonly T[]): T | undefined => list[list.length - 1];
 
 /** Todas las decisiones pendientes, en orden de llegada. Se enseña una a la vez («1 de N»). */
 export function pendingDecisions(session: Session): (PermissionPart | QuestionPart)[] {
-  return session.messages.flatMap((message) =>
+  const known = decisions.get(session.messages);
+  if (known) return known.slice();
+  const found = session.messages.flatMap((message) =>
     message.parts.filter((part): part is PermissionPart | QuestionPart => (part.type === 'permission' || part.type === 'question') && part.status === 'pending'),
   );
+  decisions.set(session.messages, found);
+  return found.slice();
 }
+/* Rendimiento: el estado de cada sesión se deriva en cada pintado de la mesa y recorría todos sus mensajes; la lista de mensajes no se muta, se sustituye. */
+const decisions = new WeakMap<readonly unknown[], (PermissionPart | QuestionPart)[]>();
 
 const RUN_WORD: Partial<Record<RunPhase, string>> = {
   waiting: 'Preparando',
