@@ -117,7 +117,18 @@ export const usage = style({
   padding: `0 ${vars.insetRow}`,
 });
 
+export const usageRow = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.gapInline,
+  minWidth: 0,
+});
+
+export const usageIcon = style({ flex: 'none', color: vars.ink3 });
+
 export const offline = style({
+  flex: 1,
+  minWidth: 0,
   display: 'flex',
   justifyContent: 'space-between',
   gap: vars.gapInline,

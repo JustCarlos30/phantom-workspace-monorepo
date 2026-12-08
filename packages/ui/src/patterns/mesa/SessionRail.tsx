@@ -99,6 +99,9 @@ export function sessionRailOcclusion(collapsed = false): number {
 
 const SESSION_BLOCKS = ['attention', 'working', 'rest'] as const;
 
+/** Marca de cada proveedor en el pie de uso. */
+const PROVIDER_ICON: Record<string, IconName> = { claude: 'claude', codex: 'codex', opencode: 'opencode' };
+
 const BLOCK: Record<RailBlock, { label: string; icon: IconName }> = {
   attention: { label: 'Te necesitan', icon: 'bell' },
   working: { label: 'Trabajando', icon: 'activity' },
@@ -321,8 +324,7 @@ export function SessionRail({
       const when = since(session.updated);
       return {
         id: session.id,
-        // Claude es el agente por defecto: su icono en cada fila no dice nada. Se marca lo que no lo es.
-        icon: session.agent === 'claude' ? undefined : SIDEBAR_AGENT_ICON[session.agent],
+        icon: SIDEBAR_AGENT_ICON[session.agent],
         status: session.status,
         label: `${session.title}, ${sessionWord(session)}, ${repo}, ${agent}${plan}${duration}${when ? `, cambió ${when}` : ''}`,
         text: session.title,
@@ -500,21 +502,23 @@ export function SessionRail({
               <span>{usageNote}</span>
             </p>
           ) : null}
-          {providers.map((provider) =>
-            provider.connected && provider.usedPercent != null ? (
-              <Meter
-                key={provider.id}
-                size="sm"
-                label={provider.windowMinutes != null ? `${provider.label} · ${windowLabel(provider.windowMinutes)}` : provider.label}
-                value={provider.usedPercent}
-              />
-            ) : (
-              <p key={provider.id} className={styles.offline}>
-                <span>{provider.label}</span>
-                <span>{provider.connected ? (activeNotice(provider) ?? 'Conectado') : 'Sin conectar'}</span>
-              </p>
-            ),
-          )}
+          {providers.map((provider) => (
+            <div key={provider.id} className={styles.usageRow}>
+              {provider.id in PROVIDER_ICON ? <Icon name={PROVIDER_ICON[provider.id]!} size="sm" className={styles.usageIcon} /> : null}
+              {provider.connected && provider.usedPercent != null ? (
+                <Meter
+                  size="sm"
+                  label={provider.windowMinutes != null ? `${provider.label} · ${windowLabel(provider.windowMinutes)}` : provider.label}
+                  value={provider.usedPercent}
+                />
+              ) : (
+                <p className={styles.offline}>
+                  <span>{provider.label}</span>
+                  <span>{provider.connected ? (activeNotice(provider) ?? 'Conectado') : 'Sin conectar'}</span>
+                </p>
+              )}
+            </div>
+          ))}
         </section>
       ) : null}
 
