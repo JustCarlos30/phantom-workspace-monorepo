@@ -68,6 +68,12 @@ export interface MesaLayout {
   newSpace: (() => void) | undefined;
   /** Renombra el espacio en pantalla. `undefined` en el principal, que no tiene nombre propio en el host. */
   renameSpace: ((name: string) => Promise<void>) | undefined;
+  /** Borra un espacio con nombre: lo que tiene dentro pasa al principal. `undefined` si no se pueden guardar. */
+  removeSpace: ((id: string) => Promise<void>) | undefined;
+  /** Mueve el espacio en pantalla un puesto antes (-1) o después (1). `undefined` si no tiene hacia dónde. */
+  shiftSpace: ((by: -1 | 1) => void) | undefined;
+  /** Pasa sesiones u objetos a otro espacio. `undefined` si no se pueden guardar. */
+  moveToSpace: ((ids: readonly string[], spaceId: string) => Promise<void>) | undefined;
   /** Las sesiones del espacio en pantalla. */
   sessions: readonly Session[];
   /** La caja de cada sesión visible, en coordenadas del host. Vacío en la demo. */
@@ -76,10 +82,10 @@ export interface MesaLayout {
   objects: readonly CanvasObjectDocument[];
   /** Lo que el `Canvas` necesita: se remonta por proyecto y espacio, y lee y guarda ahí su cámara. */
   canvas: { key: string; id: string | undefined; store: CanvasStore | undefined; nodeCoordinates: 'zone' | 'plane' };
-  /** Crea una sesión en un hueco libre del espacio en pantalla. */
-  createSession(title: string): Promise<Session>;
-  /** Hueco libre del espacio en pantalla para una caja de `size` (una terminal nueva). `undefined` en la demo. */
-  spot(size: { width: number; height: number }): SessionPlace | undefined;
+  /** Crea una sesión en un hueco libre del espacio en pantalla: cerca de `at` (un punto del plano) o del centro de lo que se ve. */
+  createSession(title: string, at?: { x: number; y: number }): Promise<Session>;
+  /** Hueco libre del espacio en pantalla para una caja de `size` (una terminal nueva), cerca de `at` si se da. `undefined` en la demo. */
+  spot(size: { width: number; height: number }, at?: { x: number; y: number }): SessionPlace | undefined;
   /** Envuelve el nodo de una sesión con su marco (mover, redimensionar, flechas). */
   frame(session: Session, node: ReactNode): ReactNode;
   /** Cambia al espacio donde vive la sesión, si no es el que se ve. */
@@ -273,7 +279,7 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
   /* ---------- Crear una sesión en un hueco ---------- */
 
   const spot = useCallback(
-    (size: { width: number; height: number }): SessionPlace | undefined => {
+    (size: { width: number; height: number }, at?: { x: number; y: number }): SessionPlace | undefined => {
       const { source: store, boxes: taken, obstacles: others, activeSpaceId: space } = state.current;
       if (!store) return undefined;
       const all = [...taken.values(), ...others];
@@ -282,15 +288,15 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
         view = next;
       })();
       /* En un espacio vacío, en el origen; si no, lo más cerca posible del centro de lo que se ve. */
-      const box = all.length === 0 || !view ? spotAfter(size, all, { x: 0, y: 0 }) : spotNear(size, all, { x: view.x + view.width / 2, y: view.y + view.height / 2 });
+      const box = at ? spotNear(size, all, at) : all.length === 0 || !view ? spotAfter(size, all, { x: 0, y: 0 }) : spotNear(size, all, { x: view.x + view.width / 2, y: view.y + view.height / 2 });
       return { ...box, ...(space ? { spaceId: space } : {}) };
     },
     [canvas],
   );
 
   const createSession = useCallback(
-    async (title: string) => {
-      const place = spot(SESSION_SIZE);
+    async (title: string, at?: { x: number; y: number }) => {
+      const place = spot(SESSION_SIZE, at);
       if (!place) return state.current.create(title);
       const session = await state.current.create(title, place);
       setCreated((current) => new Map(current).set(session.id, place));
@@ -424,6 +430,30 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
     };
   }, [source, projectId, activeSpaceId]);
 
+  const removeSpace = useMemo(() => {
+    if (!source || !projectId) return undefined;
+    return async (id: string) => {
+      await source.change(projectId, { type: 'space-remove', id });
+    };
+  }, [source, projectId]);
+
+  const shiftSpace = useMemo(() => {
+    const at = doc.spaces.findIndex((space) => space.id === activeSpaceId);
+    if (!source || !projectId || at < 0 || doc.spaces.length < 2) return undefined;
+    return (by: -1 | 1) => {
+      const to = at + by;
+      if (to < 0 || to >= doc.spaces.length) return;
+      void source.change(projectId, { type: 'space-order', id: doc.spaces[at]!.id, to }).catch(state.current.fail);
+    };
+  }, [source, projectId, doc.spaces, activeSpaceId]);
+
+  const moveToSpace = useMemo(() => {
+    if (!source || !projectId) return undefined;
+    return async (ids: readonly string[], spaceId: string) => {
+      await source.change(projectId, { type: 'nodes-space', ids: [...ids], spaceId });
+    };
+  }, [source, projectId]);
+
   const renameProject = useMemo(() => {
     if (!source || !projectId) return undefined;
     return async (name: string) => {
@@ -462,6 +492,9 @@ export function useLayout({ source, demoSpaces, projectId, project, sessions, ob
     goToSpace,
     newSpace,
     renameSpace,
+    removeSpace,
+    shiftSpace,
+    moveToSpace,
     sessions: visible,
     boxes,
     objects: cleanObjects,

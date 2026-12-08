@@ -66,6 +66,8 @@ import { STATUS_WORD as TASK_STATUS_WORD } from '@ds/patterns/task/model';
 import { createMesaSource, createVoiceEngine, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
 import type { CanvasObjectDocument } from '../../shared/canvas-objects';
+import type { CanvasCommentDocument } from '../../shared/canvas-comments';
+import { useCanvasDesk } from './canvas/useCanvasDesk';
 import type { HostStatus } from '../../shared/workspace';
 import { useCanvasObjects } from './objects/useCanvasObjects';
 import { AgentPagesLayer } from './agent-browser/AgentPages';
@@ -79,6 +81,7 @@ import { useSetups } from './setup/useSetups';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
+import { useOcclusion } from './useOcclusion';
 import { useSettingsDesk } from './settings/useSettingsDesk';
 import { useSessionDesk } from './session/useSessionDesk';
 
@@ -150,6 +153,7 @@ export function Mesa() {
   const [presence, setPresence] = useState<Record<string, SessionPresence>>({});
   /* Objetos del lienzo (notas, imágenes, navegadores, grupos): los guarda la fuente; la lógica vive en `./objects`. */
   const [objectDocs, setObjectDocs] = useState<readonly CanvasObjectDocument[]>([]);
+  const [commentDocs, setCommentDocs] = useState<readonly CanvasCommentDocument[]>([]);
   const [snoozed, setSnoozed] = useState<string[]>([]);
   const patch = useCallback((id: string, change: (session: Session) => Session) => setLive((all) => all.map((session) => (session.id === id ? change(session) : session))), []);
   /* La sesión completa (menú, cola, borradores, árbol, archivadas): la lógica vive en `./session`. */
@@ -174,6 +178,10 @@ export function Mesa() {
   const [renaming, setRenaming] = useState<RenameTarget>();
   const composer = useRef<HTMLInputElement>(null);
   const mesa = useRef<HTMLDivElement>(null);
+  /* Lo que tapan la barra superior y el centro de mandos: volar a un nodo lo deja en lo que queda libre. */
+  const topBar = useRef<HTMLElement>(null);
+  const commandCenter = useRef<HTMLDivElement>(null);
+  const occlusion = useOcclusion(mesa, topBar, commandCenter);
   const microphone = useVoice(mesa, undefined, voiceEngine);
   /* Ctrl+Shift+M dicta al campo con foco con el mismo micrófono; mientras dura, la isla y la sesión no lo toman como suyo. */
   const dictation = useGlobalDictation(microphone, fail);
@@ -220,6 +228,7 @@ export function Mesa() {
       harness: setHarness,
       providers: next => setProviders(next ?? []),
       objects: setObjectDocs,
+      comments: setCommentDocs,
       layout: layout.accept,
       sessionsView: sessionDesk.sink,
       workspace: (project, sessions, status, models) => {
@@ -242,8 +251,8 @@ export function Mesa() {
 
   const stopSession = (id: string) => act(data.stop(id));
 
-  const openSession = useCallback(async (title: string) => {
-    const session = await layout.createSession(title);
+  const openSession = useCallback(async (title: string, at?: { x: number; y: number }) => {
+    const session = await layout.createSession(title, at);
     setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
     setPresence((all) => ({ ...all, [session.id]: 'entering' })); setSelectedId(session.id);
     setPendingSessionFocus(session.id);
@@ -285,6 +294,9 @@ export function Mesa() {
   /* Banda de preparación de la copia de trabajo (worktree e instalación): vive en `./setup`. */
   const setups = useSetups({ source: data.setups, fail });
   const terminals = useTerminals({ source: data.terminals, spot: layout.spot, band: setups.band, onCreated: terminalCreated, onSelect: setSelectedId, onOpen: goToSession, fail });
+  /* Selección múltiple, menú contextual, comentarios y espacios: la lógica vive en `./canvas` y `./comments`. */
+  const resetTool = useCallback(() => setTool('select'), []);
+  const canvasDesk = useCanvasDesk({ canvas, layout, objects, sessions: live, nodes, comments: data.comments, commentDocs, paste: data.objects?.paste, canCreate: data.objects !== undefined, resetTool, newSession: (at) => act(openSession('Nueva sesión', at)), newTerminal: terminals.handlers['canvas.terminal'] ? () => terminals.handlers['canvas.terminal']!({}) : undefined, closeSession, fail });
 
   const handlers = useMemo<CommandHandlers>(
     () => ({
@@ -310,12 +322,13 @@ export function Mesa() {
       ...terminals.handlers,
       'tool.select': () => setTool('select'),
       'tool.hand': () => setTool('hand'),
-      'tool.comment': () => setTool('comment'),
+      /* Sin dónde guardarlos (la demo) no hay manejador: la barra no ofrece la herramienta. */
+      ...(canvasDesk.canComment ? { 'tool.comment': () => setTool('comment') } : {}),
       'view.minimap': () => setMinimapOpen((open) => !open),
       'help.shortcuts': () => setHelpOpen((open) => !open),
       ...Object.fromEntries(SPACE_COMMANDS.slice(0, projectSpaces.length).map((id, index) => [id, () => goToSpace(projectSpaces[index]!.id)])),
     }),
-    [pending, selectedId, newSession, objects.handlers, sessionDesk.handlers, terminals.handlers, voice.toggle, projectSpaces, goToSpace, settings.open],
+    [pending, selectedId, newSession, objects.handlers, sessionDesk.handlers, terminals.handlers, voice.toggle, projectSpaces, goToSpace, settings.open, canvasDesk.canComment],
   );
 
   const perform = (step: PhantomPlanStep) => {
@@ -649,10 +662,14 @@ export function Mesa() {
           renderNode={renderNode}
           fitPadding={FIT_PADDING}
           occludeLeft={sessionRailOcclusion(railCollapsed)}
+          occludeTop={occlusion.top}
+          occludeBottom={occlusion.bottom}
           defaultCamera={FOCUS}
           tool={tool}
+          {...canvasDesk.canvasProps}
           emptyActions={<><Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(layout.flush().then(() => data.openFolder!()))}>Abrir otra carpeta</Button>{sessionDesk.archivedButton}</>}
         /><AgentPagesLayer /></>)}
+        {canvasDesk.overlays}
         {objects.notices}
         <div className={styles.rail}>
         <SessionRail
@@ -674,6 +691,7 @@ export function Mesa() {
         <VoiceAura variant="border" active={voice.listening && !selected} />
         {dictation.status}
         <TopBar
+          ref={topBar}
           className={styles.top}
           projects={layout.projects ?? projects}
           activeProjectId={activeProjectId}
@@ -682,6 +700,7 @@ export function Mesa() {
           onRenameProject={layout.renameProject && project.id ? () => setRenaming({ what: 'proyecto', name: project.name, save: layout.renameProject! }) : undefined}
           onNewSpace={layout.newSpace}
           onRenameSpace={layout.renameSpace ? () => setRenaming({ what: 'espacio', name: projectSpaces.find((space) => space.id === activeSpaceId)?.name ?? '', save: layout.renameSpace! }) : undefined}
+          {...canvasDesk.topBar}
           zoom={zoom}
           onViewAction={bindCanvasView(canvas)}
           spaces={projectSpaces}
@@ -696,7 +715,7 @@ export function Mesa() {
           helpOpen={helpOpen}
           onHelpOpenChange={setHelpOpen}
         />
-        <div className={styles.command}>
+        <div ref={commandCenter} className={styles.command}>
           <Phantom
             onVoice={voice.toggle}
             listening={voice.listening && !selected}

@@ -90,6 +90,10 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(failed).toHaveCount(0);
 
     // Conversación nueva (`chat.clear`): el hilo queda vacío en el mismo nodo.
+    // A 1440×900 la sesión enfocada no cabe entre la barra superior y el centro de mandos: el lienzo deja libre el pie
+    // (donde se escribe) y la cabecera queda bajo la barra. Como una persona: se baja el lienzo con la rueda para alcanzarla.
+    const revealHeader = async () => { await page.mouse.move(440, 450); await page.mouse.wheel(0, -160); };
+    await revealHeader();
     await page.getByRole('button', { name: 'Acciones de la sesión Suma del proyecto', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Conversación nueva', exact: true }).click();
     await expect(page.getByText('Eco: segundo', { exact: true })).toHaveCount(0);
@@ -106,6 +110,7 @@ test('sesión completa: modelo, borrador, nombre, subagente, cola, conversación
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();
     await expect(rail.getByRole('option', { name: /^Suma del proyecto,/ })).toHaveCount(0);
     await rail.getByRole('option', { name: /^Nueva sesión,/ }).click();
+    await revealHeader();
     await page.getByRole('button', { name: 'Acciones de la sesión Nueva sesión', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Archivadas (1)', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Restaurar Suma del proyecto', exact: true }).click();

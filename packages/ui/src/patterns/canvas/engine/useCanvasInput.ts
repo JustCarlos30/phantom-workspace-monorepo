@@ -9,6 +9,11 @@ export interface CanvasInputOptions {
   onNodeActivate: (id: string) => void;
   /** Herramienta Mano: arrastrar mueve el lienzo también sobre los nodos, como con Espacio pulsado. */
   hand?: boolean;
+  /**
+   * El fondo se pulsó con el botón principal sin la Mano: si devuelve `true`, el gesto es de otro (el marco de
+   * selección, un pin) y el lienzo no se mueve.
+   */
+  onBackgroundDown?: (event: PointerEvent) => boolean;
 }
 
 const DRAG_THRESHOLD = 3;
@@ -91,6 +96,10 @@ export function useCanvasInput(
       if (isUi(event.target) && !middle) return;
       const onNode = event.target instanceof Element && event.target.closest('[data-canvas-node]') !== null;
       if (primary && onNode && !handOn()) return;
+      if (primary && !handOn() && optionsRef.current.onBackgroundDown?.(event)) {
+        event.preventDefault();
+        return;
+      }
       if (middle || handOn()) event.preventDefault();
       controller.stop();
       drag = {

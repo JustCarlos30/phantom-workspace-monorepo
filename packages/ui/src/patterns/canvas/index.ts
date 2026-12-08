@@ -5,6 +5,8 @@
 
 export { Canvas, CANVAS_ZOOM_STEP, type CanvasFocus, type CanvasFreeNode, type CanvasHandle, type CanvasProps, type CanvasRenderNode } from './Canvas';
 export * from './types';
+export type { CanvasHit } from './engine/useSelection';
+export * from './selection';
 
 /* Nodos del plano. */
 export { TaskMark, TaskNode, CANVAS_STATUS_KEY, shortenPath, type TaskMarkProps, type TaskNodeProps } from './TaskNode';

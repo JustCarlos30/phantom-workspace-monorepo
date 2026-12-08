@@ -23,12 +23,8 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     await page.getByRole('region', { name: 'Crear' }).getByRole('button', { name: 'Nueva sesión', exact: true }).click();
     const message = page.getByRole('textbox', { name: 'Mensaje para Nueva sesión', exact: true });
     await expect(message).toBeVisible();
-    // A 1440×900 (la ventana de producción) la sesión recién enfocada queda a 125 % con su pie bajo la isla de
-    // Phantom, y alejar un paso cambia de banda y quita esos controles. Se hace lo que haría la persona, sin clics
-    // forzados: cerrar la conversación y subir el lienzo con la rueda sobre una zona vacía.
-    await page.getByRole('button', { name: 'Cerrar la conversación', exact: true }).click();
-    await page.mouse.move(1200, 300);
-    await page.mouse.wheel(0, 80);
+    // A 1440×900 (la ventana de producción) y con la conversación de Phantom abierta, la sesión recién enfocada deja
+    // su pie (modelo, esfuerzo, permisos) por encima del centro de mandos: se pulsa sin mover el lienzo.
     // Modelo y esfuerzo: el catálogo viene de `chat.models` del host y lo elegido vuelve confirmado por `chat.get`.
     await page.getByRole('button', { name: /^Modelo: por defecto/ }).click();
     await expect(page.getByRole('menuitemradio', { name: 'opus', exact: true })).toBeVisible();
@@ -64,8 +60,7 @@ test('proyecto → sesión → tarea → evidencia → revisión, reconexión y 
     await restartingHost;
     await expect(page.getByText('Host conectado', { exact: false })).toBeVisible();
     await expect(page.getByText(/Registré la tarea task_/)).toBeVisible();
-    // El estado del harness se lee en el pie de la conversación de Phantom.
-    await page.getByRole('button', { name: 'Abrir la conversación', exact: true }).click();
+    // El estado del harness se lee en el pie de la conversación de Phantom, que sigue abierta.
     const restartingHarness = f.restartHarness();
     await expect(page.getByText('Harness sin conexión', { exact: false })).toBeVisible();
     await restartingHarness;

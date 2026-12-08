@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useRef, useState, type CSSProperties } from 'react';
-import { expect, within } from 'storybook/test';
+import { useCallback, useRef, useState, type CSSProperties } from 'react';
+import { expect, fireEvent, within } from 'storybook/test';
 import { Button } from '../../../components/Button/Button';
 import { Tab, TabList, TabPanel, Tabs } from '../../../components/Tabs/Tabs';
 import { Canvas, type CanvasHandle, type CanvasProps } from '../Canvas';
+import type { CanvasHit } from '../engine/useSelection';
 import storyStyles from './Canvas.stories.module.css';
 import { createCanvasStore } from '../engine/canvasStore';
 import {
@@ -204,6 +205,83 @@ function FlyToDemo(props: CanvasProps) {
 export const FlyTo: Story = {
   args: { defaultCamera: { x: 0, y: 0, z: 1.5 } },
   render: (args) => <FlyToDemo {...args} />,
+};
+
+const SELECTION_NODES = [
+  { id: 'plan', title: 'Plan', x: 0, y: 0, width: 320, height: 220 },
+  { id: 'login', title: 'Arreglar login', x: 380, y: 0, width: 320, height: 220 },
+  { id: 'notas', title: 'Notas', x: 0, y: 280, width: 320, height: 220 },
+  { id: 'pruebas', title: 'Pruebas', x: 380, y: 280, width: 320, height: 220 },
+];
+
+function SelectionDemo(args: CanvasProps) {
+  const [nodes, setNodes] = useState(SELECTION_NODES);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [last, setLast] = useState('Nada todavía');
+  const titles = useRef(new Map(SELECTION_NODES.map((node) => [node.id, node.title])));
+  /* El asa del conjunto es la cabecera (`<header>`) de cualquiera de los seleccionados. */
+  const renderNode = useCallback(
+    (id: string) => (
+      <article className={storyStyles.free}>
+        <header className={storyStyles.freehead}>{titles.current.get(id)}</header>
+        <p className={storyStyles.freebody}>Mayús + clic lo suma; arrastra la cabecera para mover el conjunto.</p>
+      </article>
+    ),
+    [],
+  );
+  const where = (hit: CanvasHit) => (hit.nodeId ? `sobre «${titles.current.get(hit.nodeId) ?? hit.nodeId}»` : `en el fondo (${Math.round(hit.x)}, ${Math.round(hit.y)})`);
+  return (
+    <div className={storyStyles.demo}>
+      <p className={storyStyles.demobar} role="status" aria-label="Último gesto">
+        {last}
+      </p>
+      <Canvas
+        {...args}
+        workspace={{ ...args.workspace, tasks: [] }}
+        nodes={nodes}
+        nodeCoordinates="plane"
+        renderNode={renderNode}
+        selection={selection}
+        onSelectionChange={setSelection}
+        onNodesMove={(ids, dx, dy) => {
+          setNodes((all) => all.map((node) => (ids.includes(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node)));
+          setLast(`Movidos ${ids.length}: ${Math.round(dx)}, ${Math.round(dy)}`);
+        }}
+        onNodesRemove={(ids) => {
+          setNodes((all) => all.filter((node) => !ids.includes(node.id)));
+          setLast(`Borrados ${ids.length}`);
+        }}
+        onMenu={(hit) => setLast(`Menú ${where(hit)}`)}
+        onPoint={(hit) => setLast(`Comentario ${where(hit)}`)}
+      />
+    </div>
+  );
+}
+
+/**
+ * Selección múltiple de nodos libres: Mayús + clic suma o quita, Mayús + arrastrar el fondo dibuja el marco,
+ * la cabecera de un seleccionado mueve el conjunto (con imán; Alt lo suelta), las flechas lo desplazan y
+ * Suprimir pide borrarlo. El clic derecho avisa con `onMenu`; con `tool="comment"`, un clic avisa con `onPoint`.
+ */
+export const Selection: Story = {
+  render: (args) => <SelectionDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    /* Los nodos libres se montan cuando el viewport ya se midió. */
+    const head = (name: string) => canvas.findByText(name, { selector: 'header' });
+    await fireEvent.pointerDown(await head('Plan'), { button: 0, shiftKey: true });
+    await fireEvent.pointerDown(await head('Notas'), { button: 0, shiftKey: true });
+    await expect(canvas.getByText('2 seleccionados')).toBeInTheDocument();
+    await expect(canvasElement.querySelectorAll('[data-picked]').length).toBe(2);
+    /* Las flechas mueven el conjunto 8 px. */
+    const plane = canvas.getByRole('group', { name: 'Plano de trabajo' });
+    plane.focus();
+    await fireEvent.keyDown(plane, { key: 'ArrowRight' });
+    await expect(canvas.getByRole('status', { name: 'Último gesto' })).toHaveTextContent('Movidos 2: 8, 0');
+    /* Mayús + clic sobre uno seleccionado lo saca. */
+    await fireEvent.pointerDown(await head('Notas'), { button: 0, shiftKey: true });
+    await expect(canvasElement.querySelectorAll('[data-picked]').length).toBe(0);
+  },
 };
 
 /** Encuadre inicial sobre unos nodos (`defaultCamera={{ nodes }}`): lo que te necesita, sin bajar de 0,6. */

@@ -7,6 +7,7 @@ import type { DesktopPreferences, ExportResult, ImportResult, NoticePreferences,
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
+import type { CommentCommand } from '../shared/canvas-comments';
 import type { DiscardTarget, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
 import type { Box, LayoutChange, SessionPlace, SpaceDocument } from '../shared/layout';
 import type { EnvActionName, EnvDocument } from '../shared/environment';
@@ -88,6 +89,10 @@ const phantom = {
       remove: (id: string) => ipcRenderer.invoke('workspace:object-remove', id) as Promise<void>,
       readImage: (id: string) => ipcRenderer.invoke('workspace:object-read-image', id) as Promise<{ bytes: Uint8Array; mime: string }>,
     },
+    /** Comentarios del lienzo (`comment.*` del host): el estado nuevo llega en la foto del proyecto. */
+    comment: (command: CommentCommand) => ipcRenderer.invoke('workspace:comment', command) as Promise<void>,
+    /** Pega el portapapeles en la ventana (el «Pegar» del menú del lienzo). */
+    paste: () => ipcRenderer.invoke('workspace:paste') as Promise<void>,
     /** Abre una dirección http(s) en el navegador del sistema. */
     openExternal: (url: string) => ipcRenderer.invoke('workspace:open-external', url) as Promise<void>,
   },

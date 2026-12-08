@@ -12,7 +12,7 @@ import { groupSummary, imageNodeSize, OBJECT_NODE_SIZE, placeBeside, type Box, t
 import type { CommandHandlers, MapItem, MinimapMeta } from '@ds/patterns/mesa';
 import type { AttachableObject, AttachmentVia, Session, SessionNodeProps } from '@ds/patterns/session';
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { webUrl, type CanvasObjectDocument, type CanvasObjectPatch, type NewCanvasImage, type NewCanvasObject } from '../../../shared/canvas-objects';
+import { OBJECT_LIMITS, webUrl, type CanvasObjectDocument, type CanvasObjectPatch, type NewCanvasImage, type NewCanvasObject } from '../../../shared/canvas-objects';
 import type { CanvasObjectsSource } from '../../data';
 import { agentBrowser } from '../agent-browser/store';
 import { attachableFor, attachmentsOf, centered, confirmedDeliveries, deliveryKey, deliveryOf, dueDeliveries, inSpace, mapItemsOf, membersOf, objectTitle, settle, shownObjects, type BrowserLive, type DeliveryLocal } from './model';
@@ -59,19 +59,35 @@ export interface CanvasObjects {
   has(id: string): boolean;
   /** Va al objeto; si estaba cerrado, lo reabre. */
   reveal(id: string): void;
-  /** Crea un objeto (un paso de Phantom, un comando). `url`: la dirección con la que nace un navegador. */
-  create(kind: 'note' | 'browser' | 'group', label?: string, url?: string): void;
+  /**
+   * Crea un objeto (un paso de Phantom, un comando, el menú del fondo). `url`: la dirección con la que nace un
+   * navegador. `at`: el punto del lienzo donde nace (su centro); sin él, el centro de lo que se ve.
+   */
+  create(kind: 'note' | 'browser' | 'group', label?: string, url?: string, at?: { x: number; y: number }): void;
+  /** El documento de un objeto, o `undefined` si el id no es suyo (una sesión). */
+  doc(id: string): CanvasObjectDocument | undefined;
+  /** Mueve lo mismo los objetos que haya entre `ids` (los demás ids se ignoran: son sesiones). */
+  move(ids: readonly string[], dx: number, dy: number): void;
+  /** `ids` más lo que encierran sus grupos desplegados: lo que se mueve con una selección. */
+  expand(ids: readonly string[]): string[];
+  /** Cierra los navegadores y borra lo demás, con un solo aviso para deshacer el conjunto. */
+  dismiss(ids: readonly string[]): void;
+  /** La próxima vez que se pegue en el lienzo, lo pegado nace en `at`, y un texto pegado nace como nota. */
+  pasteAt(at: { x: number; y: number }): void;
   sessionProps(session: Session): SessionObjectProps;
   /** Avisos propios (borrado con Deshacer). */
   notices: ReactNode;
 }
 
 interface Removed {
-  title: string;
+  /** «“Nota” se borró», «3 objetos se borraron». */
+  label: string;
   restore(): Promise<unknown>;
 }
 
 const GROUP_SIZE = { width: 720, height: 440 } as const;
+/** Cuánto vale un «Pegar» pedido desde el menú: si el pegado no llega en ese rato, se olvida el sitio. */
+const PASTE_WAIT_MS = 3000;
 const UNDO_MS = 12_000;
 /** En la zona de nodos libres (la demo) nada sale por arriba ni por la izquierda; en el plano del host no hay orilla. */
 const zoneBox = <T extends { x: number; y: number }>(box: T): T => ({ ...box, x: Math.max(0, Math.round(box.x)), y: Math.max(0, Math.round(box.y)) });
@@ -106,6 +122,7 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
   const [removed, setRemoved] = useState<Removed | null>(null);
   const [local, setLocal] = useState<DeliveryLocal>({ sent: new Set(), failed: new Map() });
   const [now, setNow] = useState(() => Date.now());
+  const pasteSpot = useRef<{ at: { x: number; y: number }; asked: number } | null>(null);
   const controls = useRef(new Map<string, LiveControls>());
   const loadingImages = useRef(new Set<string>());
 
@@ -202,15 +219,17 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
   }, []);
 
   const create = useCallback(
-    (kind: 'note' | 'browser' | 'group', label?: string, url = '') => {
+    (kind: 'note' | 'browser' | 'group', label?: string, url = '', at?: { x: number; y: number }) => {
       const { source: store, spaceId: space } = state.current;
       if (!store) return;
       const where = space ? { spaceId: space } : {};
+      /* En un punto pedido (el menú del fondo): centrado ahí, apartándose de lo que ya hay. */
+      const place = (size: { width: number; height: number }) => (at ? settle(clampBox(centered(at, size)), takenBoxes()) : spot(size));
       let input: NewCanvasObject;
-      if (kind === 'note') input = { kind, ...spot(OBJECT_NODE_SIZE.note), ...where, markdown: label ? `# ${label}\n` : '' };
-      else if (kind === 'browser') input = { kind, ...spot(OBJECT_NODE_SIZE.browser), ...where, title: label ?? 'Nueva pestaña', url };
+      if (kind === 'note') input = { kind, ...place(OBJECT_NODE_SIZE.note), ...where, markdown: label ? `# ${label}\n` : '' };
+      else if (kind === 'browser') input = { kind, ...place(OBJECT_NODE_SIZE.browser), ...where, title: label ?? 'Nueva pestaña', url };
       else {
-        const center = viewCenter();
+        const center = at ?? viewCenter();
         input = { kind, ...clampBox(center ? centered(center, GROUP_SIZE) : { x: 0, y: 0, ...GROUP_SIZE }), ...where, title: label ?? 'Misión nueva', tone: 'blue' };
       }
       born(store.create(input), kind === 'note' && !label);
@@ -249,10 +268,23 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
   useEffect(() => {
     if (!source) return;
     const onPaste = (event: ClipboardEvent) => {
+      if (editable(event.target)) return;
+      /* «Pegar» del menú del fondo: lo pegado nace donde se abrió el menú. */
+      const at = pasteSpot.current && Date.now() - pasteSpot.current.asked < PASTE_WAIT_MS ? pasteSpot.current.at : undefined;
+      pasteSpot.current = null;
       const file = imageIn(event.clipboardData?.files);
-      if (!file || editable(event.target)) return;
+      if (file) {
+        event.preventDefault();
+        addImage(file, { origin: 'pasted', ...(at ? { at } : {}) }).catch(state.current.fail);
+        return;
+      }
+      /* Un texto solo se vuelve nota cuando se pidió pegar desde el menú: Ctrl+V suelto sobre el lienzo no crea nada. */
+      const text = at ? event.clipboardData?.getData('text/plain').trim() : '';
+      if (!at) return;
       event.preventDefault();
-      addImage(file, { origin: 'pasted' }).catch(state.current.fail);
+      if (!text) return state.current.fail(new Error('No hay nada que pegar: el portapapeles no tiene una imagen ni texto'));
+      const { source: store, spaceId: space } = state.current;
+      if (store) born(store.create({ kind: 'note', ...settle(state.current.clampBox(centered(at, OBJECT_NODE_SIZE.note)), takenBoxes()), ...(space ? { spaceId: space } : {}), markdown: text.slice(0, OBJECT_LIMITS.markdown) }));
     };
     const onDragOver = (event: DragEvent) => {
       if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
@@ -271,7 +303,7 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
       window.removeEventListener('dragover', onDragOver);
       window.removeEventListener('drop', onDrop);
     };
-  }, [source, addImage]);
+  }, [source, addImage, born]);
 
   /* ---------- Bytes de las imágenes ---------- */
 
@@ -339,31 +371,41 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
     [write],
   );
 
-  const remove = useCallback((id: string) => {
+  /** Borra objetos con un solo aviso para deshacerlos todos. Antes de destruir se guarda con qué rehacer cada uno. */
+  const removeAll = useCallback((ids: readonly string[]) => {
     const { source: store, byId: known, fail: report } = state.current;
-    const doc = known.get(id);
-    if (!store || !doc) return;
-    const { id: _id, ...rest } = doc;
+    const docs = ids.flatMap((id) => known.get(id) ?? []);
+    if (!store || docs.length === 0) return;
     void (async () => {
-      /* Antes de destruir se guarda con qué rehacerlo: una imagen sin sus bytes no se borra. */
-      let restore: Removed['restore'];
-      if (rest.kind === 'note') restore = () => store.create({ kind: 'note', x: rest.x, y: rest.y, width: rest.width, height: rest.height, markdown: rest.markdown, ...(rest.spaceId ? { spaceId: rest.spaceId } : {}), ...(rest.owner ? { owner: rest.owner, ...(rest.via ? { via: rest.via } : {}) } : {}) });
-      else if (rest.kind === 'group') restore = () => store.create({ kind: 'group', x: rest.x, y: rest.y, width: rest.width, height: rest.height, title: rest.title, tone: rest.tone, ...(rest.spaceId ? { spaceId: rest.spaceId } : {}) });
-      else if (rest.kind === 'browser') restore = () => store.create({ kind: 'browser', x: rest.x, y: rest.y, width: rest.width, height: rest.height, title: rest.title, url: rest.url, ...(rest.spaceId ? { spaceId: rest.spaceId } : {}) });
-      else {
-        const { bytes } = await store.readImage(id);
-        restore = () =>
-          store.addImage({ x: rest.x, y: rest.y, width: rest.width, height: rest.height, bytes, title: rest.title, natural: rest.natural ?? { width: rest.width, height: rest.height }, origin: rest.origin === 'pasted' ? 'pasted' : 'file', ...(rest.spaceId ? { spaceId: rest.spaceId } : {}), ...(rest.source && rest.origin !== 'link' ? { source: rest.source } : {}), ...(rest.why ? { why: rest.why } : {}), ...(rest.owner ? { owner: rest.owner, ...(rest.via ? { via: rest.via } : {}) } : {}) });
+      const restores: Removed['restore'][] = [];
+      for (const doc of docs) {
+        const { id, ...rest } = doc;
+        if (rest.kind === 'note') restores.push(() => store.create({ kind: 'note', x: rest.x, y: rest.y, width: rest.width, height: rest.height, markdown: rest.markdown, ...(rest.spaceId ? { spaceId: rest.spaceId } : {}), ...(rest.owner ? { owner: rest.owner, ...(rest.via ? { via: rest.via } : {}) } : {}) }));
+        else if (rest.kind === 'group') restores.push(() => store.create({ kind: 'group', x: rest.x, y: rest.y, width: rest.width, height: rest.height, title: rest.title, tone: rest.tone, ...(rest.spaceId ? { spaceId: rest.spaceId } : {}) }));
+        else if (rest.kind === 'browser') restores.push(() => store.create({ kind: 'browser', x: rest.x, y: rest.y, width: rest.width, height: rest.height, title: rest.title, url: rest.url, ...(rest.spaceId ? { spaceId: rest.spaceId } : {}) }));
+        else {
+          /* Una imagen sin sus bytes no se borra. */
+          const { bytes } = await store.readImage(id);
+          restores.push(() =>
+            store.addImage({ x: rest.x, y: rest.y, width: rest.width, height: rest.height, bytes, title: rest.title, natural: rest.natural ?? { width: rest.width, height: rest.height }, origin: rest.origin === 'pasted' ? 'pasted' : 'file', ...(rest.spaceId ? { spaceId: rest.spaceId } : {}), ...(rest.source && rest.origin !== 'link' ? { source: rest.source } : {}), ...(rest.why ? { why: rest.why } : {}), ...(rest.owner ? { owner: rest.owner, ...(rest.via ? { via: rest.via } : {}) } : {}) }),
+          );
+        }
       }
-      setGone((current) => new Set(current).add(id));
+      setGone((current) => new Set([...current, ...docs.map((doc) => doc.id)]));
+      const done: Removed['restore'][] = [];
       try {
-        await store.remove(id);
-        setRemoved({ title: objectTitle(doc), restore });
+        for (const [index, doc] of docs.entries()) {
+          await store.remove(doc.id);
+          done.push(restores[index]!);
+        }
       } finally {
-        setGone((current) => new Set([...current].filter((item) => item !== id)));
+        setGone((current) => new Set([...current].filter((item) => !docs.some((doc) => doc.id === item))));
+        /* Lo que sí se borró se puede deshacer aunque otro borrado fallara. */
+        if (done.length > 0) setRemoved({ label: done.length === 1 ? `«${objectTitle(docs[0]!)}» se borró` : `${done.length} objetos se borraron`, restore: () => Promise.all(done.map((restore) => restore())) });
       }
     })().catch(report);
   }, []);
+  const remove = useCallback((id: string) => removeAll([id]), [removeAll]);
 
   useEffect(() => {
     if (!removed) return;
@@ -555,7 +597,7 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
         createElement(
           Notice,
           {
-            title: `«${removed.title}» se borró`,
+            title: removed.label,
             onDismiss: () => setRemoved(null),
             actions: createElement(
               Button,
@@ -575,7 +617,34 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
       )
     : null;
 
+  const doc = useCallback((id: string) => state.current.byId.get(id), []);
+  const move = useCallback((ids: readonly string[], dx: number, dy: number) => {
+    const own = ids.filter((id) => state.current.byId.has(id));
+    for (const id of own) {
+      const item = state.current.byId.get(id)!;
+      write(id, state.current.clampBox({ x: item.x + dx, y: item.y + dy }));
+    }
+  }, [write]);
+  const expand = useCallback((ids: readonly string[]) => {
+    const { byId: known, all: docs, sessions: open, sessionBoxes: boxes, moveSessions: carry } = state.current;
+    const out = new Set(ids);
+    for (const id of ids) {
+      const item = known.get(id);
+      if (item?.kind !== 'group' || item.collapsed) continue;
+      for (const member of membersOf(item, docs, carry ? open : [], carry ? boxes : new Map())) out.add(member.id);
+    }
+    return [...out];
+  }, []);
+  const dismiss = useCallback((ids: readonly string[]) => {
+    const own = ids.flatMap((id) => state.current.byId.get(id) ?? []);
+    for (const item of own) if (item.kind === 'browser') write(item.id, { hidden: true });
+    removeAll(own.filter((item) => item.kind !== 'browser').map((item) => item.id));
+  }, [write, removeAll]);
+  const pasteAt = useCallback((at: { x: number; y: number }) => {
+    pasteSpot.current = { at, asked: Date.now() };
+  }, []);
+
   const has = useCallback((id: string) => state.current.byId.has(id) && inSpace(state.current.byId.get(id)!, state.current.spaceId), []);
 
-  return { nodes, render, provide, meta, mapItems, handlers, has, reveal, create, sessionProps, notices };
+  return { nodes, render, provide, meta, mapItems, handlers, has, reveal, create, doc, move, expand, dismiss, pasteAt, sessionProps, notices };
 }

@@ -193,7 +193,13 @@ test('lo que envía el renderer se valida entero: cajas, sitio de la sesión y c
   assert.throws(() => host.layoutChangeSchema.parse({ type: 'camera', spaceId: '', camera: { x: 0, y: 0, zoom: 9 } }));
   assert.throws(() => host.layoutChangeSchema.parse({ type: 'space-rename', id: 'a', name: '   ' }));
   assert.throws(() => host.layoutChangeSchema.parse({ type: 'project-rename', name: 'x', path: '/otra' }));
-  assert.throws(() => host.layoutChangeSchema.parse({ type: 'space-remove', id: 'a' }));
+  assert.throws(() => host.layoutChangeSchema.parse({ type: 'space-explode', id: 'a' }));
+  assert.equal(host.layoutChangeSchema.parse({ type: 'space-remove', id: 'a' }).id, 'a');
+  assert.throws(() => host.layoutChangeSchema.parse({ type: 'space-remove', id: '' }), undefined, 'el principal no se borra');
+  assert.throws(() => host.layoutChangeSchema.parse({ type: 'space-order', id: 'a', to: -1 }));
+  assert.deepEqual(host.layoutChangeSchema.parse({ type: 'nodes-space', ids: ['s1'], spaceId: '' }).ids, ['s1']);
+  assert.throws(() => host.layoutChangeSchema.parse({ type: 'nodes-space', ids: [], spaceId: 'a' }));
+  assert.throws(() => host.layoutChangeSchema.parse({ type: 'nodes-space', ids: ['../x'], spaceId: 'a' }));
   assert.deepEqual(host.boxPatch({ x: 10, y: 20, width: 640, height: 640 }, { x: 10.2, y: 99.6, width: 640 }), { y: 100 }, 'solo viaja lo que cambia, en enteros');
 });
 
@@ -362,4 +368,39 @@ test('cámara, espacios y nombre se guardan con workspace.update, solo en el pro
   const before = updates().length;
   await assert.rejects(controller.changeLayout('w1', { type: 'camera', spaceId: '', camera: { x: 1, y: 1, zoom: 1 } }), /El proyecto cambió/);
   assert.equal(updates().length, before);
+});
+
+test('mover de espacio, reordenar y borrar un espacio: los nodos conservan su data y nada se pierde', async t => {
+  const { controller, seen, calls, workspaces, repos } = await fakeHost(t);
+  await controller.open(repos.uno);
+  await until(() => seen.state?.sessions.length === 2);
+  const node = id => workspaces[0].nodes.find(item => item.id === id);
+
+  /* Una sesión y una nota pasan a «Dev»; lo demás de su data sigue. */
+  await controller.changeLayout('w1', { type: 'nodes-space', ids: ['s1', 'n1'], spaceId: 'sp1' });
+  assert.deepEqual(node('s1').data, { chat: { provider: 'claude' }, cwd: '/x', spaceId: 'sp1' });
+  assert.deepEqual(node('n1').data, { text: 'hola', spaceId: 'sp1' });
+  await until(() => seen.state.objects.find(item => item.id === 'n1')?.spaceId === 'sp1');
+  const before = calls.length;
+  await controller.changeLayout('w1', { type: 'nodes-space', ids: ['s1'], spaceId: 'sp1' });
+  assert.equal(calls.slice(before).filter(call => call.method === 'node.update').length, 0, 'ya estaba ahí: no se escribe');
+  await assert.rejects(controller.changeLayout('w1', { type: 'nodes-space', ids: ['ajeno'], spaceId: 'sp1' }), /no pertenece/);
+  await assert.rejects(controller.changeLayout('w1', { type: 'nodes-space', ids: ['s1'], spaceId: 'borrado' }), /ya no existe/);
+  await controller.changeLayout('w1', { type: 'nodes-space', ids: ['s1'], spaceId: '' });
+  assert.deepEqual(node('s1').data, { chat: { provider: 'claude' }, cwd: '/x' }, 'al principal es no llevar spaceId');
+
+  /* Orden. */
+  const second = await controller.changeLayout('w1', { type: 'space-create', name: 'QA', camera: { x: 0, y: 0, zoom: 1 } });
+  await controller.changeLayout('w1', { type: 'space-order', id: second.id, to: 0 });
+  assert.deepEqual(seen.state.layout.spaces.map(item => item.name), ['QA', 'Dev']);
+
+  /* Borrar «Dev»: primero sus nodos al principal, después el espacio. */
+  const mark = calls.length;
+  await controller.changeLayout('w1', { type: 'space-remove', id: 'sp1' });
+  const after = calls.slice(mark).filter(call => call.method === 'node.update' || call.method === 'workspace.update').map(call => `${call.method}:${call.payload.id}`);
+  assert.deepEqual(after, ['node.update:s2', 'node.update:n1', 'workspace.update:w1']);
+  assert.equal(node('s2').data.spaceId, undefined);
+  assert.equal(node('n1').data.spaceId, undefined);
+  assert.deepEqual(node('n1').data, { text: 'hola' });
+  assert.deepEqual(seen.state.layout.spaces.map(item => item.name), ['QA']);
 });

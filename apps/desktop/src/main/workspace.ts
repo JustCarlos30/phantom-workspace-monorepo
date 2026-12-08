@@ -7,10 +7,11 @@ import { fromHostNode, hostCreate, hostImage, hostUpdate, readImageFile, type Ho
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { ChatDocument, ChatProvider, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
 import { boxPatch, branchOf, gitRoot, readLayout, recentProjects } from './layout';
-import { EMPTY_LAYOUT, layoutPatch, sameCamera, MAIN_SPACE, type Box, type LayoutChange, type ProjectLayout, type SessionPlace, type SpaceDocument } from '../shared/layout';
+import { EMPTY_LAYOUT, layoutPatch, sameCamera, spacePatch, MAIN_SPACE, type Box, type LayoutChange, type ProjectLayout, type SessionPlace, type SpaceDocument } from '../shared/layout';
 import { EMPTY_SESSION_EXTRAS, type PermissionModeId, type SessionAction } from '../shared/session';
 import { SessionHost } from './session-host';
 import { SESSION_PTY_SIZE } from '../shared/worktree-setup';
+import { readComments } from './canvas-comments';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
@@ -51,7 +52,7 @@ export const sessionCommandSchema = z.discriminatedUnion('type', [
 /** Proyecto y sesiones del host. La conexión nunca posee ni apaga el daemon compartido. */
 export class WorkspaceController {
   private readonly rpc: HostRpc;
-  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [], layout: EMPTY_LAYOUT, projects: [], extras: EMPTY_SESSION_EXTRAS };
+  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [], comments: [], layout: EMPTY_LAYOUT, projects: [], extras: EMPTY_SESSION_EXTRAS };
   /** Cámara y espacios del proyecto tal como se leyeron: `workspace.update` sustituye la lista de espacios entera. */
   private view: Pick<ProjectLayout, 'camera' | 'spaces'> = EMPTY_LAYOUT;
   private projectsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -112,7 +113,7 @@ export class WorkspaceController {
     this.catalogs.clear(); this.sessionHost.reset();
     this.nodes.clear(); this.imagePaths.clear();
     const layout = readLayout(workspace as HostNodes); this.view = layout;
-    this.emit({ project, sessions: [], models: {}, objects: [], extras: EMPTY_SESSION_EXTRAS, layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
+    this.emit({ project, sessions: [], models: {}, objects: [], comments: [], extras: EMPTY_SESSION_EXTRAS, layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
     await this.projectChanged(project);
     if (epoch === this.epoch) await this.refresh();
     this.listProjects();
@@ -158,7 +159,7 @@ export class WorkspaceController {
     this.nodes = new Map(nodes.map(node => [node.id, node])); this.imagePaths = paths;
     const layout = readLayout(workspace as HostNodes); this.view = layout;
     const renamed = workspace.name !== project.name && this.current.project?.id === project.id;
-    this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), extras: this.sessionHost.extras(), layout, status: { state: 'connected' } }); this.readModels(sessions);
+    this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), comments: readComments((workspace as { comments?: unknown }).comments), extras: this.sessionHost.extras(), layout, status: { state: 'connected' } }); this.readModels(sessions);
     if (renamed) this.listProjects();
   }
   private objectsNow(): CanvasObjectDocument[] {
@@ -274,11 +275,25 @@ export class WorkspaceController {
         if (saved && sameCamera(saved, change.camera)) return undefined;
       }
       const { patch, space } = layoutPatch(this.view, change, randomUUID);
+      // Antes de borrar un espacio, lo que tiene dentro pasa al principal: si algo falla, el espacio sigue ahí y nada se pierde.
+      if (change.type === 'space-remove') await this.moveNodes(project.id, [...this.nodes.values()].filter(node => node.data['spaceId'] === change.id).map(node => node.id), MAIN_SPACE, false);
+      if (change.type === 'nodes-space') { await this.moveNodes(project.id, change.ids, change.spaceId); return undefined; }
       const saved = workspaceSchema.parse(await this.rpc.request('workspace.update', { id: project.id, patch }));
       this.view = readLayout(saved as HostNodes);
       if (patch.name !== undefined && this.current.project?.id === project.id) { this.current = { ...this.current, project: { ...this.current.project, name: saved.name } }; this.listProjects(); }
       return space;
     });
+  }
+  /** Cambia el espacio de sesiones y objetos del proyecto abierto (`data.spaceId` del nodo), conservando el resto de `data`. */
+  private async moveNodes(projectId: string, ids: readonly string[], spaceId: string, known = true) {
+    for (const id of ids) {
+      const current = this.nodes.get(id);
+      if (!current || known && !(fromHostNode(current) || this.current.sessions.some(session => session.id === id))) throw new Error('Eso no pertenece al proyecto abierto');
+      const data = spacePatch(current.data, spaceId);
+      if (!data) continue;
+      const node = nodeSchema.parse(await this.rpc.request('node.update', { workspaceId: projectId, id, patch: { data } })) as HostNode;
+      this.nodes.set(node.id, node);
+    }
   }
   async createSession(title: string, place?: SessionPlace, provider: ChatProvider = 'claude'): Promise<SessionDocument> {
     const project = this.selected(), epoch = this.epoch;
@@ -330,6 +345,7 @@ export class WorkspaceController {
       project: () => this.selected(),
       node: (id: string) => this.nodes.get(id),
       session: (id: string) => this.current.sessions.find(session => session.id === id),
+      comments: () => this.current.comments,
     };
   }
   async runTask(id: string) { await this.controlTask({ id, action: 'run' }); }

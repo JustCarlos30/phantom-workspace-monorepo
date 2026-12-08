@@ -46,6 +46,7 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
         if (!render(state, true)) return;
         revision = state.revision; last = state;
         sink.objects?.(state.objects ?? []);
+        sink.comments?.(state.comments ?? []);
       };
       // Una lectura de cambios terminó: las mismas sesiones, con lo que ahora se sabe de ellas.
       const leaveReviews = reviews?.connect(sink, () => { if (live && last) render(last, false); });
@@ -83,7 +84,9 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
       storage: 'host', liveBrowser: true,
       create: bridge.workspace.objects.create, addImage: bridge.workspace.objects.addImage, update: bridge.workspace.objects.update,
       remove: bridge.workspace.objects.remove, readImage: bridge.workspace.objects.readImage, openExternal: bridge.workspace.openExternal,
+      ...(bridge.workspace.paste ? { paste: () => bridge.workspace.paste().catch((error: unknown) => Promise.reject(plainError(error))) } : {}),
     } : undefined,
+    ...(bridge.workspace.comment ? { comments: { run: command => bridge.workspace.comment(command).catch((error: unknown) => Promise.reject(plainError(error))) } } : {}),
     ...(bridge.env ? { environment: createEnvironmentSource(bridge.env) } : {}),
     ...(bridge.repo ? { history: createHistorySource(bridge.repo) } : {}),
     task: bridge.workspace.task, runTask: bridge.workspace.runTask, reviewTask: bridge.workspace.review,

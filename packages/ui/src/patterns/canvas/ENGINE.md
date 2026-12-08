@@ -88,7 +88,7 @@ Objetivo: una base pulida y **tematizable** para jugar en Storybook mientras la 
 
 ## 9. Stories (Patterns/Canvas)
 
-`Default`, `Playground` (controles: fondo, color/tamaño/separación de rejilla, intensidad de movimiento, debug), `Far`, `Mid`, `Near`, `Blocked`, `Empty`, `Busy`, `Matrix`, `Dots`, `Lines`, `NoBackground`, `Attention` (cámara lejos de los bloqueados), `FlyTo`, `ReducedMotion`, `Stress100`, `Stress500`, `Stress1000`, `MultiRepo` (10 repos con selector).
+`Default`, `Playground` (controles: fondo, color/tamaño/separación de rejilla, intensidad de movimiento, debug), `Far`, `Mid`, `Near`, `Blocked`, `Empty`, `Busy`, `Matrix`, `Dots`, `Lines`, `NoBackground`, `Attention` (cámara lejos de los bloqueados), `FlyTo`, `Selection` (selección múltiple de nodos libres, con prueba de interacción), `ReducedMotion`, `Stress100`, `Stress500`, `Stress1000`, `MultiRepo` (10 repos con selector).
 
 ## 10. Implementación (v0.1)
 
@@ -115,6 +115,21 @@ Archivos: `engine/camera.ts` (matemática pura: bandas, zoom anclado, fit, traye
 - **Caja fija.** A diferencia de `TaskNode`, un nodo libre no cambia de alto con la banda: nada se mueve al cruzar un umbral.
 - **Fuera del fundido de banda.** Se montan en un contenedor sin `key` de banda para conservar su estado (lo que escribes). Mientras hay foco en un campo de dentro, o el nodo declara `hold`, su banda no cambia.
 - **Volar a un nodo libre** lleva a z = 1,25 (banda cercana): es donde se trabaja con él.
+- **Lo que tapan los instrumentos** (`occludeLeft`, `occludeTop`, `occludeBottom`, en px de pantalla). `flyToTask` no centra en el viewport sino en lo que queda libre (`focusTarget` en `engine/camera.ts`): si el nodo cabe en el alto libre, centrado; si no cabe (una sesión de 660 a z = 1,25 mide 825 px y una ventana de 900 deja unos 760), su borde inferior queda en el borde libre de abajo y lo que sobra sale por arriba, porque lo que se usa de una sesión (campo, modelo, esfuerzo, permisos) está abajo. No se baja el zoom: por debajo de 1,25 viniendo de la banda media el nodo no entra en la cercana y esos controles no existen. De `occludeBottom` solo cuenta hasta el 40 % del alto (`OCCLUDE_BOTTOM_MAX`).
 - **Rueda.** Dentro de `[data-canvas-scroll]` con desbordamiento, la rueda desplaza ese contenido y no se escapa al lienzo al llegar al final. Ctrl/⌘ + rueda sigue siendo zoom.
 - **Doble clic** sobre un control o sobre texto que se desplaza no vuela.
 - `fitPadding`: aire de «Ajustar», para lo que tapan las barras que flotan.
+
+## 12. Selección múltiple, pins y menú contextual (2026-12-07)
+
+Solo de **nodos libres** (las tareas no se mueven: su sitio lo decide el layout). La matemática es pura (`selection.ts`: marco, sumar y quitar, caja del conjunto, imán, paso de las flechas) y los gestos viven en `engine/useSelection.ts`, con listeners nativos en captura sobre el viewport: nada de esto renderiza React mientras dura el gesto.
+
+- **Props.** `selection` / `onSelectionChange` (controlada; sin ella el lienzo lleva la suya), `onNodesMove(ids, dx, dy)`, `onNodesRemove(ids)`, `expandSelection(ids)`, `onPoint(hit)` y `onMenu(hit)`. `CanvasHit` trae el nodo (si lo hay), el punto en coordenadas de los nodos libres, el punto dentro del nodo en fracción de su caja (`at`) y el de la ventana.
+- **Gestos** (herramienta Seleccionar). Mayús + clic sobre un nodo lo suma o lo quita. Mayús + arrastrar el fondo dibuja el marco y suma lo que toca (no hace falta encerrarlo). Un clic sin Mayús sobre un nodo deja solo ese; uno en el fondo vacía la selección. Arrastrar el fondo sin Mayús sigue moviendo el lienzo. `Esc` vacía la selección, y cancela un marco o un arrastre en curso.
+- **Uno solo no es asunto del lienzo.** Con un nodo seleccionado no se pinta anillo ni se interceptan teclas: lo mueve, lo redimensiona y lo cierra su propio marco (el de quien lo pinta). El anillo (`data-picked` en `[data-canvas-slot]`) y lo demás empiezan con dos.
+- **Mover en bloque.** Con dos o más, la cabecera (`<header>`) de cualquiera de los seleccionados es el asa del conjunto: el gesto se corta en captura y el marco propio del nodo no lo ve. Durante el arrastre los `slot` llevan un `transform` (y `data-moving`); al soltar se avisa una vez con `onNodesMove` y quien monta la mesa guarda las cajas. El imán pega la caja **del conjunto** a los vecinos que no se mueven (bordes con bordes y centro con centro, a 6 px de pantalla; `Alt` lo suelta). Las flechas mueven 8 px del plano y 48 con Mayús, con el foco en el plano o en un nodo, nunca dentro de un campo. `expandSelection` añade lo que viaja con la selección sin estar en ella (lo que encierra un grupo).
+- **Borrar.** `Supr` o `Retroceso` con dos o más avisa con `onNodesRemove`; el lienzo no borra nada. Qué es cerrar, qué es borrar y la confirmación son de quien monta la mesa.
+- **Menú contextual.** `onMenu` con el clic derecho sobre un nodo o el fondo; no dentro de un campo de texto, una página (`webview`) ni una terminal, donde el clic derecho es suyo. El lienzo no pinta el menú.
+- **Herramienta Comentario.** Con `tool="comment"`, un clic (no un arrastre) en el fondo o sobre un nodo avisa con `onPoint` y no activa lo de debajo; el fondo no se mueve. El pin y el hilo los pinta quien monta la mesa.
+- **Lector de pantalla.** Una región `status` dice «N seleccionados» cuando hay dos o más; la ayuda del plano nombra los gestos.
+- **Trampa.** `useCanvasInput` recibe `onBackgroundDown`: si devuelve `true`, el gesto es de la selección y el lienzo no se mueve. Un nodo que quiera ser arrastrable en bloque necesita un `<header>`: es lo único que se toma como asa.

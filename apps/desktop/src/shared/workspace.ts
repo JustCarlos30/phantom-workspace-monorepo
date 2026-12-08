@@ -1,3 +1,4 @@
+import type { CanvasCommentDocument } from './canvas-comments';
 import type { CanvasObjectDocument } from './canvas-objects';
 import type { ProjectLayout, RecentProject } from './layout';
 import type { SessionExtras, SessionSideDocument } from './session';
@@ -42,6 +43,8 @@ export interface WorkspaceSnapshot {
   models: ModelCatalogs;
   /** Notas, imágenes, navegadores y grupos del proyecto, tal como los guarda el host. */
   objects: CanvasObjectDocument[];
+  /** Hilos de comentarios del proyecto (`comment.*` del host), en su orden. */
+  comments: CanvasCommentDocument[];
   /** Cámara, espacios y cajas de las sesiones del proyecto abierto, en coordenadas del host. */
   layout: ProjectLayout;
   /** Proyectos recientes del host, el abierto primero. */

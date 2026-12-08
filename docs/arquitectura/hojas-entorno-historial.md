@@ -3,6 +3,8 @@ sources: [apps/desktop/src/main/env.ts, apps/desktop/src/main/repo.ts, apps/desk
 ---
 # Hojas de la barra superior: Entorno e Historial
 
+<!-- 2026-12-07: `TopBar.tsx` ganaron los comentarios del lienzo, «Pegar aquí» y los controles de espacios (lienzo-seleccion-comentarios.md); lo que este documento explica no cambió. -->
+
 ## Qué es
 
 Dos hojas que se abren sobre la mesa desde la barra superior (DESIGN.md, «Tres decisiones», 3): **Entorno** enseña los servicios Docker Compose de los proyectos que el host conoce y deja leer su registro, iniciarlos, detenerlos y reiniciarlos; **Historial** enseña los commits del repositorio del proyecto abierto (su rama y las de sus sesiones), con el detalle y el diff de cada uno, sin cambiar nada. La app no ejecuta Docker ni Git: todo se lo pide al host por su socket.
