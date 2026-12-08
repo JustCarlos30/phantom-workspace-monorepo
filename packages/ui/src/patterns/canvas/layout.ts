@@ -60,6 +60,9 @@ export interface CanvasLayout {
   regions: LayoutRegion[];
   edges: LayoutEdge[];
   columns: LayoutColumn[];
+  /** Esquina del área que ocupan las tareas (el `origin` pedido; 0, 0 por defecto). */
+  x: number;
+  y: number;
   width: number;
   height: number;
 }
@@ -68,6 +71,8 @@ export interface LayoutOptions {
   showCancelled?: boolean;
   /** Nivel de detalle: decide el alto de los nodos. */
   detail?: CanvasDetail;
+  /** Esquina desde la que se colocan las tareas. Por defecto, el origen del plano. */
+  origin?: { x: number; y: number };
 }
 
 /** Padding 12·2 + borde 1·2. */
@@ -109,11 +114,12 @@ export function nodeHeight(task: CanvasTask, detail: CanvasDetail = 'near'): num
   return height;
 }
 
-const columnX = (column: number) => MARGIN + column * (NODE_WIDTH + COLUMN_GAP);
-
 /** Deriva posiciones a partir del estado. Función pura: mismo estado, mismo layout. */
 export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOptions = {}): CanvasLayout {
   const visible = tasks.filter((task) => options.showCancelled === true || !isDiscarded(task.status));
+  const ox = options.origin?.x ?? 0;
+  const oy = options.origin?.y ?? 0;
+  const columnX = (column: number) => ox + MARGIN + column * (NODE_WIDTH + COLUMN_GAP);
   const byId = new Map(visible.map((task) => [task.id, task]));
 
   const childCount = new Map<string, number>();
@@ -178,7 +184,7 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
 
   const nodes: LayoutNode[] = [];
   const regions: LayoutRegion[] = [];
-  let cursor = MARGIN + COLUMN_HEADER;
+  let cursor = oy + MARGIN + COLUMN_HEADER;
 
   if (standalone.length > 0) {
     const placed = place(standalone, cursor);
@@ -244,10 +250,10 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
   const columns: LayoutColumn[] =
     nodes.length === 0
       ? []
-      : [...columnIndexes].map((index) => ({ index, label: CANVAS_COLUMN_LABEL[index] ?? '', x: columnX(index), y: MARGIN }));
+      : [...columnIndexes].map((index) => ({ index, label: CANVAS_COLUMN_LABEL[index] ?? '', x: columnX(index), y: oy + MARGIN }));
 
-  let right = 0;
-  let bottom = 0;
+  let right = ox;
+  let bottom = oy;
   for (const box of [...nodes, ...regions]) {
     right = Math.max(right, box.x + box.width);
     bottom = Math.max(bottom, box.y + box.height);
@@ -258,7 +264,9 @@ export function deriveLayout(tasks: readonly CanvasTask[], options: LayoutOption
     regions,
     edges,
     columns,
-    width: nodes.length > 0 ? right + MARGIN : 0,
-    height: nodes.length > 0 ? bottom + MARGIN : 0,
+    x: ox,
+    y: oy,
+    width: nodes.length > 0 ? right + MARGIN - ox : 0,
+    height: nodes.length > 0 ? bottom + MARGIN - oy : 0,
   };
 }

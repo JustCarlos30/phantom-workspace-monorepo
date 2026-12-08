@@ -20,6 +20,8 @@ import type { TaskRecord } from '@ds/patterns/task';
 import type { CoordinatorDesk } from '../coordinator/conversation';
 import type { TaskAction, TaskActionOffer } from '../../shared/task-actions';
 import type { ContextSource } from './context';
+import type { ProjectLayout, RecentProject, SessionPlace } from '../../shared/layout';
+import type { LayoutSource } from './layout';
 
 export type { HarnessStatus };
 
@@ -85,6 +87,8 @@ export interface MesaSink {
   workspace?(project: ProjectDocument | null, sessions: Session[], status: HostStatus, models: SessionModels): void;
   /** Los objetos del lienzo del proyecto abierto: la lista completa. */
   objects?(objects: CanvasObjectDocument[]): void;
+  /** Cámara, espacios y cajas de las sesiones del proyecto abierto, y los proyectos recientes del host. */
+  layout?(layout: ProjectLayout, projects: RecentProject[]): void;
 }
 
 /** Cómo llega la respuesta de Phantom a un pedido, paso a paso. Lo implementa la mesa. */
@@ -120,6 +124,8 @@ export interface MesaSource {
   models: SessionModels;
   /** Objetos del lienzo. Sin ella, la mesa no ofrece crearlos. */
   objects?: CanvasObjectsSource;
+  /** Posiciones, cámara, espacios y proyectos guardados en el host. Sin ella (la demo), la mesa usa su rejilla. */
+  layout?: LayoutSource;
 
   /** Conecta la mesa a los eventos vivos. Devuelve la desconexión. */
   connect(sink: MesaSink): () => void;
@@ -127,7 +133,8 @@ export interface MesaSource {
   /* ---------- Órdenes a una sesión ---------- */
   /* La creación devuelve identidad canónica; las órdenes se confirman por promesa y el estado llega por el sink. */
 
-  createSession(title: string): Promise<Session>;
+  /** `place`: dónde nace en el lienzo y en qué espacio (solo con `layout`). */
+  createSession(title: string, place?: SessionPlace): Promise<Session>;
   send(id: string, text: string): Promise<void>;
   stop(id: string): Promise<void>;
   closeSession?(id: string): Promise<void>;

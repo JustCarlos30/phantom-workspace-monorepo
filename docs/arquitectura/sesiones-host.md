@@ -41,7 +41,7 @@ flowchart LR
 
 1. El main conecta el socket y abre `PHANTOM_WORKSPACE` o la raíz Git del arranque. El host devuelve la identidad del proyecto; la rama se consulta a Git.
 2. Al seleccionar otra carpeta, una época invalida lecturas anteriores y cambia la conexión MCP. Una conexión antigua no puede publicar tareas sobre el proyecto nuevo.
-3. `createSession` pide `node.create` al host y conserva su UUID real. Enviar, detener, configurar y contestar preguntas/permisos son promesas de RPC; los cambios de conversación llegan por fotos del host, no por mensajes inventados en React.
+3. `createSession` pide `node.create` al host (con la caja y el espacio que le da el layout: [layout-mesa.md](layout-mesa.md)) y conserva su UUID real. Enviar, detener, configurar y contestar preguntas/permisos son promesas de RPC; los cambios de conversación llegan por fotos del host, no por mensajes inventados en React.
 4. Los eventos `chat.update`, `state.changed` y `tool.status` agrupan la relectura. El host puede enviar deltas de conversación; esta primera versión relee `chat.get` y aplica fotos completas ordenadas.
 5. La tarea registrada por el agente aparece por el feed del harness. «Ver tarea» abre la ficha; «Ejecutar tarea» y las demás acciones de la ficha envían `phantom.control` al host (`WorkspaceController.controlTask`), que conserva política, presupuesto y ownership del controlador.
 6. `completed` viene del registro del harness. La ficha no lo deduce del fin del chat ni del proceso. «Ver los cambios» lee el parche guardado en el recibo y no incorpora ni descarta archivos.
@@ -51,7 +51,7 @@ flowchart LR
 
 ## Límites y trampas
 
-- Se requiere un proyecto Git con commit inicial. El host es una contraparte externa existente, no se carga su implementación dentro de Electron.
+- Se requiere un repositorio Git: `open()` resuelve su raíz con `gitRoot` antes de tocar nada y, si la carpeta no lo es, falla con «… no es un repositorio Git. Phantom abre repositorios: ejecuta `git init`…» sin cambiar de proyecto. Un repositorio sin commits se abre (la rama sale de `symbolic-ref`). El host es una contraparte externa existente, no se carga su implementación dentro de Electron.
 - Socket: `PHANTOM_HOST_SOCKET`; por defecto `<PHANTOM_WORKSPACE_HOME o XDG_STATE_HOME/phantom-workspace>/host.sock`. Si el host no está, se informa el error; el cliente no crea un daemon detached.
 - Harness: `PHANTOM_HOME`/XDG como antes. `PHANTOM_DESKTOP_DATA` permite separar el perfil de Electron.
 - El host usa `streaming` como estado de respuesta, mientras las tareas del harness usan `running`. El esfuerzo de la UI se envía al host como `reasoning`.

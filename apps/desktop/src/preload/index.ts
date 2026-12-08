@@ -5,6 +5,7 @@ import type { VoiceStatus } from '../shared/voice';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { DiscardTarget, GitSettings, GitSettingsChange, IntegrateResult, SessionReviewDocument } from '../shared/session-review';
+import type { Box, LayoutChange, SessionPlace, SpaceDocument } from '../shared/layout';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 import type { TaskAction, TaskActionOffer } from '../shared/task-actions';
@@ -52,7 +53,12 @@ const phantom = {
     snapshot: () => ipcRenderer.invoke('workspace:snapshot') as Promise<WorkspaceSnapshot>,
     onUpdate: (listener: (snapshot: WorkspaceSnapshot) => void) => on('workspace:update', listener),
     openFolder: () => ipcRenderer.invoke('workspace:open') as Promise<void>,
-    createSession: (title: string) => ipcRenderer.invoke('workspace:create-session', title) as Promise<SessionDocument>,
+    createSession: (title: string, place?: SessionPlace) => ipcRenderer.invoke('workspace:create-session', title, place) as Promise<SessionDocument>,
+    /** Layout del proyecto abierto: la caja de una sesión, y cámara, espacios y nombre (los guarda el host). */
+    layout: {
+      moveSession: (id: string, box: Partial<Box>) => ipcRenderer.invoke('workspace:session-box', id, box) as Promise<void>,
+      change: (projectId: string, change: LayoutChange) => ipcRenderer.invoke('workspace:layout', projectId, change) as Promise<SpaceDocument | undefined>,
+    },
     command: (id: string, command: SessionCommand) => ipcRenderer.invoke('workspace:session-command', id, command) as Promise<void>,
     task: (id: string) => ipcRenderer.invoke('workspace:task', id) as Promise<TaskRecord>,
     runTask: (id: string) => ipcRenderer.invoke('workspace:run-task', id) as Promise<void>,

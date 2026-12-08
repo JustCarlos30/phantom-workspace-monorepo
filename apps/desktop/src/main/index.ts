@@ -8,6 +8,7 @@ import { watchLimits } from './limits';
 import type { HarnessProviders } from '../shared/harness';
 import { createHarnessState, type HarnessUpdate } from '../shared/harness';
 import { WorkspaceController, hostSocketPath, parseChat, sessionCommandSchema } from './workspace';
+import { layoutChangeSchema, sessionBoxSchema, sessionPlaceSchema } from './layout';
 import { HostRpc } from './host-rpc';
 import { AttentionController } from './attention';
 import { CoordinatorController } from './coordinator';
@@ -88,11 +89,14 @@ ipcMain.handle('workspace:open', async event => {
   const chosen = await dialog.showOpenDialog(win, { title: 'Abrir proyecto', properties: ['openDirectory'] });
   if (!chosen.canceled && chosen.filePaths[0]) await workspace.open(chosen.filePaths[0]);
 });
-ipcMain.handle('workspace:create-session', async (event, title: unknown) => {
+ipcMain.handle('workspace:create-session', async (event, title: unknown, place: unknown) => {
   requireSender(event);
   if (typeof title !== 'string' || !title.trim() || title.length > 120) throw new Error('Título de sesión inválido');
-  return workspace.createSession(title.trim());
+  return workspace.createSession(title.trim(), place === undefined ? undefined : sessionPlaceSchema.parse(place));
 });
+/* Layout: cajas de las sesiones, cámara, espacios y nombre del proyecto. La lógica vive en `layout.ts`. */
+ipcMain.handle('workspace:session-box', (event, id: unknown, box: unknown) => { requireSender(event); return workspace.moveSession(identifier(id), sessionBoxSchema.parse(box)); });
+ipcMain.handle('workspace:layout', (event, projectId: unknown, change: unknown) => { requireSender(event); return workspace.changeLayout(identifier(projectId), layoutChangeSchema.parse(change)); });
 ipcMain.handle('workspace:session-command', async (event, id: unknown, command: unknown) => {
   requireSender(event); await workspace.command(identifier(id), sessionCommandSchema.parse(command));
 });
@@ -172,7 +176,7 @@ ipcMain.handle('coordinator:question', async (event, requestId: unknown, answers
 // El renderer nombra un proyecto por su id; la ruta sale de lo que el host listó, nunca del renderer.
 ipcMain.handle('workspace:open-project', async (event, id: unknown) => {
   requireSender(event);
-  const path = attention?.pathOf(identifier(id));
+  const path = workspace.projectPath(identifier(id)) ?? attention?.pathOf(identifier(id));
   if (!path) throw new Error('El host no conoce ese proyecto');
   await workspace.open(path);
 });

@@ -1,17 +1,19 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { HostRpc } from './host-rpc';
 import { fromHostNode, hostCreate, hostImage, hostUpdate, readImageFile, type HostNode } from './canvas-objects';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { ChatDocument, ChatProvider, ProjectDocument, SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
-const run = promisify(execFile);
+import { boxPatch, branchOf, gitRoot, readLayout, recentProjects } from './layout';
+import { EMPTY_LAYOUT, layoutPatch, sameCamera, MAIN_SPACE, type Box, type LayoutChange, type ProjectLayout, type SessionPlace, type SpaceDocument } from '../shared/layout';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
 const stateSchema = z.object({ workspaces: z.array(workspaceSchema) }).passthrough();
+/** Un proyecto del host visto como lo lee el layout (nodos con su `data` abierto). */
+type HostNodes = { camera?: unknown; spaces?: unknown; nodes: HostNode[] };
 const referencePathsSchema = z.array(z.object({ id: text, path: z.string().nullable().optional() }).passthrough());
 const chatSchema = z.object({
   provider: z.enum(['claude', 'codex', 'opencode']), running: z.boolean(), model: z.string().nullable().optional(), reasoning: z.record(z.string(), z.string()).optional(), mode: z.enum(['ask', 'auto', 'full']).optional(),
@@ -43,7 +45,10 @@ export const sessionCommandSchema = z.discriminatedUnion('type', [
 /** Proyecto y sesiones del host. La conexión nunca posee ni apaga el daemon compartido. */
 export class WorkspaceController {
   private readonly rpc: HostRpc;
-  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [] };
+  private current: WorkspaceSnapshot = { revision: 0, status: { state: 'connecting' }, project: null, sessions: [], models: {}, objects: [], layout: EMPTY_LAYOUT, projects: [] };
+  /** Cámara y espacios del proyecto tal como se leyeron: `workspace.update` sustituye la lista de espacios entera. */
+  private view: Pick<ProjectLayout, 'camera' | 'spaces'> = EMPTY_LAYOUT;
+  private projectsTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly catalogs = new Map<ChatProvider, { at: number; ok: boolean }>();
   /** Nodos del host tal como se leyeron: `node.update` sustituye `data` entero y hay que partir del vigente. */
   private nodes = new Map<string, HostNode>();
@@ -65,6 +70,8 @@ export class WorkspaceController {
         else if (this.desired) void this.open(this.desired).catch(error => this.failure(error));
       }
     }, event => {
+      // Un cambio que no es de un proyecto concreto (abrir o elegir otro) puede cambiar la lista de recientes.
+      if (event['type'] === 'state.changed' && !event['workspaceId']) this.listProjects();
       if (!this.current.project || event['workspaceId'] && event['workspaceId'] !== this.current.project.id) return;
       // La conversación del coordinador (`phantom:<proyecto>`) no es una sesión del lienzo: la lee `coordinator.ts`.
       if (event['type'] === 'chat.update' && typeof event['nodeId'] === 'string' && event['nodeId'].startsWith('phantom:')) return;
@@ -86,20 +93,36 @@ export class WorkspaceController {
     }, 50);
   }
   async open(path: string) {
+    // Una carpeta sin repositorio se rechaza antes de tocar nada: el proyecto abierto sigue como estaba.
+    const root = await gitRoot(path);
     this.desired = path;
     const epoch = ++this.epoch;
-    const { stdout } = await run('git', ['rev-parse', '--show-toplevel'], { cwd: path, timeout: 5000 });
-    const root = stdout.trim();
     const workspace = workspaceSchema.parse(await this.rpc.request('workspace.open', { path: root }));
-    const { stdout: branch } = await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, timeout: 5000 });
+    const branch = await branchOf(root);
     if (epoch !== this.epoch || this.closed) return;
-    const project = { id: workspace.id, name: workspace.name, path: root, branch: branch.trim() };
+    const project = { id: workspace.id, name: workspace.name, path: root, branch };
     this.catalogs.clear();
     this.nodes.clear(); this.imagePaths.clear();
-    this.emit({ project, sessions: [], models: {}, objects: [], status: { state: 'connected' } });
+    const layout = readLayout(workspace as HostNodes); this.view = layout;
+    this.emit({ project, sessions: [], models: {}, objects: [], layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
     await this.projectChanged(project);
     if (epoch === this.epoch) await this.refresh();
+    this.listProjects();
   }
+  private layoutNow(): ProjectLayout { return readLayout({ ...this.view, nodes: [...this.nodes.values()] }); }
+  /** Relee los proyectos del host (todos) y su rama; si falla, la lista anterior sigue valiendo. */
+  private listProjects() {
+    if (this.projectsTimer || this.closed) return;
+    this.projectsTimer = setTimeout(() => {
+      this.projectsTimer = undefined;
+      void (async () => {
+        const projects = await recentProjects(await this.rpc.request('state.get'), this.current.project?.id);
+        if (!this.closed && JSON.stringify(projects) !== JSON.stringify(this.current.projects)) this.emit({ projects });
+      })().catch(() => {});
+    }, 300);
+  }
+  /** Carpeta de un proyecto que el host listó: el renderer solo nombra ids. */
+  projectPath(id: string): string | undefined { return this.current.projects.find(project => project.id === id)?.path; }
   private selected() {
     if (this.current.status.state !== 'connected' || !this.current.project) throw new Error('Abre un proyecto con el host conectado');
     return this.current.project;
@@ -123,7 +146,10 @@ export class WorkspaceController {
     }
     if (epoch !== this.epoch || revision !== this.readRevision || this.closed) return;
     this.nodes = new Map(nodes.map(node => [node.id, node])); this.imagePaths = paths;
-    this.emit({ sessions, objects: this.objectsNow(), status: { state: 'connected' } }); this.readModels(sessions);
+    const layout = readLayout(workspace as HostNodes); this.view = layout;
+    const renamed = workspace.name !== project.name && this.current.project?.id === project.id;
+    this.emit({ ...(renamed ? { project: { ...project, name: workspace.name } } : {}), sessions, objects: this.objectsNow(), layout, status: { state: 'connected' } }); this.readModels(sessions);
+    if (renamed) this.listProjects();
   }
   private objectsNow(): CanvasObjectDocument[] {
     return [...this.nodes.values()].flatMap(node => fromHostNode(node, this.imagePaths) ?? []);
@@ -134,7 +160,7 @@ export class WorkspaceController {
       const project = this.selected(), epoch = this.epoch;
       const value = await work(project);
       if (epoch !== this.epoch) throw new Error('El proyecto cambió; el objeto se conserva en su proyecto original');
-      ++this.readRevision; this.emit({ objects: this.objectsNow() }); this.schedule();
+      ++this.readRevision; this.emit({ objects: this.objectsNow(), layout: this.layoutNow() }); this.schedule();
       return value;
     };
     const next = this.objectQueue.then(run, run); this.objectQueue = next.catch(() => {});
@@ -217,9 +243,38 @@ export class WorkspaceController {
       });
     }
   }
-  async createSession(title: string): Promise<SessionDocument> {
+  /** Mueve o redimensiona una sesión: su caja es la del nodo del host, la misma que ve la app anterior. */
+  moveSession(id: string, box: Partial<Box>): Promise<void> {
+    return this.write(async project => {
+      const current = this.nodes.get(id);
+      if (!current || !this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
+      const patch = boxPatch(current, box);
+      if (Object.keys(patch).length === 0) return;
+      const node = nodeSchema.parse(await this.rpc.request('node.update', { workspaceId: project.id, id, patch })) as HostNode;
+      this.nodes.set(node.id, node);
+    });
+  }
+  /** Cámara, espacios y nombre del proyecto `projectId`, que debe ser el abierto (`workspace.update`). Devuelve el espacio creado o renombrado. */
+  changeLayout(projectId: string, change: LayoutChange): Promise<SpaceDocument | undefined> {
+    return this.write(async project => {
+      // Una cámara que se guarda con retraso no debe caer en el proyecto al que se cambió entretanto.
+      if (project.id !== projectId) throw new Error('El proyecto cambió; el cambio no se guardó');
+      if (change.type === 'camera') {
+        const saved = change.spaceId === MAIN_SPACE ? this.view.camera : this.view.spaces.find(space => space.id === change.spaceId)?.camera;
+        if (saved && sameCamera(saved, change.camera)) return undefined;
+      }
+      const { patch, space } = layoutPatch(this.view, change, randomUUID);
+      const saved = workspaceSchema.parse(await this.rpc.request('workspace.update', { id: project.id, patch }));
+      this.view = readLayout(saved as HostNodes);
+      if (patch.name !== undefined && this.current.project?.id === project.id) { this.current = { ...this.current, project: { ...this.current.project, name: saved.name } }; this.listProjects(); }
+      return space;
+    });
+  }
+  async createSession(title: string, place?: SessionPlace): Promise<SessionDocument> {
     const project = this.selected(), epoch = this.epoch;
-    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, data: { chat: { provider: 'claude' } } }));
+    if (place?.spaceId && !this.view.spaces.some(space => space.id === place.spaceId)) throw new Error('Ese espacio ya no existe en el proyecto');
+    const box = place ? { x: Math.round(place.x), y: Math.round(place.y), width: Math.round(place.width), height: Math.round(place.height) } : {};
+    const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, ...box, data: { chat: { provider: 'claude' }, ...(place?.spaceId ? { spaceId: place.spaceId } : {}) } }));
     const chat = chatSchema.parse(await this.rpc.request('chat.get', { workspaceId: project.id, nodeId: node.id }));
     if (epoch !== this.epoch) throw new Error('El proyecto cambió; la sesión creada se conserva en su proyecto original');
     await this.refresh(); return { id: node.id, title: node.title, chat };
@@ -258,5 +313,5 @@ export class WorkspaceController {
     const project = this.selected();
     await this.rpc.request('phantom.control', { workspaceId: project.id, ...order });
   }
-  close() { this.closed = true; ++this.epoch; clearTimeout(this.refreshTimer); this.rpc.close(); }
+  close() { this.closed = true; ++this.epoch; clearTimeout(this.refreshTimer); clearTimeout(this.projectsTimer); this.rpc.close(); }
 }

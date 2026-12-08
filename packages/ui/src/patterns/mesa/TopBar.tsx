@@ -37,6 +37,8 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   onProjectChange?: (id: string) => void;
   /** Con él, el menú ofrece «Abrir carpeta…». */
   onOpenFolder?: () => void;
+  /** Con él, el menú ofrece «Renombrar proyecto…» para el proyecto en pantalla. El nombre lo pide quien monta la barra. */
+  onRenameProject?: () => void;
   /** Zoom del lienzo (1 = 100 %). Llega de `Canvas` con `onZoomChange`. */
   zoom?: number;
   /** Con ella se pinta la vista del lienzo. Para un `Canvas`, `bindCanvasView(ref)`. */
@@ -49,6 +51,8 @@ export interface TopBarProps extends HTMLAttributes<HTMLElement> {
   onSpaceChange?: (id: string) => void;
   /** Con él, el selector ofrece «Nuevo espacio». */
   onNewSpace?: () => void;
+  /** Con él, el selector ofrece «Renombrar espacio…» para el espacio en pantalla. */
+  onRenameSpace?: () => void;
   ref?: Ref<HTMLElement>;
 }
 
@@ -68,6 +72,7 @@ export function bindCanvasView(canvas: RefObject<CanvasHandle | null>) {
 
 
 const OPEN_FOLDER = ':abrir-carpeta';
+const RENAME_PROJECT = ':renombrar-proyecto';
 
 /**
  * Barra superior de la mesa: responde «¿dónde estoy?». A la izquierda, el proyecto con su color y su
@@ -80,12 +85,14 @@ export function TopBar({
   activeProjectId,
   onProjectChange,
   onOpenFolder,
+  onRenameProject,
   zoom,
   onViewAction,
   spaces,
   activeSpaceId,
   onSpaceChange,
   onNewSpace,
+  onRenameSpace,
   className,
   ref,
   ...rest
@@ -103,7 +110,7 @@ export function TopBar({
         <Menu
           aria-label="Proyectos"
           placement="bottom start"
-          onAction={(key) => key === OPEN_FOLDER && onOpenFolder?.()}
+          onAction={(key) => (key === OPEN_FOLDER ? onOpenFolder?.() : key === RENAME_PROJECT ? onRenameProject?.() : undefined)}
           trigger={
             <AriaButton className={styles.place} aria-label={`${project.name}, rama ${project.branch}. Cambiar de proyecto`}>
               <ProjectMark tone={project.ambient} />
@@ -133,18 +140,25 @@ export function TopBar({
               </Menu.Item>
             ))}
           </Menu.Section>
-          {onOpenFolder && <Menu.Separator />}
-          {onOpenFolder && (
+          {(onOpenFolder || onRenameProject) && <Menu.Separator />}
+          {(onOpenFolder || onRenameProject) && (
             <Menu.Section aria-label="Carpeta">
-              <Menu.Item id={OPEN_FOLDER} icon="plus">
-                Abrir carpeta…
-              </Menu.Item>
+              {onRenameProject && (
+                <Menu.Item id={RENAME_PROJECT} icon="edit">
+                  Renombrar proyecto…
+                </Menu.Item>
+              )}
+              {onOpenFolder && (
+                <Menu.Item id={OPEN_FOLDER} icon="plus">
+                  Abrir carpeta…
+                </Menu.Item>
+              )}
             </Menu.Section>
           )}
         </Menu>
       )}
       {spaces && spaces.length > 0 && (
-        <SpaceSwitcher spaces={spaces} activeSpaceId={activeSpaceId} onSpaceChange={onSpaceChange} onNewSpace={onNewSpace} />
+        <SpaceSwitcher spaces={spaces} activeSpaceId={activeSpaceId} onSpaceChange={onSpaceChange} onNewSpace={onNewSpace} onRenameSpace={onRenameSpace} />
       )}
       {onViewAction && (
         <>
@@ -189,6 +203,7 @@ interface SpaceSwitcherProps {
   activeSpaceId?: string;
   onSpaceChange?: (id: string) => void;
   onNewSpace?: () => void;
+  onRenameSpace?: () => void;
 }
 
 /**
@@ -196,7 +211,7 @@ interface SpaceSwitcherProps {
  * («proyecto / espacio»). Se abre con la búsqueda enfocada; cada fila dice lo más urgente que tiene dentro
  * y su atajo (Alt 1–9). Los atajos los escucha el registro, no la barra.
  */
-function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace }: SpaceSwitcherProps) {
+function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace, onRenameSpace }: SpaceSwitcherProps) {
   const { contains } = useFilter({ sensitivity: 'base' });
   const active = spaces.find((space) => space.id === activeSpaceId) ?? spaces[0]!;
   const position = spaces.indexOf(active) + 1;
@@ -251,22 +266,34 @@ function SpaceSwitcher({ spaces, activeSpaceId, onSpaceChange, onNewSpace }: Spa
                     })}
                   </Menu>
                 </Autocomplete>
+                {(onNewSpace || onRenameSpace) && <Separator />}
+                {onRenameSpace && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="edit"
+                    className={styles.newSpace}
+                    onPress={() => {
+                      close();
+                      onRenameSpace();
+                    }}
+                  >
+                    Renombrar «{active.name}»…
+                  </Button>
+                )}
                 {onNewSpace && (
-                  <>
-                    <Separator />
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon="plus"
-                      className={styles.newSpace}
-                      onPress={() => {
-                        close();
-                        onNewSpace();
-                      }}
-                    >
-                      Nuevo espacio
-                    </Button>
-                  </>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="plus"
+                    className={styles.newSpace}
+                    onPress={() => {
+                      close();
+                      onNewSpace();
+                    }}
+                  >
+                    Nuevo espacio
+                  </Button>
                 )}
               </>
             )}

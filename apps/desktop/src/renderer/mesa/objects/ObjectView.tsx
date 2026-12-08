@@ -22,6 +22,7 @@ import {
 import type { AttachmentVia, Session } from '@ds/patterns/session';
 import { createContext, memo, useContext, useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { BROWSER_PARTITION } from '../../../shared/canvas-browser';
+import { nudgeOf } from '../../../shared/layout';
 import type { BrowserDocument, CanvasObjectDocument, CanvasObjectPatch, GroupDocument, ImageDocument, NoteDocument } from '../../../shared/canvas-objects';
 import { membersOf, objectTitle, sessionAt, toBrowser, toGroup, toImage, toNote, type BrowserLive } from './model';
 import * as styles from './objects.css';
@@ -74,6 +75,8 @@ export interface ObjectsContextValue {
   now: number;
   canvas: RefObject<CanvasHandle | null>;
   act: ObjectActions;
+  /** Las sesiones se pueden mover (traen su caja real): un grupo se las lleva. */
+  carriesSessions?: boolean;
 }
 
 export const ObjectsContext = createContext<ObjectsContextValue | null>(null);
@@ -147,9 +150,9 @@ function Frame({ doc, detail, ctx, resizable = true, children }: FrameProps) {
     /* Solo la cabecera es asa; con la Mano puesta (o Espacio), el arrastre es del lienzo. */
     if (event.button !== 0 || !el || !target.closest('header') || target.closest(CONTROL) || el.closest('[data-hand]')) return;
     const { doc: at, ctx: now } = latest.current;
-    /* Un grupo desplegado se lleva lo que encierra (las sesiones no: su sitio lo pone la rejilla). */
-    const carried = at.kind === 'group' && !at.collapsed ? membersOf(at, now.all, [], new Map()).map((member) => member.id) : [];
-    const elements = [el, ...carried.flatMap((id) => el.ownerDocument.querySelector<HTMLElement>(`[data-canvas-object="${CSS.escape(id)}"]`) ?? [])];
+    /* Un grupo desplegado se lleva lo que encierra; las sesiones, solo si tienen caja propia (en la demo las pone la rejilla). */
+    const carried = at.kind === 'group' && !at.collapsed ? membersOf(at, now.all, now.carriesSessions ? now.sessions : [], now.carriesSessions ? now.sessionBoxes : new Map()).map((member) => member.id) : [];
+    const elements = [el, ...carried.flatMap((id) => el.ownerDocument.querySelector<HTMLElement>(`[data-canvas-object="${CSS.escape(id)}"], [data-canvas-session="${CSS.escape(id)}"]`) ?? [])];
     const droppable = at.kind === 'note' || at.kind === 'image';
     let over: string | undefined;
     const dropAt = (dx: number, dy: number) => {
@@ -218,8 +221,16 @@ function Frame({ doc, detail, ctx, resizable = true, children }: FrameProps) {
       onPointerDownCapture={() => ctx.act.select(doc.id)}
       onPointerDown={startMove}
       onKeyDown={(event) => {
-        /* Suprimir sobre el nodo enfocado (no dentro de un campo): borra con Deshacer; el navegador se cierra. */
-        if (event.key !== 'Delete' || !(event.target as Element).matches('[data-canvas-node]')) return;
+        if (!(event.target as Element).matches('[data-canvas-node]')) return;
+        /* Flechas sobre el nodo enfocado (no dentro de un campo): lo mueven; con Mayús, a pasos largos. */
+        const step = event.ctrlKey || event.metaKey || event.altKey ? undefined : nudgeOf(event.key, event.shiftKey);
+        if (step) {
+          event.preventDefault();
+          ctx.act.move([doc.id], step.dx, step.dy);
+          return;
+        }
+        /* Suprimir: borra con Deshacer; el navegador se cierra. */
+        if (event.key !== 'Delete') return;
         if (doc.kind === 'browser') ctx.act.close(doc.id);
         else ctx.act.remove(doc.id);
       }}
