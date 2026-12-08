@@ -35,3 +35,20 @@ export const Respondiendo: Story = { args: { busy: true } };
 
 /** Con `onStop`, mientras responde el botón detiene la respuesta. */
 export const Detener: Story = { args: { busy: true, onStop: fn() } };
+
+/**
+ * Paleta: al escribir texto libre sugiere a dónde ir (sesiones, objetos, tareas, proyectos). Flecha abajo y Enter
+ * van al sitio sin enviar nada a Phantom; Enter sin elegir envía el texto. Escribe «suma» o «tokens».
+ */
+export const Paleta: Story = {
+  args: {
+    onGo: fn(),
+    places: [
+      { id: 'session:s1', kind: 'session', label: 'Migrar tokens de V3', detail: 'Trabajando', icon: 'bot' },
+      { id: 'session:s2', kind: 'session', label: 'Suma del proyecto', detail: 'En reposo', icon: 'bot' },
+      { id: 'object:n1', kind: 'object', label: 'Notas de la suma', detail: 'Nota', icon: 'note' },
+      { id: 'task:t1', kind: 'task', label: 'Corregir la suma del proyecto', detail: 'Lista', icon: 'check' },
+      { id: 'project:p2', kind: 'project', label: 'tokens-v3', detail: 'main', icon: 'folder' },
+    ],
+  },
+};

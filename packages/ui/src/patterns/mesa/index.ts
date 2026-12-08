@@ -18,6 +18,7 @@ export {
 } from './Phantom';
 export { Dock, type DockProps } from './Dock';
 export { Composer, PHANTOM_TARGET, type ComposerProps, type ComposerTarget } from './Composer';
+export { paletteMatches, PALETTE_KIND_WORD, type PaletteItem, type PaletteKind } from './palette';
 export {
   Minimap,
   useCanvasMinimap,

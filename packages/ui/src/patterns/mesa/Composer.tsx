@@ -9,6 +9,7 @@ import { cx } from '../../internal/cx';
 import { commandOf, commandsFor, type Command, type CommandId } from './commands';
 import { useCommands, useRunCommand } from './CommandProvider';
 import * as styles from './Composer.css';
+import { PALETTE_KIND_WORD, paletteMatches, type PaletteItem } from './palette';
 import { useDictationField } from './useVoice';
 
 export interface ComposerTarget {
@@ -34,6 +35,12 @@ export interface ComposerProps {
   busy?: boolean;
   /** Detiene la respuesta en curso. Con él, mientras responde el botón de enviar pasa a ser «Detener». */
   onStop?: () => void;
+  /**
+   * A dónde se puede ir desde el campo (sesiones, objetos, tareas, proyectos). Al escribir texto libre se sugieren
+   * las que coinciden; elegir una llama a `onGo` y no envía nada. Sin elegir ninguna, Enter sigue enviando el texto.
+   */
+  places?: readonly PaletteItem[];
+  onGo?: (place: PaletteItem) => void;
   /** El campo, para enfocarlo desde fuera (Ctrl K). */
   inputRef?: Ref<HTMLInputElement>;
   className?: string;
@@ -41,6 +48,10 @@ export interface ComposerProps {
 
 /** Phantom va sin icono: su presencia es Titi, a su lado en la isla. */
 export const PHANTOM_TARGET: ComposerTarget = { label: 'Phantom' };
+
+/** Una fila de la lista: un comando (`/`) o un sitio al que ir (texto libre). */
+interface Entry { id: string; command?: Command; place?: PaletteItem }
+const GO = 'go:';
 
 const slashQuery = (text: string) => (text.startsWith('/') ? text.slice(1).trim().toLowerCase() : null);
 
@@ -59,6 +70,8 @@ export function Composer({
   transcript,
   busy = false,
   onStop,
+  places,
+  onGo,
   inputRef,
   className,
 }: ComposerProps) {
@@ -78,6 +91,14 @@ export function Composer({
   /* El atajo de hablar se enseña en el propio campo, si la mesa sabe escuchar. */
   const talk = commands?.can('voice.toggle') ? commandOf('voice.toggle').shortcut : undefined;
   const matches = query == null ? [] : available.filter((command) => command.label.toLowerCase().includes(query));
+  /* Texto libre: a dónde ir. Mientras se dicta no se sugiere: lo oído cambia a cada momento. */
+  const going = useMemo(() => (query == null && places && onGo && !listening ? paletteMatches(text, places) : []), [query, places, onGo, listening, text]);
+  const entries = useMemo<Entry[]>(
+    () => (query != null ? matches.map((command) => ({ id: command.id, command })) : going.map((place) => ({ id: `${GO}${place.id}`, place }))),
+    // `matches` se recalcula en cada pintado: lo que lo define es la consulta y lo disponible.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query, available, going],
+  );
 
   const send = () => {
     const prompt = text.trim();
@@ -87,7 +108,8 @@ export function Composer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter' && query == null) {
+    /* Con una sugerencia resaltada, Enter va a ella (lo resuelve la lista); sin ninguna, envía el texto. */
+    if (event.key === 'Enter' && query == null && !event.currentTarget.getAttribute('aria-activedescendant')) {
       event.preventDefault();
       send();
     } else if (event.key === 'Escape' && !text) {
@@ -104,16 +126,18 @@ export function Composer({
           <IconButton icon="x" size="sm" shape="pill" aria-label={`Quitar ${target.label}: pedir a Phantom`} onPress={onClearTarget} />
         )}
       </span>
-      <ComboBox<Command>
+      <ComboBox<Entry>
         aria-label={`Pide a ${target.label} o escribe / para un comando`}
         className={styles.combo}
-        items={matches}
+        items={entries}
         inputValue={text}
         onInputChange={setText}
         selectedKey={null}
         onSelectionChange={(key) => {
           if (key == null) return;
-          run?.(key as CommandId);
+          const entry = entries.find((item) => item.id === key);
+          if (entry?.place) onGo?.(entry.place);
+          else run?.(key as CommandId);
           setText('');
         }}
         defaultFilter={() => true}
@@ -122,14 +146,25 @@ export function Composer({
       >
         <Input ref={inputRef} className={styles.input} placeholder={listening ? 'Te escucho…' : `Pide o busca…  / comandos${talk ? `  ${talk} hablar` : ''}`} onKeyDown={onKeyDown} />
         <PopoverPanel placement="top start">
-          <ListBox<Command> className={styles.list}>
-            {(command) => (
-              <ListBoxItem id={command.id} textValue={command.label} className={styles.item}>
-                {command.icon && <Icon name={command.icon} size="sm" />}
-                <span className={styles.itemLabel}>{command.label}</span>
-                {command.shortcut && <Kbd size="sm" variant="plain">{command.shortcut}</Kbd>}
-              </ListBoxItem>
-            )}
+          <ListBox<Entry> className={styles.list} aria-label={query != null ? 'Comandos' : 'Ir a'}>
+            {({ id, command, place }) =>
+              command ? (
+                <ListBoxItem id={id} textValue={command.label} className={styles.item}>
+                  {command.icon && <Icon name={command.icon} size="sm" />}
+                  <span className={styles.itemLabel}>{command.label}</span>
+                  {command.shortcut && <Kbd size="sm" variant="plain">{command.shortcut}</Kbd>}
+                </ListBoxItem>
+              ) : (
+                <ListBoxItem id={id} textValue={place!.label} aria-label={['Ir a ' + place!.label, place!.detail, PALETTE_KIND_WORD[place!.kind]].filter(Boolean).join(', ')} className={styles.item}>
+                  {place!.icon && <Icon name={place!.icon} size="sm" />}
+                  <span className={styles.itemLabel}>
+                    {place!.label}
+                    {place!.detail && <span className={styles.itemDetail}> · {place!.detail}</span>}
+                  </span>
+                  <span className={styles.itemDetail}>{PALETTE_KIND_WORD[place!.kind]}</span>
+                </ListBoxItem>
+              )
+            }
           </ListBox>
         </PopoverPanel>
       </ComboBox>

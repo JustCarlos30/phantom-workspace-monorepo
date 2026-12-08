@@ -107,4 +107,7 @@ export const item = style({
   },
 });
 
-export const itemLabel = style({ flex: '1 1 auto' });
+export const itemLabel = style({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+
+/** Lo que distingue una sugerencia de otra con el mismo nombre, y su clase. */
+export const itemDetail = style({ color: vars.ink3, font: vars.typeSupport, whiteSpace: 'nowrap' });

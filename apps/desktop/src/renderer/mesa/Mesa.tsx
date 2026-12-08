@@ -24,6 +24,8 @@ import {
   Phantom,
   providerLine,
   PHANTOM_TARGET,
+  MAP_KIND,
+  type PaletteItem,
   SessionRail,
   sessionRailOcclusion,
   SIDEBAR_AGENT_ICON,
@@ -59,6 +61,8 @@ import {
 import { SettingsWindow } from '@ds/patterns/settings';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useGlobalDictation } from './dictation/useGlobalDictation';
+import { paletteItems, placeOf } from './palette';
+import { STATUS_WORD as TASK_STATUS_WORD } from '@ds/patterns/task/model';
 import { createMesaSource, createVoiceEngine, harnessLine, type HarnessStatus, type MesaSink, type PhantomPlanStep, type PhantomReplySink, type ReviewPass } from '../data';
 import * as styles from './Mesa.css';
 import type { CanvasObjectDocument } from '../../shared/canvas-objects';
@@ -609,6 +613,23 @@ export function Mesa() {
   const minimap = useCanvasMinimap(canvas, minimapMeta);
 
   const items = [...data.mapItems, ...objects.mapItems];
+  /* El campo de Phantom como paleta: sugiere a dónde ir con lo que la mesa ya tiene, sin pedir nada al agente. */
+  const places = useMemo(() => paletteItems({
+    sessions: list.map((session) => ({ id: session.id, title: session.title, icon: SIDEBAR_AGENT_ICON[session.agent], ...(session.word ? { word: session.word } : {}) })),
+    objects: items.filter((item) => item.projectId === activeProjectId).map((item) => ({ id: item.id, title: item.title, type: MAP_KIND[item.kind].label, icon: MAP_KIND[item.kind].icon })),
+    tasks: tasks.map((task) => ({ id: task.id, goal: task.goal, state: TASK_STATUS_WORD[task.status] })),
+    projects: layout.projects ?? projects, activeProjectId,
+  }),
+    // `items` se recompone en cada pintado; lo que cambia son sus dos fuentes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list, data.mapItems, objects.mapItems, tasks, projects, layout.projects, activeProjectId]);
+  const goPlace = (place: PaletteItem) => {
+    const id = placeOf(place);
+    if (place.kind === 'session') goTo(id);
+    else if (place.kind === 'object') { setSelectedId(null); if (objects.has(id)) objects.reveal(id); }
+    else if (place.kind === 'task') { setSelectedId(null); canvas.current?.flyToTask(id); }
+    else if (layout.real) act(layout.openProject(id)); else setActiveProjectId(id);
+  };
   const usage = [...(harness ? [harnessLine(harness)] : []), ...providers.map(providerLine)].join(' · ');
 
   return (
@@ -702,6 +723,8 @@ export function Mesa() {
                     busy={busy}
                     onStop={selected ? undefined : desk.stop}
                     onSend={send}
+                    places={places}
+                    onGo={goPlace}
                     listening={hearsPhantom}
                     transcript={transcript}
                     target={selected ? { label: selected.title, icon: SIDEBAR_AGENT_ICON[selected.agent] } : PHANTOM_TARGET}

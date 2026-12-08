@@ -1,5 +1,5 @@
 ---
-sources: [apps/desktop/src/main/coordinator.ts, apps/desktop/src/main/coordinator-pending.ts, apps/desktop/src/main/attention.ts, apps/desktop/src/shared/coordinator.ts, apps/desktop/src/shared/mesa-orders.ts, apps/desktop/src/renderer/coordinator, apps/desktop/src/renderer/mesa/useCoordinatorDesk.ts, apps/desktop/e2e/coordinator.spec.mjs, apps/desktop/e2e/coordinator-history.spec.mjs]
+sources: [apps/desktop/src/main/coordinator.ts, apps/desktop/src/main/coordinator-pending.ts, apps/desktop/src/main/attention.ts, apps/desktop/src/shared/coordinator.ts, apps/desktop/src/shared/mesa-orders.ts, apps/desktop/src/renderer/coordinator, apps/desktop/src/renderer/mesa/useCoordinatorDesk.ts, apps/desktop/e2e/coordinator.spec.mjs, apps/desktop/e2e/coordinator-history.spec.mjs, apps/desktop/src/renderer/mesa/palette.ts, packages/ui/src/patterns/mesa/palette.ts]
 ---
 # El coordinador (la sesión de abajo)
 
@@ -63,6 +63,10 @@ stateDiagram-v2
   compacting --> running: resumen, chat.clear y arranque
   compacting --> idle: sin resumen (el hilo queda entero)
 ```
+
+## El campo como paleta
+
+Ctrl K (`palette.open`) enfoca el campo de Phantom. Con `/` lista los comandos del registro. Con texto libre sugiere a dónde ir con lo que la mesa ya tiene en memoria: sesiones del proyecto, objetos del lienzo, tareas del harness y los demás proyectos del host (`renderer/mesa/palette.ts` arma la lista; `paletteMatches`, en `packages/ui/src/patterns/mesa/palette.ts`, filtra y ordena). Elegir una sugerencia selecciona la sesión y vuela a ella, enseña el objeto, vuela a la tarea o cambia de proyecto. Nada de esto pasa por `coordinator:send`: sugerir e ir no gastan un turno del agente. Enter sin elegir una sugerencia envía el texto a Phantom, como antes.
 
 ## Límites y trampas
 

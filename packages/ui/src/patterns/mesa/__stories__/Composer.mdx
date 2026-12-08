@@ -39,7 +39,12 @@ El campo de Phantom responde **¿qué pido?** Texto libre es un prompt para su d
 ## Accesibilidad
 
 - **Nombre:** «Pide a Phantom o escribe / para un comando» (con el destino que toque).
-- **Teclado:** Enter envía; con `/`, flechas y Enter eligen un comando; Escape con el campo vacío lo suelta.
+- **Teclado:** Enter envía; con `/`, flechas y Enter eligen un comando; Escape con el campo vacío lo suelta. Con sugerencias de sitios, flecha abajo y Enter van al sitio; Enter sin haber elegido ninguna sigue enviando el texto.
+- **Sugerencias:** cada una se anuncia como «Ir a <nombre>, <detalle>, <clase>» en una lista llamada «Ir a».
+
+## Paleta
+
+Con `places` y `onGo`, el campo sugiere a dónde ir mientras escribes texto libre (desde dos letras): sesiones, objetos, tareas y proyectos que coinciden con todas las palabras, sin acentos, como mucho seis (`paletteMatches`). Elegir una llama a `onGo` y vacía el campo: no envía nada a Phantom. Mientras se dicta no se sugiere. Historia: `Paleta`.
 
 ## Props
 
