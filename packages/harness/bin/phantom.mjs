@@ -4,7 +4,8 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { homedir } from 'node:os';
 import { Store } from '../src/store.mjs';
-import { contract, lintContract } from '../src/contract.mjs';
+import { contract, lintContract, relativeFile } from '../src/contract.mjs';
+import { judgePolicy, judgeRequiredFiles } from '../src/policy.mjs';
 import { execute, converse, drainQuota } from '../src/runtime.mjs';
 import { quotaStatus } from '../src/quota-controller.mjs';
 import { Knowledge } from '../src/knowledge.mjs';
@@ -12,8 +13,10 @@ import { Skills, SkillSession } from '../src/skills.mjs';
 import { readSkillPackage } from '../src/skill-format.mjs';
 import { projectIdentity } from '../src/workspace.mjs';
 import { defaultVariant, renderOutcome } from '../src/communication.mjs';
+import { assignModels, loadModelPlan, resolveRole } from '../src/model-routing.mjs';
 import { packageInfo } from '../src/package-info.mjs';
-import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
+import { classifierRunner, profileEvent, profileFields, resolveProfile, PROFILE_LANES } from '../src/task-profile.mjs';
+import { normalizeRecord, phantomRecords, aggregate, alerts, loadPriceTable } from '../src/ledger.mjs';
 import { openCodeRecords, codexRecords, codexQuota, claudeRecords, claudeLimitHits } from '../src/ledger-sources.mjs';
 import { board, renderBoard } from '../src/board.mjs';
 
@@ -37,17 +40,23 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
                                        al completar la nueva, la anterior pasa a superseded
   do "objetivo" --workspace RUTA        Crear un encargo acotado y ejecutarlo
        --scope archivo --check '["node","test.mjs"]' --model proveedor/modelo
+                                       (--model opcional si phantom.models.json resuelve el carril)
   inspect "consulta" --workspace RUTA   Inspeccionar con herramientas de lectura
   card "objetivo" --workspace RUTA      Registrar card (--scope requerido)
        --plan PLAN.json --check JSON    Plan de hijos y aceptación del conjunto
-       [--judge] [--require TEXTO] [--judge-model ID]
-  run ID --model proveedor/modelo       Ejecutar y verificar una tarea
+       [--judge] [--require TEXTO] [--judge-model ID] [--judge-variant V]
+  do|card|create|route ... --profile abstract|spec
+                                       Declarar el perfil de la tarea (gana a señales y clasificador de
+                                       profiles.abstract en phantom.models.json)
+  run ID --model proveedor/modelo       Ejecutar y verificar una tarea (--model opcional con contrato
+                                       que declara model o con phantom.models.json)
   quota status                          Consultar esperas y bloqueos de cuota durables
   quota drain --quota-limits ARCHIVO    Continuar la cola de cuota del --data indicado
   route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; solo claude-code/*
        --model claude-code/M --max-tokens N   N = planificación + ejecución (el judge va aparte)
        --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
-       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku)
+       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku o el de phantom.models.json)
+       [--planner-variant V] [--judge-model claude-code/M] [--judge-variant V]
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
   live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
@@ -58,7 +67,7 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   migrate-projects [--dry-run]          Asignar proyecto a tareas antiguas
   show ID                              Contrato, estado y último intento
   events ID [--follow]                 Registro durable de eventos (--follow: línea por evento nuevo, con hijos, hasta estado terminal)
-  ledger [--source LISTA] [--by CAMPO]  Consumo local (default: all, day, últimos 30 días)
+  ledger [--source LISTA] [--by CAMPO] [--models RUTA]  Consumo local (default: all, day, últimos 30 días)
        [--since YYYY-MM-DD] [--workspace RUTA] [--alerts] [--json]
        [--opencode-db ARCHIVO] [--codex-dir RUTA] [--claude-dir RUTA]
   board [--since YYYY-MM-DD] [--workspace RUTA] [--json]  Tablero de solo lectura: presupuesto, bloqueos,
@@ -126,7 +135,11 @@ Opciones:
   --plan ARCHIVO       coordination con children y maxConcurrency para card
   --judge              Activar el judge de requisitos de la card
   --require TEXTO      Requisito explícito que el judge debe acreditar (repetible; activa el judge)
-  --judge-model ID     Modelo del judge; por defecto el del run
+  --judge-model ID     Modelo del judge; por defecto el del run o el de phantom.models.json
+  --judge-variant V    Variante (esfuerzo) del judge; en Claude Code el judge solo usa la declarada
+  --no-judge           do/route: omitir en esta ejecución el judge ligero automático de phantom.models.json
+  --models ARCHIVO     Política de modelos por carril (default <workspace>/phantom.models.json si existe);
+                       en ledger solo aporta la tabla de precios y añade listCost
   --skill-bytes N      Presupuesto de cuerpos/recursos por intento (1024–48000)
   --global             Operar sobre skills generales
   --version V          Versión exacta de una skill
@@ -142,7 +155,7 @@ Opciones:
   --client CLIENTE     Identificar el cliente del MCP (uso del instalador)
   --json               Salida estructurada
   --source LISTA       ledger: phantom,opencode,codex,claude o all (default all)
-  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode (default day)
+  --by CAMPO           ledger: day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated|judge|profile (default day)
   --since YYYY-MM-DD   ledger, board: fecha inicial inclusiva (default hace 30 días)
   --alerts             ledger: listar alertas en lugar de agregados
   --opencode-db RUTA   ledger: default ~/.local/share/opencode/opencode.db
@@ -170,7 +183,7 @@ try {
     source: { type: 'string' }, by: { type: 'string' }, since: { type: 'string' }, alerts: { type: 'boolean' },
     'opencode-db': { type: 'string' }, 'codex-dir': { type: 'string' }, 'claude-dir': { type: 'string' },
     validate: { type: 'boolean' }, supersedes: { type: 'string' }, 'older-than': { type: 'string' },
-    execute: { type: 'boolean' }, 'planner-model': { type: 'string' },
+    execute: { type: 'boolean' }, 'planner-model': { type: 'string' }, 'planner-variant': { type: 'string' }, 'judge-variant': { type: 'string' }, models: { type: 'string' }, 'no-judge': { type: 'boolean' }, profile: { type: 'string' },
     http: { type: 'boolean' }, port: { type: 'string' }, host: { type: 'string' }, transport: { type: 'string' },
   } });
   const [command, argument] = positionals;
@@ -183,9 +196,17 @@ try {
   else {
     if (positionals.length > 2 && command !== 'lane') throw new Error('Demasiados argumentos; usa comillas para el texto');
     if (values.plan && command !== 'card') throw new Error('--plan se utiliza con card; create recibe el contrato completo');
-    const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined;
-    if (hasJudge && command !== 'card' && !(command === 'live' && values.judge === undefined && values['judge-model'] === undefined) && !(command === 'verify' && values.require === undefined && values['judge-model'] === undefined)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo');
-    if ((values.execute !== undefined || values['planner-model'] !== undefined) && command !== 'route') throw new Error('--execute y --planner-model solo se utilizan con route');
+    const hasJudge = values.judge !== undefined || values.require !== undefined || values['judge-model'] !== undefined || values['judge-variant'] !== undefined;
+    const pinnedJudge = values['judge-model'] !== undefined || values['judge-variant'] !== undefined;
+    if (hasJudge && command !== 'card' && !(command === 'route' && values.judge === undefined && values.require === undefined) && !(command === 'live' && values.judge === undefined && !pinnedJudge) && !(command === 'verify' && values.require === undefined && !pinnedJudge)) throw new Error('--judge, --require y --judge-model se utilizan con card; create recibe el contrato completo (route admite --judge-model y --judge-variant)');
+    if ((values.execute !== undefined || values['planner-model'] !== undefined || values['planner-variant'] !== undefined) && command !== 'route') throw new Error('--execute, --planner-model y --planner-variant solo se utilizan con route');
+    if (values['no-judge'] !== undefined && !['do', 'route'].includes(command)) throw new Error('--no-judge solo se utiliza con do y route');
+    if (values['no-judge'] !== undefined && hasJudge) throw new Error('--no-judge no se combina con --judge, --require, --judge-model ni --judge-variant');
+    if (values.profile !== undefined && !['do', 'card', 'create', 'route'].includes(command)) throw new Error('--profile se utiliza con do, card, create y route');
+    if (values.profile !== undefined && !['abstract', 'spec'].includes(values.profile)) throw new Error('--profile debe ser abstract o spec');
+    if (values.models !== undefined && !['do', 'inspect', 'card', 'route', 'run', 'create', 'ledger'].includes(command)) throw new Error('--models se utiliza con do, inspect, card, route, run, create o ledger');
+    // phantom.models.json del workspace (o --models): null sin archivo, y entonces nada cambia.
+    const modelPlan = root => loadModelPlan(root, values.models === undefined ? {} : { path: path.resolve(values.models) });
     if (values['shell-command'] && command !== 'do') throw new Error('--shell-command solo se utiliza con do; inspect/card no admiten shell y create/run conservan el contrato JSON');
     if (values['quota-limits'] !== undefined && !['run', 'do'].includes(command) && !(command === 'quota' && argument === 'drain')) throw new Error('--quota-limits se utiliza con run, do o quota drain');
     const data = path.resolve(values.data ?? process.env.PHANTOM_HOME ?? path.join(process.env.XDG_STATE_HOME ?? path.join(homedir(), '.local/state'), 'phantom'));
@@ -348,28 +369,34 @@ try {
               if (!claude) excludeSessionIds.add(run.sessionId);
               else if (selected.includes('phantom')) excludeClaudeSessionIds.add(run.sessionId);
             }
-            if (selected.includes('phantom') && run.judge?.sessionId) {
-              const ids = run.judge.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
-              ids.add(run.judge.sessionId);
+            // Todos los veredictos del run (judges), no solo el último, para no contar dos veces sesiones de judge.
+            const verdicts = [run.judge, ...(Array.isArray(run.judges) ? run.judges : [])].filter(Boolean);
+            for (const verdict of verdicts) if (selected.includes('phantom') && verdict.sessionId) {
+              const ids = verdict.model?.startsWith('claude-code/') ? excludeClaudeSessionIds : excludeSessionIds;
+              ids.add(verdict.sessionId);
             }
-            for (const usage of [run.usage, run.judge?.usage]) {
+            for (const usage of [run.usage, ...verdicts.map(verdict => verdict.usage)]) {
               if (usage?.source !== 'claude_code_stream_usage' || !Array.isArray(usage.nativeSessionIds)) continue;
               for (const id of usage.nativeSessionIds) if (typeof id === 'string' && id.trim()) excludeClaudeSessionIds.add(id);
             }
           }
         }
+        // Precios solo con --models o <workspace>/phantom.models.json existente; sin tabla la salida no cambia.
+        const prices = values.models !== undefined ? await loadPriceTable(path.resolve(values.models))
+          : values.workspace ? await loadPriceTable(path.join(path.resolve(values.workspace), 'phantom.models.json'), { optional: true }) : null;
         const sources = [], records = [];
         let quota = null;
         for (const name of selected) {
           if (name === 'phantom' ? !store : !await available(name)) continue;
           let items;
-          if (name === 'phantom') items = phantomRecords(store, { exclusiveSessions: selected.length > 1 });
+          if (name === 'phantom') items = phantomRecords(store, { exclusiveSessions: selected.length > 1, ...(prices ? { prices } : {}) });
           else if (name === 'opencode') items = await openCodeRecords(files.opencode, { since, excludeSessionIds });
           else if (name === 'codex') {
             items = await codexRecords(files.codex, { since });
             quota = await codexQuota(files.codex);
           } else items = await claudeRecords(files.claude, { since, excludeSessionIds: excludeClaudeSessionIds });
-          records.push(...items.map(normalizeRecord));
+          // Solo Phantom registra modelo por petición con precio: las demás fuentes no se tarifan (listCost null).
+          records.push(...items.map(item => normalizeRecord(prices && name !== 'phantom' ? { ...item, listCost: null } : item)));
           sources.push(name);
         }
         const workspace = values.workspace ? path.resolve(values.workspace) : null;
@@ -387,10 +414,11 @@ try {
           const short = value => value >= 1e6 ? `${Number((value / 1e6).toFixed(1))}M` : value >= 1e3 ? `${Number((value / 1e3).toFixed(1))}k` : String(value);
           const table = notices
             ? [['type', 'source', 'session', 'tokens', 'detail'], ...notices.map(item => [item.type, item.source, item.sessionId, short(item.tokens), item.detail])]
-            : [['key', 'records', 'calls', 'completed', 'failed', 'input', 'cacheRead', 'cacheWrite', 'output', 'reasoning', 'unknown', 'wasted', 'maxContext'],
+            : [['key', 'records', 'calls', 'completed', 'failed', 'input', 'cacheRead', 'cacheWrite', 'output', 'reasoning', 'unknown', 'wasted', 'maxContext', ...(prices ? ['listCost'] : [])],
               ...rows.map(row => [row.key ?? '(desconocido)', row.records, row.calls, row.completed, row.failed,
                 ...['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'].map(key => short(row.tokens[key])),
-                row.unknownOutcomes, row.knownOutcomes ? short(row.wastedTokens) : 'n/d', short(row.maxContext)])];
+                row.unknownOutcomes, row.knownOutcomes ? short(row.wastedTokens) : 'n/d', short(row.maxContext),
+                ...(prices ? [typeof row.listCost === 'number' ? `$${row.listCost.toFixed(4)}` : 'n/d'] : [])])];
           const widths = table[0].map((_, index) => table.reduce((width, row) => Math.max(width, String(row[index]).length), 0));
           for (const row of table) console.log(row.map((cell, index) => String(cell).padEnd(widths[index])).join('  ').trimEnd());
           if (!notices && rows.some(row => row.unknownOutcomes > 0)) {
@@ -473,9 +501,9 @@ try {
             if (swept.terminated.length || swept.survivors.length) console.error(`Phantom: barrido de huérfanos: ${swept.terminated.length} terminados, ${swept.survivors.length} sobreviven`);
           } catch (error) { console.error(`Phantom: aviso: barrido de huérfanos: ${error.message}`); }
         }
-        const admit = async (input, options) => {
+        const admit = async (input, options, lint) => {
           const normalized = contract(input);
-          const { errors, warnings } = await lintContract(input, normalized);
+          const { errors, warnings } = await lintContract(input, normalized, lint);
           for (const warning of warnings) console.error(`Phantom: aviso: ${warning}`);
           if (errors.length) throw new Error(`Admisión de contrato:\n${errors.join('\n')}`);
           if (values.validate) {
@@ -493,17 +521,50 @@ try {
           }
           return task;
         };
+        // Perfil decidido: evento profile.decided en la tarea y aviso visible. do no tiene planificador: con perfil abstract
+        // no lanza el modelo capaz en silencio; el ejecutor arranca donde diga profiles.abstract.start y se recomienda route.
+        const announceProfile = (task, decided, plan, origin) => {
+          const spec = task.contract, first = spec.lane === 'coordinated' ? spec.coordination?.children?.[0] ?? spec : spec;
+          const executor = first.model !== undefined ? first : { model: values.model, variant: values.variant };
+          const planner = decided.profile === 'abstract' && plan?.profiles?.abstract?.planner ? plan.models[plan.profiles.abstract.planner.model].id : null;
+          const rung = decided.profile === 'abstract' ? plan?.profiles?.abstract?.start?.[spec.lane] ?? 0 : 0;
+          const recommend = decided.profile === 'abstract' && origin !== 'route' ? 'route' : null;
+          store.event(task.id, null, 'profile.decided', profileEvent(decided, { command: origin, executor: { model: executor.model ?? null, variant: executor.variant ?? null, rung }, planner: null,
+            ...(recommend ? { recommendation: recommend } : {}) }));
+          if (decided.profile !== 'abstract') return;
+          console.error(`Phantom: perfil abstract (${decided.decision.via}: ${decided.decision.reasons.join('; ')}).`);
+          console.error(`Phantom: ${origin} no tiene planificador: el ejecutor arranca en ${executor.model ?? 'el modelo de run --model'}${executor.variant ? `:${executor.variant}` : ''} (peldaño ${rung} de profiles.abstract.start). ` +
+            `Para que ${planner ?? 'un modelo capaz'} decida antes la especificación cerrada, usa phantom route${planner ? '' : ' con profiles.abstract.planner'}.`);
+        };
         if (['do', 'inspect', 'card'].includes(command)) {
           if (!values.workspace || !argument) throw new Error('Se requiere objetivo y --workspace');
-          if (command !== 'card' && !values.model) throw new Error('Se requiere --model para ejecutar');
-          const task = await (command === 'inspect' ? input => store.create(input) : admit)({
+          const plan = await modelPlan(path.resolve(values.workspace));
+          // La política judgeRequired exige un judge completo: entonces no se añade el ligero y la admisión decide como hoy.
+          const judgeByPolicy = async (root, scope) => {
+            if (!plan) return false;
+            try { return judgeRequiredFiles(await judgePolicy(root), scope.map(relativeFile)).length > 0; } catch { return true; }
+          };
+          if (command !== 'card' && !values.model && !plan) throw new Error('Se requiere --model para ejecutar');
+          const checks = (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] }));
+          const coordination = values.plan ? JSON.parse(await readFile(values.plan, 'utf8')) : undefined;
+          // Perfil (do/card): declarado > señales > clasificador > omisión; sin profiles ni --profile no se escribe nada.
+          const decided = command === 'inspect' ? null : await resolveProfile({ plan, declared: values.profile,
+            target: { goal: argument, scope: values.scope ?? [], checks: [...checks, ...(coordination?.children ?? []).flatMap(child => child.checks ?? [])],
+              workspace: path.resolve(values.workspace), requirements: values.require ?? [], texts: (coordination?.children ?? []).map(child => child.goal) },
+            classify: classifierRunner(store, { workspace: path.resolve(values.workspace), executor: execute, run: { provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } }) });
+          // Con archivo, model/variant/escalation y judge se resuelven ahora y quedan escritos en el contrato.
+          const spec = assignModels({
             goal: argument, workspace: path.resolve(values.workspace), lane: { do: 'direct', inspect: 'inspect', card: 'coordinated' }[command],
-            scope: values.scope ?? [], checks: (values.check ?? []).map((value, i) => ({ name: `check-${i + 1}`, argv: JSON.parse(value), protect: values.protect ?? [] })),
-            ...(values.plan ? { coordination: JSON.parse(await readFile(values.plan, 'utf8')) } : {}),
-            ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}) } } : {}),
+            scope: values.scope ?? [], checks,
+            ...(coordination ? { coordination } : {}),
+            ...(hasJudge ? { judge: { requirements: values.require ?? [], ...(values['judge-model'] !== undefined ? { model: values['judge-model'] } : {}), ...(values['judge-variant'] !== undefined ? { variant: values['judge-variant'] } : {}) } } : {}),
             ...(values['shell-command'] ? { shell: { commands: values['shell-command'] } } : {}),
             ...(values.action || values['require-skill'] || values['skill-bytes'] ? { skills: { actions: values.action ?? [], required: (values['require-skill'] ?? []).map(value => JSON.parse(value)), ...(values['skill-bytes'] ? { maxBytes: Number(values['skill-bytes']) } : {}) } } : {}),
-          });
+            ...profileFields(decided),
+          }, { plan, cli: command === 'card' ? {} : { model: values.model, variant: values.variant }, autoJudge: command === 'do' && !values['no-judge'] && !await judgeByPolicy(path.resolve(values.workspace), values.scope ?? []) });
+          if (command !== 'card' && !values.model && spec.model === undefined) throw new Error('Se requiere --model para ejecutar');
+          const task = await (command === 'inspect' ? input => store.create(input) : (input => admit(input, undefined, { models: plan })))(spec);
+          if (decided) announceProfile(task, decided, plan, command);
           if (command === 'card') output(task);
           else {
              const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
@@ -517,14 +578,41 @@ try {
           if (values.plan || values.protect || values.action || values['require-skill'] || values['skill-bytes']) throw new Error('route no admite --plan, --protect, --action, --require-skill ni --skill-bytes');
           const int = values['max-tokens'] === undefined ? undefined : /^\d+$/.test(values['max-tokens']) ? Number(values['max-tokens']) : NaN;
           const { route } = await import('../src/routing.mjs');
-          const result = await route(store, { request: argument, workspace: path.resolve(values.workspace), model: values.model, plannerModel: values['planner-model'],
-            scope: values.scope ?? [], checks: (values.check ?? []).map(value => JSON.parse(value)), maxTokens: int, execute: values.execute === true },
+          const result = await route(store, { request: argument, workspace: path.resolve(values.workspace), model: values.model, variant: values.variant, plannerModel: values['planner-model'],
+            plannerVariant: values['planner-variant'], judgeModel: values['judge-model'], judgeVariant: values['judge-variant'], ...(values.models !== undefined ? { models: path.resolve(values.models) } : {}),
+            scope: values.scope ?? [], checks: (values.check ?? []).map(value => JSON.parse(value)), maxTokens: int, execute: values.execute === true, ...(values['no-judge'] ? { autoJudge: false } : {}),
+            ...(values.profile !== undefined ? { profile: values.profile } : {}) },
           { run: { variant: values.variant, provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } });
           output(result);
           if (!result.ok) process.exitCode = 1;
         } else if (command === 'create') {
           if (!argument) throw new Error('Falta el archivo del contrato');
-          output(await admit(JSON.parse(await readFile(argument, 'utf8')), values.supersedes === undefined ? undefined : { supersedes: values.supersedes }));
+          const raw = JSON.parse(await readFile(argument, 'utf8'));
+          // Con phantom.models.json (raíz del workspace o --models) y sin `model` en el contrato, create escribe lo mismo que
+          // do/card: model, variant, escalation (ejecutor o cada hijo sin model propio) y judge del carril, incluido el ligero
+          // en direct salvo que la política exija judge. Lo declarado se respeta; sin archivo el contrato no cambia.
+          const plan = typeof raw?.workspace === 'string' || values.models !== undefined ? await modelPlan(typeof raw?.workspace === 'string' ? path.resolve(raw.workspace) : undefined) : null;
+          let input = raw;
+          // Perfil: --profile o `profile` del contrato (declarado) > señales > clasificador; un contrato que ya trae
+          // profileDecision se respeta tal cual. Sin profiles ni declaración el contrato no cambia.
+          if (values.profile !== undefined && raw?.profile !== undefined && raw.profile !== values.profile) throw new Error(`--profile ${values.profile} contradice profile ${raw.profile} del contrato`);
+          let decided = null;
+          if (PROFILE_LANES.includes(raw?.lane) && raw.profileDecision === undefined && typeof raw.workspace === 'string') {
+            decided = await resolveProfile({ plan, declared: values.profile ?? raw.profile,
+              target: { goal: raw.goal, scope: raw.scope ?? [], checks: [...(raw.checks ?? []), ...(raw.coordination?.children ?? []).flatMap(child => child.checks ?? [])],
+                workspace: path.resolve(raw.workspace), requirements: raw.judge?.requirements ?? [], texts: (raw.coordination?.children ?? []).map(child => child.goal) },
+              classify: classifierRunner(store, { workspace: path.resolve(raw.workspace), executor: execute, run: { provider, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication } }) });
+            if (decided) input = { ...raw, ...profileFields(decided) };
+          }
+          if (plan && raw?.model === undefined) {
+            let required = true;
+            try { required = judgeRequiredFiles(await judgePolicy(path.resolve(raw.workspace)), (raw.scope ?? []).map(relativeFile)).length > 0; } catch { /* sin política legible no se añade el ligero */ }
+            input = assignModels(input, { plan, autoJudge: !required });
+          }
+          const lint = plan ? { models: plan } : undefined;
+          const task = await admit(input, values.supersedes === undefined ? undefined : { supersedes: values.supersedes }, lint);
+          if (decided) announceProfile(task, decided, plan, command);
+          output(task);
         } else if (command === 'expire') {
           const days = /^[1-9]\d*d$/.test(values['older-than'] ?? '') ? Number(values['older-than'].slice(0, -1)) : NaN;
           if (!Number.isSafeInteger(days)) throw new Error('expire requiere --older-than Nd con N entero >= 1');
@@ -629,7 +717,18 @@ try {
             reason: values.reason, expected: int(values.revision), expectedRevision: int(values['contract-revision']) }));
         }
         else if (command === 'run') {
-           const task = await execute(store, argument, { model: values.model, variant: defaultVariant(store.task(argument).contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const declared = store.task(argument).contract;
+          let model = values.model, variant = values.variant;
+          // Contrato sin model y sin --model: el ejecutor del carril sale de phantom.models.json (sin escribir el contrato ya registrado).
+          if (model === undefined && declared.model === undefined) {
+            const plan = await modelPlan(declared.workspace);
+            const resolved = resolveRole({ plan, lane: declared.lane, role: declared.lane === 'coordinated' ? 'children' : 'executor', risk: declared.classification?.risk, profile: declared.profile, cli: { variant } });
+            if (resolved.model) { model = resolved.model; variant ??= resolved.variant ?? undefined; }
+            // No se completa la escalera de un contrato ya registrado (cambiaría su comportamiento sin revisión ni admisión): solo se avisa.
+            const missing = declared.lane === 'coordinated' ? (declared.coordination?.children ?? []).some(child => child.model === undefined && !child.escalation) : !declared.escalation;
+            if (resolved.ladder.length > 1 && missing) console.error('Phantom: aviso: el contrato no lleva escalation y phantom.models.json declara una escalera para este carril; este run usa solo el primer peldaño. Incorpórala con phantom revise ID --from CONTRATO.json (o vuelve a crearlo con create/do/card).');
+          }
+          const task = await execute(store, argument, { model, variant: defaultVariant(declared.lane, variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
           if (values.json) output({ task, run });
           else console.log(renderOutcome(task, run, { detail: values.detail }));

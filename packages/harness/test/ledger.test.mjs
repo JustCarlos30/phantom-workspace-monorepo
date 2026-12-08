@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.mjs';
-import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
+import { normalizeRecord, phantomRecords, aggregate, alerts, loadPriceTable } from '../src/ledger.mjs';
 
 const zeroTokens = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 };
 const record = (overrides = {}) => normalizeRecord({ source: 'codex', sessionId: 'session-1', day: '2026-11-13', ...overrides });
@@ -286,4 +286,139 @@ test('alerts permite personalizar contexto, herramientas y esfuerzos', () => {
   assert.deepEqual(result.map(alert => alert.type), ['long_session', 'polling', 'high_effort']);
   assert.match(result[1].detail, /pollCalls=5;/);
   assert.deepEqual(alerts([record({ effort: 'ultra' })], { highEfforts: [] }), []);
+});
+
+test('phantomRecords toma el esfuerzo de requestedVariant cuando no hay effort', t => {
+  const { store } = fixture(t);
+  const run = store.run('run-failed');
+  run.requestedVariant = 'high'; store.saveRun(run);
+  const withEffort = store.run('run-completed');
+  withEffort.effort = 'low'; withEffort.requestedVariant = 'max'; store.saveRun(withEffort);
+  const records = phantomRecords(store);
+  assert.equal(records.find(row => row.sessionId === 'run-failed').effort, 'high');
+  assert.equal(records.find(row => row.sessionId === 'run-completed').effort, 'low');
+  assert.equal(records.find(row => row.sessionId === 'run-empty').effort, null);
+});
+
+const price = (input, output, extra = {}) => ({ inputPerMTok: input, outputPerMTok: output, ...extra });
+
+test('phantomRecords sin tabla de precios no añade listCost', t => {
+  const { store } = fixture(t);
+  assert.ok(phantomRecords(store).every(row => !Object.hasOwn(row, 'listCost')));
+});
+
+test('phantomRecords calcula listCost con un modelo y conserva cost', t => {
+  const { store } = fixture(t);
+  const prices = new Map([['anthropic/model-b', price(2, 10)]]);
+  const failed = phantomRecords(store, { prices }).find(row => row.sessionId === 'run-failed');
+  assert.ok(Math.abs(failed.listCost - (30 * 2 + 10 * 10) / 1e6) < 1e-12);
+  assert.equal(failed.cost, 0.25);
+});
+
+test('phantomRecords suma listCost por modelo y da null si falta precio o caché', t => {
+  const { store } = fixture(t);
+  const full = new Map([['anthropic/model-b', price(2, 10)], ['openai/model-a', price(4, 20, { cacheWritePerMTok: 5 })]]);
+  const multi = phantomRecords(store, { prices: full }).find(row => row.sessionId === 'run-multi');
+  assert.ok(Math.abs(multi.listCost - ((20 * 2 + 2 * 10) + (50 * 4 + 5 * 20 + 10 * 5)) / 1e6) < 1e-12);
+  assert.ok(Math.abs(multi.cost - 0.3) < 1e-12);
+  const missing = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) });
+  assert.equal(missing.find(row => row.sessionId === 'run-multi').listCost, null);
+  const noCache = new Map([['anthropic/model-b', price(2, 10)], ['openai/model-a', price(4, 20)]]);
+  assert.equal(phantomRecords(store, { prices: noCache }).find(row => row.sessionId === 'run-multi').listCost, null);
+  assert.equal(phantomRecords(store, { prices: full }).find(row => row.sessionId === 'run-empty').listCost, null);
+});
+
+test('phantomRecords tarifa el tramo por petición, no por el total del run', t => {
+  const { store } = fixture(t);
+  const tier = price(1, 5, { cacheReadPerMTok: 0.1, above: { promptTokens: 1000, inputPerMTok: 5, outputPerMTok: 25, cacheReadPerMTok: 0.5 } });
+  const run = store.run('run-failed');
+  run.usage.reports = [
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 600, cache: { read: 400 }, output: 10 }, cost: 0 }, // 1000: base
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 600, cache: { read: 401 }, output: 10 }, cost: 0 }, // 1001: alta
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 100, output: 10 }, cost: 0 },
+  ];
+  store.saveRun(run);
+  const prices = new Map([['anthropic/model-b', tier]]);
+  const row = phantomRecords(store, { prices }).find(item => item.sessionId === 'run-failed');
+  const expected = (600 * 1 + 400 * 0.1 + 10 * 5) + (600 * 5 + 401 * 0.5 + 10 * 25) + (100 * 1 + 10 * 5);
+  assert.ok(Math.abs(row.listCost - expected / 1e6) < 1e-12);
+  // Tarifar el total del run daría otro valor (todo en el tramo alto).
+  const aggregate = (1300 * 5 + 801 * 0.5 + 30 * 25) / 1e6;
+  assert.notEqual(Math.round(row.listCost * 1e9), Math.round(aggregate * 1e9));
+  // Sin precio de caché en el tramo alto, la petición con caché por encima del umbral da null.
+  const noCache = new Map([['anthropic/model-b', price(1, 5, { cacheReadPerMTok: 0.1, above: { promptTokens: 1000, inputPerMTok: 5, outputPerMTok: 25 } })]]);
+  assert.equal(phantomRecords(store, { prices: noCache }).find(item => item.sessionId === 'run-failed').listCost, null);
+});
+
+test('phantomRecords cobra razonamiento a tarifa de salida, también si es lo único del report', t => {
+  const { store } = fixture(t);
+  const run = store.run('run-failed');
+  run.usage.reports = [
+    { provider: 'anthropic', model: 'model-b', tokens: { input: 10, output: 5, reasoning: 20 }, cost: 0 },
+    { provider: 'anthropic', model: 'model-b', tokens: { reasoning: 100 }, cost: 0 },
+  ];
+  store.saveRun(run);
+  const row = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) }).find(item => item.sessionId === 'run-failed');
+  assert.ok(Math.abs(row.listCost - (10 * 2 + 25 * 10 + 100 * 10) / 1e6) < 1e-12);
+  run.usage.reports = [{ provider: 'anthropic', model: 'model-b', tokens: { reasoning: 100 }, cost: 0 }];
+  store.saveRun(run);
+  const only = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) }).find(item => item.sessionId === 'run-failed');
+  assert.ok(Math.abs(only.listCost - 1000 / 1e6) < 1e-12);
+});
+
+test('phantomRecords expone lane, finalModel y escalated; los runs antiguos quedan sin escalado y con modelo final = pedido', t => {
+  const { store } = fixture(t);
+  const task = store.task('task-synthetic');
+  task.contract.lane = 'direct';
+  store.db.prepare('UPDATE tasks SET document=? WHERE id=?').run(JSON.stringify(task), task.id);
+  const run = store.run('run-failed');
+  Object.assign(run, { requestedModel: 'claude-code/haiku', finalModel: 'claude-code/sonnet', escalations: 1 });
+  store.saveRun(run);
+  const old = store.run('run-completed');
+  old.requestedModel = 'claude-code/haiku';
+  store.saveRun(old);
+  const records = phantomRecords(store);
+  const failed = records.find(row => row.sessionId === 'run-failed');
+  assert.deepEqual([failed.lane, failed.finalModel, failed.escalated], ['direct', 'claude-code/sonnet', true]);
+  const legacy = records.find(row => row.sessionId === 'run-completed');
+  assert.deepEqual([legacy.lane, legacy.finalModel, legacy.escalated], ['direct', 'claude-code/haiku', false]);
+  const bare = records.find(row => row.sessionId === 'run-empty');
+  assert.deepEqual([bare.finalModel, bare.escalated], [null, false]);
+  assert.deepEqual([record().lane, record().finalModel, record().escalated], [null, null, null]);
+  assert.throws(() => record({ escalated: 'yes' }), Error);
+});
+
+test('aggregate agrupa por lane, finalModel y escalated (sí/no, null sin dato)', () => {
+  const rows = [
+    record({ sessionId: 'a', source: 'phantom', lane: 'direct', finalModel: 'claude-code/sonnet', escalated: true }),
+    record({ sessionId: 'b', source: 'phantom', lane: 'direct', finalModel: 'claude-code/haiku', escalated: false }),
+    record({ sessionId: 'c', source: 'phantom', lane: 'inspect', finalModel: 'claude-code/haiku', escalated: false }),
+    record({ sessionId: 'd' }),
+  ];
+  const keys = by => aggregate(rows, { by }).map(row => [row.key, row.records]);
+  assert.deepEqual(keys('lane'), [[null, 1], ['direct', 2], ['inspect', 1]]);
+  assert.deepEqual(keys('finalModel'), [[null, 1], ['claude-code/haiku', 2], ['claude-code/sonnet', 1]]);
+  assert.deepEqual(keys('escalated'), [[null, 1], ['no', 2], ['sí', 1]]);
+});
+
+test('aggregate suma listCost solo si hay tabla y da null si algún miembro no tiene costo', () => {
+  const rows = [record({ sessionId: 'a', listCost: 0.5 }), record({ sessionId: 'b', listCost: 0.25 }), record({ sessionId: 'c', source: 'claude', listCost: null })];
+  assert.equal(aggregate(rows.slice(0, 2), { by: 'source' })[0].listCost, 0.75);
+  const mixed = aggregate(rows, { by: 'day' })[0];
+  assert.equal(mixed.listCost, null);
+  assert.ok(Object.hasOwn(mixed, 'listCost'));
+  assert.ok(aggregate([record()], { by: 'day' }).every(row => !Object.hasOwn(row, 'listCost')));
+});
+
+test('loadPriceTable lee el JSON crudo, tolera modelos sin precio y distingue archivo opcional ausente', async t => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'phantom-prices-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'phantom.models.json');
+  writeFileSync(file, JSON.stringify({ version: 1, models: { a: { id: 'claude-code/a', tier: 1 }, b: { id: 'claude-code/b', tier: 2, price: { inputPerMTok: 1, outputPerMTok: 2 } } } }));
+  const table = await loadPriceTable(file);
+  assert.deepEqual([...table.keys()], ['claude-code/b']);
+  assert.equal(await loadPriceTable(path.join(directory, 'absent.json'), { optional: true }), null);
+  await assert.rejects(loadPriceTable(path.join(directory, 'absent.json')), /models_invalid/);
+  writeFileSync(file, '{');
+  await assert.rejects(loadPriceTable(file), /JSON ilegible/);
 });

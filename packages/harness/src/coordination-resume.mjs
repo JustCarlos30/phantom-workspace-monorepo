@@ -42,7 +42,10 @@ async function validate(ctx, key, found, required) {
   if (origin.base.hash !== base.hash) throw new Error(`base_changed: el intento productor ${origin.id} partió de ${origin.base.hash.slice(0, 12)} y el workspace actual es ${base.hash.slice(0, 12)}`);
   if (childRun.status !== 'completed' || !childRun.evidence.at(-1)?.passed || typeof childRun.result?.snapshot !== 'string') throw new Error('el hijo no conserva evidencia aprobada');
   const expectedInput = required.reduce((state, delivery) => afterFiles(state, delivery.files), base);
-  if (childRun.base.hash !== expectedInput.hash) throw new Error('la entrada del hijo no coincide con la base y las entregas de sus antecesores');
+  // Una repetición dirigida (origin.retriedInputs) partió de la entrega anterior; su entrada asignada sigue siendo base + antecesores.
+  const retried = origin.retriedInputs?.[childRun.id];
+  const input = retried ? expectedInput : childRun.base;
+  if ((retried ?? childRun.base.hash) !== expectedInput.hash) throw new Error('la entrada del hijo no coincide con la base y las entregas de sus antecesores');
   const saved = origin.artifacts ? await savedDelivery(path.join(origin.artifacts, `delivery-${key}.json`)) : undefined;
   if (saved === undefined) return null;
   const workspace = child.contract.workspace;
@@ -50,11 +53,11 @@ async function validate(ctx, key, found, required) {
   try { final = await snapshot(workspace); }
   catch (error) { throw new Error(`workspace_changed: worktree de la entrega no disponible (${error.message})`); }
   if (final.hash !== childRun.result.snapshot) throw new Error('workspace_changed: el worktree de la entrega ya no coincide con su snapshot aceptado');
-  const changed = changes(childRun.base, final);
+  const changed = changes(input, final);
   if (final.index !== childRun.base.index || final.revision !== childRun.base.revision || !changed.length || changed.some(file => !child.contract.scope.includes(file))) throw new Error('stale_delivery: la entrega altera archivos fuera de su alcance, el índice o HEAD');
-  assertNoLinkChanges(childRun.base, final, changed, 'stale_delivery');
+  assertNoLinkChanges(input, final, changed, 'stale_delivery');
   const files = await captureFiles(workspace, final, changed, signal);
-  const delivery = { key, taskId: child.id, runId: childRun.id, workspace, input: childRun.base.hash, snapshot: final, changed, files, summary: childRun.result.summary };
+  const delivery = { key, taskId: child.id, runId: childRun.id, workspace, input: input.hash, snapshot: final, changed, files, summary: childRun.result.summary };
   const { reused: _provenance, ...bare } = saved;
   if (!same(bare, delivery)) throw new Error(`evidencia corrupta: delivery-${key}.json no coincide con el worktree y el registro del hijo`);
   await assertDelivery(ctx, delivery, child.parentRunId);

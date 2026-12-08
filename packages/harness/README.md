@@ -244,9 +244,36 @@ ruta usan `task.project` string o, en su defecto, `task.contract.workspace`.
 
 Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
 `--source` admite una lista separada por comas o `all`; `--by` admite
-`day|source|model|project|session|status|kind|risk|mode` (`risk` y `mode` vienen de la
-clasificación del contrato, por ejemplo la de `live --risk`). `--since YYYY-MM-DD` es inclusivo y
+`day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated|judge|profile` (`profile` es el perfil
+de tarea del contrato, `abstract|spec`, o `classifier` para el run del clasificador; `risk` y `mode` vienen de la
+clasificación del contrato, por ejemplo la de `live --risk`; `lane` es el carril del contrato,
+`finalModel` el modelo con el que terminó el run y `escalated` es `sí`/`no` según si subió de peldaño;
+los runs anteriores al ruteo cuentan como `no` y con `finalModel` = modelo pedido, y las demás
+fuentes quedan en `null`). `--since YYYY-MM-DD` es inclusivo y
 `--workspace` filtra por la ruta resuelta del proyecto y sus descendientes.
+
+**Costo de lista.** `--models RUTA` (o `<workspace>/phantom.models.json` si se da `--workspace` y el
+archivo existe; `--models` tiene prioridad y una ruta ausente es un error) carga la tabla de precios
+(`models.*.price` y `prices`, ver `examples/phantom.models.example.json`). Con tabla, cada run de Phantom
+lleva `listCost`, tarifado por petición, y filas y tabla de texto añaden `listCost` (USD); sin tabla la
+salida es idéntica a la anterior. `listCost` es `null` si algún run del grupo no tiene precio (o no tiene
+tokens medibles), y las fuentes distintas de Phantom no se tarifan (`null`): nunca una suma parcial.
+
+**Aislamiento.** `--data` solo elige el estado de Phantom (`phantom.sqlite`). Con el `--source` por
+defecto (`all`), OpenCode, Codex y Claude se siguen leyendo de sus rutas habituales en el home
+(`~/.local/share/opencode/opencode.db`, `~/.codex/sessions`, `~/.claude/projects`), de modo que
+aparecen filas ajenas al almacén (por ejemplo `key: null` en `--by lane` o `--by finalModel`, que son
+registros de otras fuentes sin esos campos) y la línea de cuota semanal de Codex. Para limitar el ledger
+a un almacén usa `--data X --source phantom`; eso no lee ninguna otra base ni calcula la cuota. Para
+conservar otras fuentes pero en rutas propias, usa `--opencode-db`, `--codex-dir` y `--claude-dir`.
+Cambiar el valor por defecto se descartó para no alterar el comportamiento existente.
+
+Para medir el ruteo por tarea (no por run) usa `node scripts/analyze-routing.mjs --data X --models
+TABLA.json [--workspace RUTA] [--since YYYY-MM-DD] [--json]`: por carril, modelo inicial y modelo
+final, informa tareas, aceptadas con intervalo de Wilson al 95%, reparaciones medias, escaladas por
+peldaño final, escalados denegados por motivo, rechazos del judge, tokens por clase, costo de lista y
+costo por tarea aceptada (incluye intentos fallidos y judge; `null` si falta algún precio) y
+tiempo de reloj medio. Lee el almacén en solo lectura.
 La tabla muestra registros, llamadas, completados y fallidos, tokens de entrada,
 caché leída/escrita, salida y razonamiento, `wasted` (entrada + caché leída + salida
 de desenlaces fallidos, cancelados o interrumpidos) y el máximo contexto observado.
@@ -345,6 +372,148 @@ El judge recibe además un resumen estructurado del recibo verificado por el con
 check, `name`, `argv`, `passed`, `exitCode` y conteos de tests si existen), nunca stdout/stderr ni rutas
 absolutas de artefactos. Sirve para acreditar que el check declarado corrió; no prueba calidad semántica.
 Aplica a nuevas ejecuciones con este código, no a binarios ya instalados ni a runs anteriores.
+
+### Modelos por carril (`phantom.models.json`)
+
+Opcional, en la raíz del workspace junto a `phantom.policy.json` (u otra ruta con `--models ARCHIVO`).
+Declara modelos con `tier` y precio, el planificador y, por carril, el ejecutor (o `children` en
+`coordinated`) como escalera de peldaños y el judge; ejemplo en
+[examples/phantom.models.example.json](examples/phantom.models.example.json). `engines` de la política
+sigue acotando qué modelos se pueden pedir.
+
+- Se resuelve **al crear el contrato** (`route`, `do`, `inspect`, `card`, `create`) y se escribe en él: `model`,
+  `variant`, `judge.{model,variant}` y `escalation` `{ ladder: [{model, variant, tier}], maxSteps,
+  roundsPerStep, on, carry }` (también por hijo). `ladder[0]` coincide con `model`/`variant`. El runtime
+  escala dentro del mismo run según `escalation`. `run ID` sobre un contrato sin `model` toma el ejecutor del archivo
+  sin reescribir el contrato.
+- Precedencia: lo declarado en el contrato se respeta tal cual (sin escalera salvo que la declare);
+  `--model`/`--variant` fijan el ejecutor y desactivan la escalera; `--judge-model`/`--judge-variant` y
+  `--planner-model`/`--planner-variant` (route) fijan ese rol; después el archivo, con peldaño inicial = máximo
+  de `start.complexity` (solo route) y `start.risk` (solo sube).
+- El judge nunca es más débil que el ejecutor: el del archivo se eleva; uno fijado por CLI o contrato con
+  tier menor se rechaza en la admisión. `judge.variant` inválida para Claude Code se rechaza al admitir.
+- Con archivo, `--model` es opcional en `do`/`inspect`/`run`/`route` si el archivo resuelve el carril.
+- **Judge ligero** (`lanes.direct.judge.auto: true`): un contrato direct (`do`, o `route` con plan
+  `judge: false`) que no trae judge recibe uno con el `model`/`variant` del archivo (elevado si hiciera falta),
+  **sin** `requirements` (evalúa solo el `goal`, y `tests` si el parche toca tests) y con `budget` del archivo o,
+  por defecto, `{ timeoutMs: 120000, maxTurns: 6, maxTokens: 40000 }`. Nunca sustituye a un judge explícito
+  (flags, card, plan) ni al que exige `judgeRequired` de la política. `--model` no lo desactiva; `--no-judge`
+  (do/route) lo omite en esa ejecución. Si `escalation.on` incluye `judge_rejected`, su rechazo escala el
+  ejecutor como cualquier otro judge. `auto: true` fuera de `direct` se rechaza al cargar el archivo.
+- **Judge ligero proporcional** (`auto: { minChangedLines, minFiles }`, por defecto `20` y `3`): el contrato lleva
+  `judge.auto` con el umbral y el judge ligero solo corre si el parche final verificado (tras los checks) tiene al menos
+  `minChangedLines` líneas cambiadas (añadidas + eliminadas) **o** toca al menos `minFiles` archivos; un parche binario
+  siempre se juzga. Por debajo se omite: evento `judge.skipped`, campo `judgeSkipped` en el run y `judge: 'skipped_size'`
+  en el ledger. `auto: true` conserva el comportamiento de siempre; `--no-judge` sigue ganando; un judge exigido por
+  `judgeRequired` nunca se omite por tamaño, ni se omite si el judge ya rechazó en ese run.
+- **Rechazo dirigido** (`lanes.coordinated.judge.retryChildren: true | { maxRounds: 1..2 }`): las cards con judge
+  reciben `coordination.retryChildren`; si el judge del conjunto señala hijos concretos, se repiten solo esos con la
+  objeción en su prompt y se vuelve a integrar y juzgar (véase COORDINATION.md).
+- **Judge en cascada** (`lanes.direct|coordinated.judge.cascade: { first: { model, variant? } }`, `first` de tier <=
+  al judge del carril): el contrato lleva `judge.cascade.first` `{ model, variant?, tier }` cuando el judge sale del
+  archivo (no con `--judge-model` ni judge explícito, ni en perfil `abstract`). En cada ronda corre primero el judge
+  barato; si **aprueba todos** los ítems, ese es el veredicto y el judge del carril no corre. Si deja algo `unmet` o
+  `unverifiable`, corre el judge del carril (elevado como siempre) con las objeciones del barato **como datos** y su
+  veredicto decide: el bloqueo, la reparación, el escalado y el rechazo dirigido (las objeciones que viajan al hijo
+  son las del fuerte) los decide siempre el fuerte. La cascada se salta (corre solo el fuerte) si la política exige
+  judge para el alcance (`judgeRequired`, salvo `"judgeRequiredCascade": true` en `phantom.policy.json`), con perfil
+  `abstract`, si hay ítem `visual`, si algún tier es desconocido o si el ejecutor que produjo la ronda tiene tier
+  mayor que el barato (`executor_above_first`: tras escalar, o en coordinated el hijo más fuerte). Trazabilidad:
+  `run.judges[].role` (`first`/`final`) y `cascade` (`saved|confirmed|overturned|skipped`), evento `judge.cascade`,
+  archivos `judge-first*.json|txt` y en el ledger `judgeCascade` (conteo por desenlace; `saved` = judges fuertes
+  ahorrados, `overturned` = falsos rechazos del barato) y `judgeCost: { first, final }`. Sin `cascade`, nada cambia.
+- `create` aplica el archivo igual que `do`/`card` cuando el contrato no declara `model` (ejecutor o cada hijo sin
+  `model` propio, judge del carril, judge ligero en direct y `retryChildren`). `run ID` no reescribe un contrato ya
+  registrado: si le falta la escalera que declara el archivo, avisa y usa solo el primer peldaño (`revise` la incorpora).
+- **Sin archivo nada cambia**: planificador `claude-code/haiku`, `low` en direct, judge = ejecutor y
+  `--model` obligatorio donde lo era.
+
+### Perfil de tarea (`profiles.abstract`)
+
+Las tareas abstractas (diseño, UI, dirección abierta: hay que decidir **qué** construir o **cómo** debe verse) arrancan
+con un modelo capaz que **decide**; las de especificación cerrada siguen en el barato, que **implementa**. El modelo
+capaz no implementa por omisión. El perfil (`abstract|spec`) se decide al crear el contrato por tres vías, en este orden:
+
+1. **Declarado**: `--profile abstract|spec` en `do`, `card`, `create` y `route`, o `"profile"` en el contrato de `create`
+   (una contradicción entre ambos se rechaza). Gana siempre y no requiere archivo de modelos.
+2. **Señales** (`profiles.abstract.signals`): `spec` si hay algún criterio verificable (un check de aceptación cuyo argv
+   no está, exacto, en `genericChecks`; `judge.requirements`/`--require`; o un bloque de código o una línea
+   `Interfaz:`/`Criterios:`/`Componentes:`/`Estados:` en el encargo o en el objetivo de un hijo). Si no hay criterios y
+   algún archivo del alcance casa con un glob de `scope`, `abstract`. En el resto no deciden. El alcance de UI solo no
+   basta: un bug en un `.tsx` con su test es `spec`. Los checks `kind: "regression"` no cuentan como criterio.
+   **Amplitud (`signals.breadth: { maxFiles, maxDirs }`, opcional, por defecto 4 y 1)**: lo que hace abstracta una tarea no
+   es que sea visual sino cuánto hay que decidir. Con `breadth`, UI sin criterios es `abstract` solo si es amplia: algún
+   archivo de UI del alcance no existe en el workspace (se crea algo nuevo), una entrada es un glob o un directorio
+   (alcance abierto), el alcance tiene más de `maxFiles` entradas o los archivos de UI abarcan más de `maxDirs`
+   directorios. Un retoque acotado de archivos de UI que ya existen **no decide**: pasa al clasificador si está encendido y,
+   si no, es `spec` por omisión (`via: "default"`). `profileDecision.reasons` y el evento `profile.decided` nombran la
+   regla (`amplitud: crea archivos que no existen en el workspace: …`, `amplitud: retoque acotado de UI (…)`). Sin
+   `breadth` el comportamiento es el de antes (UI sin criterios ⇒ `abstract`). La existencia se comprueba contra el
+   workspace del comando; sin alcance declarado la señal no ve UI y no decide (lo hace el clasificador). `--profile`
+   sigue ganando siempre.
+3. **Clasificador** (`profiles.abstract.classifier`, apagado sin el bloque o con `enabled: false`): solo si 1 y 2 no
+   deciden. Una tarea `inspect` registrada (solo lectura, sin scope ni checks, `budget` del archivo; por defecto
+   `{ timeoutMs: 120000, maxTurns: 3, maxTokens: 20000 }`) con el modelo indicado responde
+   `{"abstract": 0..1, "reasons": [...]}`. Su prompt puntúa bajo retocar un componente existente y acotado dentro de un sistema de diseño con tokens, y alto crear pantallas, landings, flujos o componentes nuevos (el sesgo "si dudas, más alto" solo vale para lo que crea). `abstract >= threshold` (por defecto `0.4`) ⇒ abstract. Respuesta inválida,
+   error o bloqueo ⇒ abstract. Su run aparece en el ledger (`--by profile` → `classifier`).
+
+Sin declaración ni vía que decida: `spec` con `via: "default"`. **Sin `profiles` en el archivo y sin `--profile` no se
+escribe nada**: contratos, eventos y ledger idénticos a los de antes.
+
+Efectos de `abstract`:
+
+- `route`: el planificador es `profiles.abstract.planner` (salvo `--planner-model`) y su prompt le pide una especificación
+  cerrada: en `direct`, `spec` (componentes, estados, valores concretos, lo que no cambia) que se añade al `goal` del
+  ejecutor como `Especificación: ...`; en `coordinated`, hijos con `interface` y `criteria`. En ambos exige
+  `requirements` verificables y fuerza `judge: true`. Los ejecutores siguen la escalera normal del carril.
+- Presupuesto del planificador: el 10 % de `--max-tokens` acotado a 40 000 se diseñó para un planificador barato que solo
+  emite un plan; uno capaz en perfil abstract lee el sistema de diseño y escribe la especificación. El gate de Claude Code
+  cuenta `input + cacheWrite + output` por mensaje (no `cacheRead`) y corta al pedir el siguiente turno con el gasto `>=`
+  tope (`Presupuesto de tokens agotado`). Una planificación real con opus/high cortó con 44 128 (10 + 41 804 + 2 314) sin
+  haber emitido el plan. `profiles.abstract.planner.budget` (opcional, solo con perfil abstract) sustituye ese reparto:
+  `{ "maxTokens": <=400000, "maxTurns"?: <=50, "timeoutMs"?: <=900000 }` (`maxTokens` obligatorio si hay `budget`). El resto
+  de `--max-tokens` va a la ejecución; si `maxTokens` + 10 000 (mínimo de ejecución) supera `--max-tokens`, `route` falla
+  antes de lanzar nada. Sin `budget`: 30 % de `--max-tokens` con tope 120 000 (nunca menos que el reparto de siempre),
+  20 turnos y 600 000 ms (frente a 12 turnos y 300 000 ms). Sin perfil abstract nada cambia (10 %, tope 40 000).
+- `profiles.abstract.start: { direct|coordinated|inspect: N }` sube el peldaño inicial del ejecutor (como `start.risk`,
+  solo sube; el ejemplo no lo activa). `--model` sigue fijando el ejecutor.
+- `do`/`card` no tienen planificador: el ejecutor arranca en el peldaño de `start` (por defecto el barato) y la salida de
+  error avisa del perfil, sus razones, el modelo de arranque y recomienda `route`. Nunca lanzan el modelo capaz en silencio.
+- Judge: con perfil abstract el judge ligero no lleva umbral (`judge.auto`) y el runtime no lo omite por tamaño aunque el
+  contrato lo traiga: un cambio de diseño de cinco líneas también importa. La regla "judge >= ejecutor" no cambia.
+- Trazabilidad: el contrato lleva `profile` y `profileDecision` `{ via: declared|signals|classifier|default, reasons,
+  score?, classifier?: { taskId, runId, model, outcome: scored|invalid|failed } }`; evento `profile.decided` (EVENTS.md);
+  `route` lo añade a su resultado y a `routing.decision` (`profile`, `profileVia`).
+- Sin un check `visual` el judge lee el parche y los requisitos, no ve la interfaz renderizada: `create` y `route`
+  avisan (`visual_check_missing`, aviso, no error). Véase "Verificación visual".
+
+### Verificación visual (checks `kind: "visual"`)
+
+Un check visual ejecuta un comando del repo que renderiza y escribe PNG; Phantom no renderiza, no compara píxeles ni
+conoce frameworks:
+
+```json
+{ "name": "Render estado vacío", "kind": "visual", "argv": ["node", "scripts/render.mjs"], "cwd": ".", "timeoutMs": 120000,
+  "screenshots": [".phantom-visual/empty-light.png", ".phantom-visual/empty-dark.png"], "baseline": true }
+```
+
+- `screenshots`: 1 a 8 rutas exactas relativas al workspace, `.png`, fuera del `scope`, **ignoradas por Git** (si no, el
+  run se bloquea antes del ejecutor con `visual_not_ignored`); así no entran en el snapshot, el alcance ni el parche.
+  `*.baseline.png` está reservado. Una captura no se declara en dos checks.
+- Pasa solo si el comando sale 0 y cada captura existe, es un archivo regular (sin enlaces simbólicos en la ruta), es un
+  PNG con cabecera válida, no vacío, de hasta 8 MiB, y sigue ignorada. Si no, falla con `visual_capture: <ruta>: <motivo>`
+  y entra en la reparación como cualquier check. Nunca se cachea.
+- Evidencia: cada ronda archiva las capturas fuera del workspace en `<artefactos>/<run>/visual/round-N/` (coordinated:
+  `visual/integration-N/`) y el recibo lleva `visual.captures: [{ path, bytes, sha256, width, height, artifact }]`.
+- `baseline: true`: el preflight ya ejecuta cada check sobre el árbol base; sus capturas se archivan en `visual/base/` y,
+  antes del judge, se copian junto a la final como `<nombre>.baseline.png` (solo si esa ruta también está ignorada).
+- Judge: con capturas, `judgeItems` añade el ítem `visual` y el prompt lista cada captura (y su base) para que la lea con
+  `Read` (Claude Code muestra imágenes), la contraste con objetivo y requisitos y la cite. Antes del judge se comprueba
+  que el sha256 de cada captura no cambió. Con capturas, "no puedo ver el render" deja de ser motivo de `unverifiable`.
+  Con `readScope`, las capturas entregadas se añaden a las lecturas del judge. En cascada, un judge con ítem `visual`
+  va directo al fuerte.
+- `route`: `--check` admite, además de un argv, el objeto visual (`kind`, `argv`, `screenshots`, `baseline`, `timeoutMs`, `cwd`, `protect`; sin `name`, que será `check-N`):
+  `--check '{"kind":"visual","argv":["node","scripts/render.mjs"],"screenshots":[".phantom-visual/a.png"],"baseline":true,"timeoutMs":120000}'`.
 
 ## Precarga del alcance
 

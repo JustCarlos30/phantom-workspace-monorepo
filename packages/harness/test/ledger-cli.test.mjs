@@ -267,3 +267,62 @@ test('ledger rechaza opciones inválidas aun sin fuentes presentes', t => {
     assert.match(result.stderr, /source|by|YYYY-MM-DD/);
   }
 });
+
+const prices = { version: 1, models: {}, prices: { 'openai/gpt-6.1-sol': { inputPerMTok: 2, outputPerMTok: 10, cacheReadPerMTok: 0.5, cacheWritePerMTok: 1 } } };
+// 100 input, 20 cacheRead, 10 cacheWrite, 30 output + 5 reasoning (a tarifa de salida).
+const expectedCost = (100 * 2 + 20 * 0.5 + 10 * 1 + 35 * 10) / 1e6;
+
+test('ledger --models añade listCost a filas y salida de texto; sin tabla la salida no lo tiene', t => {
+  const { root, run, json } = fixture(t);
+  const file = path.join(root, 'prices.json');
+  writeFileSync(file, JSON.stringify(prices));
+  const without = json('--by', 'source', '--source', 'phantom');
+  assert.ok(without.rows.every(row => !Object.hasOwn(row, 'listCost')));
+  assert.doesNotMatch(run('--source', 'phantom').stdout, /listCost/);
+  const priced = json('--by', 'source', '--models', file);
+  assert.ok(Math.abs(priced.rows.find(row => row.key === 'phantom').listCost - expectedCost) < 1e-12);
+  // Las demás fuentes no se tarifan: null, nunca un número parcial.
+  assert.equal(priced.rows.find(row => row.key === 'codex').listCost, null);
+  const text = run('--source', 'phantom', '--models', file);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /listCost/);
+  assert.match(text.stdout, /\$0\.0006/);
+  const missing = run('--models', path.join(root, 'no-existe.json'));
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /models_invalid/);
+});
+
+test('ledger usa <workspace>/phantom.models.json si existe y --models tiene prioridad', t => {
+  const { root, workspace, json } = fixture(t);
+  assert.ok(json('--workspace', workspace, '--source', 'phantom').rows.every(row => !Object.hasOwn(row, 'listCost')));
+  writeFileSync(path.join(workspace, 'phantom.models.json'), JSON.stringify(prices));
+  const fromWorkspace = json('--workspace', workspace, '--source', 'phantom');
+  assert.ok(Math.abs(fromWorkspace.rows[0].listCost - expectedCost) < 1e-12);
+  const other = path.join(root, 'other.json');
+  writeFileSync(other, JSON.stringify({ ...prices, prices: { 'openai/gpt-6.1-sol': { inputPerMTok: 0, outputPerMTok: 0, cacheReadPerMTok: 0, cacheWritePerMTok: 0 } } }));
+  assert.equal(json('--workspace', workspace, '--source', 'phantom', '--models', other).rows[0].listCost, 0);
+});
+
+test('ledger agrupa por lane, finalModel y escalated con runs de ruteo y antiguos', t => {
+  const { data, json } = fixture(t);
+  const store = new Store(path.join(data, 'phantom.sqlite'));
+  try {
+    const task = { id: 'task-routed', latestRun: 'run-routed', project: { id: 'project-fixture' }, contract: { lane: 'direct', workspace: '/tmp/routed' } };
+    store.db.prepare('INSERT INTO tasks VALUES (?,?)').run(task.id, JSON.stringify(task));
+    const run = { id: 'run-routed', status: 'completed', startedAt: timestamp, requestedModel: 'claude-code/haiku', finalModel: 'claude-code/sonnet', escalations: 1, rung: 1 };
+    store.db.prepare('INSERT INTO runs VALUES (?,?,?)').run(run.id, task.id, JSON.stringify(run));
+  } finally { store.close(); }
+  const keys = by => Object.fromEntries(json('--source', 'phantom', '--by', by).rows.map(row => [row.key, row.records]));
+  assert.deepEqual(keys('lane'), { null: 1, direct: 1 });
+  assert.deepEqual(keys('finalModel'), { null: 1, 'claude-code/sonnet': 1 });
+  assert.deepEqual(keys('escalated'), { no: 1, 'sí': 1 });
+});
+
+test('ledger --source phantom limita la salida al almacén de --data (sin OpenCode, Codex, Claude ni cuota)', t => {
+  const { json } = fixture(t);
+  assert.deepEqual(json('--by', 'source').sources, ['phantom', 'opencode', 'codex', 'claude']);
+  const only = json('--by', 'source', '--source', 'phantom');
+  assert.deepEqual(only.sources, ['phantom']);
+  assert.equal(only.quota, null);
+  assert.deepEqual(only.rows.map(row => row.key), ['phantom']);
+});

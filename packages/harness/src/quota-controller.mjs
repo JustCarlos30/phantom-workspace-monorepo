@@ -66,11 +66,14 @@ export function quotaStatus(store) {
   return store.file === ':memory:' ? [] : createQuotaQueue({ file: stateFile(store) }).list();
 }
 
-function remaining(run) {
+export function remaining(run) {
   const budget = { ...run.contract.budget };
   budget.timeoutMs -= Math.max(1, Math.ceil(run.timings?.totalMs ?? 0), Date.parse(run.endedAt) - Date.parse(run.startedAt));
   budget.maxTurns -= Math.max(1, run.turns);
   budget.maxTools -= run.tools;
+  // En un peldaño escalado el margen es el del peldaño (roundsPerStep), no el maxRepairs inicial: se descuentan
+  // sus rondas ya hechas y el sucesor empieza en ese peldaño (ladder recortada, ver successorContract).
+  if (run.result.quota.rung > 0) budget.maxRepairs = run.contract.escalation.roundsPerStep - 1;
   budget.maxRepairs -= run.result.quota.repairs;
   if (budget.maxTokens !== undefined) budget.maxTokens -= run.tokensSpent ?? Infinity;
   if (Object.entries(budget).some(([field, value]) => !Number.isSafeInteger(value) || value < (field === 'maxRepairs' ? 0 : 1))) {
@@ -121,6 +124,21 @@ async function wip(root, before, files, tracker, signal) {
     throw new Error('quota_wip_unexpected_commit');
   }
   return revision;
+}
+
+// Contrato sucesor por cuota. Sin escalation, el de siempre. Con escalation continúa en el peldaño alcanzado:
+// la escalera se recorta desde ese peldaño hacia arriba y maxSteps descuenta las subidas ya hechas. Si el
+// destino es otro modelo (reroute), la escalera deja de ser coherente con model y se retira.
+export function successorContract(source, to, budget) {
+  const { escalation, variant: _variant, ...rest } = source.contract;
+  if (!escalation) return { ...source.contract, model: to.model, budget, ...(source.requestedVariant && { variant: source.requestedVariant }) };
+  const { rung = 0, escalations = 0 } = source.result.quota, step = escalation.ladder[rung];
+  if (!step) throw new Error('quota_rung_invalid');
+  const variant = step.variant ? { variant: step.variant } : {};
+  if (to.model !== step.model) return { ...rest, model: to.model, budget, ...variant };
+  const ladder = escalation.ladder.slice(rung);
+  return { ...rest, model: to.model, budget, ...variant,
+    escalation: { ...escalation, ladder, maxSteps: Math.max(0, Math.min(escalation.maxSteps - escalations, ladder.length - 1)) } };
 }
 
 export function createQuotaController(store, { readLimits, now = Date.now, sleep = delay, inhibitor = createSleepInhibitor({ now }), signal, assertPolicy } = {}) {
@@ -251,8 +269,7 @@ export function createQuotaController(store, { readLimits, now = Date.now, sleep
       }));
       let target = reservation;
       if (!target) {
-        const spec = contract({ ...source.contract, model: to.model, budget,
-          ...(source.requestedVariant && { variant: source.requestedVariant }) });
+        const spec = contract(successorContract(source, to, budget));
         const { errors } = await lintContract(spec);
         if (errors.length) throw new Error(`quota_contract_invalid: ${errors.join('; ')}`);
         let hash = current.hash, checkpoint = null;

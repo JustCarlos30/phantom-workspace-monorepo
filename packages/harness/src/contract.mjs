@@ -11,7 +11,8 @@ export { relativeFile } from './path-rules.mjs';
 
 export const LINT_LIMITS = { goalChars: 1500, maxTokens: 1000000 };
 
-export async function lintContract(input, normalized = contract(input)) {
+// `models`: plan ya cargado de phantom.models.json (null = sin archivo); sin indicarlo se lee el del workspace.
+export async function lintContract(input, normalized = contract(input), { models } = {}) {
   const errors = [], warnings = [];
   try {
     const files = judgeRequiredFiles(await judgePolicy(normalized.workspace), normalized.scope);
@@ -19,6 +20,15 @@ export async function lintContract(input, normalized = contract(input)) {
     const risk = normalized.classification?.risk;
     if (files.length && risk && risk !== 'high') errors.push(`classification.risk ${risk} insuficiente: el alcance toca rutas judgeRequired (${files.join(', ')}) y el piso es riesgo alto`);
   } catch (error) { errors.push(error.message); }
+  if (normalized.judge) {
+    // Import diferido: model-routing depende (vía quota-controller) de este módulo.
+    const { loadModelPlan, modelAdmission } = await import('./model-routing.mjs');
+    let plan = models ?? null;
+    if (models === undefined) {
+      try { plan = await loadModelPlan(normalized.workspace); } catch (error) { errors.push(error.message); }
+    }
+    errors.push(...modelAdmission(normalized, plan));
+  }
   const inspect = async (raw, spec, prefix = '') => {
     const error = message => errors.push(`${prefix}${message}`);
     const warn = message => warnings.push(`${prefix}${message}`);
@@ -66,6 +76,10 @@ export async function lintContract(input, normalized = contract(input)) {
     await inspect(input.coordination.children.find(item => item.key === child.key), child, `${child.key}: `);
   }
   const children = normalized.coordination?.children ?? [];
+  // Perfil abstract sin check visual: el judge solo podrá leer el parche, no ver el resultado renderizado.
+  if (normalized.profile === 'abstract' && ![...normalized.checks, ...children.flatMap(child => child.checks)].some(check => check.kind === 'visual')) {
+    warnings.push('visual_check_missing: perfil abstract sin ningún check kind "visual"; el judge no podrá ver el resultado renderizado y juzgará el diseño leyendo el parche (declara un check visual con screenshots)');
+  }
   if (normalized.judge && normalized.goal.length > LINT_LIMITS.goalChars) warnings.push(`long_goal: el goal tiene ${normalized.goal.length} caracteres (más de ${LINT_LIMITS.goalChars}); el judge puede no verificar entero un objetivo largo: pasa el detalle a judge.requirements o referencia archivos`);
   if (normalized.lane === 'direct' && normalized.budget.maxTokens > LINT_LIMITS.maxTokens) warnings.push(`budget_oversized: budget.maxTokens ${normalized.budget.maxTokens} supera ${LINT_LIMITS.maxTokens}`);
   for (const child of children) {

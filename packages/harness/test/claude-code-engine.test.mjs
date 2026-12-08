@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { claudeTools, startClaudeCode } from '../src/claude-code.mjs';
+import { claudeEffort, claudeTools, runClaudeCode, startClaudeCode } from '../src/claude-code.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
 import { startGate } from '../src/gate.mjs';
 import { Store } from '../src/store.mjs';
@@ -177,6 +177,27 @@ test('variant válido añade effort y variant inválido falla antes de lanzar pr
   await assert.rejects(f.send('Tampoco lanzar', { variant: '' }), /claude_code_variant:/);
   assert.equal(f.engine.pid, pid);
 });
+
+test('claudeEffort traduce la variante y sin ella no añade argumentos', () => {
+  assert.deepEqual(claudeEffort(undefined), []);
+  for (const v of ['low', 'medium', 'high', 'xhigh', 'max']) assert.deepEqual(claudeEffort(v), ['--effort', v]);
+  assert.throws(() => claudeEffort('invalid'), /claude_code_variant: invalid/);
+});
+
+for (const [variant, expected] of [[undefined, []], ['high', ['--effort', 'high']]]) {
+  test(`runClaudeCode ${variant ? 'con variante añade --effort' : 'sin variante conserva el argv de siempre'}`, async t => {
+    const f = await workspace(t);
+    const capture = path.join(f.home, 'capture.json');
+    f.gate = await startGate({ root: f.root, dialect: claudeCodeDialect, spec: { lane: 'inspect', scope: [], budget: { maxTurns: 4, maxTools: 4 } } });
+    await runClaudeCode({ root: f.root, gate: f.gate, prompt: 'Evaluar', model: 'fake', variant, binary,
+      env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ capture, steps: [turn()] }) } });
+    const argv = JSON.parse(await readFile(capture, 'utf8')).argv;
+    assert.deepEqual(argv.slice(0, 4 + expected.length), ['-p', '--model', 'fake', ...expected, '--output-format'].slice(0, 4 + expected.length));
+    assert.equal(argv[3 + expected.length], '--output-format');
+    assert.equal(argv.includes('--effort'), expected.length > 0);
+    if (expected.length) assert.equal(argv[argv.indexOf('--effort') + 1], variant);
+  });
+}
 
 test('el segundo proceso no puede reutilizar autorizaciones de modelo del primero', async t => {
   const f = await fixture(t, { rounds: [

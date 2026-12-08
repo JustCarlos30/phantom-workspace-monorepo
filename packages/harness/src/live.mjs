@@ -46,10 +46,10 @@ export async function registerLive(store, { goal, workspace, artifacts, signal, 
     try { link ||= (await lstat(path.join(root, file))).isSymbolicLink(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if (judged ? routed.files.judge.includes(file) && classification.risk !== 'high' : !routed.files.live.includes(file)) refused.push(`${file} (${routed.files.judge.includes(file) ? 'judgeRequired' : 'fuera de live.paths'}${judged ? '; exige --risk high' : ''})`);
     else if (link) refused.push(`${file} (enlace simbólico)`);
-    else if (file.split('/').some(part => ['AGENTS.md', 'phantom.policy.json'].includes(part))) refused.push(`${file} (archivo protegido)`);
+    else if (file.split('/').some(part => ['AGENTS.md', 'phantom.policy.json', 'phantom.models.json'].includes(part))) refused.push(`${file} (archivo protegido)`);
   }
   if (refused.length) {
-    const next = judged ? 'AGENTS.md, phantom.policy.json y enlaces simbólicos nunca se registran con live; judgeRequired exige --risk high.' : lowRisk ? 'Los archivos judgeRequired, protegidos y enlaces simbólicos nunca se registran con live: usa una tarea direct con judge.'
+    const next = judged ? 'AGENTS.md, phantom.policy.json, phantom.models.json y enlaces simbólicos nunca se registran con live; judgeRequired exige --risk high.' : lowRisk ? 'Los archivos judgeRequired, protegidos y enlaces simbólicos nunca se registran con live: usa una tarea direct con judge.'
       : lowRequested ? 'La política no tiene live.lowRisk: true; actívalo en phantom.policy.json o usa una tarea direct.'
         : 'Añade las rutas a live.paths, usa --risk low con live.lowRisk en la política, o usa una tarea direct.';
     throw new Error(`El registro live no admite: ${refused.join(', ')}. ${next}`);

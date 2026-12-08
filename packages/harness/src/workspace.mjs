@@ -49,7 +49,7 @@ export async function boundedPath(root, value, { write = false } = {}) {
 export async function bootstrapParents(root, file, spec) {
   const { relative } = await boundedPath(root, file, { write: true });
   if (spec.lane !== 'direct' || !spec.scope.includes(relative)) throw new Error(`Edición fuera del alcance: ${relative}`);
-  if (relative.split('/').some(part => ['AGENTS.md', 'phantom.policy.json'].includes(part)) ||
+  if (relative.split('/').some(part => ['AGENTS.md', 'phantom.policy.json', 'phantom.models.json'].includes(part)) ||
     (spec.checks ?? []).some(check => (check.protect ?? []).some(protectedFile => relative === protectedFile || relative.startsWith(`${protectedFile}/`) || protectedFile.startsWith(`${relative}/`)))) throw new Error('Ruta protegida');
   const parents = relative.split('/').slice(0, -1);
   if (!parents.length) return [];

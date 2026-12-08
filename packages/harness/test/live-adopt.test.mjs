@@ -79,10 +79,11 @@ test('judgeRequired exige riesgo alto; con alto se completa', async t => {
   assert.equal(task.status, 'completed', task.reason);
 });
 
-test('AGENTS.md, phantom.policy.json y enlaces simbólicos se rechazan siempre', async t => {
+test('AGENTS.md, phantom.policy.json, phantom.models.json y enlaces simbólicos se rechazan siempre', async t => {
   for (const make of [
     root => writeFile(path.join(root, 'AGENTS.md'), 'x\n'),
     root => writeFile(path.join(root, 'phantom.policy.json'), JSON.stringify({ judgeRequired: ['src'], live: { lowRisk: true } })),
+    root => writeFile(path.join(root, 'phantom.models.json'), '{}\n'),
     root => symlink('docs/a.md', path.join(root, 'enlace.md')),
   ]) {
     const f = await repo(t);

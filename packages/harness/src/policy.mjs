@@ -31,11 +31,13 @@ function parsePolicy(text, root) {
   try {
     const policy = JSON.parse(text);
     if (!policy || typeof policy !== 'object' || Array.isArray(policy) ||
-      Object.keys(policy).some(key => !['judgeRequired', 'engines', 'live'].includes(key)) || !Array.isArray(policy.judgeRequired)) {
+      Object.keys(policy).some(key => !['judgeRequired', 'engines', 'live', 'judgeRequiredCascade'].includes(key)) || !Array.isArray(policy.judgeRequired)) {
       throw new Error('se requiere un objeto con judgeRequired como array de rutas');
     }
     for (const file of policy.judgeRequired) if (file !== '.') relativeFile(file);
     if (new Set(policy.judgeRequired).size !== policy.judgeRequired.length) throw new Error('rutas duplicadas');
+    // Opt-in explícito del operador: el judge obligatorio por judgeRequired puede ir en cascada (por omisión, no).
+    if (Object.hasOwn(policy, 'judgeRequiredCascade') && typeof policy.judgeRequiredCascade !== 'boolean') throw new Error('judgeRequiredCascade requiere un booleano');
     if (Object.hasOwn(policy, 'engines')) {
       if (!Array.isArray(policy.engines) || !policy.engines.length ||
         policy.engines.some(engine => typeof engine !== 'string' || engine.trim() !== engine || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(engine))) {
@@ -79,8 +81,9 @@ export function engineDenial(policy, models, stage) {
   return null;
 }
 
-// Modelos que declara un contrato (ejecutor, judge e hijos del plan); los no declarados se comprueban al iniciar.
-export const declaredModels = spec => [spec.model, spec.judge?.model, ...(spec.coordination?.children ?? []).map(child => child.model)].filter(model => model !== undefined);
+// Modelos que declara un contrato (ejecutor y su escalera, judge, e hijos del plan con la suya); los no declarados se comprueban al iniciar.
+const ownModels = spec => [spec.model, ...(spec.escalation?.ladder ?? []).map(rung => rung.model)];
+export const declaredModels = spec => [...new Set([...ownModels(spec), spec.judge?.model, spec.judge?.cascade?.first?.model, ...(spec.coordination?.children ?? []).flatMap(ownModels)])].filter(model => model !== undefined);
 
 const under = (paths, file) => paths.some(p => p === '.' || file === p || file.startsWith(p + '/'));
 

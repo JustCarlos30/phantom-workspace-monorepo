@@ -186,6 +186,25 @@ export class Store {
       return reusedFrom;
     });
   }
+  // Rechazo dirigido (coordination.retryChildren): devuelve a `ready` un hijo completado de ESTE intento para repetirlo
+  // dentro del mismo run y lease del padre. Solo hijos propios (no reutilizados) y como máximo maxRounds veces por key.
+  reopenChild(parentRunId, key, data = {}) {
+    return this.transaction(() => {
+      const { run, task } = this.active(parentRunId);
+      const limit = task.contract.coordination?.retryChildren?.maxRounds;
+      if (!limit) throw new Error('El contrato no admite repetición dirigida de hijos');
+      const link = (run.children ?? []).find(c => c.key === key);
+      if (!link || link.reusedFrom) throw new Error(`Repetición no admitida: ${key} no es un hijo propio de este intento`);
+      const child = this.task(link.taskId);
+      if (child.status !== 'completed' || child.parentRunId !== parentRunId) throw new Error(`Repetición no admitida: el hijo ${key} no está completado en este intento`);
+      run.childRetries = { ...run.childRetries, [key]: (run.childRetries?.[key] ?? 0) + 1 };
+      if (run.childRetries[key] > limit) throw new Error(`Repetición no admitida: ${key} agotó coordination.retryChildren.maxRounds`);
+      child.status = 'ready'; child.reason = null; child.updatedAt = now();
+      this.saveRun(run); this.saveTask(child);
+      this.event(child.id, null, 'task.reopened', { parentRunId, key, ...data });
+      return child;
+    });
+  }
   task(taskId) {
     const task = parse(this.db.prepare('SELECT document FROM tasks WHERE id=?').get(taskId));
     if (!task) throw new Error(`Tarea desconocida: ${taskId}`);
@@ -486,7 +505,9 @@ export class Store {
     if (!['completed', 'blocked', 'cancelled'].includes(status)) throw new Error('Desenlace inválido');
     return this.transaction(() => {
       const { run, task } = this.active(runId);
-      if (status === 'completed' && task.contract.judge && (run.judge?.passed !== true || run.judge.snapshot !== result.snapshot)) throw new Error('judge_required: falta un veredicto vigente del judge para el artefacto final');
+      // Un judge ligero proporcional (judge.auto) omitido por tamaño sobre este mismo artefacto equivale a no exigir veredicto.
+      const skippedBySize = task.contract.judge?.auto && !run.judge && run.judgeSkipped?.reason === 'below_threshold' && run.judgeSkipped.snapshot === result.snapshot;
+      if (status === 'completed' && task.contract.judge && !skippedBySize && (run.judge?.passed !== true || run.judge.snapshot !== result.snapshot)) throw new Error('judge_required: falta un veredicto vigente del judge para el artefacto final');
       if ((run.processes ?? []).some(p => p.state !== 'exited' || !p.quiet)) throw new Error('Hay procesos sin resolver; conserva el lease y usa recover tras detener el controlador');
       if (run.children) {
         const children = run.children.map(c => this.task(c.taskId));

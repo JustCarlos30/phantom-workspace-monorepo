@@ -1,9 +1,21 @@
 import path from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { listCost, priceTable } from './pricing.mjs';
 
 const sources = ['phantom', 'opencode', 'codex', 'claude'];
 const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
 const tokenFields = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'];
-const groupFields = { day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode' };
+// Judge del run: 'ran' (al menos un veredicto), 'skipped_size' (judge ligero proporcional omitido por tamaño) o null.
+const judgeStates = ['ran', 'skipped_size'];
+// Perfil del run: el del contrato (abstract|spec), el de la planificación de route o 'classifier' (task.profileTag).
+const profileStates = ['abstract', 'spec', 'classifier'];
+// Cada valor es el campo del registro o una función que lo convierte en clave de grupo (cadena o null).
+const groupFields = {
+  day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode',
+  lane: 'lane', finalModel: 'finalModel', escalated: record => record.escalated === null ? null : record.escalated ? 'sí' : 'no', judge: 'judge',
+  profile: record => record.profile ?? null,
+};
+const groupKey = (record, by) => typeof groupFields[by] === 'function' ? groupFields[by](record) : record[groupFields[by]];
 const emptyTokens = () => Object.fromEntries(tokenFields.map(key => [key, 0]));
 const totalTokens = tokens => tokenFields.reduce((sum, key) => sum + tokens[key], 0);
 
@@ -72,12 +84,69 @@ export function normalizeRecord(obj) {
     calls: count(obj.calls, 'calls'), tokens, maxContext: count(obj.maxContext, 'maxContext'), compacted, outcome,
     durationMs: nullableNumber(obj.durationMs, 'durationMs'), tools, imageReads: count(obj.imageReads, 'imageReads'),
     cost: nullableNumber(obj.cost, 'cost'),
+    // Solo aparece cuando el llamador aportó tabla de precios.
+    ...(obj.listCost === undefined ? {} : { listCost: nullableNumber(obj.listCost, 'listCost') }),
     risk: nullableString(obj.risk, 'risk'), mode: nullableString(obj.mode, 'mode'),
+    lane: nullableString(obj.lane, 'lane'), finalModel: nullableString(obj.finalModel, 'finalModel'),
+    escalated: obj.escalated == null ? null : typeof obj.escalated === 'boolean' ? obj.escalated : (() => { throw new Error('escalated debe ser boolean o null'); })(),
+    judge: obj.judge == null ? null : judgeStates.includes(obj.judge) ? obj.judge : (() => { throw new Error(`judge debe ser ${judgeStates.join('|')} o null`); })(),
+    // Perfil de tarea (abstract|spec) o 'classifier' para el run del clasificador; solo aparece si el registro lo trae.
+    ...(obj.profile == null ? {} : { profile: profileStates.includes(obj.profile) ? obj.profile : (() => { throw new Error(`profile debe ser ${profileStates.join('|')} o null`); })() }),
+    // Judge en cascada: rondas por desenlace y costo de cada rol; solo aparece si el run usó la cascada.
+    ...(obj.judgeCascade == null ? {} : { judgeCascade: Object.fromEntries(cascadeOutcomes.map(key => [key, count(object(obj.judgeCascade, 'judgeCascade')[key], `judgeCascade.${key}`)])) }),
+    ...(obj.judgeCost == null ? {} : { judgeCost: Object.fromEntries(['first', 'final'].map(key => [key, nullableNumber(object(obj.judgeCost, 'judgeCost')[key], `judgeCost.${key}`)])) }),
   };
 }
 
+// saved: el barato aprobó y el fuerte no corrió; confirmed: ambos rechazaron; overturned: el fuerte aprobó lo que el barato
+// rechazó (falso rechazo del barato); skipped: la cascada no se aplicó en esa ronda y corrió solo el fuerte.
+const cascadeOutcomes = ['saved', 'confirmed', 'overturned', 'skipped'];
+
+// Costo de los veredictos de un rol: el estimado del motor o la suma de reports; con `prices`, a precio de lista. null si falta alguno.
+function roleCost(verdicts, role, prices) {
+  const selected = verdicts.filter(verdict => verdict.role === role);
+  if (!selected.length) return 0;
+  let total = 0;
+  for (const verdict of selected) {
+    const reports = verdict.usage?.reports ?? [];
+    let value = null;
+    if (prices) {
+      value = 0;
+      for (const report of reports) {
+        const raw = report.tokens ?? {};
+        const price = prices.get(report.model?.includes('/') || !report.provider ? report.model : `${report.provider}/${report.model}`) ?? prices.get(report.model);
+        const cost = listCost({ input: raw.input ?? 0, cacheRead: raw.cache?.read ?? 0, cacheWrite: raw.cache?.write ?? 0, output: raw.output ?? 0, reasoning: raw.reasoning ?? 0 }, price);
+        if (cost === null) { value = null; break; }
+        value += cost;
+      }
+    } else if (Number.isFinite(verdict.usage?.estimatedCost)) value = verdict.usage.estimatedCost;
+    else if (reports.length && reports.every(report => Number.isFinite(report.cost))) value = reports.reduce((sum, report) => sum + report.cost, 0);
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
+}
+
+/**
+ * Tabla de precios (Map id -> precio) desde un phantom.models.json. Lee el JSON crudo: `parseModelPlan` rellena
+ * `price: {}` en modelos sin precio y `priceTable` lo rechazaría. Con `optional`, un archivo ausente devuelve null.
+ */
+export async function loadPriceTable(file, { optional = false } = {}) {
+  let text;
+  try { text = await readFile(file, 'utf8'); }
+  catch (error) {
+    if (optional && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return null;
+    throw new Error(`models_invalid: ${error.message}`);
+  }
+  let doc;
+  try { doc = JSON.parse(text); }
+  catch (error) { throw new Error(`models_invalid: JSON ilegible en ${file}: ${error.message}`); }
+  return priceTable(doc);
+}
+
 /** One row per run, including attempts preceding task.latestRun. Reads only. */
-export function phantomRecords(store, { exclusiveSessions = false } = {}) {
+/** Con `prices` (Map de priceTable) añade `listCost`: costo a precio de lista por petición (report) y sumado; null si algún report con tokens no tiene precio. */
+export function phantomRecords(store, { exclusiveSessions = false, prices } = {}) {
   const records = [];
   const owners = exclusiveSessions ? new Map(store.db.prepare('SELECT document FROM runs').all().map(row => {
     const run = JSON.parse(row.document);
@@ -91,8 +160,10 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
     for (const id of ids) {
       const run = store.run(id);
       let reports = [...(run.usage?.reports ?? [])];
+      // Todos los veredictos del run (`judges`, también los que rechazaron); los runs anteriores solo traen el último.
+      const verdicts = Array.isArray(run.judges) && run.judges.length ? run.judges : run.judge ? [run.judge] : [];
       if (!reports.some(report => report.role === 'judge' && report.runId === run.id)) {
-        reports.push(...(run.judge?.usage?.reports ?? []));
+        for (const verdict of verdicts) reports.push(...(verdict.usage?.reports ?? []));
       }
       const reported = reports.length;
       if (owners) reports = reports.filter(report => {
@@ -101,6 +172,7 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
           !owner.usage?.reports?.some(item => item.messageId === report.messageId);
       });
       const tokens = emptyTokens(), models = new Set();
+      let sum = 0, priced = true, measured = false;
       let maxContext = 0;
       for (const report of reports) {
         if (report.model) models.add(report.model.includes('/') || !report.provider
@@ -111,23 +183,39 @@ export function phantomRecords(store, { exclusiveSessions = false } = {}) {
           cacheWrite: count(raw.cache?.write, 'cache.write'), output: count(raw.output, 'output'), reasoning: count(raw.reasoning, 'reasoning'),
         };
         for (const key of tokenFields) tokens[key] += message[key];
+        if (prices && totalTokens(message)) {
+          // El tramo por tamaño de prompt depende de cada petición: se tarifa report por report y se suma.
+          const label = report.model ? (report.model.includes('/') || !report.provider ? report.model : `${report.provider}/${report.model}`) : null;
+          const value = listCost(message, prices.get(label) ?? prices.get(report.model));
+          if (value === null) priced = false; else { sum += value; measured = true; }
+        }
         maxContext = Math.max(maxContext, message.input + message.cacheRead + message.cacheWrite);
       }
       // A multi-model run remains one record; keep every reported model label.
       const model = models.size ? [...models].sort().join(', ') : null;
       const reportedCost = (reports.length || reported !== reports.length) && reports.every(report => Number.isFinite(report.cost))
         ? reports.reduce((sum, report) => sum + report.cost, 0) : null;
-      const cost = run.judge?.usage || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
+      const cost = verdicts.some(verdict => verdict.usage) || reported !== reports.length ? reportedCost : run.usage?.estimatedCost ?? reportedCost;
+      const runListCost = prices ? (priced && measured ? sum : null) : undefined;
       records.push(normalizeRecord({
         source: 'phantom', sessionId: run.id, parentId: run.parentRunId ?? task.parentRunId ?? null, kind: 'run',
         // Legacy runs without an observed workspace retain their historical fallback.
         project: run.workspace ?? (typeof task.project === 'string' ? task.project : task.contract?.workspace ?? null),
-        model, effort: run.effort ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
+        model, effort: run.effort ?? run.requestedVariant ?? null, startedAt: run.startedAt, day: localDay(run.startedAt), calls: reports.length,
         tokens, maxContext, compacted: run.compacted ?? null, outcome: outcomes.includes(run.status) ? run.status : null,
         durationMs: run.timings?.totalMs ?? null, tools: run.tools && typeof run.tools === 'object' ? run.tools
           : Object.fromEntries(Object.entries(run.toolOutput ?? {}).map(([name, value]) => [name, { calls: value.calls, outputBytes: value.outputBytes }])),
-        imageReads: run.imageReads ?? 0, cost,
+        imageReads: run.imageReads ?? 0, cost, listCost: runListCost,
         risk: task.contract?.classification?.risk ?? null, mode: task.contract?.classification?.mode ?? null,
+        // Runs anteriores al ruteo no tienen finalModel ni escalations: modelo final = pedido, sin escalado.
+        lane: task.contract?.lane ?? null, finalModel: run.finalModel ?? run.requestedModel ?? null,
+        escalated: (run.escalations ?? 0) > 0,
+        judge: verdicts.length ? 'ran' : run.judgeSkipped ? 'skipped_size' : null,
+        profile: task.contract?.profile ?? task.profileTag ?? null,
+        ...(verdicts.some(verdict => verdict.cascade) ? {
+          judgeCascade: Object.fromEntries(cascadeOutcomes.map(key => [key, verdicts.filter(verdict => verdict.cascade === key).length])),
+          judgeCost: { first: roleCost(verdicts, 'first', prices), final: roleCost(verdicts, 'final', prices) },
+        } : {}),
       }));
     }
   }
@@ -142,7 +230,7 @@ export function aggregate(records, { by, since, project } = {}) {
   for (const input of records) {
     const record = normalizeRecord(input);
     if (since !== undefined && record.day < since || project !== undefined && record.project !== project) continue;
-    const key = record[groupFields[by]];
+    const key = groupKey(record, by);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(record);
   }
@@ -150,7 +238,13 @@ export function aggregate(records, { by, since, project } = {}) {
     const tokens = emptyTokens();
     let calls = 0, completed = 0, failed = 0, resolved = 0, wastedTokens = 0, maxContext = 0;
     const durations = [];
+    // listCost solo aparece si algún miembro lo trae; un miembro sin costo (null o ausente) lo vuelve null, nunca una suma parcial.
+    const withCost = members.some(record => record.listCost !== undefined);
+    let listCostSum = 0, listCostKnown = true;
+    const cascade = members.some(record => record.judgeCascade) ? Object.fromEntries(cascadeOutcomes.map(key => [key, 0])) : null;
     for (const record of members) {
+      if (cascade && record.judgeCascade) for (const key of cascadeOutcomes) cascade[key] += record.judgeCascade[key];
+      if (typeof record.listCost === 'number') listCostSum += record.listCost; else listCostKnown = false;
       calls += record.calls;
       completed += Number(record.outcome === 'completed');
       failed += Number(record.outcome === 'failed');
@@ -170,6 +264,8 @@ export function aggregate(records, { by, since, project } = {}) {
       wastedTokens, tokensPerCompleted: completed ? totalTokens(tokens) / completed : null,
       medianDurationMs: durations.length ? (durations[middle] + durations[Math.floor((durations.length - 1) / 2)]) / 2 : null,
       maxContext,
+      ...(withCost ? { listCost: listCostKnown ? listCostSum : null } : {}),
+      ...(cascade ? { judgeCascade: cascade } : {}),
     };
   }).sort((a, b) => a.key === b.key ? 0 : a.key === null ? -1 : b.key === null ? 1 : a.key.localeCompare(b.key));
 }

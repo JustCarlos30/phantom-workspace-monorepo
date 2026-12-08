@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "models": {
+    "haiku": { "id": "claude-code/haiku", "tier": 1, "price": { "inputPerMTok": 0.1, "outputPerMTok": 0.5, "cacheReadPerMTok": 0.01, "cacheWritePerMTok": 0.125,
+      "above": { "promptTokens": 100000, "inputPerMTok": 0.5, "outputPerMTok": 2.5, "cacheReadPerMTok": 0.05, "cacheWritePerMTok": 0.625 } } },
+    "sonnet": { "id": "claude-code/sonnet", "tier": 2, "price": { "inputPerMTok": 2, "outputPerMTok": 10, "cacheReadPerMTok": 0.1, "cacheWritePerMTok": 2.5 } }
+  },
+  "prices": {
+    "claude-code/claude-haiku-5-5": { "inputPerMTok": 0.1, "outputPerMTok": 0.5, "cacheReadPerMTok": 0.01, "cacheWritePerMTok": 0.125,
+      "above": { "promptTokens": 100000, "inputPerMTok": 0.5, "outputPerMTok": 2.5, "cacheReadPerMTok": 0.05, "cacheWritePerMTok": 0.625 } },
+    "claude-code/claude-sonnet-5-5": { "inputPerMTok": 2, "outputPerMTok": 10, "cacheReadPerMTok": 0.1, "cacheWritePerMTok": 2.5 }
+  },
+  "planner": { "model": "haiku", "variant": "low" },
+  "lanes": {
+    "inspect": { "executor": { "ladder": [ { "model": "haiku", "variant": "medium" } ] } },
+    "direct": {
+      "executor": {
+        "ladder": [ { "model": "haiku", "variant": "medium" }, { "model": "sonnet", "variant": "medium" } ],
+        "start": { "risk": { "high": 1 } }
+      },
+      "judge": { "model": "sonnet", "variant": "medium" }
+    },
+    "coordinated": {
+      "children": { "ladder": [ { "model": "haiku", "variant": "medium" }, { "model": "sonnet", "variant": "medium" } ] },
+      "judge": { "model": "sonnet", "variant": "medium" }
+    }
+  },
+  "escalation": { "maxSteps": 1, "on": ["checks_exhausted", "judge_rejected"], "roundsPerStep": 1, "carry": "patch" }
+}

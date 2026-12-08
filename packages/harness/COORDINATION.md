@@ -218,8 +218,23 @@ instala nada ni da al agente un shell para hacerlo.
   `ERR_MODULE_NOT_FOUND` en su evidencia: el entorno se diagnostica y no se entrega un falso verde.
 - El enlace es **compartido** entre workspaces: no hay aislamiento físico de `node_modules`;
   que sea de solo lectura es una convención, no una barrera.
-- Solo se enlaza el `node_modules` de la raíz. No se prueban monorepos ni `node_modules`
-  anidados por paquete; no los des por soportados.
+- **Monorepos con workspaces npm.** Si alguna entrada del `node_modules` raíz (también bajo
+  `@scope/`) es un symlink que resuelve dentro del repositorio y fuera del propio `node_modules`
+  (p. ej. `phantom-harness -> ../packages/harness`), un único symlink haría que el worktree
+  importara el paquete hermano del árbol **original**, sin los cambios de la tarea. En ese caso
+  el worktree recibe un `node_modules` **sombra**: directorio real con un symlink por entrada al
+  `realpath` del origen, y cada enlace de workspace recreado como enlace relativo que resuelve
+  dentro del worktree (solo si el destino existe allí; si no, se omite). `.bin` y los ámbitos con
+  enlaces de workspace se materializan un nivel más; el resto de ámbitos se enlaza entero.
+  Enlaces rotos se omiten; los que salen del repositorio son dependencias normales.
+- La sombra solo se crea si Git ignora `node_modules/` en el worktree (snapshot y estado no
+  cambian); si no, se conserva el enlace único. Sin enlaces de workspace el comportamiento es
+  idéntico al anterior: un solo symlink. La retirada (`git worktree remove --force` o `rm`
+  recursivo) borra la sombra sin seguir sus enlaces: el `node_modules` del origen no se toca.
+- Coste medido (createWorktree, mediana de 5): con 5000 paquetes, 200 ámbitos y 1000 entradas
+  en `.bin`, ~42 ms sin enlaces de workspace (~27 ms sin `node_modules`) y ~143 ms con sombra.
+- No se enlazan `node_modules` anidados por paquete (`apps/x/node_modules`): el worktree solo
+  ve el de la raíz. Si el único enlace al repositorio está dentro de `.bin`, no se activa la sombra.
 - Está probado con una dependencia real de este proyecto (`jsonc-parser`) en dos hijos
   aislados y en el worktree de integración, y que snapshots, HEAD, índice y el origen no se alteran.
 
@@ -404,6 +419,47 @@ bloquean un veredicto inválido (`judge_invalid_verdict`), un fallo del judge
 (`judge_modified_workspace`). La evidencia queda en `judge.json`,
 `judge-prompt.txt` y `judge-response.txt`, y en los eventos `judge.started` y
 `judge.verdict`.
+
+### Rechazo dirigido (`coordination.retryChildren`)
+
+Opcional: `"coordination": { ..., "retryChildren": { "maxRounds": 1 } }` (1–2, por
+defecto 1; requiere `judge`). `phantom.models.json` lo escribe en las cards con
+judge si declara `lanes.coordinated.judge.retryChildren: true | { maxRounds }`.
+Sin el campo, el rechazo bloquea exactamente como siempre.
+
+Cuando el judge del conjunto rechaza y algún ítem `child:<key>` no es `met`, en
+vez de bloquear se repiten **solo esos hijos**, en orden del plan y uno tras otro,
+dentro del mismo run y lease del padre:
+
+- Cada hijo señalado vuelve a `ready` (`task.reopened` en el hijo) y corre un
+  intento nuevo en su worktree, que conserva su entrega anterior. Su prompt lleva
+  la objeción textual del judge sobre ese hijo (`delegation.retry.objection`). La
+  nueva entrega se mide contra la entrada original del hijo y sustituye a la
+  anterior; el worktree de integración se recrea desde la base, se integra todo,
+  se reverifica el conjunto (`integration-checks-N.json`) y se vuelve a juzgar.
+- Modelo: la misma regla que direct ante `judge_rejected`. Si al peldaño que
+  alcanzó el hijo le quedan rondas (`1 + maxRepairs` en el inicial,
+  `roundsPerStep` en uno escalado, contadas en `models` de su intento), se repite
+  en ese peldaño; si no y su `escalation.on` incluye `judge_rejected` con subida
+  disponible (`maxSteps` cuenta las subidas del intento anterior), sube uno; si
+  no, repite en el alcanzado. Sin escalera, el modelo del contrato.
+- Los hijos no señalados no se ejecutan y conservan entrega e intento.
+- Se bloquea como hoy, con la misma razón `judge_rejected: …`, y se registra
+  `coordination.retry_denied` con `reason`: `no_child` (solo `goal`, `req:*` o
+  `tests`), `all_children`, `rounds_exhausted` (más de `maxRounds`),
+  `budget` (turnos, herramientas, tokens agregados o tiempo del padre agotados),
+  `reused_child` (entrega reutilizada de otro intento), `has_dependents` (otro
+  hijo partió de su entrega) o `tdd_growth` (checks con `minNewPassedTests`, que no
+  se pueden volver a medir sobre la entrega anterior).
+- Si la repetición de un hijo no entrega, la card se bloquea con
+  `judge_rejected: …; repetición dirigida de <key> sin entrega: <motivo>`.
+- Eventos: `child.retry_started` `{ key, taskId, round, previousRunId, model,
+  variant, rung, decision: same_rung|next_rung|no_rung|same_model, objection }`,
+  `child.retry_settled`, `child.delivery_accepted` con `retry` y `judge.verdict`
+  con `retryRound`. El run del padre guarda `childRetries`, `retriedInputs` (para
+  reutilizar la entrega repetida en un intento posterior) y `judges` (todos los
+  veredictos, con su `usage`); `usage.json` y el ledger suman todos los
+  veredictos y todos los intentos del hijo repetido.
 
 `verify` (recuperación) no llama al ejecutor. Reutiliza un veredicto aprobado
 vigente para el mismo snapshot; si falta, bloquea con `judge_required`, salvo con
