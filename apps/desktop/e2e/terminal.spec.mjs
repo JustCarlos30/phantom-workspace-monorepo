@@ -1,11 +1,8 @@
-import { test, expect, _electron as electron } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fixture } from './fixture.mjs';
-const require = createRequire(import.meta.url);
-
-const launch = (f) => electron.launch({ executablePath: require('electron'), args: ['--no-sandbox', new URL('../out/main/index.js', import.meta.url).pathname], env: f.env });
+import { launch } from './launch.mjs';
 
 test.setTimeout(120_000);
 
@@ -17,15 +14,9 @@ test('terminal real: se crea desde el dock, ejecuta en el PTY del host, y se rec
   let app;
   const errors = [];
   const open = async () => {
-    app = await launch(f);
-    const page = await app.firstWindow();
-    /* xterm necesita sitio y la ventana de la E2E mide lo que decida el gestor de ventanas (en mosaico, muy poco):
-       se fija el área de la página, no la ventana. */
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await expect.poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight])).toEqual([1440, 900]);
-    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-    page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
+    /* xterm necesita sitio y la ventana mide lo que decida el gestor de ventanas: `launch` fija el viewport. */
+    const started = await launch(f, { errors }); app = started.app;
+    const { page } = started;
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     return page;
   };
