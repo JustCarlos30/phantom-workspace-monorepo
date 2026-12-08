@@ -20,6 +20,9 @@ const ABOVE_FIELDS = ['promptTokens', ...PRICE_FIELDS];
 const LANE_ROLES = { inspect: ['executor', 'judge'], direct: ['executor', 'judge'], coordinated: ['children', 'judge'], live: ['judge'] };
 const LADDER_ROLES = ['executor', 'children'];
 const DEFAULT_ESCALATION = { maxSteps: 0, on: [...ESCALATION_TRIGGERS], roundsPerStep: 1, carry: 'patch' };
+// Judge ligero (lanes.direct.judge.auto): presupuesto por defecto si el archivo no declara budget. Topes = los de judge.budget del contrato.
+export const LIGHT_JUDGE_BUDGET = Object.freeze({ timeoutMs: 120000, maxTurns: 6, maxTokens: 40000 });
+const JUDGE_BUDGET_LIMITS = { timeoutMs: 900000, maxTurns: 50, maxTokens: 100000000 };
 
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const fail = (where, message) => { throw new Error(`models_invalid: ${where}: ${message}`); };
@@ -88,6 +91,24 @@ function parseLadder(value, models, where) {
   return { ladder, ...(start ? { start } : {}) };
 }
 
+// Judge de un carril: modelo y variante, más `auto` (judge ligero solo en direct) y su `budget` opcional.
+function parseJudge(value, models, where, lane) {
+  object(value, where, ['model', 'variant', 'auto', 'budget']);
+  const { auto, budget, ...ref } = value;
+  const judge = parseRef(ref, models, where);
+  if (auto !== undefined) {
+    if (typeof auto !== 'boolean') fail(`${where}.auto`, 'se requiere un booleano');
+    if (auto && lane !== 'direct') fail(`${where}.auto`, 'el judge automático solo se aplica en direct; inspect, coordinated y live aún no lo usan');
+    judge.auto = auto;
+  }
+  if (budget !== undefined) {
+    object(budget, `${where}.budget`, Object.keys(JUDGE_BUDGET_LIMITS));
+    judge.budget = {};
+    for (const [key, max] of Object.entries(JUDGE_BUDGET_LIMITS)) if (budget[key] !== undefined) judge.budget[key] = integer(budget[key], `${where}.budget.${key}`, 1, max);
+  }
+  return judge;
+}
+
 /** Valida un documento ya parseado y devuelve el plan normalizado; lanza models_invalid: <clave>: <motivo>. */
 export function parseModelPlan(raw, { policy } = {}) {
   object(raw, 'phantom.models.json', ['version', 'models', 'prices', 'planner', 'lanes', 'escalation']);
@@ -114,7 +135,7 @@ export function parseModelPlan(raw, { policy } = {}) {
       plan.lanes[lane] = {};
       for (const [role, value] of Object.entries(spec)) {
         const where = `lanes.${lane}.${role}`;
-        plan.lanes[lane][role] = LADDER_ROLES.includes(role) ? parseLadder(value, models, where) : parseRef(value, models, where);
+        plan.lanes[lane][role] = LADDER_ROLES.includes(role) ? parseLadder(value, models, where) : parseJudge(value, models, where, lane);
       }
     }
   }
@@ -246,11 +267,16 @@ function assignExecutor(target, resolved, plan) {
  * Resuelve al crear el contrato model/variant/escalation del ejecutor (o de cada hijo del plan) y judge.{model,variant}.
  * `input` es un contrato sin normalizar; `cli` lleva { model, variant } de la CLI (fijan el ejecutor y desactivan la escalera).
  * Los flags del judge llegan ya escritos en input.judge: lo declarado allí se respeta y la admisión lo compara con el ejecutor.
+ * `autoJudge` (por defecto true) permite el judge ligero de lanes.direct.judge.auto en un direct sin judge; el llamador lo
+ * pasa a false con --no-judge o cuando la política exige judge (ese caso pide uno completo, nunca el ligero).
  * Sin plan devuelve el mismo objeto: sin archivo nada cambia.
  */
-export function assignModels(input, { plan = null, cli = {}, complexity } = {}) {
+export function assignModels(input, { plan = null, cli = {}, complexity, autoJudge = true } = {}) {
   if (!plan || input.lane === 'live') return input;
   const spec = structuredClone(input), risk = spec.classification?.risk;
+  const light = plan.lanes.direct?.judge;
+  // Judge ligero: sin requirements (evalúa goal, y tests si los toca) y con presupuesto acotado. Lo explícito nunca se toca.
+  if (autoJudge && spec.lane === 'direct' && spec.judge === undefined && spec.git === undefined && light?.auto) spec.judge = { requirements: [], budget: { ...LIGHT_JUDGE_BUDGET, ...light.budget } };
   const role = (lane, name) => resolveRole({ plan, lane, role: name, complexity, risk, cli });
   let executors;
   if (spec.coordination?.children) {

@@ -148,7 +148,7 @@ function validateInput(input, models = null) {
     return { name: `check-${i + 1}`, argv };
   });
   return { request, workspace: path.resolve(input.workspace), model: input.model, variant: input.variant ?? undefined, plannerModel, plannerVariant,
-    judgeModel: input.judgeModel ?? undefined, judgeVariant: input.judgeVariant ?? undefined, budget, scope, checks, execute: input.execute === true };
+    judgeModel: input.judgeModel ?? undefined, judgeVariant: input.judgeVariant ?? undefined, budget, scope, checks, execute: input.execute === true, autoJudge: input.autoJudge !== false };
 }
 
 async function buildContract(plan, input, policyFiles, models = null) {
@@ -201,7 +201,8 @@ async function buildRoutedContract(plan, input, policyFiles, models) {
         dependencies: child.dependencies, ...preset, budget: { timeoutMs: 900000, maxTurns: 30, maxTools: 100, maxRepairs: 1, maxTokens: each } })) },
       ...(judge ? { judge } : {}) };
   }
-  spec = assignModels(spec, { plan: models, cli: { model, variant: input.variant }, complexity: plan.complexity });
+  // Judge ligero del archivo solo si ni la política ni el plan piden uno (esos exigen requirements) y sin --no-judge.
+  spec = assignModels(spec, { plan: models, cli: { model, variant: input.variant }, complexity: plan.complexity, autoJudge: input.autoJudge && !judgeRequired });
   // El padre coordinado orquesta con el modelo del primer hijo (o --model), como antes heredaban los hijos el suyo.
   if (spec.lane === 'coordinated') spec = { ...spec, model: model ?? spec.coordination.children[0].model };
   if (spec.judge && spec.judge.model === undefined) spec.judge = { ...spec.judge, model: model ?? spec.model };

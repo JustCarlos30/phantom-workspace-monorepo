@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.mjs';
-import { normalizeRecord, phantomRecords, aggregate, alerts } from '../src/ledger.mjs';
+import { normalizeRecord, phantomRecords, aggregate, alerts, loadPriceTable } from '../src/ledger.mjs';
 
 const zeroTokens = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 };
 const record = (overrides = {}) => normalizeRecord({ source: 'codex', sessionId: 'session-1', day: '2026-11-13', ...overrides });
@@ -364,4 +364,61 @@ test('phantomRecords cobra razonamiento a tarifa de salida, también si es lo ú
   store.saveRun(run);
   const only = phantomRecords(store, { prices: new Map([['anthropic/model-b', price(2, 10)]]) }).find(item => item.sessionId === 'run-failed');
   assert.ok(Math.abs(only.listCost - 1000 / 1e6) < 1e-12);
+});
+
+test('phantomRecords expone lane, finalModel y escalated; los runs antiguos quedan sin escalado y con modelo final = pedido', t => {
+  const { store } = fixture(t);
+  const task = store.task('task-synthetic');
+  task.contract.lane = 'direct';
+  store.db.prepare('UPDATE tasks SET document=? WHERE id=?').run(JSON.stringify(task), task.id);
+  const run = store.run('run-failed');
+  Object.assign(run, { requestedModel: 'claude-code/haiku', finalModel: 'claude-code/sonnet', escalations: 1 });
+  store.saveRun(run);
+  const old = store.run('run-completed');
+  old.requestedModel = 'claude-code/haiku';
+  store.saveRun(old);
+  const records = phantomRecords(store);
+  const failed = records.find(row => row.sessionId === 'run-failed');
+  assert.deepEqual([failed.lane, failed.finalModel, failed.escalated], ['direct', 'claude-code/sonnet', true]);
+  const legacy = records.find(row => row.sessionId === 'run-completed');
+  assert.deepEqual([legacy.lane, legacy.finalModel, legacy.escalated], ['direct', 'claude-code/haiku', false]);
+  const bare = records.find(row => row.sessionId === 'run-empty');
+  assert.deepEqual([bare.finalModel, bare.escalated], [null, false]);
+  assert.deepEqual([record().lane, record().finalModel, record().escalated], [null, null, null]);
+  assert.throws(() => record({ escalated: 'yes' }), Error);
+});
+
+test('aggregate agrupa por lane, finalModel y escalated (sí/no, null sin dato)', () => {
+  const rows = [
+    record({ sessionId: 'a', source: 'phantom', lane: 'direct', finalModel: 'claude-code/sonnet', escalated: true }),
+    record({ sessionId: 'b', source: 'phantom', lane: 'direct', finalModel: 'claude-code/haiku', escalated: false }),
+    record({ sessionId: 'c', source: 'phantom', lane: 'inspect', finalModel: 'claude-code/haiku', escalated: false }),
+    record({ sessionId: 'd' }),
+  ];
+  const keys = by => aggregate(rows, { by }).map(row => [row.key, row.records]);
+  assert.deepEqual(keys('lane'), [[null, 1], ['direct', 2], ['inspect', 1]]);
+  assert.deepEqual(keys('finalModel'), [[null, 1], ['claude-code/haiku', 2], ['claude-code/sonnet', 1]]);
+  assert.deepEqual(keys('escalated'), [[null, 1], ['no', 2], ['sí', 1]]);
+});
+
+test('aggregate suma listCost solo si hay tabla y da null si algún miembro no tiene costo', () => {
+  const rows = [record({ sessionId: 'a', listCost: 0.5 }), record({ sessionId: 'b', listCost: 0.25 }), record({ sessionId: 'c', source: 'claude', listCost: null })];
+  assert.equal(aggregate(rows.slice(0, 2), { by: 'source' })[0].listCost, 0.75);
+  const mixed = aggregate(rows, { by: 'day' })[0];
+  assert.equal(mixed.listCost, null);
+  assert.ok(Object.hasOwn(mixed, 'listCost'));
+  assert.ok(aggregate([record()], { by: 'day' }).every(row => !Object.hasOwn(row, 'listCost')));
+});
+
+test('loadPriceTable lee el JSON crudo, tolera modelos sin precio y distingue archivo opcional ausente', async t => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'phantom-prices-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = path.join(directory, 'phantom.models.json');
+  writeFileSync(file, JSON.stringify({ version: 1, models: { a: { id: 'claude-code/a', tier: 1 }, b: { id: 'claude-code/b', tier: 2, price: { inputPerMTok: 1, outputPerMTok: 2 } } } }));
+  const table = await loadPriceTable(file);
+  assert.deepEqual([...table.keys()], ['claude-code/b']);
+  assert.equal(await loadPriceTable(path.join(directory, 'absent.json'), { optional: true }), null);
+  await assert.rejects(loadPriceTable(path.join(directory, 'absent.json')), /models_invalid/);
+  writeFileSync(file, '{');
+  await assert.rejects(loadPriceTable(file), /JSON ilegible/);
 });

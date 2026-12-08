@@ -244,9 +244,35 @@ ruta usan `task.project` string o, en su defecto, `task.contract.workspace`.
 
 Por defecto incluye todas las fuentes desde hace 30 días y agrupa por día.
 `--source` admite una lista separada por comas o `all`; `--by` admite
-`day|source|model|project|session|status|kind|risk|mode` (`risk` y `mode` vienen de la
-clasificación del contrato, por ejemplo la de `live --risk`). `--since YYYY-MM-DD` es inclusivo y
+`day|source|model|project|session|status|kind|risk|mode|lane|finalModel|escalated` (`risk` y `mode` vienen de la
+clasificación del contrato, por ejemplo la de `live --risk`; `lane` es el carril del contrato,
+`finalModel` el modelo con el que terminó el run y `escalated` es `sí`/`no` según si subió de peldaño;
+los runs anteriores al ruteo cuentan como `no` y con `finalModel` = modelo pedido, y las demás
+fuentes quedan en `null`). `--since YYYY-MM-DD` es inclusivo y
 `--workspace` filtra por la ruta resuelta del proyecto y sus descendientes.
+
+**Costo de lista.** `--models RUTA` (o `<workspace>/phantom.models.json` si se da `--workspace` y el
+archivo existe; `--models` tiene prioridad y una ruta ausente es un error) carga la tabla de precios
+(`models.*.price` y `prices`, ver `examples/phantom.models.example.json`). Con tabla, cada run de Phantom
+lleva `listCost`, tarifado por petición, y filas y tabla de texto añaden `listCost` (USD); sin tabla la
+salida es idéntica a la anterior. `listCost` es `null` si algún run del grupo no tiene precio (o no tiene
+tokens medibles), y las fuentes distintas de Phantom no se tarifan (`null`): nunca una suma parcial.
+
+**Aislamiento.** `--data` solo elige el estado de Phantom (`phantom.sqlite`). Con el `--source` por
+defecto (`all`), OpenCode, Codex y Claude se siguen leyendo de sus rutas habituales en el home
+(`~/.local/share/opencode/opencode.db`, `~/.codex/sessions`, `~/.claude/projects`), de modo que
+aparecen filas ajenas al almacén (por ejemplo `key: null` en `--by lane` o `--by finalModel`, que son
+registros de otras fuentes sin esos campos) y la línea de cuota semanal de Codex. Para limitar el ledger
+a un almacén usa `--data X --source phantom`; eso no lee ninguna otra base ni calcula la cuota. Para
+conservar otras fuentes pero en rutas propias, usa `--opencode-db`, `--codex-dir` y `--claude-dir`.
+Cambiar el valor por defecto se descartó para no alterar el comportamiento existente.
+
+Para medir el ruteo por tarea (no por run) usa `node scripts/analyze-routing.mjs --data X --models
+TABLA.json [--workspace RUTA] [--since YYYY-MM-DD] [--json]`: por carril, modelo inicial y modelo
+final, informa tareas, aceptadas con intervalo de Wilson al 95%, reparaciones medias, escaladas por
+peldaño final, escalados denegados por motivo, rechazos del judge, tokens por clase, costo de lista y
+costo por tarea aceptada (incluye intentos fallidos y judge; `null` si falta algún precio) y
+tiempo de reloj medio. Lee el almacén en solo lectura.
 La tabla muestra registros, llamadas, completados y fallidos, tokens de entrada,
 caché leída/escrita, salida y razonamiento, `wasted` (entrada + caché leída + salida
 de desenlaces fallidos, cancelados o interrumpidos) y el máximo contexto observado.
@@ -356,8 +382,8 @@ sigue acotando qué modelos se pueden pedir.
 
 - Se resuelve **al crear el contrato** (`route`, `do`, `inspect`, `card`) y se escribe en él: `model`,
   `variant`, `judge.{model,variant}` y `escalation` `{ ladder: [{model, variant, tier}], maxSteps,
-  roundsPerStep, on, carry }` (también por hijo). `ladder[0]` coincide con `model`/`variant`. El runtime aún
-  no escala: solo se valida y se guarda. `run ID` sobre un contrato sin `model` toma el ejecutor del archivo
+  roundsPerStep, on, carry }` (también por hijo). `ladder[0]` coincide con `model`/`variant`. El runtime
+  escala dentro del mismo run según `escalation`. `run ID` sobre un contrato sin `model` toma el ejecutor del archivo
   sin reescribir el contrato.
 - Precedencia: lo declarado en el contrato se respeta tal cual (sin escalera salvo que la declare);
   `--model`/`--variant` fijan el ejecutor y desactivan la escalera; `--judge-model`/`--judge-variant` y
@@ -366,6 +392,13 @@ sigue acotando qué modelos se pueden pedir.
 - El judge nunca es más débil que el ejecutor: el del archivo se eleva; uno fijado por CLI o contrato con
   tier menor se rechaza en la admisión. `judge.variant` inválida para Claude Code se rechaza al admitir.
 - Con archivo, `--model` es opcional en `do`/`inspect`/`run`/`route` si el archivo resuelve el carril.
+- **Judge ligero** (`lanes.direct.judge.auto: true`): un contrato direct (`do`, o `route` con plan
+  `judge: false`) que no trae judge recibe uno con el `model`/`variant` del archivo (elevado si hiciera falta),
+  **sin** `requirements` (evalúa solo el `goal`, y `tests` si el parche toca tests) y con `budget` del archivo o,
+  por defecto, `{ timeoutMs: 120000, maxTurns: 6, maxTokens: 40000 }`. Nunca sustituye a un judge explícito
+  (flags, card, plan) ni al que exige `judgeRequired` de la política. `--model` no lo desactiva; `--no-judge`
+  (do/route) lo omite en esa ejecución. Si `escalation.on` incluye `judge_rejected`, su rechazo escala el
+  ejecutor como cualquier otro judge. `auto: true` fuera de `direct` se rechaza al cargar el archivo.
 - **Sin archivo nada cambia**: planificador `claude-code/haiku`, `low` en direct, judge = ejecutor y
   `--model` obligatorio donde lo era.
 

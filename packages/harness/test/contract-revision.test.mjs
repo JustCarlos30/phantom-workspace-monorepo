@@ -186,7 +186,7 @@ test('validación completa de revisión rechaza escapes, protegidos, enlaces, di
   await symlink(home, path.join(root, 'link'));
   await symlink('missing', path.join(root, 'dangling'));
   await link(path.join(root, 'sum.mjs'), path.join(root, 'hard.mjs'));
-  for (const scope of [['../escape'], ['/tmp/escape'], ['.git/config'], ['.phantom/x'], ['AGENTS.md'], ['new/phantom.policy.json'], ['check.mjs'], ['check.mjs/child'], ['link/new/x'], ['dangling/a'], ['hard.mjs'], ['dir'], ['sum.mjs/child'], ['new', 'new/a']]) {
+  for (const scope of [['../escape'], ['/tmp/escape'], ['.git/config'], ['.phantom/x'], ['AGENTS.md'], ['new/phantom.policy.json'], ['phantom.models.json'], ['new/phantom.models.json'], ['check.mjs'], ['check.mjs/child'], ['link/new/x'], ['dangling/a'], ['hard.mjs'], ['dir'], ['sum.mjs/child'], ['new', 'new/a']]) {
     await assert.rejects(store.revise(task.id, { ...spec, scope }, options));
     assert.deepEqual(store.task(task.id), task);
   }
@@ -260,7 +260,7 @@ test('gate valida todas las rutas del parche antes de crear padres', async t => 
 test('bootstrap rechaza protegidos y enlaces aun con spec sin normalizar', async t => {
   const { spec, root, home } = await fixture(t);
   await symlink(home, path.join(root, 'linked'));
-  for (const file of ['../escape/a', '.git/new/a', '.phantom/new/a', 'AGENTS.md/a', 'new/phantom.policy.json/a', 'check.mjs/a', 'linked/new/a']) {
+  for (const file of ['../escape/a', '.git/new/a', '.phantom/new/a', 'AGENTS.md/a', 'new/phantom.policy.json/a', 'phantom.models.json/a', 'new/phantom.models.json/a', 'check.mjs/a', 'linked/new/a']) {
     await assert.rejects(bootstrapParents(root, file, { ...spec, scope: [file] }));
   }
   await absent(path.join(home, 'escape'));

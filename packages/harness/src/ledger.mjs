@@ -1,10 +1,16 @@
 import path from 'node:path';
-import { listCost } from './pricing.mjs';
+import { readFile } from 'node:fs/promises';
+import { listCost, priceTable } from './pricing.mjs';
 
 const sources = ['phantom', 'opencode', 'codex', 'claude'];
 const outcomes = ['completed', 'failed', 'cancelled', 'interrupted'];
 const tokenFields = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'];
-const groupFields = { day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode' };
+// Cada valor es el campo del registro o una función que lo convierte en clave de grupo (cadena o null).
+const groupFields = {
+  day: 'day', source: 'source', model: 'model', project: 'project', session: 'sessionId', status: 'outcome', kind: 'kind', risk: 'risk', mode: 'mode',
+  lane: 'lane', finalModel: 'finalModel', escalated: record => record.escalated === null ? null : record.escalated ? 'sí' : 'no',
+};
+const groupKey = (record, by) => typeof groupFields[by] === 'function' ? groupFields[by](record) : record[groupFields[by]];
 const emptyTokens = () => Object.fromEntries(tokenFields.map(key => [key, 0]));
 const totalTokens = tokens => tokenFields.reduce((sum, key) => sum + tokens[key], 0);
 
@@ -76,7 +82,26 @@ export function normalizeRecord(obj) {
     // Solo aparece cuando el llamador aportó tabla de precios.
     ...(obj.listCost === undefined ? {} : { listCost: nullableNumber(obj.listCost, 'listCost') }),
     risk: nullableString(obj.risk, 'risk'), mode: nullableString(obj.mode, 'mode'),
+    lane: nullableString(obj.lane, 'lane'), finalModel: nullableString(obj.finalModel, 'finalModel'),
+    escalated: obj.escalated == null ? null : typeof obj.escalated === 'boolean' ? obj.escalated : (() => { throw new Error('escalated debe ser boolean o null'); })(),
   };
+}
+
+/**
+ * Tabla de precios (Map id -> precio) desde un phantom.models.json. Lee el JSON crudo: `parseModelPlan` rellena
+ * `price: {}` en modelos sin precio y `priceTable` lo rechazaría. Con `optional`, un archivo ausente devuelve null.
+ */
+export async function loadPriceTable(file, { optional = false } = {}) {
+  let text;
+  try { text = await readFile(file, 'utf8'); }
+  catch (error) {
+    if (optional && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) return null;
+    throw new Error(`models_invalid: ${error.message}`);
+  }
+  let doc;
+  try { doc = JSON.parse(text); }
+  catch (error) { throw new Error(`models_invalid: JSON ilegible en ${file}: ${error.message}`); }
+  return priceTable(doc);
 }
 
 /** One row per run, including attempts preceding task.latestRun. Reads only. */
@@ -140,6 +165,9 @@ export function phantomRecords(store, { exclusiveSessions = false, prices } = {}
           : Object.fromEntries(Object.entries(run.toolOutput ?? {}).map(([name, value]) => [name, { calls: value.calls, outputBytes: value.outputBytes }])),
         imageReads: run.imageReads ?? 0, cost, listCost: runListCost,
         risk: task.contract?.classification?.risk ?? null, mode: task.contract?.classification?.mode ?? null,
+        // Runs anteriores al ruteo no tienen finalModel ni escalations: modelo final = pedido, sin escalado.
+        lane: task.contract?.lane ?? null, finalModel: run.finalModel ?? run.requestedModel ?? null,
+        escalated: (run.escalations ?? 0) > 0,
       }));
     }
   }
@@ -154,7 +182,7 @@ export function aggregate(records, { by, since, project } = {}) {
   for (const input of records) {
     const record = normalizeRecord(input);
     if (since !== undefined && record.day < since || project !== undefined && record.project !== project) continue;
-    const key = record[groupFields[by]];
+    const key = groupKey(record, by);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(record);
   }
@@ -162,7 +190,11 @@ export function aggregate(records, { by, since, project } = {}) {
     const tokens = emptyTokens();
     let calls = 0, completed = 0, failed = 0, resolved = 0, wastedTokens = 0, maxContext = 0;
     const durations = [];
+    // listCost solo aparece si algún miembro lo trae; un miembro sin costo (null o ausente) lo vuelve null, nunca una suma parcial.
+    const withCost = members.some(record => record.listCost !== undefined);
+    let listCostSum = 0, listCostKnown = true;
     for (const record of members) {
+      if (typeof record.listCost === 'number') listCostSum += record.listCost; else listCostKnown = false;
       calls += record.calls;
       completed += Number(record.outcome === 'completed');
       failed += Number(record.outcome === 'failed');
@@ -182,6 +214,7 @@ export function aggregate(records, { by, since, project } = {}) {
       wastedTokens, tokensPerCompleted: completed ? totalTokens(tokens) / completed : null,
       medianDurationMs: durations.length ? (durations[middle] + durations[Math.floor((durations.length - 1) / 2)]) / 2 : null,
       maxContext,
+      ...(withCost ? { listCost: listCostKnown ? listCostSum : null } : {}),
     };
   }).sort((a, b) => a.key === b.key ? 0 : a.key === null ? -1 : b.key === null ? 1 : a.key.localeCompare(b.key));
 }

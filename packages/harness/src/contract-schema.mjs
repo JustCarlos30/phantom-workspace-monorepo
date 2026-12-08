@@ -110,7 +110,7 @@ export function contract(input) {
   if (input.lane === 'inspect' && checks.length) throw new Error('La inspección usa herramientas de lectura; no ejecuta comandos');
   const protectedFiles = new Set(checks.flatMap(c => c.protect));
   for (const file of scope) {
-    if ([...protectedFiles].some(protectedFile => file === protectedFile || file.startsWith(`${protectedFile}/`) || protectedFile.startsWith(`${file}/`)) || /(^|\/)(AGENTS\.md|phantom\.policy\.json)(\/|$)/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
+    if ([...protectedFiles].some(protectedFile => file === protectedFile || file.startsWith(`${protectedFile}/`) || protectedFile.startsWith(`${file}/`)) || /(^|\/)(AGENTS\.md|phantom\.policy\.json|phantom\.models\.json)(\/|$)/.test(file)) throw new Error(`Archivo protegido dentro del alcance: ${file}`);
   }
   for (const file of scope) for (const other of scope) if (other.startsWith(`${file}/`)) throw new Error(`Alcances incompatibles de archivo/directorio: ${file}`);
   const b = input.budget ?? {};

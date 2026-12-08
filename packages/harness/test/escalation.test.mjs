@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, stat } from 'node:fs/promises';
 import { fixture, fakeBinary } from './helpers.mjs';
 import { execute } from '../src/runtime.mjs';
 import { contract } from '../src/contract.mjs';
@@ -64,6 +64,20 @@ test('checks agotados escalan y pasan en el peldaño superior con modelo y esfue
   assert.equal(r.events.filter(e => e.type === 'run.started').length, 1);
   assert.equal(new Set(r.events.map(e => e.run_id).filter(Boolean)).size, 1);
   assert.match(await readFile(path.join(r.f.root, 'sum.mjs'), 'utf8'), /a \+ b/);
+});
+
+test('cada ronda posterior a la 0 deja su prompt como artefacto, con los diagnósticos de la verificación fallida', async t => {
+  const r = await run(t, { rounds: [[partial], [finish]] });
+  assert.equal(r.result.status, 'completed', r.result.reason);
+  const dir = r.run.artifacts;
+  assert.equal(r.captures[0].prompt, await readFile(path.join(dir, 'prompt.txt'), 'utf8'), 'prompt.txt sigue siendo el de la ronda 0');
+  const escalated = await readFile(path.join(dir, 'prompt-1.txt'), 'utf8');
+  assert.ok(r.captures[1].prompt.includes(escalated), 'lo guardado es lo enviado al modelo del peldaño superior');
+  assert.match(escalated, /Phantom escaló el ejecutor a claude-code\/sonnet \(high\)/);
+  assert.match(escalated, /La verificación falló/);
+  assert.match(escalated, /"diagnostics":\[\{"name":/);
+  assert.equal((await stat(path.join(dir, 'prompt-1.txt'))).mode & 0o777, 0o600);
+  await assert.rejects(stat(path.join(dir, 'prompt-0.txt')), { code: 'ENOENT' });
 });
 
 test('sin cambio atribuible y checks fallando escala (checks_exhausted)', async t => {

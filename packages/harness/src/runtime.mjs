@@ -401,6 +401,8 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
       if (stepRound) repairs++;
       roundStarted = round;
       let response, summary;
+      // Prompt de las rondas de reparación/escalado (el de la ronda 0 sigue en prompt.txt), para auditar qué recibió cada modelo.
+      if (round) await writeFile(path.join(directory, `prompt-${round}.txt`), prompt, { mode: 0o600 });
       try {
         response = await timed(`agent_round_${round}`, () => engine.request('POST', `/session/${sessionId}/message`, {
           model: rung ? modelRef(current.model) : selectedModel, ...(current.variant ? { variant: current.variant } : {}), agent: 'phantom', parts: [{ type: 'text', text: prompt }],
