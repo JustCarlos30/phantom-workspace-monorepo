@@ -108,6 +108,11 @@ export function parseMarkdown(source: string): Block[] {
   return blocks;
 }
 
+/** Solo el formato en línea (negrita, cursiva, código, enlaces): para una línea de la interfaz que no admite bloques. */
+export function InlineMarkdown({ source }: { source: string }) {
+  return <>{inline(source, 'i')}</>;
+}
+
 /** Pinta el Markdown con elementos React. `limit` corta en N bloques (banda media). */
 export function Markdown({ source, limit, className }: { source: string; limit?: number; className?: string }) {
   const blocks = parseMarkdown(source).slice(0, limit);

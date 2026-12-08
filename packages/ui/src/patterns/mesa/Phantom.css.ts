@@ -315,6 +315,34 @@ export const turn = style({
   gap: vars.gapStack,
 });
 
+/** Respuesta de Phantom en Markdown: la misma forma del texto, con bloques apilados. */
+export const markdown = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.gapRelated,
+  font: vars.typeBody,
+  letterSpacing: vars.trackingBody,
+  overflowWrap: 'anywhere',
+});
+
+globalStyle(`${markdown} > *`, { margin: '0' });
+globalStyle(`${markdown} ul, ${markdown} ol`, { paddingLeft: vars.space20 });
+globalStyle(`${markdown} code`, {
+  padding: `0 ${vars.space4}`,
+  borderRadius: vars.radiusMark,
+  background: vars.fill,
+  font: vars.typeCode,
+  letterSpacing: vars.trackingCode,
+});
+globalStyle(`${markdown} pre`, {
+  padding: `${vars.space8} ${vars.insetRow}`,
+  overflow: 'auto',
+  borderRadius: vars.radiusControl,
+  background: vars.well,
+  whiteSpace: 'pre-wrap',
+});
+globalStyle(`${markdown} pre code`, { padding: '0', background: 'none' });
+
 export const text = style({
   margin: 0,
   font: vars.typeBody,

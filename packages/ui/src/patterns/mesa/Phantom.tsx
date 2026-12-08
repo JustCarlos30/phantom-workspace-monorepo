@@ -10,6 +10,7 @@ import type { StatusKey } from '../../components/Status/Status';
 import { Titi, type TitiMood } from '../../components/Titi/Titi';
 import { Tooltip } from '../../components/Tooltip/Tooltip';
 import { cx } from '../../internal/cx';
+import { InlineMarkdown, Markdown } from '../canvas/markdown';
 import { commandOf, type CommandId } from './commands';
 import { instrument } from './Instrument.css';
 import * as styles from './Phantom.css';
@@ -200,7 +201,12 @@ function Turns({ turns, ...handlers }: { turns: readonly PhantomTurn[] } & StepH
     <>
       {turns.map((turn) => (
         <li key={turn.id} className={styles.turn} data-role={turn.role}>
-          {turn.text && <p className={styles.text}>{turn.text}</p>}
+          {turn.text &&
+            (turn.role === 'phantom' ? (
+              <Markdown source={turn.text} className={styles.markdown} />
+            ) : (
+              <p className={styles.text}>{turn.text}</p>
+            ))}
           {turn.steps && turn.steps.length > 0 && (
             <ul className={styles.steps} aria-label="Pasos en la mesa">
               {turn.steps.map((step) => (
@@ -290,7 +296,9 @@ function Line({
               <span className={styles.lineQuiet}>Pensando…</span>
             )
           ) : (
-            <span>{reply.text}</span>
+            <span>
+              <InlineMarkdown source={reply.text} />
+            </span>
           )}
         </button>
         {waiting ? (
