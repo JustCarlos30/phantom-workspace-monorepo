@@ -6,6 +6,7 @@ import { createDemoSource } from './demo';
 import { createHarnessSource } from './harness';
 import type { MesaSource } from './source';
 import { createWorkspaceSource } from './workspace';
+import { withTerminals } from './terminal';
 
 export { harnessLine } from './harness';
 export { createVoiceEngine } from './voice';
@@ -16,5 +17,5 @@ export type { CanvasObjectsSource, EnvironmentSource, HarnessStatus, HistorySour
 
 export const createMesaSource = (): MesaSource => {
   const bridge = typeof window !== 'undefined' ? window.phantom : undefined;
-  return bridge?.workspace ? createWorkspaceSource(bridge) : bridge?.harness ? createHarnessSource(bridge.harness) : createDemoSource();
+  return bridge?.workspace ? withTerminals(createWorkspaceSource(bridge), bridge.terminal) : bridge?.harness ? createHarnessSource(bridge.harness) : createDemoSource();
 };

@@ -25,6 +25,7 @@ import type { ContextSource } from './context';
 import type { ProjectLayout, RecentProject, SessionPlace } from '../../shared/layout';
 import type { LayoutSource } from './layout';
 import type { SessionOps, SessionsView } from './session-ops';
+import type { TerminalSource } from './terminal';
 
 export type { HarnessStatus };
 
@@ -148,6 +149,8 @@ export interface MesaSource {
   objects?: CanvasObjectsSource;
   /** Posiciones, cámara, espacios y proyectos guardados en el host. Sin ella (la demo), la mesa usa su rejilla. */
   layout?: LayoutSource;
+  /** Terminales (PTY del host). Sin ella, la mesa no ofrece la terminal. */
+  terminals?: TerminalSource;
 
   /** Hoja «Entorno». Sin ella (la demo), la barra superior no la ofrece. */
   environment?: EnvironmentSource;

@@ -15,6 +15,7 @@ import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 import type { TaskAction, TaskActionOffer } from '../shared/task-actions';
 import type { ContextDocument, MemoryHistoryDocument } from '../shared/context';
+import { terminalBridge } from './terminal';
 
 export type { HarnessStatus, HarnessTaskDocument, HarnessUpdate } from '../shared/harness';
 
@@ -137,6 +138,8 @@ const phantom = {
     /** Detiene el host (todas las sesiones y tareas) y cierra la app. Solo tras confirmarlo en la ventana. */
     shutdown: () => ipcRenderer.invoke('settings:shutdown') as Promise<void>,
   },
+  /** Terminales (PTY) del proyecto abierto: `./terminal`. */
+  terminal: terminalBridge,
   /** Lo que espera a Carlos en todos los proyectos del host. */
   attention: {
     snapshot: () => ipcRenderer.invoke('attention:snapshot') as Promise<AttentionSnapshot | null>,

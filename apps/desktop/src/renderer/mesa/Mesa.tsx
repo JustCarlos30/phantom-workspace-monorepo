@@ -68,6 +68,7 @@ import { EnvironmentPanel } from './sheets/EnvironmentPanel';
 import { HistoryPanel } from './sheets/HistoryPanel';
 import { TaskInspector } from './TaskInspector';
 import { ContextInspector } from './ContextInspector';
+import { useTerminals } from './terminal/useTerminals';
 import { useCoordinatorDesk } from './useCoordinatorDesk';
 import { useHostStart, useShellNavigation } from './shell';
 import { useLayout } from './useLayout';
@@ -263,6 +264,12 @@ export function Mesa() {
   const objects = useCanvasObjects({ source: data.objects, docs: layout.objects, sessions: live, sessionNodes, canvas, projectId: activeProjectId, spaceId: activeSpaceId, send: sendTo, goToSession, fail, ...(layout.real ? { plane: true, moveSessions: layout.moveSessions } : {}) });
   const sessionTitles = useMemo(() => Object.fromEntries(live.map((session) => [session.id, session.title])), [live]);
   const nodes = useMemo(() => [...sessionNodes, ...objects.nodes], [sessionNodes, objects.nodes]);
+  /* Terminales (PTY del host): su comando y su nodo viven en `./terminal`. */
+  const terminalCreated = useCallback((session: Session) => {
+    setLive((all) => all.some(item => item.id === session.id) ? all : [...all, session]);
+    setSelectedId(session.id); setPendingSessionFocus(session.id);
+  }, []);
+  const terminals = useTerminals({ source: data.terminals, onCreated: terminalCreated, onSelect: setSelectedId, onOpen: goToSession, fail });
 
   const handlers = useMemo<CommandHandlers>(
     () => ({
@@ -282,9 +289,10 @@ export function Mesa() {
        'session.open': (ctx) => ctx.session && setSelectedId(ctx.session.id),
        'session.close': (ctx) => ctx.session && closeSession(ctx.session.id),
       'session.stop': (ctx) => ctx.session && act(data.stop(ctx.session.id)),
-      /* Nota, navegador y grupo: de los objetos. La terminal no tiene manejador (no hay PTY): el dock no la ofrece. */
+      /* Nota, navegador y grupo: de los objetos. La terminal, de `./terminal`; sin PTY detrás el dock no la ofrece. */
       ...objects.handlers,
       ...sessionDesk.handlers,
+      ...terminals.handlers,
       'tool.select': () => setTool('select'),
       'tool.hand': () => setTool('hand'),
       'tool.comment': () => setTool('comment'),
@@ -292,7 +300,7 @@ export function Mesa() {
       'help.shortcuts': () => setHelpOpen((open) => !open),
       ...Object.fromEntries(SPACE_COMMANDS.slice(0, projectSpaces.length).map((id, index) => [id, () => goToSpace(projectSpaces[index]!.id)])),
     }),
-    [pending, selectedId, newSession, objects.handlers, sessionDesk.handlers, voice.toggle, projectSpaces, goToSpace, settings.open],
+    [pending, selectedId, newSession, objects.handlers, sessionDesk.handlers, terminals.handlers, voice.toggle, projectSpaces, goToSpace, settings.open],
   );
 
   const perform = (step: PhantomPlanStep) => {
@@ -524,6 +532,8 @@ export function Mesa() {
     (id: string, detail: CanvasDetail, onscreen: boolean) => {
       const session = live.find((item) => item.id === id);
       if (!session) return objects.render(id, detail, onscreen) ?? null;
+      const terminal = terminals.render(session, detail, onscreen, session.id === selectedId);
+      if (terminal !== undefined) return terminal;
       const hearing = dictating && session.id === selectedId;
       return layout.frame(session,
         <Heard source={hearing ? voice.transcript : undefined}>
@@ -562,7 +572,7 @@ export function Mesa() {
       );
     },
     // Sin el texto dictado: cada palabra solo re-renderiza el <Heard> del nodo que escucha.
-    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu],
+    [live, selectedId, presence, dictating, objects.render, objects.sessionProps, rounds, layout.frame, sessionDesk.nodeProps, sessionDesk.menu, terminals.render],
   );
 
   const minimapMeta = useMemo(

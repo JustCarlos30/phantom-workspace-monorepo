@@ -26,6 +26,9 @@ import { startShell } from './shell';
 import { EnvBridge } from './env';
 import { RepoBridge } from './repo';
 import { registerSettings } from './settings-ipc';
+import { TerminalController } from './terminals';
+import { registerTerminalIpc } from './terminal-ipc';
+import type { TerminalSnapshot, TerminalStreamEvent } from '../shared/terminal';
 
 if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
@@ -203,6 +206,9 @@ ipcMain.handle('repo:open-file', async (event, file: unknown) => {
   const failure = await shell.openPath(await repo.file(file));
   if (failure) throw new Error(failure);
 });
+/* Terminales (PTY) del proyecto abierto: van por el mismo enlace; su lógica vive en `terminals.ts`. */
+let terminals: TerminalController | undefined;
+registerTerminalIpc({ ipc: ipcMain, requireSender, identifier, controller: () => terminals });
 // El renderer nombra un proyecto por su id; la ruta sale de lo que el host listó, nunca del renderer.
 ipcMain.handle('workspace:open-project', async (event, id: unknown) => {
   requireSender(event);
@@ -324,7 +330,7 @@ app.whenReady().then(() => {
   } satisfies Parameters<typeof connectHarness>[0];
   workspace = new WorkspaceController((state: WorkspaceSnapshot) => {
     for (const win of windows) if (!win.isDestroyed()) win.webContents.send('workspace:update', state);
-    coordinator?.setProject(state.project);
+    coordinator?.setProject(state.project); terminals?.setProject(state.project);
   }, async project => {
     const epoch = ++connectionEpoch, previous = connection; connection = undefined;
     await previous?.stop();
@@ -348,12 +354,14 @@ app.whenReady().then(() => {
   void workspace.open(desktop.initialFolder() || process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
     broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
   });
-  coordinatorLink = new HostRpc(hostSocketPath(), (connected, message) => { attention?.connection(connected, message); coordinator?.connection(connected, message); },
-    event => { attention?.event(event); coordinator?.event(event); });
+  coordinatorLink = new HostRpc(hostSocketPath(), (connected, message) => { attention?.connection(connected, message); coordinator?.connection(connected, message); terminals?.connection(connected, message); },
+    event => { attention?.event(event); coordinator?.event(event); terminals?.event(event); });
   attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => { send('attention:update', snapshot); desktop.attention(snapshot); });
   coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat });
   coordinator.setProject(workspace.snapshot().project);
-  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); context.close(); void voice.close(); });
+  terminals = new TerminalController(coordinatorLink, (snapshot: TerminalSnapshot) => send('terminal:update', snapshot), (event: TerminalStreamEvent) => send('terminal:stream', event));
+  terminals.setProject(workspace.snapshot().project);
+  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); terminals?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); context.close(); void voice.close(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

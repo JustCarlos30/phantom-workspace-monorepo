@@ -45,7 +45,7 @@ flowchart LR
 | Proyecto | host + Git | Identidad y carpeta del host, rama consultada a Git. |
 | Objetos del lienzo | host (`MesaSink.objects`) | Notas, imágenes, navegadores y grupos: ver [objetos-lienzo.md](objetos-lienzo.md). En la demo, memoria. |
 | Posiciones, cámara, espacios y proyectos recientes | host (`MesaSink.layout`, `MesaSource.layout`) | Ver [layout-mesa.md](layout-mesa.md). En la demo no hay `layout`: rejilla y espacios de muestra, sin guardar. |
-| Terminales | pendientes | Sin PTY no se ofrece la terminal, tampoco en la demo. |
+| Terminales | `terminals` (`withTerminals`, `data/terminal.ts`) | PTY del host; entran como sesiones `provider: 'terminal'`. Ver `terminal.md`. En la demo no hay PTY y no se ofrece. |
 | Chats, permisos y preguntas | host | La conversación se relee y sus órdenes esperan confirmación. PTY/xterm sigue pendiente. |
 | Modelos por proveedor | host (`chat.models`) | `MesaSource.models` y el cuarto argumento de `sink.workspace`. Sin catálogo, el nodo no ofrece elegir modelo; la demo trae los alias de Claude. |
 | Revisión de tarea | artefacto del harness | Parche histórico de solo lectura. No registra integración de ramas. |

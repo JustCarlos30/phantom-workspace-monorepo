@@ -132,6 +132,11 @@ export interface SessionNodeProps extends Omit<ComponentProps<'article'>, 'child
   dropping?: { kind: 'note' | 'image'; title: string };
   /** Una imagen pegada en el campo: la app la pone en el lienzo junto a la sesión y la cuelga (`paste`). */
   onPasteImage?: (file: File) => void;
+  /**
+   * La terminal viva (`TerminalView` de `patterns/terminal`) para la vista «Terminal» en la banda cercana. Sin
+   * ella se pinta la foto de las últimas líneas (`session.terminal.tail`), que es también lo que se ve más lejos.
+   */
+  terminalView?: ReactNode;
 }
 
 type AttachVia = AttachmentVia;
@@ -436,6 +441,7 @@ export const SessionNode = memo(function SessionNode({
   attachable,
   onAttach,
   onPasteImage,
+  terminalView,
   dropping,
   onDetach,
   onRedeliver,
@@ -565,7 +571,7 @@ export const SessionNode = memo(function SessionNode({
       <OpenChangesContext.Provider value={onOpenChanges}>
         {tree ?? <SessionProgress session={session} />}
         {session.view === 'terminal' ? (
-          <TerminalView session={session} onscreen={onscreen} />
+          (terminalView ?? <TerminalView session={session} onscreen={onscreen} />)
         ) : (
           <SessionThread session={session} empty={fresh ? <Welcome session={session} providers={providers} onConfigure={onConfigure} /> : <p className={styles.dim}>Sin conversación todavía.</p>} />
         )}

@@ -21,9 +21,9 @@ test('objetos del lienzo: nota, imagen, grupo y navegador se crean, se guardan e
     page.on('pageerror', error => { errors.push(error.message); console.error(`Renderer E2E: ${error.message}`); });
     await expect(page.getByRole('button', { name: /inicio-e2e, rama main/ })).toBeVisible();
     const dock = page.getByRole('region', { name: 'Crear' });
-    /* Sin PTY en esta mesa no se ofrece la terminal: nada de botones que simulan. */
+    /* La terminal se ofrece porque hay PTY detrás (el host): su caso está en `terminal.spec.mjs`. */
     await expect(dock.getByRole('button', { name: 'Nota', exact: true })).toBeVisible();
-    await expect(dock.getByRole('button', { name: 'Terminal', exact: true })).toHaveCount(0);
+    await expect(dock.getByRole('button', { name: 'Terminal', exact: true })).toBeVisible();
 
     /* Nota: nace editando; lo escrito se guarda al terminar. */
     await dock.getByRole('button', { name: 'Nota', exact: true }).click();

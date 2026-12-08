@@ -1,0 +1,36 @@
+import { Meta, Title, Primary, Controls, Stories } from '@storybook/addon-docs/blocks';
+import * as TerminalStories from './TerminalView.stories';
+
+<Meta of={TerminalStories} />
+
+<Title />
+
+## Propósito y estado
+
+La vista de una terminal: [xterm.js](https://xtermjs.org) sobre el plano hundido, con una barra que dice **dónde trabaja** (la rama de su worktree o la carpeta), su tamaño en celdas y el tamaño del texto. Es el cuerpo de la vista «Terminal» de `SessionNode` (prop `terminalView`).
+
+**Estado:** `alpha`
+
+<Primary />
+<Controls />
+
+## Regla
+
+La vista no sabe de procesos. Quien la monta le escribe la salida por `handleRef` (`write`, `replace`) y recibe lo tecleado (`onInput`) y el tamaño en celdas (`onResize`). En Storybook no hay PTY: la salida es de muestra y el eco lo hace la story.
+
+- **El teclado es de la terminal.** Su raíz lleva `data-keys="terminal"`: dentro, la mesa no escucha atajos (ADR 0007). Ctrl+C sigue siendo la interrupción; **Ctrl+Mayús+C** copia la selección y **Ctrl+Mayús+V** pega.
+- **La rueda es suya** y recorre el historial; con Ctrl o ⌘ sigue siendo el zoom del lienzo.
+- **Hundida, sin color propio.** Fondo `--ph-terminal-bg`, tinta `--ph-terminal-ink`, los dieciséis `--ph-ansi-*`, cursor `--ph-cursor` y selección `--ph-selection`. xterm pinta con valores concretos, así que `theme.ts` resuelve los tokens en el elemento y los vuelve a leer al cambiar de tema.
+- **Estado honesto.** `connecting` tapa la pantalla hasta que llega la captura; `exited`, `lost` y `offline` conservan lo visible, no aceptan teclas y dicen qué pasó y qué puedes hacer en la línea de abajo (`notice`).
+- **Cerrar la vista no es terminar el proceso.** `TerminalClosed` ocupa el mismo hueco sin montar xterm; terminar el proceso es el botón de la barra.
+
+## Cuándo se monta
+
+xterm es caro: mide celdas, mantiene 4000 líneas de historial y repinta con cada salida. La app solo monta `TerminalView` en la banda cercana y con el nodo a la vista; más lejos, `SessionNode` enseña las últimas líneas como texto.
+
+## Límites
+
+- El renderer es el de DOM (nítido a cualquier zoom). Con mucha salida continua cuesta más que WebGL, que no se usa.
+- Bajo el zoom del lienzo, la posición del ratón se corrige antes de que xterm la lea (`correctScaledMouse`); sin esa corrección la selección caería en otra celda.
+
+<Stories />
