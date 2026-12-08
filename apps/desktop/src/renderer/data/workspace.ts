@@ -1,5 +1,6 @@
 import type { Session, SessionPart, SessionQuestion } from '@ds/patterns/session';
 import type { SessionDocument, WorkspaceSnapshot } from '../../shared/workspace';
+import { createCoordinatorDesk } from '../coordinator/conversation';
 import { createHarnessSource } from './harness';
 import type { MesaSource } from './source';
 
@@ -47,6 +48,7 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
 
 export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): MesaSource {
   const harness = createHarnessSource(bridge.harness, { demoEvents: false });
+  const desk = bridge.coordinator && bridge.attention ? createCoordinatorDesk(bridge) : undefined;
   return {
     ...harness,
     mode: 'host', claudeModels: [],
@@ -81,8 +83,14 @@ export function createWorkspaceSource(bridge: NonNullable<Window['phantom']>): M
     answerQuestion: (id, requestId, answers) => bridge.workspace.command(id, { type: 'question', requestId, answers }),
     openFolder: bridge.workspace.openFolder,
     task: bridge.workspace.task, runTask: bridge.workspace.runTask, reviewTask: bridge.workspace.review,
-    ask(_text, _working, reply) { reply.open(); reply.close('El coordinador del proyecto aún no está conectado: no puedo integrar ni resolver desde aquí. Selecciona una sesión para escribirle a su agente.'); },
-    approveStep() { throw new Error('No hay una acción real pendiente de aprobación'); },
+    // El coordinador es la conversación principal del proyecto en el host; sin ese puente (un preload anterior), se dice.
+    ...(desk ? { desk } : {}),
+    ask(text, _working, reply) {
+      if (desk) return desk.ask(text, reply);
+      reply.open(); reply.close('El coordinador del proyecto no está conectado en esta versión de la app. Selecciona una sesión para escribirle a su agente.');
+    },
+    // La acción aprobada es la orden real que trae el paso (`run`): aquí no se simula ningún trabajo previo.
+    approveStep(done) { done(); },
     requestChanges() { throw new Error('La revisión de tareas es de solo lectura'); },
     askToResolve() { throw new Error('La integración de ramas aún no está conectada'); },
     integrate() { throw new Error('La integración de ramas aún no está conectada'); },

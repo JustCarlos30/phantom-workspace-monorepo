@@ -29,6 +29,7 @@ flowchart LR
 | Servicios | `e2e/fixture-service.mjs` | Arranca la implementación real del host y `serveToolkitHttp`, permite reiniciarlos y espera su cierre. |
 | Frontera de IA | `e2e/provider.mjs` | Registra una tarea nativa y ejecuta el doble de Claude que pasa por el gate y realiza la edición real. No reemplaza Store, checks ni el veredicto de aceptación del controlador. |
 | Recorrido | `e2e/workflow.spec.mjs` | Proyecto, sesión, pedido, tarea, ejecución, evidencia, revisión, reinicios y cierre persistente de sesión y app. |
+| Coordinador | `e2e/coordinator.spec.mjs` | Conversación principal del proyecto, sesión creada por una orden de mesa, cierre con aprobación en la isla, compactación por uso de contexto y reinicio del host. El doble de `provider.mjs` responde como coordinador cuando el pedido trae `<mesa-estado>`. |
 | Pruebas rápidas | `test/*.test.mjs` | RPC, promesas, orden de fotos, parámetros, parser y acceso a evidencia sin abrir Electron. |
 
 ## Flujos

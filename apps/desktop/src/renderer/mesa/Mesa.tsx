@@ -64,6 +64,7 @@ import { createMesaSource, harnessLine, type HarnessStatus, type MesaSink, type 
 import * as styles from './Mesa.css';
 import type { HostStatus } from '../../shared/workspace';
 import { TaskInspector } from './TaskInspector';
+import { useCoordinatorDesk } from './useCoordinatorDesk';
 
 /** La fuente de datos de la app: una sola, viva mientras la ventana. */
 const data = createMesaSource();
@@ -163,6 +164,8 @@ export function Mesa() {
   const reviewingRef = useRef(reviewing);
   reviewingRef.current = reviewing;
   const pendingActions = useRef(new Map<string, () => void>());
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
 
 
   /* El vórtice cae hacia Titi: al empezar a escuchar se anota dónde está. */
@@ -266,6 +269,12 @@ export function Mesa() {
   const patchStep = (stepId: string, status: PhantomStep['status']) =>
     setTurns((all) => all.map((turn) => (turn.steps?.some((s) => s.id === stepId) ? { ...turn, steps: turn.steps.map((s) => (s.id === stepId ? { ...s, status } : s)) } : turn)));
 
+  /* Un paso con acción propia (una orden de mesa del coordinador): se hace de verdad y, si falla, se ve. */
+  const runStep = (stepId: string, run: () => Promise<void>) => {
+    patchStep(stepId, 'running');
+    void run().then(() => patchStep(stepId, 'done'), (error: unknown) => { patchStep(stepId, 'error'); fail(error); });
+  };
+
   const goTo = (sessionId: string) => {
     setSelectedId(sessionId);
     canvas.current?.flyToTask(sessionId);
@@ -345,10 +354,12 @@ export function Mesa() {
         const view = views[index];
         const step = plan[index];
         if (!view || !step) return;
-        if (outcome === 'approval') {
-          pendingActions.current.set(view.id, () => working && stopSession(working.id));
+        if (outcome === 'error') patchStep(view.id, 'error');
+        else if (outcome === 'approval') {
+          pendingActions.current.set(view.id, step.run ? () => runStep(view.id, step.run!) : () => working && stopSession(working.id));
           patchStep(view.id, 'approval');
-        } else {
+        } else if (step.run) runStep(view.id, step.run);
+        else {
           perform(step);
           patchStep(view.id, 'done');
         }
@@ -376,6 +387,7 @@ export function Mesa() {
   const send = (text: string) => (selected ? tell(selected.id, text) : ask(text));
 
   const onAlert = (alertId: string) => {
+    if (desk.onAlert(alertId)) return;
     const alert = alerts.find((item) => item.id === alertId);
     const session = live.find((item) => item.id === alert?.sessionId);
     if (!alert || !session) return;
@@ -386,6 +398,7 @@ export function Mesa() {
   };
 
   const onAlertChoice = (alertId: string, choice: string) => {
+    if (desk.onAlertChoice(alertId, choice)) return;
     const alert = alerts.find((item) => item.id === alertId);
     const session = live.find((item) => item.id === alert?.sessionId);
     const [first] = session ? pendingDecisions(session) : [];
@@ -397,11 +410,44 @@ export function Mesa() {
   const approve = (stepId: string) => {
     patchStep(stepId, 'running');
     data.approveStep(() => {
-      pendingActions.current.get(stepId)?.();
+      const action = pendingActions.current.get(stepId);
       pendingActions.current.delete(stepId);
+      /* Sin acción no hay nada que dar por hecho; la de una orden de mesa marca su propio final. */
+      if (!action) return patchStep(stepId, 'error');
       patchStep(stepId, 'done');
+      action();
     });
   };
+
+  /* ---------- El coordinador: órdenes de mesa y avisos de todos los proyectos (lógica en ../coordinator) ---------- */
+
+  const desk = useCoordinatorDesk(data.desk, {
+    state: () => ({
+      project: project.id ? { id: project.id, name: project.name, branch: project.branch } : null,
+      sessions: liveRef.current.map((session) => ({ id: session.id, title: session.title, agent: session.provider, state: sessionState(session).word })),
+      tasks: tasksRef.current.map((task) => ({ id: task.id, goal: task.goal, status: task.status })),
+      spaces: projectSpaces.map((space, index) => ({ index: index + 1, name: space.name })),
+    }),
+    fit: () => canvas.current?.fit(),
+    flyTo: (id) => canvas.current?.flyToTask(id),
+    openSession: goTo,
+    newSession: openSession,
+    openTask: setTaskId,
+    openReview: async (id) => {
+      if (roundsRef.current[id]) return flyToReview(id);
+      if (!data.reviewTask || !tasksRef.current.some((task) => task.id === id)) throw new Error('La revisión de esa sesión aún no está conectada');
+      setTaskReview(await data.reviewTask(id));
+    },
+    goToSpace: (index) => { const space = projectSpaces[index - 1]; if (space) goToSpace(space.id); },
+    switchProject: (id) => data.desk!.openProject(id),
+    sendTo: (id, text) => data.send(id, text),
+    stopSession: (id) => data.stop(id),
+    closeSession: async (id) => { if (!data.closeSession) throw new Error('Cerrar sesiones no está conectado'); await data.closeSession(id); },
+  }, { activeProjectId, liveIds: live.map((session) => session.id) }, act);
+  const allAlerts = useMemo(() => {
+    const merged = [...alerts, ...desk.alerts.filter((alert) => !snoozed.includes(alert.id)), ...desk.alerts.filter((alert) => snoozed.includes(alert.id))];
+    return [...merged.filter((alert) => alert.notice === 'interrupt'), ...merged.filter((alert) => alert.notice !== 'interrupt')];
+  }, [alerts, desk.alerts, snoozed]);
 
   /* ---------- El lienzo ---------- */
 
@@ -549,14 +595,14 @@ export function Mesa() {
           <Phantom
             onVoice={voice.toggle}
             listening={hearsPhantom}
-            alerts={alerts}
+            alerts={allAlerts}
             turns={turns}
             focusId={focusId}
             busy={busy}
             doing={doing}
             selectedId={selectedId}
             onSelect={(id) => setSelectedId((current) => (current === id ? null : id))}
-            footer={usage}
+            footer={[usage, desk.status].filter(Boolean).join(' · ')}
             onAlert={onAlert}
             onAlertChoice={onAlertChoice}
             onSnooze={(id) => setSnoozed((all) => [...all.filter((item) => item !== id), id])}

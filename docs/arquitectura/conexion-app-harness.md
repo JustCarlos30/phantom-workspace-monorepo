@@ -3,6 +3,8 @@ sources: [apps/desktop/src/main/harness.ts, apps/desktop/src/main/mcp-session.ts
 ---
 # Conexión de la app con el harness
 
+<!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los canales del coordinador (docs/arquitectura/coordinador.md); la conexión con el harness no cambió. -->
+
 ## Qué es
 
 Electron lee tareas por MCP HTTP del servidor compartido, con el Node del sistema. No abre sus bases ni carga el runtime del harness. El main valida con el contrato puro `phantom-harness/task-protocol`; el renderer solo importa `task-vocabulary`, sin cargar Zod. La conexión sigue siendo de solo lectura.

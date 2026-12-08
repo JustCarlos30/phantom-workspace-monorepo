@@ -27,7 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | Transporte al host | `main/host-rpc.ts` | Correlaciona peticiones, limita mensajes y tiempos, reintenta conexiones y rechaza operaciones de resultado ambiguo sin repetirlas. |
 | Proyecto y sesiones | `main/workspace.ts` | Valida respuestas del host, abre la raíz Git, crea sesiones canónicas y traduce órdenes al RPC público del host. |
-| IPC | `main/index.ts`, `preload/index.ts` | Solo acepta frames propios. Expone operaciones concretas, no un `invoke` genérico, comandos de shell ni lectura arbitraria de archivos. |
+| IPC | `main/index.ts`, `preload/index.ts` | Solo acepta frames propios. Expone operaciones concretas, no un `invoke` genérico, comandos de shell ni lectura arbitraria de archivos. `workspace:open-project` cambia de proyecto por id; la ruta sale de lo que el host listó. |
 | Documentos | `shared/workspace.ts` | Foto con revisión, proyecto, estado del host y conversaciones. No contiene credenciales del host. |
 | Adaptador | `renderer/data/workspace.ts` | Convierte chat a Session, informa desconexiones y descarta fotos antiguas. Los estados desconocidos no se convierten en permisos pendientes. |
 | Ficha | `main/task-record.ts`, `mesa/TaskInspector.tsx` | Proyección validada de la tarea del cache MCP; muestra checks, consumo y resultado reales. |
@@ -50,7 +50,8 @@ flowchart LR
 - Socket: `PHANTOM_HOST_SOCKET`; por defecto `<PHANTOM_WORKSPACE_HOME o XDG_STATE_HOME/phantom-workspace>/host.sock`. Si el host no está, se informa el error; el cliente no crea un daemon detached.
 - Harness: `PHANTOM_HOME`/XDG como antes. `PHANTOM_DESKTOP_DATA` permite separar el perfil de Electron.
 - El host usa `streaming` como estado de respuesta, mientras las tareas del harness usan `running`. El esfuerzo de la UI se envía al host como `reasoning`.
-- Esta vertical conecta chats y tareas directas. PTY/xterm, ficha completa de cards con entregas hijas, integración de ramas, contexto, ajustes y la conversación principal de Phantom siguen pendientes. Los controles de creación demo no se ofrecen en el modo real y los ajustes/contexto informan que no están conectados.
+- Esta vertical conecta chats y tareas directas. PTY/xterm, ficha completa de cards con entregas hijas, integración de ramas, contexto y ajustes siguen pendientes. La conversación principal de Phantom (`phantom:<proyecto>`) y los avisos de todos los proyectos van por un segundo enlace al host: ver [coordinador.md](coordinador.md).
+- `WorkspaceController` ignora los `chat.update` de `phantom:*`: esa conversación no es una sesión del lienzo y la lee `main/coordinator.ts`. Los controles de creación demo no se ofrecen en el modo real y los ajustes/contexto informan que no están conectados.
 - La revisión es histórica y de texto: hasta 512 KiB, sin symlinks ni salida del directorio del run. No vuelve a ejecutar los checks ni afirma que el workspace actual siga idéntico al snapshot. La cabecera identifica la rama del proyecto abierto, no una rama hija deducida.
 - Las conversaciones del proyecto se releen completas y de forma secuencial. El recorrido está acreditado funcionalmente; todavía no es un presupuesto de rendimiento con cientos de sesiones.
 

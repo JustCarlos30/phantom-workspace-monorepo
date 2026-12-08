@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import type { HarnessProviders, HarnessUpdate } from '../shared/harness';
 import type { SessionCommand, SessionDocument, WorkspaceSnapshot } from '../shared/workspace';
+import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import type { Review } from '@ds/patterns/review';
 import type { TaskRecord } from '@ds/patterns/task';
 
@@ -45,6 +46,23 @@ const phantom = {
     task: (id: string) => ipcRenderer.invoke('workspace:task', id) as Promise<TaskRecord>,
     runTask: (id: string) => ipcRenderer.invoke('workspace:run-task', id) as Promise<void>,
     review: (id: string) => ipcRenderer.invoke('workspace:review', id) as Promise<Review>,
+    /** Cambia la mesa a otro proyecto que el host ya conoce, por su id. */
+    openProject: (id: string) => ipcRenderer.invoke('workspace:open-project', id) as Promise<void>,
+  },
+  /** Lo que espera a Carlos en todos los proyectos del host. */
+  attention: {
+    snapshot: () => ipcRenderer.invoke('attention:snapshot') as Promise<AttentionSnapshot | null>,
+    onUpdate: (listener: (snapshot: AttentionSnapshot) => void) => on('attention:update', listener),
+  },
+  /** La conversación principal del proyecto (el coordinador). Las órdenes se confirman por promesa; el estado llega por fotos. */
+  coordinator: {
+    snapshot: () => ipcRenderer.invoke('coordinator:snapshot') as Promise<CoordinatorSnapshot | null>,
+    onUpdate: (listener: (snapshot: CoordinatorSnapshot) => void) => on('coordinator:update', listener),
+    send: (text: string) => ipcRenderer.invoke('coordinator:send', text) as Promise<void>,
+    stop: () => ipcRenderer.invoke('coordinator:stop') as Promise<void>,
+    reset: () => ipcRenderer.invoke('coordinator:reset') as Promise<void>,
+    permission: (requestId: string, decision: 'allow' | 'always' | 'deny') => ipcRenderer.invoke('coordinator:permission', requestId, decision) as Promise<void>,
+    question: (requestId: string, answers: Record<string, string> | null) => ipcRenderer.invoke('coordinator:question', requestId, answers) as Promise<void>,
   },
 };
 

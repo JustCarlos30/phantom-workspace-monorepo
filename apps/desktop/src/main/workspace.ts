@@ -16,6 +16,13 @@ const chatSchema = z.object({
   messages: z.array(z.object({ id: text, role: z.enum(['user', 'assistant']), status: z.enum(['streaming', 'done', 'error', 'stopped']).optional(), parts: z.array(z.record(z.string(), z.unknown())) })),
   queue: z.array(z.object({ id: text, text: z.string() })),
 });
+/** Valida una conversación del host (también la del coordinador). */
+export const parseChat = (value: unknown): ChatDocument => chatSchema.parse(value);
+/** Socket del host actual: `PHANTOM_HOST_SOCKET` o el de su directorio de estado. */
+export function hostSocketPath(): string {
+  const state = process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state');
+  return process.env['PHANTOM_HOST_SOCKET'] || join(process.env['PHANTOM_WORKSPACE_HOME'] || join(state, 'phantom-workspace'), 'host.sock');
+}
 export const sessionCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('send'), text: text.max(2_000_000) }).strict(),
   z.object({ type: z.literal('stop') }).strict(),
@@ -38,9 +45,7 @@ export class WorkspaceController {
   private closed = false;
   private desired: string | undefined;
   constructor(private readonly publish: (state: WorkspaceSnapshot) => void, private readonly projectChanged: (project: ProjectDocument) => Promise<void>) {
-    const state = process.env['XDG_STATE_HOME'] || join(homedir(), '.local', 'state');
-    const socket = process.env['PHANTOM_HOST_SOCKET'] || join(process.env['PHANTOM_WORKSPACE_HOME'] || join(state, 'phantom-workspace'), 'host.sock');
-    this.rpc = new HostRpc(socket, (connected, message) => {
+    this.rpc = new HostRpc(hostSocketPath(), (connected, message) => {
       this.emit({ status: connected ? { state: 'connected' } : { state: 'off', message: message || 'Inicia el host de Phantom Workspace' } });
       if (connected) {
         if (this.current.project) this.schedule();
@@ -48,6 +53,8 @@ export class WorkspaceController {
       }
     }, event => {
       if (!this.current.project || event['workspaceId'] && event['workspaceId'] !== this.current.project.id) return;
+      // La conversación del coordinador (`phantom:<proyecto>`) no es una sesión del lienzo: la lee `coordinator.ts`.
+      if (event['type'] === 'chat.update' && typeof event['nodeId'] === 'string' && event['nodeId'].startsWith('phantom:')) return;
       if (['state.changed', 'chat.update', 'tool.status'].includes(String(event['type']))) this.schedule();
     });
   }

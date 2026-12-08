@@ -26,7 +26,7 @@ flowchart LR
 
 | Pieza | Archivo | Qué hace |
 | --- | --- | --- |
-| Contrato | `apps/desktop/src/renderer/data/source.ts` | `MesaSource` (lectura, `connect`, órdenes a sesión, revisión, Phantom, ajustes) y `MesaSink` (lo que la fuente le cuenta a la mesa). |
+| Contrato | `apps/desktop/src/renderer/data/source.ts` | `MesaSource` (lectura, `connect`, órdenes a sesión, revisión, Phantom, ajustes) y `MesaSink` (lo que la fuente le cuenta a la mesa). `desk` es el coordinador real (solo con el host) y un `PhantomPlanStep` puede traer su acción (`run`); ver [coordinador.md](coordinador.md). |
 | Elección | `apps/desktop/src/renderer/data/index.ts` | `createMesaSource()`: harness si existe `window.phantom.harness`; si no, demo. |
 | Demo | `apps/desktop/src/renderer/data/demo.ts` | Fixtures de `@ds/demo` y el ritmo simulado (pensar, pasos, arreglos, integración, un bloqueo que llega solo). |
 | Harness | `apps/desktop/src/renderer/data/harness.ts` | Tareas reales con `toCanvasTask`; el resto lo delega en la demo. |
