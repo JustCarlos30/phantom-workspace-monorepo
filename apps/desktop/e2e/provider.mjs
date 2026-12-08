@@ -18,7 +18,7 @@ export async function runProvider(config) {
   const emit = value => process.stdout.write(`${JSON.stringify(value)}\n`);
   // El recorrido de revisión de sesiones tiene su propio doble (provider-review.mjs).
   if (await (await import('./provider-review.mjs')).reviewDouble(prompt, emit)) return;
-  if (prompt.includes('<phantom-coordinador>') || prompt.includes('<mesa-estado')) { coordinatorTurn(prompt, emit); return; }
+  if (prompt.includes('<phantom-coordinador>') || prompt.includes('<mesa-estado')) { await coordinatorTurn(prompt, emit); return; }
   // Sesión completa (subagente, turno lento, eco): `session-provider.mjs`.
   if (await sessionTurn(prompt, emit)) return;
   emit({ type: 'system', subtype: 'init', session_id: 'e2e-conversation', model: 'sonnet' });
@@ -35,14 +35,17 @@ export async function runProvider(config) {
 }
 
 // El coordinador determinista: responde con órdenes de mesa reales y reporta el uso de contexto como lo hace el motor.
-function coordinatorTurn(prompt, emit) {
+async function coordinatorTurn(prompt, emit) {
   const desk = /<mesa-estado turno="[^"]*">\n(.*)\n<\/mesa-estado>/.exec(prompt);
   const state = desk ? JSON.parse(desk[1]) : { sesiones: [] };
   const block = orders => '```phantom-mesa\n' + JSON.stringify({ orders }) + '\n```';
   // Lo que escribió la persona va tras el estado de la mesa; el preámbulo también nombra las órdenes.
   const asked = prompt.slice(prompt.lastIndexOf('</mesa-estado>') + 1);
   let text, tokens = 2000;
-  if (prompt.includes('se va a reiniciar')) text = 'Guardé la decisión del despliegue.\n<resumen-hilo>\nCarlos pidió preparar el despliegue; quedó abierta la sesión «Plan de despliegue».\n</resumen-hilo>';
+  // Historial, resultados de órdenes y detener: `provider-coordinator.mjs`.
+  const extra = desk ? await (await import('./provider-coordinator.mjs')).coordinatorExtra(asked, state, block) : undefined;
+  if (extra) text = extra.text;
+  else if (prompt.includes('se va a reiniciar')) text = 'Guardé la decisión del despliegue.\n<resumen-hilo>\nCarlos pidió preparar el despliegue; quedó abierta la sesión «Plan de despliegue».\n</resumen-hilo>';
   // El hilo nuevo solo arranca «bajo» si trae el resumen del anterior: sin él, el uso reportado delata la pérdida.
   else if (prompt.includes('el hilo anterior se reinició')) { text = 'Listo'; if (!prompt.includes('quedó abierta la sesión «Plan de despliegue»')) tokens = 100000; }
   else if (/cierra/i.test(asked)) {

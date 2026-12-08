@@ -50,6 +50,8 @@ export interface PhantomPlanStep {
    * al hacerse o al aprobarse, en vez de deducirla del comando; si falla, el paso queda en error.
    */
   run?: () => Promise<void>;
+  /** Dijiste que no a un paso que esperaba tu sí: la fuente lo anota para contárselo al agente. */
+  reject?: () => void;
 }
 
 /** Catálogo de modelos por proveedor: lo que publica el host (`chat.models`). */

@@ -32,6 +32,8 @@ export interface ComposerProps {
   transcript?: string;
   /** Phantom está respondiendo: el envío espera. */
   busy?: boolean;
+  /** Detiene la respuesta en curso. Con él, mientras responde el botón de enviar pasa a ser «Detener». */
+  onStop?: () => void;
   /** El campo, para enfocarlo desde fuera (Ctrl K). */
   inputRef?: Ref<HTMLInputElement>;
   className?: string;
@@ -56,6 +58,7 @@ export function Composer({
   listening = false,
   transcript,
   busy = false,
+  onStop,
   inputRef,
   className,
 }: ComposerProps) {
@@ -134,12 +137,12 @@ export function Composer({
       <span className={styles.send}>
         <IconButton
           icon={busy ? 'stop' : 'arrow-up'}
-          variant={text.trim() && query == null ? 'secondary' : 'ghost'}
+          variant={(busy && onStop) || (text.trim() && query == null) ? 'secondary' : 'ghost'}
           shape="pill"
           size="sm"
-          aria-label={busy ? `${target.label} está respondiendo` : `Enviar a ${target.label}`}
-          isDisabled={busy || !text.trim() || query != null}
-          onPress={send}
+          aria-label={busy ? (onStop ? `Detener a ${target.label}` : `${target.label} está respondiendo`) : `Enviar a ${target.label}`}
+          isDisabled={busy ? !onStop : !text.trim() || query != null}
+          onPress={busy ? onStop : send}
         />
       </span>
     </div>

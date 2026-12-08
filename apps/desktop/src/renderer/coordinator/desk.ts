@@ -9,6 +9,7 @@ import type { CommandId } from '@ds/patterns/mesa';
 import { DESK_CLOSE, DESK_OPEN, type AttentionSnapshot } from '../../shared/coordinator';
 import { orderNeedsApproval, type MesaOrder } from '../../shared/mesa-orders';
 import type { PhantomPlanStep } from '../data/source';
+import type { OutcomeRow } from './outcomes';
 
 /** La mesa, como se le cuenta al coordinador en cada mensaje. Solo datos que ya están en pantalla. */
 export interface DeskState {
@@ -84,8 +85,11 @@ export function planOrder(order: MesaOrder, port: MesaOrderPort, projects: Atten
 
 const MAX_ROWS = 40;
 
-/** El estado de la mesa que acompaña a cada mensaje. `turn` identifica el mensaje para encontrar su respuesta. */
-export function deskBlock(turn: string, state: DeskState, attention: AttentionSnapshot | null): string {
+/**
+ * El estado de la mesa que acompaña a cada mensaje. `turn` identifica el mensaje para encontrar su respuesta.
+ * `outcomes`: qué pasó con las órdenes de turnos anteriores que el agente aún no sabe (`./outcomes`).
+ */
+export function deskBlock(turn: string, state: DeskState, attention: AttentionSnapshot | null, outcomes: readonly OutcomeRow[] = []): string {
   const body = {
     proyecto: state.project,
     sesiones: state.sessions.slice(0, MAX_ROWS),
@@ -93,6 +97,7 @@ export function deskBlock(turn: string, state: DeskState, attention: AttentionSn
     espacios: state.spaces,
     proyectos: attention?.projects.slice(0, MAX_ROWS) ?? [],
     teEsperan: attention?.items.slice(0, MAX_ROWS).map(({ projectId, projectName, nodeId, kind, title, ask, source }) => ({ projectId, projectName, ...(nodeId ? { id: nodeId } : {}), kind, source, title, ask })) ?? [],
+    ...(outcomes.length ? { resultadosDeOrdenes: outcomes.slice(0, MAX_ROWS) } : {}),
     ...(attention && attention.status.state !== 'connected' ? { avisos: 'sin conexión con el host: la lista de otros proyectos puede faltar' } : {}),
   };
   // «<» escapado: un título no puede cerrar el bloque ni abrir otro.

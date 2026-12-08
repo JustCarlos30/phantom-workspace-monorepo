@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertItemId, attentionAlerts, COORDINATOR_ALERT } from '../coordinator/alerts';
 import { coordinatorPending, type CoordinatorDesk, type DeskFeed } from '../coordinator/conversation';
 import type { MesaOrderPort } from '../coordinator/desk';
+import { historyTurns, type HistoryTurn } from '../coordinator/history';
 
 export interface CoordinatorDeskView {
   /** Avisos que la mesa no ve por sí misma: otros proyectos, terminales y el propio Phantom. */
@@ -17,6 +18,13 @@ export interface CoordinatorDeskView {
   onAlertChoice(alertId: string, choice: string): boolean;
   /** Cómo va el hilo de Phantom, para el pie de la conversación: uso de contexto que reporta el motor o por qué no está. */
   status?: string;
+  /**
+   * Los turnos que el host guarda del hilo del proyecto abierto, leídos una vez por proyecto (al abrir la app o
+   * al cambiar de proyecto): la isla empieza con ellos en vez de vacía.
+   */
+  history?: { projectId: string; turns: HistoryTurn[] };
+  /** Detiene la respuesta en curso de Phantom. Sin coordinador, no existe. */
+  stop?: () => void;
 }
 
 /** Una línea sobre el hilo: no conectado, compactando o cuánto contexto lleva. Sin dato del motor, nada. */
@@ -33,12 +41,22 @@ export function useCoordinatorDesk(desk: CoordinatorDesk | undefined, port: Mesa
   portRef.current = port;
   /* Sesión a la que ir cuando llegue el proyecto que se acaba de pedir. */
   const arriving = useRef<{ projectId: string; nodeId: string } | null>(null);
+  const [history, setHistory] = useState<CoordinatorDeskView['history']>();
+  const hydrated = useRef<string | null>(null);
 
   useEffect(() => {
     if (!desk) return;
     /* El puerto es estable y lee siempre la mesa de ahora. */
     const stable = new Proxy({} as MesaOrderPort, { get: (_target, key) => (...args: unknown[]) => (portRef.current[key as keyof MesaOrderPort] as (...values: unknown[]) => unknown)(...args) });
-    const detach = desk.attach(stable), unwatch = desk.watch(setFeed);
+    const detach = desk.attach(stable), unwatch = desk.watch((next) => {
+      setFeed(next);
+      /* La primera foto con conversación de cada proyecto trae su historial; las siguientes ya las sigue la isla. */
+      const { coordinator } = next;
+      if (coordinator?.chat && coordinator.projectId && hydrated.current !== coordinator.projectId) {
+        hydrated.current = coordinator.projectId;
+        setHistory({ projectId: coordinator.projectId, turns: historyTurns(coordinator.chat) });
+      }
+    });
     return () => { detach(); unwatch(); };
   }, [desk]);
 
@@ -79,5 +97,7 @@ export function useCoordinatorDesk(desk: CoordinatorDesk | undefined, port: Mesa
     return true;
   }, [desk, feed, act]);
 
-  return { alerts, onAlert, onAlertChoice, status: desk ? coordinatorLine(feed.coordinator) : undefined };
+  const stop = useCallback(() => { if (desk) act(desk.stop()); }, [desk, act]);
+
+  return { alerts, onAlert, onAlertChoice, status: desk ? coordinatorLine(feed.coordinator) : undefined, history, ...(desk ? { stop } : {}) };
 }

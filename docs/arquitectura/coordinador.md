@@ -1,5 +1,5 @@
 ---
-sources: [apps/desktop/src/main/coordinator.ts, apps/desktop/src/main/attention.ts, apps/desktop/src/shared/coordinator.ts, apps/desktop/src/shared/mesa-orders.ts, apps/desktop/src/renderer/coordinator, apps/desktop/src/renderer/mesa/useCoordinatorDesk.ts, apps/desktop/e2e/coordinator.spec.mjs]
+sources: [apps/desktop/src/main/coordinator.ts, apps/desktop/src/main/attention.ts, apps/desktop/src/shared/coordinator.ts, apps/desktop/src/shared/mesa-orders.ts, apps/desktop/src/renderer/coordinator, apps/desktop/src/renderer/mesa/useCoordinatorDesk.ts, apps/desktop/e2e/coordinator.spec.mjs, apps/desktop/e2e/coordinator-history.spec.mjs]
 ---
 # El coordinador (la sesión de abajo)
 
@@ -34,6 +34,8 @@ flowchart LR
 | Enlace | `main/index.ts` | Un segundo `HostRpc` para coordinador y avisos; canales `coordinator:*`, `attention:*` y `workspace:open-project`. |
 | Puente de órdenes | `renderer/coordinator/desk.ts` | `MesaOrderPort`, `planOrder` (orden → paso con su acción) y `deskBlock` (estado de la mesa para el agente). |
 | Seguimiento | `renderer/coordinator/conversation.ts` | Sigue la respuesta real: herramientas como pasos, órdenes al terminar, y los estados sin conexión o perdido. |
+| Historial | `renderer/coordinator/history.ts` | `historyTurns`: de la conversación del host a los turnos de la isla, sin protocolo ni turnos automáticos. |
+| Resultados de órdenes | `renderer/coordinator/outcomes.ts` | Registro de lo que pasó con cada orden (hecha, falló, espera el sí, rechazada, no válida) hasta que viaja al agente. |
 | Avisos en la isla | `renderer/coordinator/alerts.ts` | De `AttentionItem` a `PhantomAlert`, con el proyecto y sin repetir lo que la mesa ya pinta. |
 | Cableado | `renderer/mesa/useCoordinatorDesk.ts` | Lo único que `Mesa.tsx` monta: puerto, avisos, acciones de aviso y la línea de estado del hilo. |
 
@@ -43,8 +45,11 @@ flowchart LR
 2. **Respuesta.** Cada foto del main (`coordinator:update`) avanza el pedido: se localiza por su `turno`, las herramientas aparecen como pasos, y al terminar `parseReply` separa texto y órdenes. Cada orden válida es un paso con `run`; las que esperan el sí quedan en `approval`.
 3. **Revisión por orden.** `review.open` con el id de una sesión abre su hoja; si aún no hay vuelta leída, la mesa la pide (`loadReview`) y falla con «no tiene cambios que revisar» si no hay nada. Con el id de una tarea abre la evidencia de su intento.
 4. **Ejecución.** `Mesa.tsx` ejecuta `run` al hacerse el paso o al aprobarlo. La acción valida el id contra la mesa de ese momento y llama al puerto (`newSession`, `flyTo`, `closeSession`…), que usa los mismos caminos que los botones. Un fallo deja el paso en error y el motivo en el aviso de la mesa.
-5. **Avisos.** Al conectar, el main lee `state.get`, `global.feed`, `terminal.list` de los proyectos con terminales y `chat.get` de cada conversación. Después, cada evento ensucia solo su parte (`chat.update` una conversación, `session.changed` las terminales de un proyecto) y una pasada agrupada (400 ms) relee lo sucio. Un aviso de otro proyecto lleva a él con `workspace:open-project`; la ruta la pone el main.
-6. **Compactación.** Tras ver terminar un turno, o antes de enviar, si `contextTokens / contextWindow ≥ 0,8`: turno de consolidación (guardar en memoria por MCP y resumir entre `<resumen-hilo>`), `chat.clear`, y primer mensaje del hilo nuevo con preámbulo y resumen. Lo que Carlos escriba mientras tanto entra en la cola del host.
+5. **Resultado de las órdenes.** Cada orden queda anotada en el registro con lo que le pasa: al planearla, al ejecutarla la mesa, al rechazarla Carlos (`PhantomPlanStep.reject`). El siguiente pedido lleva en `<mesa-estado>` la lista `resultadosDeOrdenes` con lo que el agente aún no sabe; solo se da por contado cuando `coordinator:send` se confirma, y una orden que cambia después (la que esperaba el sí y se aprueba) se vuelve a contar. El preámbulo le dice al agente que no dé una orden por hecha hasta verla ahí.
+6. **Detener.** Mientras Phantom responde, el botón del campo pasa a «Detener a Phantom» (`Composer.onStop` → `desk.stop()` → `coordinator:stop` → `chat.stop`). La respuesta se cierra como detenida; si el host paró antes de crear la respuesta, el pedido se cierra con «Phantom se detuvo antes de responder».
+7. **Historial al abrir.** La primera foto con conversación de cada proyecto pasa por `historyTurns` y `Mesa` la pone como turnos de la isla: lo que escribió Carlos (sin preámbulo ni `<mesa-estado>`) y el texto de cada respuesta. No se rehidrata al reconectar ni tras compactar.
+8. **Avisos.** Al conectar, el main lee `state.get`, `global.feed`, `terminal.list` de los proyectos con terminales y `chat.get` de cada conversación. Después, cada evento ensucia solo su parte (`chat.update` una conversación, `session.changed` las terminales de un proyecto) y una pasada agrupada (400 ms) relee lo sucio. Un aviso de otro proyecto lleva a él con `workspace:open-project`; la ruta la pone el main.
+9. **Compactación.** Tras ver terminar un turno, o antes de enviar, si `contextTokens / contextWindow ≥ 0,8`: turno de consolidación (guardar en memoria por MCP y resumir entre `<resumen-hilo>`), `chat.clear`, y primer mensaje del hilo nuevo con preámbulo y resumen. Lo que Carlos escriba mientras tanto entra en la cola del host.
 
 ```mermaid
 stateDiagram-v2
@@ -63,8 +68,8 @@ stateDiagram-v2
 - Cada foto de avisos va también al shell de escritorio, que cuenta «N te necesitan» en la bandeja y notifica lo que interrumpe; el clic vuelve a la isla por `desk.onAlert` (`attentionAlertId`, `docs/arquitectura/escritorio.md`).
 - **Qué no está comprobado con un modelo real:** que Claude siga el preámbulo (escribir el bloque de órdenes, guardar en memoria antes del resumen) y que el MCP `phantom` esté disponible en esa conversación. La E2E usa un modelo determinista; el resto del camino (host, IPC, órdenes, compactación) es real.
 - El coordinador es por proyecto. No hay conversación global: la del host no tiene memoria ni órdenes de mesa.
-- La isla no recupera los turnos anteriores al reabrir la app: el hilo sigue en el host y el agente lo recuerda, pero la lista de la isla empieza vacía.
-- El agente no ve el resultado de sus órdenes hasta el siguiente pedido.
+- El historial de la isla es el hilo vigente del host: tras una compactación empieza en el resumen, y el host recorta cada conversación a 400 mensajes. Las órdenes de turnos antiguos se nombran («Pidió una orden de mesa»), no se vuelven a ofrecer ni se dan por hechas; los pasos de herramientas no se reconstruyen.
+- El agente ve el resultado de sus órdenes en el siguiente pedido, no antes: no hay turno automático tras ejecutar. El registro vive en la ventana: si la app se cierra con resultados sin contar, esos se pierden (la mesa sigue diciendo su estado real en cada bloque).
 - Las terminales (PTY) aún no se pintan en la mesa: su aviso dice el proyecto y lleva a él, pero no hay nodo al que volar ni forma de contestar su permiso desde aquí.
 - Un permiso de otro proyecto no se contesta desde el aviso: primero se va al proyecto.
 - El feed del host se agrupa en un aviso por proyecto y no interrumpe. Hoy trae tareas antiguas de la app anterior.
@@ -83,4 +88,6 @@ PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm run test:e2e
 - `test/attention.test.mjs`: avisos entre proyectos, relectura por eventos y cortes.
 - `test/coordinator.test.mjs`: preámbulo, umbral, compactación completa y sus fallos.
 - `test/coordinator-desk.test.mjs`: seguimiento de la respuesta, cola, pérdida y desconexión.
+- `test/coordinator-history.test.mjs`: historial desde el hilo, registro de resultados, qué viaja en el siguiente pedido y detener.
+- `e2e/coordinator-history.spec.mjs`: Electron y host reales; resultados de órdenes en el turno siguiente, detener y reabrir la app con el historial.
 - `e2e/coordinator.spec.mjs`: Electron y host reales; conversación, sesión creada por orden, cierre con aprobación, compactación y reinicio del host.

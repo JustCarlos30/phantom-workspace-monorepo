@@ -428,6 +428,7 @@ export function Mesa() {
         if (outcome === 'error') patchStep(view.id, 'error');
         else if (outcome === 'approval') {
           pendingActions.current.set(view.id, step.run ? () => runStep(view.id, step.run!) : () => working && stopSession(working.id));
+          if (step.reject) pendingActions.current.set(`reject:${view.id}`, step.reject);
           patchStep(view.id, 'approval');
         } else if (step.run) runStep(view.id, step.run);
         else {
@@ -519,6 +520,8 @@ export function Mesa() {
     stopSession: (id) => data.stop(id),
     closeSession: async (id) => { if (!data.closeSession) throw new Error('Cerrar sesiones no está conectado'); await data.closeSession(id); },
   }, { activeProjectId, liveIds: live.map((session) => session.id) }, act);
+  /* Al abrir la app o cambiar de proyecto, la isla enseña lo que el host guarda de ese hilo. */
+  useEffect(() => { if (desk.history) { setTurns(desk.history.turns); setFocusId(null); } }, [desk.history]);
   useShellNavigation(desk.onAlert);
   const hostStart = useHostStart(host?.state === 'off', fail);
   const allAlerts = useMemo(() => {
@@ -682,7 +685,7 @@ export function Mesa() {
             onSnooze={(id) => setSnoozed((all) => [...all.filter((item) => item !== id), id])}
             onDismiss={() => setFocusId(null)}
             onApprove={approve}
-            onReject={(stepId) => patchStep(stepId, 'rejected')}
+            onReject={(stepId) => { patchStep(stepId, 'rejected'); pendingActions.current.get(`reject:${stepId}`)?.(); pendingActions.current.delete(`reject:${stepId}`); pendingActions.current.delete(stepId); }}
             onReveal={(stepId) => pendingActions.current.get(`reveal:${stepId}`)?.()}
             composer={
               <Heard source={hearsPhantom ? voice.transcript : undefined}>
@@ -690,6 +693,7 @@ export function Mesa() {
                   <Composer
                     inputRef={composer}
                     busy={busy}
+                    onStop={selected ? undefined : desk.stop}
                     onSend={send}
                     listening={hearsPhantom}
                     transcript={transcript}

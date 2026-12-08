@@ -32,3 +32,6 @@ export const Escuchando: Story = {
 
 /** Phantom responde: el envío espera. */
 export const Respondiendo: Story = { args: { busy: true } };
+
+/** Con `onStop`, mientras responde el botón detiene la respuesta. */
+export const Detener: Story = { args: { busy: true, onStop: fn() } };

@@ -8,6 +8,7 @@ import { parseReply } from '../../shared/mesa-orders';
 import type { ChatDocument } from '../../shared/workspace';
 import type { PhantomPlanStep, PhantomReplySink } from '../data/source';
 import { deskBlock, planOrder, type MesaOrderPort } from './desk';
+import { createOutcomeLedger } from './outcomes';
 
 type Bridge = NonNullable<Window['phantom']>;
 export interface DeskBridge {
@@ -32,6 +33,8 @@ export interface CoordinatorDesk {
   answerPermission(requestId: string, decision: 'allow' | 'always' | 'deny'): Promise<void>;
   /** Conversación nueva: el host olvida el hilo; la memoria de Phantom se conserva. */
   reset(): Promise<void>;
+  /** Detiene el turno en curso de Phantom. La respuesta se cierra como detenida. */
+  stop(): Promise<void>;
   ask(text: string, reply: PhantomReplySink): void;
 }
 
@@ -63,6 +66,9 @@ interface Watcher {
   steps: number;
   tools: Map<string, { index: number; settled: boolean }>;
   compactions: number;
+  projectId: string | null;
+  /** Se pidió detener: si el host deja de correr sin respuesta, el pedido se cierra en vez de esperar. */
+  stopped?: boolean;
 }
 
 export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
@@ -71,6 +77,7 @@ export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
   const watchers = new Set<Watcher>();
   let port: MesaOrderPort | undefined;
   let connected = false, sequence = 0;
+  const outcomes = createOutcomeLedger();
   const leave: (() => void)[] = [];
 
   const finish = (watcher: Watcher, text: string) => {
@@ -92,7 +99,10 @@ export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
       return;
     }
     const answer = chat.messages.slice(at + 1).find((message) => message.role === 'assistant');
-    if (!answer) return;
+    if (!answer) {
+      if (watcher.sent && watcher.stopped && !chat.running) finish(watcher, 'Phantom se detuvo antes de responder.');
+      return;
+    }
     for (const part of answer.parts) {
       if (part['type'] !== 'tool' || typeof part['id'] !== 'string') continue;
       let tool = watcher.tools.get(part['id']);
@@ -107,13 +117,26 @@ export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
     if (answer.status === 'streaming' || (answer.status === undefined && chat.running && last)) return;
 
     const parsed = parseReply(textOf(answer)), problems = [...parsed.problems];
+    // Cada orden queda anotada con lo que le pase: el agente lo lee en su siguiente turno (`outcomes`).
+    for (const problem of parsed.problems) outcomes.add(watcher.projectId, watcher.turn, 'invalid', undefined, problem);
     const desk = port;
     for (const order of parsed.orders) {
-      if (!desk) { problems.push('La mesa no está lista para ejecutar órdenes'); break; }
+      if (!desk) { problems.push('La mesa no está lista para ejecutar órdenes'); outcomes.add(watcher.projectId, watcher.turn, 'invalid', order, 'la mesa no estaba lista'); continue; }
       let step: PhantomPlanStep;
-      try { step = planOrder(order, desk, feed.attention?.projects); } catch (error) { problems.push(messageOf(error)); continue; }
+      try { step = planOrder(order, desk, feed.attention?.projects); }
+      catch (error) { problems.push(messageOf(error)); outcomes.add(watcher.projectId, watcher.turn, 'invalid', order, messageOf(error)); continue; }
+      const outcome = outcomes.add(watcher.projectId, watcher.turn, step.confirm ? 'approval' : 'running', order);
+      const run = step.run;
+      const tracked: PhantomPlanStep = {
+        ...step,
+        run: async () => {
+          outcome.set('running');
+          try { await run?.(); outcome.set('done'); } catch (error) { outcome.set('error', messageOf(error)); throw error; }
+        },
+        reject: () => outcome.set('rejected'),
+      };
       const index = watcher.steps++;
-      watcher.reply.step(index, step);
+      watcher.reply.step(index, tracked);
       watcher.reply.settle(index, step.confirm ? 'approval' : 'done');
     }
     const notes = [
@@ -157,6 +180,12 @@ export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
     openProject: (id) => bridge.workspace.openProject(id),
     answerPermission: (requestId, decision) => bridge.coordinator.permission(requestId, decision),
     reset: () => bridge.coordinator.reset(),
+    async stop() {
+      for (const watcher of watchers) watcher.stopped = true;
+      await bridge.coordinator.stop();
+      coordinator(await bridge.coordinator.snapshot());
+      for (const watcher of [...watchers]) advance(watcher);
+    },
     ask(text, reply) {
       connect();
       reply.open();
@@ -168,11 +197,12 @@ export function createCoordinatorDesk(bridge: DeskBridge): CoordinatorDesk {
         void bridge.coordinator.question(pending.id, { [pending.question ?? '']: text }).then(() => reply.close('Respuesta enviada a Phantom.'), (error) => reply.close(`No pude enviar la respuesta: ${messageOf(error)}`));
         return;
       }
-      const watcher: Watcher = { turn: `${Date.now().toString(36)}-${(++sequence).toString(36)}`, reply, sent: false, steps: 0, tools: new Map(), compactions: now.compactions };
+      const watcher: Watcher = { turn: `${Date.now().toString(36)}-${(++sequence).toString(36)}`, reply, sent: false, steps: 0, tools: new Map(), compactions: now.compactions, projectId: now.projectId };
       watchers.add(watcher);
+      const told = outcomes.pending(now.projectId);
       // Tras el envío se pide la foto: decidir con una anterior daría el pedido por perdido.
-      bridge.coordinator.send(`${deskBlock(watcher.turn, port.state(), feed.attention)}\n\n${text}`)
-        .then(() => bridge.coordinator.snapshot())
+      bridge.coordinator.send(`${deskBlock(watcher.turn, port.state(), feed.attention, told.rows)}\n\n${text}`)
+        .then(() => { told.confirm(); return bridge.coordinator.snapshot(); })
         .then(
           (snapshot) => { coordinator(snapshot); watcher.sent = true; advance(watcher); },
           (error) => finish(watcher, `No pude enviar el pedido a Phantom: ${messageOf(error)}`),
