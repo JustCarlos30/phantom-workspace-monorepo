@@ -16,6 +16,7 @@ import type { CanvasTask } from '@ds/patterns/canvas';
 import type { HarnessStatus } from '../../preload/index';
 import type { HostStatus, ProjectDocument } from '../../shared/workspace';
 import type { TaskRecord } from '@ds/patterns/task';
+import type { CoordinatorDesk } from '../coordinator/conversation';
 
 export type { HarnessStatus };
 
@@ -34,6 +35,11 @@ export interface PhantomPlanStep {
   flyTo?: string;
   /** Espera tu sí: el nivel del comando en el registro no es `auto` (ADR 0008). */
   confirm?: boolean;
+  /**
+   * La acción real del paso, cuando la trae la fuente (una orden de mesa del coordinador). La mesa la ejecuta
+   * al hacerse o al aprobarse, en vez de deducirla del comando; si falla, el paso queda en error.
+   */
+  run?: () => Promise<void>;
 }
 
 /** Catálogo de modelos por proveedor: lo que publica el host (`chat.models`). */
@@ -62,8 +68,8 @@ export interface PhantomReplySink {
   open(): void;
   /** Aparece el paso `index`, en curso. */
   step(index: number, step: PhantomPlanStep): void;
-  /** El paso `index` se hizo (`done`: la mesa lo ejecuta) o espera tu sí (`approval`). */
-  settle(index: number, outcome: 'done' | 'approval'): void;
+  /** El paso `index` se hizo (`done`: la mesa lo ejecuta), espera tu sí (`approval`) o falló (`error`). */
+  settle(index: number, outcome: 'done' | 'approval' | 'error'): void;
   /** Texto final del turno. */
   close(text: string): void;
 }
@@ -124,6 +130,12 @@ export interface MesaSource {
   ask(text: string, working: { id: string; title: string } | undefined, reply: PhantomReplySink): void;
   /** Diste el sí a un paso que lo esperaba: Phantom lo ejecuta y avisa con `done`. */
   approveStep(done: () => void): void;
+
+  /**
+   * El coordinador real (solo con el host): avisos de todos los proyectos, puerto de órdenes de mesa y
+   * conversación. Sin él (la demo), Phantom responde con su guion.
+   */
+  desk?: CoordinatorDesk;
 
   /** Guarda los ajustes (la apariencia la aplica la mesa con el tema). */
   saveSettings(values: SettingsValues): void;

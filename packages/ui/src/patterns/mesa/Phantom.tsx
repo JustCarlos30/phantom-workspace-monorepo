@@ -41,6 +41,8 @@ export interface PhantomAlert {
   notice?: 'interrupt' | 'waits';
   /** Sesión que se bloqueó. */
   sessionId: string;
+  /** De qué proyecto es, cuando no es el que está abierto. */
+  project?: string;
   title: string;
   status: 'attention' | 'error';
   /** Palabra concreta: «Permiso», «Pregunta», «Falló un check». */
@@ -214,11 +216,11 @@ function Turns({ turns, ...handlers }: { turns: readonly PhantomTurn[] } & StepH
 
 function Alert({ alert, onAlert, onAlertChoice, onSnooze }: { alert: PhantomAlert } & Pick<PhantomProps, 'onAlert' | 'onAlertChoice' | 'onSnooze'>) {
   return (
-    <article className={styles.alert} data-status={alert.status} aria-label={`${alert.word}: ${alert.title}`}>
+    <article className={styles.alert} data-status={alert.status} aria-label={`${alert.word}: ${alert.project ? `${alert.project}, ` : ''}${alert.title}`}>
       <header className={styles.alertHead}>
         {alert.icon && <Icon name={alert.icon} size="sm" />}
         <span className={styles.alertTitle}>{alert.title}</span>
-        <span className={styles.alertMeta}>{[alert.agent, alert.at].filter(Boolean).join(' · ')}</span>
+        <span className={styles.alertMeta}>{[alert.project, alert.agent, alert.at].filter(Boolean).join(' · ')}</span>
       </header>
       <div className={styles.alertFoot}>
         <p className={styles.ask}>
@@ -312,7 +314,7 @@ function Line({
       {alert.icon && <Icon name={alert.icon} size="sm" />}
       {/* Recogido no cabe todo: manda lo que desatasca (qué pide); de quién es, al pasar el cursor y al abrir. */}
       <button type="button" className={styles.lineText} onClick={onOpen} title={`${alert.title} · abrir la conversación`}>
-        <span className={styles.word}>{alert.word}</span>
+        <span className={styles.word}>{alert.project ? `${alert.project} · ${alert.word}` : alert.word}</span>
         <span className={styles.lineStrong}>{alert.ask ?? alert.title}</span>
       </button>
       {more > 0 && (

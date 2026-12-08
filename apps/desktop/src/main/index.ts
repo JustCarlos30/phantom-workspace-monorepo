@@ -5,7 +5,11 @@ import { connectHarness } from './harness';
 import { watchLimits } from './limits';
 import type { HarnessProviders } from '../shared/harness';
 import { createHarnessState, type HarnessUpdate } from '../shared/harness';
-import { WorkspaceController, sessionCommandSchema } from './workspace';
+import { WorkspaceController, hostSocketPath, parseChat, sessionCommandSchema } from './workspace';
+import { HostRpc } from './host-rpc';
+import { AttentionController } from './attention';
+import { CoordinatorController } from './coordinator';
+import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
 import { taskReview } from './task-review';
 import { toTaskRecord } from './task-record';
 import type { WorkspaceSnapshot } from '../shared/workspace';
@@ -112,6 +116,38 @@ ipcMain.handle('voice:transcribe', (event, pcm: unknown, final: unknown) => {
   return voice.transcribe(new Uint8Array(pcm), final);
 });
 
+/* ---------- Coordinador: la conversación principal y lo que espera a Carlos en todos los proyectos ---------- */
+// Un segundo enlace con el host, de solo este uso: sus lecturas no compiten con las fotos del proyecto abierto.
+let attention: AttentionController | undefined;
+let coordinator: CoordinatorController | undefined;
+let coordinatorLink: HostRpc | undefined;
+const send = (channel: string, payload: unknown) => { for (const win of windows) if (!win.isDestroyed()) win.webContents.send(channel, payload); };
+const coordinatorNow = () => { if (!coordinator) throw new Error('El coordinador aún no arrancó'); return coordinator; };
+const messageText = (value: unknown): string => { if (typeof value !== 'string' || !value.trim() || value.length > 64 * 1024) throw new Error('Mensaje inválido'); return value; };
+ipcMain.handle('attention:snapshot', event => { requireSender(event); return attention?.snapshot() ?? null; });
+ipcMain.handle('coordinator:snapshot', event => { requireSender(event); return coordinator?.snapshot() ?? null; });
+ipcMain.handle('coordinator:send', async (event, text: unknown) => { requireSender(event); await coordinatorNow().send(messageText(text)); });
+ipcMain.handle('coordinator:stop', async event => { requireSender(event); await coordinatorNow().stop(); });
+ipcMain.handle('coordinator:reset', async event => { requireSender(event); await coordinatorNow().reset(); });
+ipcMain.handle('coordinator:permission', async (event, requestId: unknown, decision: unknown) => {
+  requireSender(event);
+  if (decision !== 'allow' && decision !== 'always' && decision !== 'deny') throw new Error('Decisión inválida');
+  await coordinatorNow().permission(identifier(requestId), decision);
+});
+ipcMain.handle('coordinator:question', async (event, requestId: unknown, answers: unknown) => {
+  requireSender(event);
+  const valid = answers === null || (typeof answers === 'object' && !Array.isArray(answers) && Object.values(answers as object).every(value => typeof value === 'string'));
+  if (!valid) throw new Error('Respuesta inválida');
+  await coordinatorNow().question(identifier(requestId), answers as Record<string, string> | null);
+});
+// El renderer nombra un proyecto por su id; la ruta sale de lo que el host listó, nunca del renderer.
+ipcMain.handle('workspace:open-project', async (event, id: unknown) => {
+  requireSender(event);
+  const path = attention?.pathOf(identifier(id));
+  if (!path) throw new Error('El host no conoce ese proyecto');
+  await workspace.open(path);
+});
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -178,6 +214,7 @@ app.whenReady().then(() => {
   } satisfies Parameters<typeof connectHarness>[0];
   workspace = new WorkspaceController((state: WorkspaceSnapshot) => {
     for (const win of windows) if (!win.isDestroyed()) win.webContents.send('workspace:update', state);
+    coordinator?.setProject(state.project);
   }, async project => {
     const epoch = ++connectionEpoch, previous = connection; connection = undefined;
     await previous?.stop();
@@ -201,7 +238,12 @@ app.whenReady().then(() => {
   void workspace.open(process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
     broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
   });
-  app.on('before-quit', () => { workspace.close(); void connection?.stop(); void limitsWatch?.stop(); void voice.close(); });
+  coordinatorLink = new HostRpc(hostSocketPath(), (connected, message) => { attention?.connection(connected, message); coordinator?.connection(connected, message); },
+    event => { attention?.event(event); coordinator?.event(event); });
+  attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => send('attention:update', snapshot));
+  coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat });
+  coordinator.setProject(workspace.snapshot().project);
+  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); void voice.close(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
