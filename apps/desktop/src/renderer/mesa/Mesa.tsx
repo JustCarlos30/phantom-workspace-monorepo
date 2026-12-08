@@ -63,6 +63,7 @@ import * as styles from './Mesa.css';
 import type { CanvasObjectDocument } from '../../shared/canvas-objects';
 import type { HostStatus } from '../../shared/workspace';
 import { useCanvasObjects } from './objects/useCanvasObjects';
+import { AgentPagesLayer } from './agent-browser/AgentPages';
 import { RenameDialog, type RenameTarget } from './RenameDialog';
 import { EnvironmentPanel } from './sheets/EnvironmentPanel';
 import { HistoryPanel } from './sheets/HistoryPanel';
@@ -604,7 +605,7 @@ export function Mesa() {
   return (
     <CommandProvider handlers={handlers} shortcuts={settings.shortcuts}>
       <div ref={mesa} className={styles.mesa} data-ambient={project.ambient} data-rail={railCollapsed ? 'collapsed' : 'open'} data-material="satin" data-satin="neutral" data-listening={voice.listening ? 'border' : undefined}>
-        {objects.provide(<Canvas
+        {objects.provide(<><Canvas
           key={layout.canvas.key}
           store={layout.canvas.store}
           nodeCoordinates={layout.canvas.nodeCoordinates}
@@ -621,7 +622,7 @@ export function Mesa() {
           defaultCamera={FOCUS}
           tool={tool}
           emptyActions={<><Button variant="ghost" icon="folder" onPress={() => data.openFolder && act(layout.flush().then(() => data.openFolder!()))}>Abrir otra carpeta</Button>{sessionDesk.archivedButton}</>}
-        />)}
+        /><AgentPagesLayer /></>)}
         {objects.notices}
         <div className={styles.rail}>
         <SessionRail

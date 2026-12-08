@@ -3,6 +3,8 @@ sources: [apps/desktop/src/renderer/data, apps/desktop/src/shared/harness.ts, ap
 ---
 # Datos de la mesa
 
+<!-- 2026-12-07: `Mesa.tsx` monta la capa de páginas de agente junto al lienzo (navegador-agentes.md); los datos de la mesa no cambiaron. -->
+
 ## Qué es
 
 La mesa (`Mesa.tsx`) recibe un `MesaSource`: la demo de Storybook, la fuente de tareas y, en Electron, la fuente real que combina host y harness. Proyectos y chats vienen del host; tareas y evidencia, del MCP. Los tipos de tarea usan el vocabulario del harness.

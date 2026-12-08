@@ -66,6 +66,10 @@ export interface BrowserDocument extends ObjectBase {
   kind: 'browser';
   title: string;
   url: string;
+  /** Id de la sesión dueña: la que abrió la página. Lo escribe el main, no el renderer. */
+  owner?: string;
+  /** Vista de un agente: la sesión del host que la abrió y su `--key` (`shared/agent-browser.ts`). */
+  agent?: { session: string; key: string };
 }
 
 export interface GroupDocument extends ObjectBase {

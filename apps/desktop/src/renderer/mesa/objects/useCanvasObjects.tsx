@@ -14,6 +14,7 @@ import type { AttachableObject, AttachmentVia, Session, SessionNodeProps } from 
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { webUrl, type CanvasObjectDocument, type CanvasObjectPatch, type NewCanvasImage, type NewCanvasObject } from '../../../shared/canvas-objects';
 import type { CanvasObjectsSource } from '../../data';
+import { agentBrowser } from '../agent-browser/store';
 import { attachableFor, attachmentsOf, centered, confirmedDeliveries, deliveryKey, deliveryOf, dueDeliveries, inSpace, mapItemsOf, membersOf, objectTitle, settle, shownObjects, type BrowserLive, type DeliveryLocal } from './model';
 import { nodeBox, ObjectsContext, ObjectView, type LiveControls, type ObjectActions, type ObjectsContextValue } from './ObjectView';
 import * as styles from './objects.css';
@@ -410,7 +411,7 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
       pick: setPicking,
       goOwner(id) {
         const doc = state.current.byId.get(id);
-        if (doc && (doc.kind === 'note' || doc.kind === 'image') && doc.owner) state.current.goToSession(doc.owner);
+        if (doc && doc.kind !== 'group' && doc.owner) state.current.goToSession(doc.owner);
       },
       copyText: (text) => void navigator.clipboard.writeText(text).catch(state.current.fail),
       imageAction(id, action) {
@@ -465,6 +466,11 @@ export function useCanvasObjects({ source, docs, sessions, sessionNodes, canvas,
         else controls.current.delete(id);
       },
       controls: (id) => controls.current.get(id),
+      agentView(id, order) {
+        /* Comparar vistas no está conectado: se dice, no se simula. */
+        if (order === 'compare') state.current.fail(new Error('Comparar vistas aún no está conectado en esta app'));
+        else void agentBrowser[order](id).catch(state.current.fail);
+      },
     }),
     [write, remove],
   );

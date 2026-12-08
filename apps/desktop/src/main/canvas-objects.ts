@@ -121,7 +121,9 @@ export function fromHostNode(node: HostNode, paths: ReadonlyMap<string, string> 
   if (node.type === 'browser') {
     /* Sin dirección, o con una que no es web (de la app anterior), es una pestaña en blanco: no se carga nada raro. */
     const address = text(data['url']) ?? '';
-    return { ...base, kind: 'browser', title: node.title, url: /^https?:\/\//i.test(address) ? address : '' };
+    /* Vista de un agente (`agentTerminal`, `agentKey`): su dueña es el nodo de la sesión que la abrió (`owner`). */
+    const session = text(data['agentTerminal']), key = text(data['agentKey']);
+    return { ...base, kind: 'browser', title: node.title, url: /^https?:\/\//i.test(address) ? address : '', ...(text(data['owner']) ? { owner: text(data['owner'])! } : {}), ...(session && key ? { agent: { session, key } } : {}) };
   }
   if (node.type === 'zone') {
     const stored = text(data['tone']);

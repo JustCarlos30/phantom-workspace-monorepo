@@ -3,6 +3,8 @@ sources: [packages/ui/src/patterns/session/SessionNode.tsx, apps/desktop/src/mai
 ---
 # Sesiones del host y recorrido real de la mesa
 
+<!-- 2026-12-07: `main/index.ts`, `preload/index.ts` y `Mesa.tsx` ganaron los enganches del navegador de agentes (navegador-agentes.md); las sesiones del host no cambiaron. -->
+
 ## Qué es
 
 La app nueva conecta el proyecto y las conversaciones del host actual por su socket local, conforme al ADR 0009. Las tareas siguen llegando del harness por MCP HTTP. Esta primera vertical permite abrir un proyecto Git, crear una conversación Claude, enviar un pedido, ejecutar una tarea registrada y leer su evidencia y parche desde Electron.

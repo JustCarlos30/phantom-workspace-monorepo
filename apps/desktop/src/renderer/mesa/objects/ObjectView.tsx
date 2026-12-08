@@ -23,6 +23,7 @@ import type { AttachmentVia, Session } from '@ds/patterns/session';
 import { createContext, memo, useContext, useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { BROWSER_PARTITION } from '../../../shared/canvas-browser';
 import { nudgeOf } from '../../../shared/layout';
+import { AgentAnchor, agentViewOf, useAgentView } from '../agent-browser/AgentPages';
 import type { BrowserDocument, CanvasObjectDocument, CanvasObjectPatch, GroupDocument, ImageDocument, NoteDocument } from '../../../shared/canvas-objects';
 import { membersOf, objectTitle, sessionAt, toBrowser, toGroup, toImage, toNote, type BrowserLive } from './model';
 import * as styles from './objects.css';
@@ -56,6 +57,8 @@ export interface ObjectActions {
   liveState(id: string, state: BrowserLive | null): void;
   liveControls(id: string, controls: LiveControls | null): void;
   controls(id: string): LiveControls | undefined;
+  /** Despierta o duerme la vista de un agente (`../agent-browser`). */
+  agentView(id: string, order: 'wake' | 'sleep' | 'compare'): void;
 }
 
 export interface ObjectsContextValue {
@@ -107,8 +110,9 @@ function Frame({ doc, detail, ctx, resizable = true, children }: FrameProps) {
   const root = useRef<HTMLDivElement>(null);
   const latest = useRef({ doc, ctx });
   latest.current = { doc, ctx };
-  const owned = doc.kind === 'note' || doc.kind === 'image';
-  const ownerBox = owned && doc.owner ? ctx.sessionBoxes.get(doc.owner) : undefined;
+  /* Notas e imágenes colgadas de una sesión, y las páginas que abrió una. */
+  const ownerId = doc.kind === 'group' ? undefined : doc.owner;
+  const ownerBox = ownerId ? ctx.sessionBoxes.get(ownerId) : undefined;
   const mode = ctx.selected === doc.id ? 'selected' : ctx.linked === doc.id ? 'hover' : null;
   const zoom = () => ctx.canvas.current?.getCamera().z ?? 1;
 
@@ -383,17 +387,25 @@ function LivePage({ id, url, act }: { id: string; url: string; act: ObjectAction
 function BrowserView({ doc, detail, onscreen, ctx }: { doc: BrowserDocument; detail: CanvasDetail; onscreen: boolean; ctx: ObjectsContextValue }) {
   const { act } = ctx;
   const live = ctx.live.get(doc.id);
-  const mounted = ctx.liveBrowser && detail === 'near' && onscreen && doc.url !== '';
+  /* La vista de un agente: su página vive en la capa de `AgentPagesLayer`, despierta aunque el nodo esté lejos. */
+  const agent = useAgentView(doc);
+  const mounted = !agent && ctx.liveBrowser && detail === 'near' && onscreen && doc.url !== '';
   const onAction = (action: BrowserAction) => {
     if (action === 'open-external') act.openExternal(live?.url ?? doc.url);
     else if (action === 'copy-url') act.copyText(live?.url ?? doc.url);
-    else if (action === 'close') act.close(doc.id);
+    else if (action === 'go-owner') act.goOwner(doc.id);
+    else if (action === 'wake' || action === 'sleep' || action === 'compare') act.agentView(doc.id, action);
+    else if (action === 'close') {
+      if (agent) act.agentView(doc.id, 'sleep');
+      act.close(doc.id);
+    }
   };
+  const browser = toBrowser(doc, live, ctx.now, ctx.sessions);
   return (
     <Frame doc={doc} detail={detail} ctx={ctx}>
       <BrowserNode
         data-task-id={doc.id}
-        browser={toBrowser(doc, live, ctx.now)}
+        browser={agent ? agentViewOf(browser, doc, agent.awake) : browser}
         detail={detail}
         selected={ctx.selected === doc.id}
         onNavigate={(address) => act.navigate(doc.id, address)}
@@ -401,7 +413,7 @@ function BrowserView({ doc, detail, onscreen, ctx }: { doc: BrowserDocument; det
         onForward={() => act.controls(doc.id)?.forward()}
         onReload={() => (live?.loading ? act.controls(doc.id)?.stop() : act.controls(doc.id)?.reload())}
         onAction={onAction}
-        live={mounted ? <LivePage key={doc.id} id={doc.id} url={doc.url} act={act} /> : undefined}
+        live={agent ? (agent.awake ? <AgentAnchor id={doc.id} /> : undefined) : mounted ? <LivePage key={doc.id} id={doc.id} url={doc.url} act={act} /> : undefined}
       />
     </Frame>
   );

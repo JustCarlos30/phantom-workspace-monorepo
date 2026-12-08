@@ -112,7 +112,7 @@ export interface BrowserLive {
   canForward?: boolean;
 }
 
-export function toBrowser(doc: { id: string; title: string; url: string }, live: BrowserLive | undefined, seenAt: number): BrowserObject {
+export function toBrowser(doc: { id: string; title: string; url: string; owner?: string }, live: BrowserLive | undefined, seenAt: number, sessions: readonly Session[] = []): BrowserObject {
   return {
     id: doc.id,
     kind: 'browser',
@@ -121,6 +121,7 @@ export function toBrowser(doc: { id: string; title: string; url: string }, live:
     source: 'web',
     seenAt,
     threads: NO_THREADS,
+    ...owner(doc, sessions),
     ...(live?.loading ? { loading: true } : {}),
     ...(live?.canBack ? { canBack: true } : {}),
     ...(live?.canForward ? { canForward: true } : {}),

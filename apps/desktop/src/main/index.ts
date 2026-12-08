@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron';
 import { newImageSchema, newObjectSchema, objectPatchSchema } from './canvas-objects';
@@ -31,6 +31,7 @@ import { registerTerminalIpc } from './terminal-ipc';
 import { registerWorktreeSetupIpc, WorktreeSetupController } from './worktree-setup';
 import type { WorktreeSetupSnapshot } from '../shared/worktree-setup';
 import type { TerminalSnapshot, TerminalStreamEvent } from '../shared/terminal';
+import { registerAgentBrowser } from './agent-browser-pages';
 
 if (process.env['PHANTOM_DESKTOP_DATA']) app.setPath('userData', process.env['PHANTOM_DESKTOP_DATA']);
 
@@ -214,6 +215,8 @@ registerTerminalIpc({ ipc: ipcMain, requireSender, identifier, controller: () =>
 /* Copia de trabajo e instalación de dependencias de cada nodo: `worktree-setup.ts`, por el mismo enlace. */
 let setups: WorktreeSetupController | undefined;
 registerWorktreeSetupIpc({ ipc: ipcMain, requireSender, identifier, controller: () => setups });
+/* Navegador de agentes: las páginas que abre una sesión con `$PHANTOM_BROWSER_CLI`. Apagado salvo `PHANTOM_DESKTOP_AGENT_BROWSER=on` (`agent-browser-pages.ts`). */
+const agentBrowser = registerAgentBrowser({ ipc: ipcMain, requireSender, identifier, send, link: () => workspace.link(), dataDir: dirname(hostSocketPath()), enabled: process.env['PHANTOM_DESKTOP_AGENT_BROWSER'] === 'on' });
 // El renderer nombra un proyecto por su id; la ruta sale de lo que el host listó, nunca del renderer.
 ipcMain.handle('workspace:open-project', async (event, id: unknown) => {
   requireSender(event);
@@ -255,7 +258,7 @@ function createWindow(): void {
 
   // Un <webview> solo nace con una dirección web, sin preload ni Node, aislado, en la partición del navegador.
   win.webContents.on('will-attach-webview', (event, preferences, params) => {
-    if (!isWebUrl(params.src) || params.partition !== BROWSER_PARTITION) return event.preventDefault();
+    if (!isWebUrl(params.src) || (params.partition !== BROWSER_PARTITION && !agentBrowser.allows(params.partition))) return event.preventDefault();
     delete preferences.preload;
     preferences.nodeIntegration = false;
     preferences.nodeIntegrationInSubFrames = false;
@@ -304,7 +307,8 @@ function createWindow(): void {
 // Las páginas del navegador del lienzo: no abren ventanas, no salen de http(s) y no llevan <webview> dentro.
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() !== 'webview') return;
-  contents.setWindowOpenHandler(({ url }) => {
+  // Las vistas de agente no salen al navegador del sistema: `agent-browser-pages.ts` les pone su propia regla.
+  if (!agentBrowser.adopt(contents)) contents.setWindowOpenHandler(({ url }) => {
     if (isWebUrl(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -335,7 +339,7 @@ app.whenReady().then(() => {
   } satisfies Parameters<typeof connectHarness>[0];
   workspace = new WorkspaceController((state: WorkspaceSnapshot) => {
     for (const win of windows) if (!win.isDestroyed()) win.webContents.send('workspace:update', state);
-    coordinator?.setProject(state.project); terminals?.setProject(state.project); setups?.setProject(state.project);
+    coordinator?.setProject(state.project); terminals?.setProject(state.project); setups?.setProject(state.project); agentBrowser.setProject(state.project);
   }, async project => {
     const epoch = ++connectionEpoch, previous = connection; connection = undefined;
     await previous?.stop();
@@ -368,7 +372,7 @@ app.whenReady().then(() => {
   terminals.setProject(workspace.snapshot().project);
   setups = new WorktreeSetupController(coordinatorLink, (snapshot: WorktreeSetupSnapshot) => send('setup:update', snapshot));
   setups.setProject(workspace.snapshot().project);
-  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); terminals?.close(); setups?.close(); coordinatorLink?.close(); void connection?.stop(); void limitsWatch?.stop(); context.close(); void voice.close(); });
+  app.on('before-quit', () => { workspace.close(); attention?.close(); coordinator?.close(); terminals?.close(); setups?.close(); coordinatorLink?.close(); agentBrowser.close(); void connection?.stop(); void limitsWatch?.stop(); context.close(); void voice.close(); });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
