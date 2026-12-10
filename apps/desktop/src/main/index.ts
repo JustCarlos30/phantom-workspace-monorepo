@@ -371,7 +371,7 @@ app.whenReady().then(() => {
       replace: (tasks, status) => { if (epoch === connectionEpoch) harnessListener.replace(tasks, status); },
       tasks: tasks => { if (epoch === connectionEpoch) harnessListener.tasks(tasks); },
     }, { workspace: project.path });
-  });
+  }, async () => ({ opencodeModel: await settings.models.titleModel() }));
   void workspace.open(desktop.initialFolder() || process.env['PHANTOM_WORKSPACE'] || process.cwd()).catch(error => {
     broadcast(harnessState.update({ status: { state: 'off', message: error instanceof Error ? error.message : String(error) } }));
   });
@@ -379,7 +379,7 @@ app.whenReady().then(() => {
     event => { attention?.event(event); coordinator?.event(event); terminals?.event(event); setups?.event(event); });
   attention = new AttentionController(coordinatorLink, (snapshot: AttentionSnapshot) => { send('attention:update', snapshot); desktop.attention(snapshot); });
   // El resumen de una compactación a medias se apunta en el perfil: el siguiente arranque lo entrega (`coordinator-pending.ts`).
-  coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat, pending: new PendingSummaryFile(join(app.getPath('userData'), 'coordinator-pending.json')) });
+  coordinator = new CoordinatorController(coordinatorLink, (snapshot: CoordinatorSnapshot) => send('coordinator:update', snapshot), { parseChat, pending: new PendingSummaryFile(join(app.getPath('userData'), 'coordinator-pending.json')), engine: () => settings.models.coordinator() });
   coordinator.setProject(workspace.snapshot().project);
   terminals = new TerminalController(coordinatorLink, (snapshot: TerminalSnapshot) => send('terminal:update', snapshot), (event: TerminalStreamEvent) => send('terminal:stream', event));
   terminals.setProject(workspace.snapshot().project);

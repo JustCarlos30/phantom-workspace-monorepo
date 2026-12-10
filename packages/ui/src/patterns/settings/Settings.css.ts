@@ -544,3 +544,41 @@ export const capabilities = style({
 });
 
 globalStyle(`${deviceBody} > :first-child:not(${capabilities})`, { width: '100%' });
+
+/* ---------- Modelos ---------- */
+
+/** Errores y avisos bajo la fila que señalan. El color solo en el icono. */
+export const issues = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.gapStack,
+  margin: 0,
+  padding: `0 ${vars.insetGroup} ${vars.gapRelated}`,
+  listStyle: 'none',
+});
+
+export const issue = style({
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: vars.gapInline,
+  color: vars.ink2,
+  font: vars.typeSupport,
+  letterSpacing: vars.trackingSupport,
+});
+
+export const issueIcon = style({
+  flex: 'none',
+  color: vars.attention,
+  selectors: {
+    [`${issue}[data-level="error"] &`]: { color: vars.danger },
+  },
+});
+
+/** El buscador de modelos: campo arriba y la lista debajo, al ancho del popover. */
+export const picker = style({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.gapRelated,
+  width: vars.widthPopover,
+  maxWidth: '100%',
+});

@@ -5,6 +5,67 @@
  */
 import { projects } from '../../mesa/__stories__/fixtures';
 import type { Connection, EngineOption, PairedDevice, ProviderInfo, SettingsValues } from '../model';
+import { CLAUDE_VARIANTS, type CatalogModel, type ModelIssue, type ModelsFacts, type ModelsFile } from '../models';
+
+/** Catálogo de ejemplo: los alias de Claude Code y unos de OpenRouter con su ventana y precio (models.dev). */
+export const modelCatalog: CatalogModel[] = [
+  ...(['haiku', 'sonnet', 'opus', 'fable'] as const).map((alias): CatalogModel => ({ id: `claude-code/${alias}`, name: `Claude ${alias}`, provider: 'claude', reasoning: true, images: true, variants: [...CLAUDE_VARIANTS] })),
+  { id: 'openrouter/google/gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', provider: 'openrouter', context: 1048576, output: 65536, price: { input: 0.25, output: 1.5, cacheRead: 0.025 }, reasoning: true, images: true, variants: ['none', 'minimal', 'low', 'medium', 'high'] },
+  { id: 'openrouter/deepseek/deepseek-v4.1-flash-1017', name: 'DeepSeek V4.1 Flash', provider: 'openrouter', context: 1048576, output: 384000, price: { input: 0.02, output: 0.2, cacheRead: 0.001 }, reasoning: true, images: true, variants: ['none', 'low', 'high', 'max'] },
+  { id: 'openrouter/qwen/qwen3.8-flash', name: 'Qwen3.8 Flash', provider: 'openrouter', context: 1000000, output: 131072, price: { input: 0.15, output: 0.47 }, reasoning: true, images: true, variants: [] },
+  { id: 'openrouter/z-ai/glm-5.2', name: 'GLM-5.2', provider: 'openrouter', context: 1000000, output: 131072, price: { input: 0.007, output: 0.03 }, reasoning: true, images: false, variants: ['none', 'high', 'xhigh'] },
+  { id: 'openrouter/openai/gpt-5-mini', name: 'GPT-5 Mini', provider: 'openrouter', context: 400000, output: 128000, price: { input: 0.25, output: 2 }, reasoning: true, images: true, variants: ['minimal', 'low', 'medium', 'high'] },
+];
+
+/** El phantom.models.json del repositorio, resumido: Claude Code por carril con judge barato en cascada. */
+export const modelsFile: ModelsFile = {
+  version: 1,
+  models: {
+    haiku: { id: 'claude-code/haiku', tier: 1, price: { inputPerMTok: 0.1, outputPerMTok: 0.5 } },
+    sonnet: { id: 'claude-code/sonnet', tier: 2, price: { inputPerMTok: 2, outputPerMTok: 10 } },
+    opus: { id: 'claude-code/opus', tier: 3, price: { inputPerMTok: 4, outputPerMTok: 20 } },
+  },
+  planner: { model: 'haiku', variant: 'low' },
+  lanes: {
+    inspect: { executor: { ladder: [{ model: 'haiku', variant: 'low' }] } },
+    direct: {
+      executor: { ladder: [{ model: 'haiku', variant: 'medium' }, { model: 'sonnet', variant: 'medium' }], start: { complexity: { simple: 0, complex: 1 }, risk: { high: 1 } } },
+      judge: { model: 'sonnet', variant: 'low', auto: { minChangedLines: 20, minFiles: 3 }, cascade: { first: { model: 'haiku', variant: 'low' } } },
+    },
+    coordinated: {
+      children: { ladder: [{ model: 'haiku', variant: 'medium' }, { model: 'sonnet', variant: 'medium' }] },
+      judge: { model: 'sonnet', variant: 'high', retryChildren: true, cascade: { first: { model: 'haiku', variant: 'low' } } },
+    },
+    live: { judge: { model: 'sonnet', variant: 'medium' } },
+  },
+  escalation: { maxSteps: 1, on: ['checks_exhausted', 'judge_rejected'], roundsPerStep: 1, carry: 'patch' },
+};
+
+/**
+ * Validación de ejemplo para las stories: solo dos reglas del harness (alias declarado y judge barato no más
+ * fuerte que el del carril). La app usa la completa (`apps/desktop/src/shared/models-file.ts`).
+ */
+export function exampleValidate(file: ModelsFile): ModelIssue[] {
+  const issues: ModelIssue[] = [];
+  const tier = (alias: string) => file.models[alias]?.tier ?? 0;
+  for (const [id, lane] of Object.entries(file.lanes ?? {})) {
+    const judge = lane?.judge;
+    if (!judge) continue;
+    if (!file.models[judge.model]) issues.push({ path: `lanes.${id}.judge.model`, message: `«${judge.model}» no está declarado en Modelos`, level: 'error' });
+    if (judge.cascade && tier(judge.cascade.first.model) > tier(judge.model)) {
+      issues.push({ path: `lanes.${id}.judge.cascade.first.model`, message: `El judge barato (tier ${tier(judge.cascade.first.model)}) no puede ser más fuerte que el del carril (tier ${tier(judge.model)})`, level: 'error' });
+    }
+  }
+  return issues;
+}
+
+export const modelsFacts: ModelsFacts = {
+  path: '/home/carlos/phantom-workspace/phantom.models.json',
+  state: 'ready',
+  catalog: modelCatalog,
+  contextCap: 140000,
+  validate: exampleValidate,
+};
 
 export const providerInfo: ProviderInfo[] = [
   {
@@ -56,6 +117,10 @@ export const connections: Connection[] = [
 export const appVersion = { app: '0.38.2', electron: '39.1.0', harness: '1.12.0' };
 
 export const savedSettings: SettingsValues = {
+  models: {
+    file: modelsFile,
+    app: { coordinator: { provider: 'claude', model: 'haiku' }, titleModel: 'openrouter/google/gemini-3.1-flash-lite' },
+  },
   agents: {
     enabled: { claude: true, codex: true, opencode: false },
     engines: { chats: 'claude-code/opus', handoffs: 'claude-code/sonnet', tasks: 'claude-code/sonnet', judge: 'claude-code/sonnet' },

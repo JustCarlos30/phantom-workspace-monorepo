@@ -17,6 +17,10 @@ const muted = z.array(z.object({ id: z.string().regex(/^[\w:-]{1,200}$/), title:
 const language = z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/);
 const word = z.string().min(1).max(60).regex(/^[^\p{Cc}]+$/u);
 const vocabulary = z.array(word).max(100);
+/** Un id de modelo: alias de Claude (`haiku`) o `proveedor/modelo` de OpenCode. */
+const modelId = z.string().min(1).max(200).regex(/^[A-Za-z0-9][\w./:@-]*$/);
+const coordinator = z.object({ provider: z.enum(['claude', 'opencode']), model: modelId }).strict();
+const models = z.object({ coordinator: coordinator.nullable(), titleModel: modelId.regex(/^openrouter\//, 'Debe ser un modelo de OpenRouter').nullable() }).strict();
 const scale = z.number().refine(value => (INTERFACE_SCALES as readonly number[]).includes(value), 'Escala no válida');
 
 const stored = z.object({
@@ -31,6 +35,8 @@ const stored = z.object({
   }).strict(),
   voice: z.object({ language: language.nullable(), vocabulary }).strict(),
   lastExport: z.string().datetime().nullable(),
+  // Ausente en perfiles anteriores al configurador de modelos: vale el predeterminado.
+  models: models.default({ coordinator: null, titleModel: null }),
 }).strict();
 
 /** Lo que el renderer puede pedir cambiar. Estricto: una clave desconocida se rechaza, no se guarda. */
@@ -39,6 +45,7 @@ export const preferencesPatchSchema = z.object({
   shortcuts: z.record(commandId, shortcut).refine(value => Object.keys(value).length <= 100, 'Demasiados atajos').optional(),
   notices: z.object({ sound: z.boolean().optional(), systemNotice: z.boolean().optional(), doNotDisturb: z.object({ until }).strict().nullable().optional(), muted: muted.optional() }).strict().optional(),
   voice: z.object({ language: language.nullable().optional(), vocabulary: vocabulary.optional() }).strict().optional(),
+  models: z.object({ coordinator: coordinator.nullable().optional(), titleModel: models.shape.titleModel.optional() }).strict().optional(),
 }).strict();
 
 export const defaultPreferences = (): DesktopPreferences => ({
@@ -48,6 +55,7 @@ export const defaultPreferences = (): DesktopPreferences => ({
   notices: { sound: true, systemNotice: true, doNotDisturb: null, muted: [] },
   voice: { language: null, vocabulary: [] },
   lastExport: null,
+  models: { coordinator: null, titleModel: null },
 });
 
 /** Cuándo caduca un «no molestar»: en una hora, mañana a las 9:00 o nunca (hasta quitarlo). */
@@ -123,6 +131,10 @@ export class Preferences {
         voice: {
           language: patch.voice?.language === undefined ? current.voice.language : patch.voice.language,
           vocabulary: patch.voice?.vocabulary ?? current.voice.vocabulary,
+        },
+        models: {
+          coordinator: patch.models?.coordinator === undefined ? current.models.coordinator : patch.models.coordinator,
+          titleModel: patch.models?.titleModel === undefined ? current.models.titleModel : patch.models.titleModel,
         },
       };
     }));

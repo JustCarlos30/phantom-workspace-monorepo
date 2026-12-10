@@ -1,5 +1,5 @@
 /**
- * Ajustes: lo que necesita Electron. Registra los canales IPC `settings:*`, aplica la escala de la interfaz a
+ * Ajustes: lo que necesita Electron. Registra los canales IPC `settings:*` y `models:*` (configurador de modelos), aplica la escala de la interfaz a
  * las ventanas y resuelve los diálogos del sistema (guardar/abrir un respaldo, abrir una carpeta). La lógica
  * está en `settings.ts` y `preferences.ts`, que no importan Electron.
  */
@@ -10,6 +10,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } f
 import type { HarnessStatus } from '../shared/harness';
 import type { ExportResult, ImportResult } from '../shared/settings';
 import type { VoiceStatus } from '../shared/voice';
+import type { ProjectDocument } from '../shared/workspace';
+import { ModelsConfig, onPath } from './models-config';
 import { Preferences } from './preferences';
 import { SettingsController, TRANSFER_MAX_BYTES } from './settings';
 
@@ -19,7 +21,7 @@ export interface SettingsWiring {
   windows: ReadonlySet<BrowserWindow>;
   /** Petición al host actual. */
   request(method: string, payload?: Record<string, unknown>): Promise<unknown>;
-  project(): { id: string; name: string } | null;
+  project(): ProjectDocument | null;
   voice(): Promise<VoiceStatus>;
   harness(): HarnessStatus;
   /** Vuelve a leer el proyecto abierto (tras importar un respaldo, el estado del host es otro). */
@@ -34,6 +36,9 @@ export function registerSettings(wiring: SettingsWiring) {
     envVoiceLanguage: process.env['PHANTOM_VOICE_LANG'],
   });
 
+  // Configurador de modelos: phantom.models.json del proyecto abierto, catálogo de OpenCode y modelos de la app.
+  const models = new ModelsConfig({ project: wiring.project, stored: () => preferences.get().models, claudeAvailable: () => onPath('claude') });
+
   const zoom = (win: BrowserWindow) => { if (!win.isDestroyed()) win.webContents.setZoomFactor(preferences.get().interfaceScale / 100); };
   preferences.subscribe(() => { for (const win of wiring.windows) zoom(win); });
 
@@ -44,6 +49,8 @@ export function registerSettings(wiring: SettingsWiring) {
   handle('settings:read', () => controller.read());
   handle('settings:providers', (_event, force) => controller.providers(force === true));
   handle('settings:save', (_event, change) => controller.save(change));
+  handle('models:read', () => models.read());
+  handle('models:save', (_event, input) => models.save(input));
   /* Para quien no abre la ventana de ajustes: los atajos al arrancar y la preferencia de avisos ya resuelta. */
   handle('settings:preferences', () => preferences.get());
   handle('settings:notices', () => preferences.notices());
@@ -93,6 +100,7 @@ export function registerSettings(wiring: SettingsWiring) {
   return {
     preferences,
     controller,
+    models,
     /** Una ventana nueva nace con la escala guardada. */
     attach(win: BrowserWindow) { win.webContents.on('did-finish-load', () => zoom(win)); },
   };

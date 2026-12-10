@@ -8,3 +8,4 @@ export {
   type SettingsWindowProps,
 } from './Settings';
 export * from './model';
+export * from './models';

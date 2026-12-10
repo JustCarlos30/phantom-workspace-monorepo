@@ -7,7 +7,9 @@
  */
 import type { Provider } from '@ds/patterns/mesa';
 import { validShortcutOverrides } from '@ds/patterns/mesa/commands';
-import type { EngineArea, EngineOption, ProviderInfo, SettingsFacts, SettingsSectionId, SettingsValues } from '@ds/patterns/settings';
+import type { EngineArea, EngineOption, ModelsFacts, ModelsFile as UiModelsFile, ProviderInfo, SettingsFacts, SettingsSectionId, SettingsValues } from '@ds/patterns/settings';
+import { validateModelsFile, type ModelIssue, type ModelsFile } from '../../shared/models-file';
+import type { ModelsSnapshot } from '../../shared/models';
 import {
   POLICY_AREAS, PROVIDER_IDS,
   type DesktopPreferences, type HostPolicy, type PolicyArea, type PreferencesPatch, type ProvidersSnapshot, type SettingsChange,
@@ -29,6 +31,9 @@ export function parseEngineId(id: string): { client: SettingsProviderId; model: 
   if (at < 0 || !PROVIDER_IDS.includes(client)) throw new Error(`Motor desconocido: ${id}`);
   return { client, model: id.slice(at + 1) || null };
 }
+
+/** Modelos de la app cuando aún no se leyó el configurador: los predeterminados del main (`models-config.ts`). */
+const APP_MODELS_FALLBACK: SettingsValues['models']['app'] = { coordinator: { provider: 'claude', model: 'haiku' }, titleModel: 'openrouter/google/gemini-3.1-flash-lite' };
 
 /** Los ajustes conectados cuando el host responde. */
 const HOST_LIVE = ['agents.engines', 'agents.relay', 'agents.shell', 'data.export', 'data.import', 'data.folder', 'advanced.quit'];
@@ -63,6 +68,8 @@ export interface SettingsLocal {
   now: number;
   /** Permisos con los que nacen las sesiones del proyecto abierto (foto del proyecto). Sin proyecto, falta. */
   sessionDefaults?: SessionDefaultsReading;
+  /** El configurador de modelos (`models:read`). Sin él, la sección parte vacía. */
+  models?: ModelsSnapshot;
 }
 
 /** Lo que la foto del proyecto dice de sus permisos predeterminados: de quién son y cuál (`null`: ninguno). */
@@ -78,11 +85,16 @@ export function settingsValues(snapshot: SettingsSnapshot, local: SettingsLocal)
   const engine = (area: PolicyArea) => (policy ? engineId(policy.defaults[area].client, policy.defaults[area].model) : '');
   const integration = snapshot.project && snapshot.integration?.ok ? snapshot.integration.value : null;
   return {
+    models: {
+      file: (local.models?.document ?? null) as UiModelsFile | null,
+      app: local.models ? { coordinator: local.models.app.coordinator, titleModel: local.models.app.titleModel } : APP_MODELS_FALLBACK,
+    },
     agents: {
       enabled: { claude: policy?.providers.claude.enabled ?? false, codex: policy?.providers.codex.enabled ?? false, opencode: policy?.providers.opencode.enabled ?? false },
       engines: { chats: engine('chat'), handoffs: engine('handoff'), tasks: engine('task'), judge: engine('judge') },
       relay: host?.relay.auto ?? false,
-      relayOrder: ['claude', ...(host?.relay.order ?? [])],
+      // De quién se releva (Claude, el único que el host releva hoy) y después su orden guardado, sin repetir.
+      relayOrder: [...new Set(['claude' as const, ...(host?.relay.order ?? [])])],
       shell: host?.shell ?? '',
       harnessTimeout: UNCONNECTED.harnessTimeout,
       ...(local.sessionDefaults ? { sessionDefaults: { project: local.sessionDefaults.project, permissionMode: local.sessionDefaults.mode ?? 'host' } } : {}),
@@ -146,6 +158,21 @@ function providerInfo(reading: ProvidersReading, usage: readonly Provider[]): Pr
       ...(used ? { usage: { usedPercent: used.usedPercent, windowMinutes: used.windowMinutes, resetsAt: used.resetsAt, notices: used.notices } } : {}),
     };
   });
+}
+
+/** Lo que la sección Modelos necesita saber: archivo, catálogo, tope y la validación del harness. */
+export function modelsFacts(snapshot: ModelsSnapshot | undefined, saveIssues: readonly ModelIssue[] = [], saveNote?: string): ModelsFacts | undefined {
+  if (!snapshot) return undefined;
+  return {
+    path: snapshot.file,
+    state: snapshot.state,
+    ...(snapshot.problem ?? saveNote ? { note: (snapshot.problem ?? saveNote)! } : {}),
+    catalog: snapshot.catalog.models,
+    ...(snapshot.catalog.problem ? { catalogNote: snapshot.catalog.problem } : {}),
+    contextCap: snapshot.contextCap,
+    validate: file => validateModelsFile(file),
+    saveIssues,
+  };
 }
 
 /** Lo que el host y el equipo saben, y qué ajustes están conectados de verdad. */
@@ -221,6 +248,10 @@ export function settingsChange(saved: SettingsValues, next: SettingsValues): Set
   if (next.voice.language !== saved.voice.language) voice.language = next.voice.language;
   if (!same(next.voice.vocabulary, saved.voice.vocabulary)) voice.vocabulary = [...next.voice.vocabulary];
   if (Object.keys(voice).length) preferences.voice = voice;
+  const models: NonNullable<PreferencesPatch['models']> = {};
+  if (!same(next.models.app.coordinator, saved.models.app.coordinator)) models.coordinator = next.models.app.coordinator;
+  if (next.models.app.titleModel !== saved.models.app.titleModel) models.titleModel = next.models.app.titleModel;
+  if (Object.keys(models).length) preferences.models = models;
   if (Object.keys(preferences).length) change.preferences = preferences;
 
   const providers: NonNullable<NonNullable<SettingsChange['policy']>['providers']> = {};
@@ -239,4 +270,13 @@ export function settingsChange(saved: SettingsValues, next: SettingsValues): Set
     if (Object.keys(integration).length) change.integration = integration;
   }
   return change;
+}
+
+/**
+ * El phantom.models.json que hay que escribir, si cambió: el documento entero (el main lo vuelve a validar y lo
+ * escribe de forma atómica). `undefined`: nada que guardar. No va en `SettingsChange`: tiene su propio canal.
+ */
+export function modelsFileChange(saved: SettingsValues, next: SettingsValues): ModelsFile | undefined {
+  if (!next.models.file || same(saved.models.file, next.models.file)) return undefined;
+  return next.models.file as ModelsFile;
 }

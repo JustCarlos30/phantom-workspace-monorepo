@@ -14,7 +14,9 @@ import { SESSION_PTY_SIZE } from '../shared/worktree-setup';
 import { readComments } from './canvas-comments';
 import { ChatFeed } from './chat-feed';
 import { ContextGuard } from './context-guard';
-import { DEFAULT_SESSION_TITLE, proposeTitle } from './session-title';
+import { DEFAULT_TITLE_MODEL } from './models-config';
+import { chatProviderOf } from './settings';
+import { DEFAULT_SESSION_TITLE, proposeTitle, titleRunnerFor, type TitleEngines } from './session-title';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
 const workspaceSchema = z.object({ id: text, name: text, canonicalPath: text, nodes: z.array(nodeSchema) }).passthrough();
@@ -103,7 +105,8 @@ export class WorkspaceController {
   private readonly naming = new Set<string>();
   private closed = false;
   private desired: string | undefined;
-  constructor(private readonly publish: (state: WorkspaceSnapshot) => void, private readonly projectChanged: (project: ProjectDocument) => Promise<void>) {
+  /** `titleEngines`: el modelo ligero con el que OpenCode titula sesiones (configurador de modelos). */
+  constructor(private readonly publish: (state: WorkspaceSnapshot) => void, private readonly projectChanged: (project: ProjectDocument) => Promise<void>, private readonly titleEngines: () => Promise<TitleEngines> = async () => ({ opencodeModel: DEFAULT_TITLE_MODEL })) {
     this.rpc = new HostRpc(hostSocketPath(), (connected, message) => {
       this.emit({ status: connected ? { state: 'connected' } : { state: 'off', message: message || 'Inicia el host de Phantom Workspace' } });
       // Durante el corte se perdieron eventos: lo guardado no es de fiar y se relee entero.
@@ -439,8 +442,16 @@ export class WorkspaceController {
       this.nodes.set(node.id, node);
     }
   }
-  async createSession(title: string, place?: SessionPlace, provider: ChatProvider = 'claude'): Promise<SessionDocument> {
+  /**
+   * Proveedor de una sesión nueva sin proveedor pedido: el motor de chats de los ajustes del host si está habilitado;
+   * si no, el primer proveedor habilitado. Sin lectura del host, Claude (lo que hacía siempre).
+   */
+  private async defaultProvider(): Promise<ChatProvider> {
+    try { return chatProviderOf(await this.rpc.request('state.get')); } catch { return 'claude'; }
+  }
+  async createSession(title: string, place?: SessionPlace, requested?: ChatProvider): Promise<SessionDocument> {
     const project = this.selected(), epoch = this.epoch;
+    const provider = requested ?? await this.defaultProvider();
     if (place?.spaceId && !this.view.spaces.some(space => space.id === place.spaceId)) throw new Error('Ese espacio ya no existe en el proyecto');
     const box = place ? { x: Math.round(place.x), y: Math.round(place.y), width: Math.round(place.width), height: Math.round(place.height) } : {};
     const node = nodeSchema.parse(await this.rpc.request('node.create', { workspaceId: project.id, type: 'terminal', title, ...box, data: { chat: { provider }, ...(place?.spaceId ? { spaceId: place.spaceId } : {}) } }));
@@ -461,7 +472,8 @@ export class WorkspaceController {
     if (!session || session.title !== DEFAULT_SESSION_TITLE || this.naming.has(id) || !message.trim()) return;
     this.naming.add(id);
     const epoch = this.epoch, projectId = this.selected().id;
-    void proposeTitle(message).then(async title => {
+    const provider = session.chat.provider;
+    void this.titleEngines().then(engines => proposeTitle(message, titleRunnerFor(provider, engines))).then(async title => {
       if (epoch !== this.epoch || this.current.sessions.find(item => item.id === id)?.title !== DEFAULT_SESSION_TITLE) return;
       await this.rpc.request('node.update', { workspaceId: projectId, id, patch: { title } });
     }).catch(error => console.warn(`No se pudo nombrar la sesión ${id}:`, error instanceof Error ? error.message : error));

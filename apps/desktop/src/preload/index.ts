@@ -6,6 +6,7 @@ import type { PermissionModeId, SessionAction, SessionActionResult } from '../sh
 import type { VoiceStatus } from '../shared/voice';
 import type { DesktopPreferences, ExportResult, ImportResult, NoticePreferences, ProvidersSnapshot, SettingsChange, SettingsFolder, SettingsSaveResult, SettingsSnapshot } from '../shared/settings';
 import type { AttentionSnapshot, CoordinatorSnapshot } from '../shared/coordinator';
+import type { ModelsSaveInput, ModelsSaveResult, ModelsSnapshot } from '../shared/models';
 import type { HostServiceStatus, ShellInfo } from '../shared/shell';
 import type { CanvasObjectDocument, CanvasObjectPatch, NewCanvasImage, NewCanvasObject } from '../shared/canvas-objects';
 import type { CommentCommand } from '../shared/canvas-comments';
@@ -133,6 +134,11 @@ const phantom = {
     openFile: (path: string) => ipcRenderer.invoke('repo:open-file', path) as Promise<void>,
   },
   /** Ajustes: lo del host y las preferencias del perfil de Electron. Cada guardado dice lo que no se pudo guardar. */
+  /** Configurador de modelos: phantom.models.json del proyecto abierto, catálogo y modelos de la app. */
+  models: {
+    read: () => ipcRenderer.invoke('models:read') as Promise<ModelsSnapshot>,
+    save: (input: ModelsSaveInput) => ipcRenderer.invoke('models:save', input) as Promise<ModelsSaveResult>,
+  },
   settings: {
     read: () => ipcRenderer.invoke('settings:read') as Promise<SettingsSnapshot>,
     /** Detección de proveedores y catálogos: lanza las CLI en el host, puede tardar. */
