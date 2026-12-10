@@ -149,6 +149,41 @@ export async function openCodeRecords(dbPath, { since, excludeSessionIds = new S
   } finally { db.close(); }
 }
 
+/**
+ * Límites del proveedor (HTTP 429) que OpenCode guardó en sus mensajes con error, por defecto solo de OpenRouter.
+ * Solo lee (base en modo lectura) y filtra en SQL por fecha y por «429» antes de parsear: la base puede pesar GB.
+ * Cada aviso: { class: 'rate', at, text, resetsAt, sessionId, model }. resetsAt sale de X-RateLimit-Reset (ms) o
+ * Retry-After de la respuesta, o null.
+ */
+export async function openRouterLimitHits(dbPath, { since, providers = ['openrouter'] } = {}) {
+  try { await fs.access(dbPath); } catch { return []; }
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const from = since ? new Date(`${since}T00:00:00`).getTime() : 0;
+    const rows = db.prepare("SELECT id, session_id, time_created, data FROM message WHERE time_created >= ? AND data LIKE '%429%'").all(Number.isFinite(from) ? from : 0);
+    const hits = [];
+    for (const row of rows) {
+      const data = parse(row.data);
+      const error = data?.error;
+      if (!error || !providers.includes(data.providerID)) continue;
+      const status = error.data?.statusCode;
+      if (status !== 429 && error.name !== 'RateLimitError') continue;
+      const at = iso(data.time?.completed ?? data.time?.created ?? row.time_created);
+      if (!at) continue;
+      const headers = error.data?.responseHeaders ?? {};
+      const get = name => headers[Object.keys(headers).find(key => key.toLowerCase() === name)];
+      let resetsAt = null;
+      const reset = get('x-ratelimit-reset');
+      if (reset !== undefined && /^\d+(?:\.\d+)?$/.test(String(reset).trim())) resetsAt = iso(Number(reset) < 1e12 ? Number(reset) * 1000 : Number(reset));
+      const after = get('retry-after');
+      if (!resetsAt && after !== undefined) resetsAt = /^\d+$/.test(String(after).trim()) ? iso(Date.parse(at) + Number(after) * 1000) : iso(Date.parse(String(after)));
+      hits.push({ class: 'rate', at, text: String(error.data?.message ?? error.name ?? '429').trim().split('\n')[0].slice(0, 160), resetsAt,
+        sessionId: row.session_id, model: data.modelID ? `${data.providerID}/${data.modelID}` : null });
+    }
+    return hits.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+  } finally { db.close(); }
+}
+
 /** Read Codex rollout JSONL files, retaining the counters reported per call. */
 export async function codexRecords(directory, { since } = {}) {
   const records = [];
