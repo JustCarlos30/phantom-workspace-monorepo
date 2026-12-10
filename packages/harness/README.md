@@ -348,7 +348,7 @@ phantom route "..." --workspace . --model claude-code/sonnet --max-tokens 120000
 # Si queda blocked, reintenta con el mismo ID: phantom run TASK_ID
 ```
 
-- Una tarea `inspect` registrada (modelo `--planner-model`, por defecto `claude-code/haiku`, solo lectura,
+- Una tarea `inspect` registrada (modelo `--planner-model`, por defecto el de `phantom.models.json`, `claude-code/haiku` o, con OpenCode, `--model`; solo lectura,
   sin shell ni subtareas) lee la petición, el scope y los checks autorizados y devuelve un JSON estricto.
   El código lo valida: rechaza claves desconocidas, rutas fuera del scope, solapes, ciclos y checks que no
   vengan de `--check`. El plan nunca aporta argv, checks, shell, git, workspace ni modelos.
@@ -364,7 +364,12 @@ phantom route "..." --workspace . --model claude-code/sonnet --max-tokens 120000
   y ejecución (el resto). El tope se aplica por turno de forma aproximada: un turno puede sobrepasarlo y no
   es un límite exacto vitalicio. Si el plan exige judge (política o petición del plan con requisitos
   concretos), este usa un presupuesto propio de 90 000 tokens que **no** se descuenta de N.
-- Límites v1: solo modelos `claude-code/*`; comandos explícitos (no hay hook de conversación libre en
+- Motores: `--model`, `--planner-model` y `--judge-model` admiten `claude-code/<modelo>` (Claude Code) y
+  `openrouter/<proveedor>/<modelo>` (OpenCode); un id no ejecutable falla antes de planificar. La variante se valida
+  por motor: en Claude Code contra `low|medium|high|xhigh|max` al validar la entrada; en OpenCode contra las variantes
+  del modelo en `GET /provider` al arrancar el motor (`model_variant_unavailable`). Planificador por omisión: el de
+  `phantom.models.json`; si no hay, `claude-code/haiku` con Claude Code o el propio `--model` con OpenCode.
+- Límites: comandos explícitos (no hay hook de conversación libre en
   terminales); el ledger no alimenta el routing (sin aprendizaje adaptativo); la planificación consume tokens
   y queda registrada; no establece confianza global; **aceptación no es integración**.
 
@@ -780,7 +785,7 @@ Campos principales:
   - `protect`: archivos de comprobación que no pueden formar parte del alcance editable.
   - `minPassedTests`: para `node --test`, mínimo de pruebas registradas que deben pasar; default 1.
 - `budget`: tiempo total, turnos del modelo, llamadas a herramientas y reparaciones permitidas.
-  `budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: suma input + output + reasoning reportados por OpenCode, sin cache, y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge. El presupuesto del judge admite `judge.budget.maxTokens` opcional (entero de 1 a 100000000), con el mismo conteo y comprobación por turno, independiente del tope agregado de la card.
+  `budget.maxTokens` es opcional (entero de 1 a 100000000), por tarea o por hijo: suma input + escritura de caché + output + reasoning reportados por el motor (la lectura de caché no cuenta), con la misma fórmula en OpenCode y en Claude Code (`spentFromTokens` en `src/engine-rules.mjs`), y no es una factura. Se comprueba antes de cada turno del modelo; un turno puede excederlo. En el padre de una card con coordinación es el tope agregado de todos sus hijos: se comprueba antes de cada turno de cualquier hijo con el último consumo registrado de cada hermano (hijos concurrentes pueden excederlo en un turno cada uno), y no incluye los tokens del judge. El presupuesto del judge admite `judge.budget.maxTokens` opcional (entero de 1 a 100000000), con el mismo conteo y comprobación por turno, independiente del tope agregado de la card.
 
   Una reparación no envía otra solicitud si ya agotó turnos o tokens observados.
   El consumo final del turno se registra completo, incluso si excede el límite.
@@ -906,10 +911,46 @@ Límites conocidos:
 - Si el mod se cuelga, Claude Code lo descarga a los 5 segundos y la petición pendiente sale sin autorización. Phantom lo detecta por conteo y detiene el proceso, pero esa petición ya se envió.
 - `--safe-mode` o `disableAllHooks` apagarían el mod; Phantom no los usa y el conteo de mensajes lo detectaría.
 - La compactación de contexto está desactivada con Claude Code.
-- `budget.maxTokens` suma input + escritura de caché + output reportados por Claude Code; la lectura de caché no cuenta.
+- `budget.maxTokens` suma input + escritura de caché + output (+ reasoning si lo reporta); la lectura de caché no cuenta. Es la fórmula única de los dos motores.
 - El coste es el que reporta Claude Code; no acredita cargo de factura.
 
 Las pruebas usan un binario falso (`test/fake-claude.mjs`) contra el gate real y no llaman a ningún modelo: `node --test test/claude-code.test.mjs test/claude-code-engine.test.mjs`.
+
+## OpenCode y OpenRouter: paridad con Claude Code
+
+Con OpenCode el proveedor es OpenRouter (`openrouter/<proveedor>/<modelo>[:etiqueta]`, también `anthropic/claude-*`
+u `openai/*-codex`: es facturación por API). Un `claude`/`codex` con proveedor directo sigue sin ser ejecutable en
+OpenCode (usaría la suscripción fuera de su cliente). `src/engine-rules.mjs` (puro) guarda la regla
+(`executionRoute`), el tope `CONTEXT_CAP = 140000` y la fórmula de tokens.
+
+- **Tope de contexto.** Al arrancar OpenCode, para el ejecutor, cada peldaño de escalado y el judge, Phantom lee los
+  límites reales de `~/.cache/opencode/models.json` (`XDG_CACHE_HOME`; otra ruta con `PHANTOM_OPENCODE_MODELS`) y escribe
+  `provider.<p>.models.<id>.limit` en la configuración del motor. OpenCode 1.19 compacta cuando el total del último paso
+  (input + output + cache) llega a `limit.context − min(limit.output, 32000)` (o a `limit.input − min(20000, …)` si el
+  modelo declara `input`); Phantom fija `context = min(real, 140000 + min(output, 32000))` (e `input` análogo) para que
+  ese umbral sea 140 000 o menos, sin subir nunca la ventana real y conservando el output real. Un modelo ausente del
+  catálogo no se toca y queda en `engine.contextCaps` con el motivo. La compactación conserva objetivo, alcance y
+  archivos editados (`integrations/opencode/compaction.mjs`). El umbral de OpenCode cuenta también el output del
+  último paso, así que compacta igual o antes que la regla de la app (input + caché).
+- **Entorno.** El motor recibe solo una lista blanca (HOME, USER, PATH, locale, TMPDIR, XDG de datos/caché/estado,
+  proxies y certificados, `OPENROUTER_API_KEY`, las `OPENCODE_*` del operador salvo las que cambian el contrato o el
+  tope) más lo que el llamador pase en `env`. `auth.json` y `opencode.db` siguen en `XDG_DATA_HOME`.
+- **Herramientas por carril** (segunda defensa, como `claudeTools`): edición solo en `direct`, nada en `conversation`,
+  `bash` solo si el contrato lo autoriza.
+- **Variantes.** Sin `--variant`, `direct` usa `low` solo con Claude Code; en OpenCode cada modelo tiene sus variantes
+  (muchos ninguna) y se usa la suya. El judge usa solo `judge.variant` declarada o la del modelo, nunca la del ejecutor
+  (igual en los dos motores). El orden para elevar variantes es común (`none < minimal < low < medium < high < xhigh < max`);
+  una variante sin rango (p. ej. `thinking`) no se compara.
+- **Judge visual.** Si el modelo del judge no admite imágenes (`/provider` o el catálogo), el ítem `visual` queda
+  `unverifiable` con el motivo y no se le pasan capturas; la cascada ya omite el judge barato con ítems visuales.
+- **Límites del proveedor.** Un 429 de OpenRouter bloquea con `rate_limit: … resets at <ISO>` (de `X-RateLimit-Reset` o
+  `Retry-After`): `phantom waiting` lo lista con su hora y la cola de cuota lo trata como cuota. La herramienta MCP
+  `limits` añade `openrouter` con los 429 de los últimos 7 días en `opencode.db`.
+- **Hooks del cliente interactivo.** `phantom opencode-hooks install|uninstall|status` (y `phantom install --target
+  opencode --user --transport http`, con `uninstall` e `install-status` simétricos) instala
+  `<config de OpenCode>/plugin/phantom-hooks.js`: memoria del repo en el system prompt de la sesión (como
+  UserPromptSubmit), guardia de git antes de `bash` (como PreToolUse) y compuerta de consolidación al quedar la sesión
+  inactiva (como Stop; manda el resumen de la sesión al servidor y, si pide memoria, se lo dice a la sesión).
 
 ## Estado y evidencia
 
@@ -949,7 +990,7 @@ El consumo conserva los contadores originales por mensaje, deduplicados. El cost
 
 La recuperación explícita de la **etapa 2** ya permite reconciliar interrupciones y verificar un artefacto sin nueva inferencia. Un lease no resuelto impide duplicar trabajo en ese workspace dentro del mismo almacén. La reanudación automática de sesiones, integración de entregas incompletas y conciliación de efectos externos siguen pendientes; no se repiten efectos inciertos por timeout.
 
-La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. `phantom route` ya propone carril y, si conviene, un plan coordinado a partir de una petición explícita (solo modelos `claude-code/*`). Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, la selección de carril desde conversación libre, la sincronización visual con Paradev, un supervisor independiente de la terminal y un Cartographer semántico autónomo (hoy solo hay inventario e índice lexical). Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
+La memoria e indexación iniciales ya cubren procedencia, revisiones, selección por ámbito e invalidación de fuentes. La coordinación con contratos explícitos y un nivel de hijos está implementada. `phantom route` ya propone carril y, si conviene, un plan coordinado a partir de una petición explícita (modelos `claude-code/*` u `openrouter/*`). Quedan para las siguientes iteraciones la captura/promoción automática de conocimiento, la selección de carril desde conversación libre, la sincronización visual con Paradev, un supervisor independiente de la terminal y un Cartographer semántico autónomo (hoy solo hay inventario e índice lexical). Esta versión requiere repositorios sin symlinks ni submódulos para ejecutar cambios y comparte el entorno local de los checks; un worktree no constituye un sandbox de procesos.
 
 Diseño y acuerdos: [ADR 0013](../../docs/adr/0013-phantom-base-de-implementacion.md), [ADR 0014](../../docs/adr/0014-gobernanza-y-comunicacion-del-agente.md) y [escenarios](PHANTOM_SCENARIOS.md).
 
