@@ -341,7 +341,97 @@ test('adapter conserva IDs nativos de eventos y resultados entre rondas incluso 
   await assert.rejects(f.send('Segunda ronda'), /claude_code_error/);
   assert.deepEqual(f.engine.usage().nativeSessionIds, ['native-event', 'native-result', 'native-error']);
   assert.ok(!f.engine.usage().nativeSessionIds.includes(f.session.id));
-  assert.ok((await f.capture()).argv.includes('--no-session-persistence'));
+  const argv = (await f.capture()).argv;
+  assert.equal(argv.includes('--no-session-persistence'), false);
+  // Sin init de la sesión pedida la ronda no es retomable: la siguiente arranca otra sesión nativa.
+  assert.ok(argv.includes('--session-id'));
+  assert.equal(argv.includes('--resume'), false);
+});
+
+test('las rondas retoman la sesión nativa con --resume y solo envían la nueva instrucción', async t => {
+  const f = await fixture(t, { persist: true, rounds: [
+    { steps: [turn('msg_1')], result: { result: 'Primera respuesta' } },
+    { steps: [turn('msg_2')], result: { result: 'Reparado' } },
+  ] });
+  await f.send('Contrato inicial');
+  const first = (await f.capture()).argv;
+  const native = first[first.indexOf('--session-id') + 1];
+  assert.match(native, /^[0-9a-f-]{36}$/);
+  assert.notEqual(native, f.session.id);
+  const pid = f.engine.pid;
+  await f.send('Repara el fallo');
+  const second = await f.capture();
+  assert.notEqual(f.engine.pid, pid);
+  assert.equal(second.argv[second.argv.indexOf('--resume') + 1], native);
+  assert.equal(second.argv.includes('--session-id'), false);
+  assert.equal(second.prompt, 'Repara el fallo');
+  // El conteo del gate sigue por proceso: un turno por mensaje real, sin reusar autorizaciones.
+  assert.equal(f.gate.turns, 2);
+  assert.deepEqual((await f.messages()).map(m => m.info.id), ['msg_1', 'msg_2']);
+  assert.equal(f.engine.nativeSession, native);
+});
+
+test('la sesión nativa se borra del directorio de Claude al parar', async t => {
+  const f = await workspace(t);
+  const config = path.join(f.home, 'claude-config');
+  f.gate = await startGate({ root: f.root, dialect: claudeCodeDialect, spec: { lane: 'inspect', scope: [], budget: { maxTurns: 4, maxTools: 4 } } });
+  const capture = path.join(f.home, 'capture.json');
+  f.engine = await startClaudeCode({ root: f.root, gate: f.gate, lane: 'inspect', model: 'fake', binary,
+    env: { CLAUDE_CONFIG_DIR: config, FAKE_CLAUDE_SCRIPT: JSON.stringify({ capture, persist: true, steps: [turn()] }) } });
+  const session = await f.engine.request('POST', '/session');
+  f.gate.bind(session.id);
+  await f.engine.request('POST', `/session/${session.id}/message`, { parts: [{ type: 'text', text: 'Evalúa' }] });
+  const argv = JSON.parse(await readFile(capture, 'utf8')).argv;
+  const native = argv[argv.indexOf('--session-id') + 1];
+  const project = path.join(config, 'projects', '-repo');
+  await mkdir(path.join(project, native), { recursive: true });
+  await writeFile(path.join(project, native + '.jsonl'), '{}\n');
+  await writeFile(path.join(project, 'ajena.jsonl'), '{}\n');
+  await f.engine.stop();
+  await assert.rejects(access(path.join(project, native + '.jsonl')), { code: 'ENOENT' });
+  await assert.rejects(access(path.join(project, native)), { code: 'ENOENT' });
+  await access(path.join(project, 'ajena.jsonl'));
+});
+
+test('la compactación pasa por el gate: marca el run, suma el resumen al gasto y lo reporta', async t => {
+  const f = await fixture(t, { steps: [turn('msg_1'), { type: 'compact', usage: { input_tokens: 27000, output_tokens: 1500, cache_read_input_tokens: 29000, cache_creation_input_tokens: 100 } }, turn('msg_2')] },
+    { goal: 'Objetivo anclado', checks: [{ name: 'Prueba', kind: 'acceptance', argv: ['node', '--test'] }] });
+  await f.send();
+  const events = (await f.capture()).events;
+  const compacting = events.find(e => e.endpoint === '/compacting');
+  assert.equal(compacting.status, 200);
+  assert.match(compacting.body.context[0], /Objetivo literal:\nObjetivo anclado[\s\S]*- Prueba: \["node","--test"\]/);
+  assert.equal(events.find(e => e.endpoint === '/compacted').status, 200);
+  // Dos turnos reales autorizados; la petición de resumen no cuenta turno ni dispara unauthorized_request.
+  assert.equal(f.gate.turns, 2);
+  assert.equal(f.engine.spent(), 5 + 5 + 27000 + 100 + 1500);
+  const compaction = f.engine.usage().reports.find(report => report.kind === 'compaction');
+  assert.deepEqual(compaction, { messageId: 'compaction_1', model: 'fake', provider: 'claude-code', tokens: { input: 27000, output: 1500, cache: { read: 29000, write: 100 } }, cost: null, kind: 'compaction' });
+});
+
+test('el gate niega la compactación con el presupuesto de tokens agotado', async t => {
+  const f = await fixture(t, { steps: [turn('msg_1', { input_tokens: 50, output_tokens: 10 }), { type: 'compact', usage: { input_tokens: 1 } }] }, { budget: { maxTurns: 8, maxTools: 10, maxTokens: 40 } });
+  f.gate.meter(() => f.engine.spent());
+  await f.send();
+  const events = (await f.capture()).events;
+  assert.equal(events.find(e => e.endpoint === '/compacting').status, 403);
+  assert.match(events.find(e => e.endpoint === '/compacting').body.error, /Presupuesto de tokens agotado/);
+  assert.equal(events.some(e => e.endpoint === '/compacted'), false);
+  assert.equal(f.gate.compactions.length, 0);
+});
+
+test('execute marca compacted y guarda el stderr de Claude Code en la evidencia', async t => {
+  const f = await workspace(t);
+  f.store = new Store(path.join(f.home, 'state', 'phantom.sqlite'));
+  const task = f.store.create({ goal: 'Inspeccionar file.txt', lane: 'inspect', workspace: f.root, scope: [],
+    budget: { timeoutMs: 45000, maxTurns: 4, maxTools: 6, maxRepairs: 0 } });
+  const result = await execute(f.store, task.id, { model: 'claude-code/fake', binary, artifacts: path.join(f.home, 'artifacts'),
+    env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ steps: [turn(), { type: 'compact', usage: { input_tokens: 7, output_tokens: 3 } }, { type: 'stderr', text: 'aviso del motor\n' }] }) } });
+  assert.equal(result.status, 'completed', result.reason);
+  const run = f.store.run(result.latestRun);
+  assert.equal(run.compacted, true);
+  assert.ok(run.usage.reports.some(report => report.kind === 'compaction'));
+  assert.equal(await readFile(path.join(run.artifacts, 'engine-stderr.txt'), 'utf8'), 'aviso del motor\n');
 });
 
 test('runtime persiste identidad nativa observada aunque Claude termine sin resultado', async t => {

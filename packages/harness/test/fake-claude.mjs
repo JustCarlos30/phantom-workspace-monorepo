@@ -25,6 +25,7 @@ const capture = {
   argv, envNames: Object.keys(process.env).sort(), prompt, pluginDir,
   plugin: JSON.parse(await readFile(path.join(pluginDir, '.claude-plugin/plugin.json'), 'utf8')),
   hooks: JSON.parse(await readFile(path.join(pluginDir, 'hooks/hooks.json'), 'utf8')), events: [],
+  ...(script.printEnv ? { env: Object.fromEntries(script.printEnv.filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]])) } : {}),
 };
 if (script.copyMod) await copyFile(path.join(pluginDir, 'hooks/register.js'), script.copyMod);
 const emit = event => process.stdout.write(JSON.stringify(event) + '\n');
@@ -40,6 +41,11 @@ async function post(endpoint, data = {}) {
 if (script.hello !== false) {
   await post('/hello');
   await post('/ready');
+}
+// Sesión nativa: como claude -p, el init anuncia la sesión pedida con --session-id o retomada con --resume.
+if (script.persist) {
+  const flag = argv.includes('--resume') ? '--resume' : '--session-id';
+  emit({ type: 'system', subtype: 'init', session_id: argv[argv.indexOf(flag) + 1] });
 }
 if (script.capture) await writeFile(script.capture, JSON.stringify(capture));
 let refusal;
@@ -71,6 +77,13 @@ for (const [index, step] of (script.steps ?? []).entries()) {
       else if (step.tool === 'Bash') output = (await promisify(exec)(step.args.command, { cwd: process.cwd() })).stdout;
       await post('/after', { callID, tool: step.tool, output });
     }
+  } else if (step.type === 'compact') {
+    // Lo que hace el hook session.compact del mod: autoriza en el gate y, si procede, informa el gasto del resumen.
+    const authorized = await post('/compacting', { trigger: step.trigger ?? 'auto', agentId: null, messages: 4 });
+    if (authorized.status === 200) {
+      await post('/compacted', { trigger: step.trigger ?? 'auto', usage: step.usage ?? null, tokensBefore: 150000, tokensAfter: 9000 });
+      emit({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: step.trigger ?? 'auto', pre_tokens: 150000, post_tokens: 9000 } });
+    }
   } else if (step.type === 'wait') {
     await delay(step.ms);
   } else if (step.type === 'line') {
@@ -80,4 +93,5 @@ for (const [index, step] of (script.steps ?? []).entries()) {
   }
 }
 if (script.capture) await writeFile(script.capture, JSON.stringify(capture));
+if (script.debugText && argv.includes('--debug-file')) await writeFile(argv[argv.indexOf('--debug-file') + 1], script.debugText);
 if (script.result !== null) emit(refusal ? { type: 'result', subtype: 'success', is_error: false, result: refusal } : { type: 'result', subtype: 'success', is_error: false, result: 'Respuesta fake', ...script.result });

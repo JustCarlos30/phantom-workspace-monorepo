@@ -882,7 +882,7 @@ El guard registra la intención de cada herramienta **antes del efecto**, compru
 
 ## Ejecutor Claude Code
 
-Además de OpenCode, Phantom puede ejecutar con el binario `claude` instalado (Claude Code) cuando el modelo se declara como `claude-code/<modelo>`: en `--model`, en `model` del contrato o de un hijo, y en `judge.model`. Por ejemplo `--model claude-code/haiku`. Cualquier otro modelo sigue el camino de OpenCode sin cambios. Integración comprobada con Claude Code 2.1.326.
+Además de OpenCode, Phantom puede ejecutar con el binario `claude` instalado (Claude Code) cuando el modelo se declara como `claude-code/<modelo>`: en `--model`, en `model` del contrato o de un hijo, y en `judge.model`. Por ejemplo `--model claude-code/haiku`. Cualquier otro modelo sigue el camino de OpenCode sin cambios. Integración comprobada con Claude Code 2.1.341 (compactación, `--resume`, `--max-turns` y recorte de lecturas, con una corrida real de haiku el 2026-12-10).
 
 ```sh
 phantom do "Corrige sum en sum.mjs" --workspace RUTA --scope sum.mjs \
@@ -898,18 +898,24 @@ Cómo se controla:
 - **Mismo gate.** El gate decide sobre acciones neutrales; cada motor aporta su dialecto (`integrations/opencode/dialect.mjs`, `integrations/claude-code-dialect.mjs`). Alcance, carril, presupuestos y eventos son los mismos que con OpenCode.
 - **Mod de control.** Phantom genera en un directorio temporal un mod (`integrations/claude-code-mod.mjs`) y lo carga con `--plugin-dir`. El mod pide autorización al gate antes de cada petición al modelo y antes y después de cada herramienta, y sirve las herramientas propias de Phantom. Si el gate rechaza o el mod falla con una excepción, la petición no sale.
 - **Proceso aislado.** `claude -p` se lanza sin fuentes de configuración del usuario ni del proyecto, sin MCP ajenos, con entorno construido desde cero y solo las herramientas del carril. El prompt viaja por stdin.
-- **Un proceso por mensaje.** Cada ronda de reparación lanza un proceso nuevo que recibe el prompt original, la respuesta anterior y el fallo; no conserva la conversación. Los procesos quedan en el registro de procesos del intento.
+- **Un proceso por mensaje, una sesión por intento.** Cada ronda lanza un proceso nuevo, pero la conversación se conserva: la primera ronda crea la sesión nativa con `--session-id` y las siguientes la retoman con `--resume`, así que el modelo conserva lecturas y resultados de herramientas y solo recibe la nueva instrucción. Si una ronda no deja sesión retomable (sin resultado o sin mensaje del modelo), la siguiente empieza otra con el prompt original y la respuesta anterior acotada a 8000 caracteres. El transcript vive en el directorio de configuración de Claude (`~/.claude/projects`, donde están las credenciales) y se borra al parar el motor. Los procesos quedan en el registro de procesos del intento y el gate cuenta los turnos por proceso.
+- **Tope de pasos en el motor.** `claude -p` recibe `--max-turns` con los turnos que quedan del presupuesto, además del conteo del gate. Si el motor lo agota primero, el intento se bloquea por presupuesto.
+- **Compactación a 140k.** `CLAUDE_CODE_AUTO_COMPACT_WINDOW=140000` (el tope de contexto de Phantom). La petición de resumen no pasa por `turn.step` ni sale en el stream, así que el mod la autoriza aparte: el hook `session.compact` llama a `/compacting` del gate (autoridad y presupuesto de tokens, sin consumir turno; si el gate niega, no se compacta), pasa el estado anclado (objetivo, alcance, checks, archivos editados) como instrucciones al resumidor y lo reinyecta literal como mensaje tras el resumen. Después informa el gasto del resumen con `/compacted`: suma al presupuesto de tokens y aparece en `usage.reports` con `kind: "compaction"`. El run queda con `compacted: true`. El precálculo especulativo de Claude Code se omite para que toda compactación pase por el gate.
+- **Salida de lectura acotada.** Como con OpenCode, `Read`, `Grep` y `Glob` entregan al modelo como mucho unos 32 KB: `Read` conserva la cabeza y avisa con el `offset` para seguir; `Grep` con contenido conserva cabeza y cola con un marcador; las listas de archivos se recortan. El gate recibe `delivery` (`originalBytes`, `deliveredBytes`, `truncated`) en `/after`.
+- **Comprobación de modelos.** `assertClaudeModels` (en `src/claude-code.mjs`) exige que cada modelo `claude-code/` sea un alias (`haiku`, `sonnet`, `opus`, `fable`, con `[1m]` opcional) o un id completo `claude-*`, y falla con `claude_code_model_unknown` (permanente). No consulta al proveedor: no comprueba acceso ni cuota. Todavía no se llama al arrancar: hay pruebas que ponen un `claude` falso en el PATH con `claude-code/fake`.
+- **Errores clasificados.** Un error 401/403/404, de autenticación, permisos o modelo inexistente es permanente (`code: provider_permanent`, sin reintento ni espera de cuota). Un 429 o un límite de uso lleva `statusCode: 429` y lo recoge la cuota. El resto es transitorio.
+- **Diagnóstico.** Con `diagnostics` el proceso escribe `--debug-file` en el directorio temporal del intento; su cola se conserva junto al stderr, y el runtime guarda ambos en `artifacts/run_ID/engine-stderr.txt` al parar el motor.
 - **Falla cerrada al terminar.** El intento se bloquea si el mod no confirmó su carga (`claude_code_mod_missing`), si no hay resultado, si aparece un mensaje del modelo que el gate no autorizó (`claude_code_unauthorized_request`), si el gate rechazó (`claude_code_refused`) o si Claude Code reporta error. Un mensaje no autorizado detiene el proceso en cuanto empieza a llegar.
 
 Límites conocidos:
 
 - Si el mod se cuelga, Claude Code lo descarga a los 5 segundos y la petición pendiente sale sin autorización. Phantom lo detecta por conteo y detiene el proceso, pero esa petición ya se envió.
 - `--safe-mode` o `disableAllHooks` apagarían el mod; Phantom no los usa y el conteo de mensajes lo detectaría.
-- La compactación de contexto está desactivada con Claude Code.
-- `budget.maxTokens` suma input + escritura de caché + output reportados por Claude Code; la lectura de caché no cuenta.
+- Claude Code compacta antes de llegar a la ventana: con ventana 100000 y haiku compactó con unos 64k de contexto (medido el 2026-12-10, Claude Code 2.1.341). Con 140000 el contexto por turno queda por debajo del tope con margen.
+- `budget.maxTokens` suma input + escritura de caché + output (+ razonamiento) por petición, igual que con OpenCode; la lectura de caché no cuenta. Claude Code incluye el razonamiento en `output_tokens` (`output_tokens_details.thinking_tokens` es un desglose), por eso no se suma aparte.
 - El coste es el que reporta Claude Code; no acredita cargo de factura.
 
-Las pruebas usan un binario falso (`test/fake-claude.mjs`) contra el gate real y no llaman a ningún modelo: `node --test test/claude-code.test.mjs test/claude-code-engine.test.mjs`.
+Las pruebas usan un binario falso (`test/fake-claude.mjs`) contra el gate real y no llaman a ningún modelo: `node --test test/claude-code.test.mjs test/claude-code-engine.test.mjs test/claude-code-mod.test.mjs`.
 
 ## Estado y evidencia
 

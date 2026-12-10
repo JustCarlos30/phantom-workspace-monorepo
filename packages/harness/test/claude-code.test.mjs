@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { claudeModel, runClaudeCode } from '../src/claude-code.mjs';
+import { CLAUDE_CONTEXT_CAP, assertClaudeModels, claudeFailure, claudeModel, claudeModelKnown, runClaudeCode, startClaudeCode } from '../src/claude-code.mjs';
+import { classifyBlocker } from '../src/run-blockers.mjs';
 import { startGate } from '../src/gate.mjs';
 import { runJudge } from '../src/judge.mjs';
 import { claudeCodeDialect } from '../integrations/claude-code-dialect.mjs';
@@ -63,12 +64,50 @@ test('el prompt viaja por stdin y el entorno solo hereda las variables permitida
   const expectedNames = [...['HOME', 'USER', 'PATH', 'LANG', 'TMPDIR'].filter(key => process.env[key] !== undefined), 'TERM',
     'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'ENABLE_CLAUDEAI_MCP_SERVERS', 'ENABLE_TOOL_SEARCH', 'CLAUDE_CODE_DISABLE_ADVISOR_TOOL',
     'DISABLE_TELEMETRY', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC', 'CLAUDE_CODE_EXPERIMENTAL_CODE_MODE', 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS',
-    'CLAUDE_CODE_DISABLE_CRON', 'DISABLE_COMPACT', 'CLAUDE_CODE_DISABLE_FILE_MENTIONS', 'PHANTOM_AGENT_POLICY_OFF', 'PHANTOM_AGENT_HOOKS_OFF',
+    'CLAUDE_CODE_DISABLE_CRON', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_CODE_DISABLE_FILE_MENTIONS', 'PHANTOM_AGENT_POLICY_OFF', 'PHANTOM_AGENT_HOOKS_OFF',
     'FAKE_CLAUDE_SCRIPT', 'PHANTOM_CONTROL_URL', 'PHANTOM_CONTROL_TOKEN', 'PHANTOM_SESSION_ID'].sort();
   assert.deepEqual(observed.envNames, expectedNames);
-  assert.deepEqual(observed.argv, ['-p', '--model', 'fake', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--no-session-persistence',
-    '--permission-mode', 'dontAsk', '--setting-sources', '', '--strict-mcp-config', '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep',
+  const native = observed.argv[observed.argv.indexOf('--session-id') + 1];
+  assert.match(native, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(observed.argv, ['-p', '--model', 'fake', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--session-id', native,
+    '--max-turns', '5', '--permission-mode', 'dontAsk', '--setting-sources', '', '--strict-mcp-config', '--tools', 'Read,Glob,Grep', '--allowedTools', 'Read,Glob,Grep',
     '--disable-slash-commands', '--settings', '{}', '--plugin-dir', observed.pluginDir]);
+});
+
+test('la compactación usa la ventana del tope de contexto y ya no se desactiva', async t => {
+  const { run, root } = await fixture(t);
+  const capture = path.join(root, 'capture.json');
+  await run({ capture, steps: [turn('msg_1')], printEnv: ['CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'DISABLE_COMPACT'] });
+  const observed = JSON.parse(await readFile(capture, 'utf8'));
+  assert.equal(CLAUDE_CONTEXT_CAP, 140000);
+  assert.deepEqual(observed.env, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '140000' });
+});
+
+test('--max-turns pasa al motor lo que queda del presupuesto de turnos', async t => {
+  const { run, gate, root } = await fixture(t, { maxTurns: 3 });
+  const capture = path.join(root, 'capture.json');
+  await run({ capture, steps: [turn('msg_1'), turn('msg_2')] });
+  const argv = JSON.parse(await readFile(capture, 'utf8')).argv;
+  assert.equal(argv[argv.indexOf('--max-turns') + 1], '3');
+  assert.equal(gate.turns, 2);
+});
+
+test('diagnostics añade --debug-file y conserva su log con el stderr', async t => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'phantom-claude-test-')));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const gate = await startGate({ root, dialect: claudeCodeDialect, spec: { lane: 'inspect', scope: [], budget: { maxTurns: 5 } } });
+  t.after(() => gate.close());
+  const capture = path.join(root, 'capture.json');
+  const engine = await startClaudeCode({ root, gate, lane: 'inspect', model: 'fake', binary, diagnostics: true,
+    env: { FAKE_CLAUDE_SCRIPT: JSON.stringify({ capture, steps: [turn('msg_1'), { type: 'stderr', text: 'aviso stderr\n' }], debugText: 'linea de depuracion' }) } });
+  t.after(() => engine.stop());
+  const session = await engine.request('POST', '/session');
+  gate.bind(session.id);
+  await engine.request('POST', `/session/${session.id}/message`, { parts: [{ type: 'text', text: 'Evalúa' }] });
+  const argv = JSON.parse(await readFile(capture, 'utf8')).argv;
+  assert.ok(argv[argv.indexOf('--debug-file') + 1].endsWith('debug.log'));
+  await engine.stop();
+  assert.match(engine.diagnostics, /aviso stderr[\s\S]*--- claude --debug-file ---\nlinea de depuracion/);
 });
 
 test('sin saludo falla cerrado aunque haya resultado', async t => {
@@ -180,7 +219,16 @@ test('deduplica mensajes conservando el último usage e ignora sintéticos y lí
 test('un subtipo fallido o un texto vacío se rechazan', async t => {
   await t.test('subtipo', async t => {
     const { run } = await fixture(t);
-    await assert.rejects(run({ steps: [turn('msg_1')], result: { subtype: 'error_max_turns', result: 'límite' } }), /claude_code_error: error_max_turns límite/);
+    await assert.rejects(run({ steps: [turn('msg_1')], result: { subtype: 'error_during_execution', result: 'fallo' } }), /claude_code_error: error_during_execution fallo/);
+  });
+  await t.test('error_max_turns', async t => {
+    const { run } = await fixture(t);
+    await assert.rejects(run({ steps: [turn('msg_1')], result: { subtype: 'error_max_turns', result: 'límite' } }), /claude_code_error: Presupuesto de turnos agotado en el motor/);
+  });
+  await t.test('modelo desconocido es permanente', async t => {
+    const { run } = await fixture(t);
+    await assert.rejects(run({ steps: [turn('msg_1')], result: { is_error: true, api_error_status: 404, result: "There's an issue with the selected model (claude-nope). It may not exist" } }),
+      error => error.code === 'provider_permanent' && /model_request_permanent/.test(error.message));
   });
   await t.test('vacío', async t => {
     const { run } = await fixture(t);
@@ -222,4 +270,37 @@ test('un error de parseVerdict en Claude Code conserva prompt y response', async
     assert.equal(error.response, 'no es un veredicto');
     return true;
   });
+});
+
+test('claudeModelKnown acepta alias e ids completos y assertClaudeModels rechaza el resto como permanente', () => {
+  for (const name of ['haiku', 'sonnet', 'opus', 'fable', 'claude-code/opus', 'claude-code/sonnet[1m]', 'claude-opus-5-5', 'claude-code/claude-haiku-4-5-20251001']) assert.equal(claudeModelKnown(name), true, name);
+  for (const name of ['sonnet.', 'barato', 'claude-code/M', 'gpt-5', 'claude-', '', undefined]) assert.equal(claudeModelKnown(name), false, String(name));
+  assert.doesNotThrow(() => assertClaudeModels(['claude-code/haiku', 'openai/gpt-5', undefined, 'claude-code/claude-sonnet-5-5']));
+  assert.throws(() => assertClaudeModels(['claude-code/opus', 'claude-code/sonnet.']),
+    error => error.code === 'provider_permanent' && /claude_code_model_unknown: model_request_permanent: Claude Code no reconoce claude-code\/sonnet\./.test(error.message));
+});
+
+test('claudeFailure separa permanentes, límites del proveedor y transitorios', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  for (const [result, assistant] of [
+    [{ is_error: true, subtype: 'success', api_error_status: 401, result: 'Invalid API key · Please run /login' }, {}],
+    [{ is_error: true, subtype: 'success', result: 'API Error' }, { error: 'authentication_failed' }],
+    [{ is_error: true, subtype: 'success', api_error_type: 'not_found_error', result: 'model: claude-nope' }, {}],
+    [{ is_error: true, subtype: 'success', result: "There's an issue with the selected model (x). It may not exist or you may not have access to it." }, {}],
+  ]) {
+    const error = claudeFailure(result, assistant);
+    assert.equal(error.code, 'provider_permanent', error.message);
+    assert.match(error.message, /^claude_code_error: model_request_permanent/);
+    assert.equal(classifyBlocker(error, {}, now).category, 'other');
+  }
+  const limited = claudeFailure({ is_error: true, subtype: 'success', api_error_status: 429, result: "You've hit your limit · resets 3pm (UTC)" });
+  assert.equal(limited.statusCode, 429);
+  assert.equal(limited.code, undefined);
+  assert.equal(classifyBlocker(limited, {}, now).category, 'quota');
+  assert.equal(claudeFailure({ is_error: true, subtype: 'success', result: 'x' }, { error: 'rate_limit' }).statusCode, 429);
+  const overloaded = claudeFailure({ is_error: true, subtype: 'success', api_error_status: 529, api_error_type: 'overloaded_error', result: 'Overloaded' });
+  assert.equal(overloaded.statusCode, 529);
+  assert.equal(overloaded.code, undefined);
+  assert.match(claudeFailure({ subtype: 'error_max_turns' }).message, /Presupuesto de turnos agotado/);
+  assert.equal(classifyBlocker(claudeFailure({ subtype: 'error_max_turns' }), {}, now).category, 'budget');
 });
