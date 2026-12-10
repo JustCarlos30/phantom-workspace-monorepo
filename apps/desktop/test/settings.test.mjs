@@ -6,8 +6,8 @@ import path from 'node:path';
 import { loadModule } from './load.mjs';
 
 const { Preferences, defaultPreferences } = await loadModule('../src/main/preferences.ts');
-const { SettingsController, settingsChangeSchema, policyOf, relayOf } = await loadModule('../src/main/settings.ts');
-const { settingsValues, settingsFacts, settingsChange, sessionDefaultsChange, engineOptions, engineId, parseEngineId } = await loadModule('../src/renderer/data/settings.ts');
+const { SettingsController, settingsChangeSchema, policyOf, relayOf, hostRelayOrder, chatProviderOf } = await loadModule('../src/main/settings.ts');
+const { settingsValues, settingsFacts, settingsChange, sessionDefaultsChange, engineOptions, engineId, parseEngineId, modelsFacts, modelsFileChange } = await loadModule('../src/renderer/data/settings.ts');
 const { validShortcutOverrides, commandOf, setShortcutOverrides } = await loadModule('../../../packages/ui/src/patterns/mesa/commands.ts');
 const { whisperArgs, VoiceBridge } = await loadModule('../src/main/voice.ts');
 
@@ -124,7 +124,7 @@ test('lectura: junta host y perfil; lo que el host tiene guardado manda y lo que
   assert.deepEqual(snapshot.host.value.policy.providers, { claude: { enabled: true }, codex: { enabled: true }, opencode: { enabled: false } });
   assert.deepEqual(snapshot.host.value.policy.defaults.chat, { client: 'codex', model: null });
   assert.deepEqual(snapshot.host.value.policy.defaults.judge, { client: 'claude', model: 'claude-code/sonnet' });
-  assert.deepEqual(snapshot.host.value.relay, { auto: true, order: ['opencode', 'codex'] });
+  assert.deepEqual(snapshot.host.value.relay, { auto: true, order: ['opencode', 'codex', 'claude'] }, 'los destinos que faltan van detrás; Claude también es destino');
   assert.equal(snapshot.host.value.dataDir, '/datos/host');
   assert.deepEqual(snapshot.integration, { ok: true, value: { enabled: false, checks: '', detected: 'npm test' } });
   assert.deepEqual(snapshot.versions, { app: '0.0.0', electron: '45.6.1', chrome: '140', node: '26', harness: '0.10.1' });
@@ -169,7 +169,7 @@ test('guardado: cada parte va a su dueño con el RPC del host que le toca', asyn
     ['merge.configure', { workspaceId: 'w1', enabled: true, checks: null }],
   ]);
   assert.equal(result.snapshot.host.value.relay.auto, true);
-  assert.deepEqual(result.snapshot.host.value.relay.order, ['opencode', 'codex'], 'el orden del relevo se conserva');
+  assert.deepEqual(result.snapshot.host.value.relay.order, ['opencode', 'codex', 'claude'], 'el orden del relevo se conserva');
   assert.equal(result.snapshot.host.value.policy.defaults.task.model, 'claude-code/opus');
   assert.equal(result.snapshot.integration.value.enabled, true);
   assert.deepEqual(result.snapshot.preferences.voice.vocabulary, ['Titi']);
@@ -283,7 +283,10 @@ test('motores: predeterminado de cada CLI solo en chats y encargos, Codex fuera 
   assert.deepEqual(parseEngineId(engineId('opencode', 'openrouter/qwen3')), { client: 'opencode', model: 'openrouter/qwen3' });
   assert.deepEqual(parseEngineId('codex|'), { client: 'codex', model: null });
   assert.throws(() => parseEngineId('gemini|x'), /Motor desconocido/);
-  assert.deepEqual(relayOf({}), { auto: false, order: ['codex', 'opencode'] });
+  assert.deepEqual(relayOf({}), { auto: false, order: ['codex', 'opencode', 'claude'] });
+  // Al host solo viaja lo que admite (`host/session-relay.mjs`): Claude como destino no se le envía.
+  assert.deepEqual(hostRelayOrder({ quotaRelay: { order: ['claude', 'opencode'] } }), ['opencode']);
+  assert.deepEqual(hostRelayOrder({}), ['codex', 'opencode']);
 });
 
 test('atajos: un reasignado se aplica; el que choca con otro, tapa una secuencia o no tiene tecla se rechaza con su motivo', () => {
@@ -346,4 +349,46 @@ test('permisos predeterminados del proyecto: salen de la foto del proyecto y sol
   assert.equal(sessionDefaultsChange(settingsValues(snapshot, local), auto), undefined, 'sin lectura previa no se guarda a ciegas');
   // No viajan en el cambio de ajustes: los guarda el puente del proyecto.
   assert.deepEqual(settingsChange(none, { ...none, agents: { ...none.agents, sessionDefaults: { project: 'Proyecto', permissionMode: 'full' } } }), {});
+});
+
+test('sesión nueva sin proveedor: el motor de chats si está habilitado; si no, el primer proveedor habilitado', () => {
+  assert.equal(chatProviderOf({ settings: {} }), 'claude', 'sin ajustes, lo de siempre: Claude');
+  assert.equal(chatProviderOf({ settings: { providers: { opencode: { enabled: true } }, executionDefaults: { chat: { client: 'opencode', model: null } } } }), 'opencode');
+  assert.equal(chatProviderOf({ settings: { providers: { claude: { enabled: false }, opencode: { enabled: true } } } }), 'opencode', 'Claude deshabilitado: el primero habilitado');
+  assert.equal(chatProviderOf({ settings: { providers: { claude: { enabled: false } } } }), 'claude', 'nada habilitado: Claude, y el host dirá por qué no');
+});
+
+test('modelos: la foto del configurador llena la sección; el archivo va por su canal y los de la app a las preferencias', async t => {
+  const dir = await home(t), host = fakeHost({});
+  const controller = controllerOf(dir, host);
+  const snapshot = await controller.read();
+  const document = { version: 1, models: { haiku: { id: 'claude-code/haiku', tier: 1 }, sonnet: { id: 'claude-code/sonnet', tier: 2 } }, planner: { model: 'haiku', variant: 'low' } };
+  const models = { project: { name: 'p', path: '/p' }, file: '/p/phantom.models.json', state: 'ready', document, revision: 'abc', problem: null, issues: [],
+    catalog: { models: [], file: '/c', problem: null }, contextCap: 140000, app: { coordinator: { provider: 'claude', model: 'haiku' }, titleModel: 'openrouter/google/gemini-3.1-flash-lite', defaults: { coordinator: true, titleModel: true } } };
+  const local = { theme: 'dark', density: 'compact', includeHistory: false, now: Date.now(), models };
+  const saved = settingsValues(snapshot, local);
+  assert.deepEqual(saved.models.file, document);
+  assert.deepEqual(settingsValues(snapshot, { ...local, models: undefined }).models.file, null, 'sin foto del configurador no hay archivo que enseñar');
+  const facts = modelsFacts(models);
+  assert.equal(facts.contextCap, 140000);
+  assert.deepEqual(facts.validate({ ...document, planner: { model: 'opus' } }).map(issue => issue.path), ['planner.model'], 'la ventana valida con las reglas del harness');
+
+  const next = { ...saved, models: { file: { ...document, planner: { model: 'sonnet', variant: 'high' } }, app: { coordinator: { provider: 'opencode', model: 'openrouter/z-ai/glm-5.2' }, titleModel: 'openrouter/z-ai/glm-5.2' } } };
+  assert.deepEqual(modelsFileChange(saved, next), next.models.file);
+  assert.equal(modelsFileChange(saved, saved), undefined);
+  const change = settingsChange(saved, next);
+  assert.deepEqual(change, { preferences: { models: { coordinator: { provider: 'opencode', model: 'openrouter/z-ai/glm-5.2' }, titleModel: 'openrouter/z-ai/glm-5.2' } } });
+  assert.equal((await controller.save(change)).errors.length, 0);
+  assert.deepEqual(controller.deps.preferences.get().models, { coordinator: { provider: 'opencode', model: 'openrouter/z-ai/glm-5.2' }, titleModel: 'openrouter/z-ai/glm-5.2' });
+  assert.equal(settingsChangeSchema.safeParse({ preferences: { models: { titleModel: 'claude-code/haiku' } } }).success, false, 'el modelo de títulos es de OpenRouter');
+});
+
+test('preferencias de antes del configurador de modelos se leen sin apartarse y toman los modelos predeterminados', async t => {
+  const dir = await home(t), file = path.join(dir, 'preferences.json');
+  const { models: _new, ...old } = defaultPreferences();
+  await writeFile(file, JSON.stringify({ ...old, interfaceScale: 125 }));
+  const preferences = new Preferences(file);
+  assert.equal(preferences.problem, null);
+  assert.equal(preferences.get().interfaceScale, 125);
+  assert.deepEqual(preferences.get().models, { coordinator: null, titleModel: null });
 });

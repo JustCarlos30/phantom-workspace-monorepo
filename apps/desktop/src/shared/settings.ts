@@ -9,9 +9,14 @@ export const PROVIDER_IDS = ['claude', 'codex', 'opencode'] as const;
 export type SettingsProviderId = (typeof PROVIDER_IDS)[number];
 export const POLICY_AREAS = ['chat', 'handoff', 'task', 'judge'] as const;
 export type PolicyArea = (typeof POLICY_AREAS)[number];
-/** A quién puede pasar una sesión de Claude sin cuota (el host no admite otros destinos). */
-export const RELAY_TARGETS = ['codex', 'opencode'] as const;
+/**
+ * A quién puede pasar una sesión sin cuota. Claude es destino también (una sesión de OpenCode o Codex sigue en
+ * Claude Code), pero el host actual (`host/session-relay.mjs`) solo releva sesiones de Claude y solo admite
+ * `HOST_RELAY_TARGETS` en `quotaRelay.order`: lo que se envía al host se limita a esos.
+ */
+export const RELAY_TARGETS = ['claude', 'codex', 'opencode'] as const;
 export type RelayTarget = (typeof RELAY_TARGETS)[number];
+export const HOST_RELAY_TARGETS = ['codex', 'opencode'] as const satisfies readonly RelayTarget[];
 
 /** Escalas de la interfaz (zoom de la ventana), en porcentaje. */
 export const INTERFACE_SCALES = [90, 100, 115, 125, 150] as const;
@@ -43,6 +48,12 @@ export interface DesktopPreferences {
   };
   /** Última exportación guardada (ISO), o nulo. */
   lastExport: string | null;
+  /** Modelos de la propia app (configurador «Modelos»). Nulo: el predeterminado (`main/models-config.ts`). */
+  models: {
+    coordinator: { provider: 'claude' | 'opencode'; model: string } | null;
+    /** Modelo ligero de OpenRouter para titular sesiones con OpenCode. */
+    titleModel: string | null;
+  };
 }
 
 export type PreferencesPatch = {
@@ -50,6 +61,7 @@ export type PreferencesPatch = {
   shortcuts?: Record<string, string>;
   notices?: { sound?: boolean; systemNotice?: boolean; doNotDisturb?: { until: DoNotDisturbUntil } | null; muted?: { id: string; title: string }[] };
   voice?: { language?: string | null; vocabulary?: string[] };
+  models?: { coordinator?: { provider: 'claude' | 'opencode'; model: string } | null; titleModel?: string | null };
 };
 
 /** Lo que consulta quien emite avisos: la preferencia ya resuelta (un «no molestar» caducado cuenta como apagado). */

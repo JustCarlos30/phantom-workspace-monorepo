@@ -1,8 +1,8 @@
 /**
- * Ajustes: la ventana entera, con una sola entrada (`settings.open`). Diez secciones a la izquierda, la
+ * Ajustes: la ventana entera, con una sola entrada (`settings.open`). Once secciones a la izquierda, la
  * elegida a la derecha y un solo borrador abajo. Estado: alpha.
  */
-import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   Dialog as AriaDialog,
   Heading,
@@ -29,7 +29,7 @@ import { ProjectMark, type ProjectMarkTone } from '../../components/ProjectMark/
 import { RowItem, RowList, RowSection } from '../../components/Row/Row';
 import { SearchField } from '../../components/SearchField/SearchField';
 import { SegmentedControl } from '../../components/SegmentedControl/SegmentedControl';
-import { Select, type SelectOption } from '../../components/Select/Select';
+import { Select } from '../../components/Select/Select';
 import { Slider } from '../../components/Slider/Slider';
 import { Status } from '../../components/Status/Status';
 import { Switch } from '../../components/Switch/Switch';
@@ -62,6 +62,9 @@ import {
   type SettingsSectionId,
   type SettingsValues,
 } from './model';
+import { Group, Live, Setting, options, useLive } from './parts';
+import { ModelsSection, modelErrors } from './ModelsSection';
+import type { ModelsFacts } from './models';
 import * as styles from './Settings.css';
 
 /* ---------- API ---------- */
@@ -114,6 +117,8 @@ export interface SettingsFacts {
   enginesNote?: string;
   /** Diagnóstico de este equipo, ya en texto (JSON). */
   diagnostics?: string;
+  /** El configurador de modelos: archivo del proyecto, catálogo, tope y validación. Sin él, la sección no valida. */
+  models?: ModelsFacts;
 }
 
 export interface SettingsProps {
@@ -154,82 +159,6 @@ function ShortcutKeys({ shortcut, size = 'md' }: { shortcut: string; size?: 'sm'
   );
 }
 
-/** ¿Está conectado el ajuste con este nombre? Fuera de una ventana con lista (`facts.live`), todo lo está. */
-const Live = createContext<(name: string) => boolean>(() => true);
-const useLive = (name?: string) => {
-  const live = useContext(Live);
-  return name == null || live(name);
-};
-
-interface GroupProps {
-  /** Nombre del ajuste (`facts.live`): si no está conectado, el grupo lo dice y no enseña sus filas. */
-  name?: string;
-  title: string;
-  description?: ReactNode;
-  /** Algo a la derecha del título (una acción de grupo). */
-  action?: ReactNode;
-  children: ReactNode;
-  /** Lo que va bajo la caja: una nota al pie. */
-  footnote?: ReactNode;
-}
-
-/** Un grupo: título, la caja con sus filas y, si hace falta, una nota. */
-function Group({ name, title, description, action, children, footnote }: GroupProps) {
-  const id = useId();
-  const live = useLive(name);
-  return (
-    <section className={styles.group} aria-labelledby={id}>
-      <header className={styles.groupHeader}>
-        <div className={styles.groupText}>
-          <h3 id={id} className={styles.groupTitle}>{title}</h3>
-          {description != null && <p className={styles.groupDescription}>{description}</p>}
-        </div>
-        {live && action}
-      </header>
-      <div className={styles.box}>
-        {live ? children : <Setting label="No conectado" description="Esta parte todavía no llega a la app: no hay nada que guardar aquí." isDisabled />}
-      </div>
-      {live && footnote != null && <p className={styles.footnote}>{footnote}</p>}
-    </section>
-  );
-}
-
-interface SettingProps {
-  /** Nombre del ajuste (`facts.live`): si no está conectado, la fila lo dice en lugar de su control. */
-  name?: string;
-  label: ReactNode;
-  description?: ReactNode;
-  icon?: IconName;
-  /** Algo antes del texto en lugar del icono (una marca). */
-  lead?: ReactNode;
-  /** El control: recibe los ids para nombrarse con la etiqueta y la descripción. */
-  children?: ReactNode | ((ids: { labelId: string; labelText?: string; descriptionId?: string }) => ReactNode);
-  /** El control va debajo, a todo el ancho (listas, deslizadores, campos largos). */
-  stacked?: boolean;
-  isDisabled?: boolean;
-}
-
-/** Una fila: qué es a la izquierda, el control a la derecha. */
-function Setting({ name, label, description, icon, lead, children: control, stacked: wide, isDisabled: disabled }: SettingProps) {
-  const labelId = useId();
-  const descriptionId = useId();
-  const live = useLive(name);
-  const children = live ? control : <span className={styles.meta}>No conectado</span>;
-  const stacked = live && wide;
-  const isDisabled = disabled || !live;
-  const ids = { labelId, labelText: typeof label === 'string' ? label : undefined, descriptionId: description != null ? descriptionId : undefined };
-  return (
-    <div className={styles.setting} data-stacked={stacked ? '' : undefined} data-disabled={isDisabled ? '' : undefined}>
-      {lead ?? (icon && <Icon name={icon} className={styles.settingIcon} />)}
-      <div className={styles.settingText}>
-        <span id={labelId} className={styles.settingLabel}>{label}</span>
-        {description != null && <span id={descriptionId} className={styles.settingDescription}>{description}</span>}
-      </div>
-      {children != null && <div className={styles.settingControl}>{typeof children === 'function' ? children(ids) : children}</div>}
-    </div>
-  );
-}
-
 /** Una ruta: en mono, copiable y con su botón de abrir. */
 function PathValue({ path, onAction }: { path: string; onAction?: (action: SettingsAction) => void }) {
   return (
@@ -240,7 +169,6 @@ function PathValue({ path, onAction }: { path: string; onAction?: (action: Setti
   );
 }
 
-const options = (pairs: readonly (readonly [string, string])[]): SelectOption[] => pairs.map(([id, label]) => ({ id, label }));
 
 /* ---------- Secciones ---------- */
 
@@ -1362,6 +1290,7 @@ function AdvancedSection({ draft, set, facts, onAction }: SectionProps) {
 
 const SECTION_BODY: Record<SettingsSectionId, (props: SectionProps) => ReactNode> = {
   agents: AgentsSection,
+  models: ({ draft, set, facts }) => <ModelsSection draft={draft} set={set} facts={facts.models} />,
   git: GitSection,
   appearance: AppearanceSection,
   notices: NoticesSection,
@@ -1417,6 +1346,8 @@ export function Settings({
   const set: SectionProps['set'] = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
 
   const dirty = dirtySections(saved, draft);
+  /* Un phantom.models.json con errores no se guarda: el pie lo dice y Guardar espera. */
+  const blocked = dirty.includes('models') && modelErrors(draft, facts.models).length > 0;
   const found = searchSections(query);
   const first = found.filter((s) => SETTINGS_SECTIONS.indexOf(s) < SETTINGS_SECTIONS.findIndex((x) => x.id === SETTINGS_SECOND_BLOCK));
   const second = found.filter((s) => !first.includes(s));
@@ -1498,7 +1429,7 @@ export function Settings({
 
         <div className={styles.footer} data-dirty={dirty.length > 0 ? '' : undefined}>
           <p className={styles.draftState} role="status" data-tone={dirty.length === 0 ? message?.tone : undefined}>
-            {isBusy ? 'Guardando…' : dirty.length === 0 ? (message?.text ?? 'Todo guardado.') : `Cambios sin guardar en ${list(dirty.map((id) => sectionOf(id).label))}.`}
+            {isBusy ? 'Guardando…' : dirty.length === 0 ? (message?.text ?? 'Todo guardado.') : blocked ? 'Modelos tiene errores: corrígelos para guardar.' : `Cambios sin guardar en ${list(dirty.map((id) => sectionOf(id).label))}.`}
           </p>
           <Button variant="ghost" size="sm" isDisabled={dirty.length === 0} onPress={() => setDraft(saved)}>
             Descartar
@@ -1506,7 +1437,7 @@ export function Settings({
           <Button
             variant="primary"
             size="sm"
-            isDisabled={dirty.length === 0 || isBusy}
+            isDisabled={dirty.length === 0 || isBusy || blocked}
             onPress={() => {
               setSaved(draft);
               onSave?.(draft);

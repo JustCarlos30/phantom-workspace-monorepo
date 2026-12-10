@@ -7,7 +7,7 @@ import * as SettingsStories from './Settings.stories';
 
 ## Propósito y estado
 
-La ventana de ajustes de Phantom Workspace, entera y con **una sola entrada**: el comando `settings.open` del registro (G, A; «/ajustes» en Phantom). Diez secciones: Agentes, Git e integración, Apariencia, Avisos y Atajos, que se usan a menudo, y Voz, Teléfono, Conexiones, Datos y respaldo y Avanzado, que se tocan una vez. Plugins queda fuera (INVENTARIO §7, 2026-12-03).
+La ventana de ajustes de Phantom Workspace, entera y con **una sola entrada**: el comando `settings.open` del registro (G, A; «/ajustes» en Phantom). Once secciones: Agentes, Modelos, Git e integración, Apariencia, Avisos y Atajos, que se usan a menudo, y Voz, Teléfono, Conexiones, Datos y respaldo y Avanzado, que se tocan una vez. Plugins queda fuera (INVENTARIO §7, 2026-12-03).
 
 **Estado:** `alpha`
 
@@ -27,19 +27,20 @@ La ventana de ajustes de Phantom Workspace, entera y con **una sola entrada**: e
 Para que la organizadora las pase a `DESIGN.md` e `INVENTARIO.md`:
 
 1. **Una sola entrada.** Nuevo comando `settings.open` (Ajustes, icono `settings`, atajo **G, A**, superficie `composer`). No usa Ctrl + , porque el formato de atajos del registro separa pasos con coma.
-2. **Diez secciones en dos bloques**, separados por aire y sin rótulo. Avisos y Atajos entran en el primer bloque: se tocan más que Voz o Teléfono.
-3. **Agentes absorbe las claves sin interfaz de los agentes** (shell y tiempo límite del harness) y la pestaña Contexto · Skills, como decidieron los hubs (2026-12-04). Las skills se ven, no se editan: vienen de Phantom.
-4. **Motor por área solo ofrece proveedores habilitados**, y Codex solo en Chats y Encargos (motores de Settings › Agents).
-5. **Git e integración no tiene modos.** Una incorporación a la vez, checks tras cada merge e integrar con tu sí son fijos (Tres decisiones, 1). Si al proyecto le falta el job `verify`, se dice: «Falta el job verify» en amarillo. Lo único editable es la rama base, la carpeta de worktrees y si Titi quita sola las ramas integradas, que es el nivel de `branch.clean` (Sola o Sugerir): el mismo dato que en Atajos.
-6. **Apariencia sin V3.** Tema como par (Oscuro, Claro, Como el sistema) con miniaturas pintadas con los tokens reales de cada tema; color de cada proyecto con las ocho carpetas de `ProjectMark` (no puntos: el punto es estado); densidad y tamaño del texto. Se retiran los seis acentos, los fondos (marea, brasa, liso, ascii, imagen), el pulso, la concentración y la retícula: el color del proyecto hace de acento.
-7. **Avisos (§3 y ADR 0008).** Se enseñan las tres alturas (Interrumpe, Espera, Resumen) como reglas, no como interruptores. Se puede cambiar: sonido y aviso del sistema (solo sin foco), tiempo de asiento (0–60 s, 20 por defecto), uno por sesión, cuándo sube lo que no avanza (15 min, `ESCALATE_MINUTES`), no molestar con duración, las sesiones en pausa (se reanudan aquí; se silencian desde su menú), el umbral del resumen al volver (10 min) con «Pedirlo ahora» y cuánto se guarda el historial.
-8. **Atajos lee el registro.** Los comandos con tecla, agrupados (Ir, Crear en el lienzo, Phantom, Sesión). «Cambiar» graba una combinación y detecta conflictos al momento (mismo atajo o primer paso de una secuencia), nombrando el comando que ya la usa. Un atajo cambiado enseña el del registro y se restablece con un botón.
-9. **Los niveles de Titi viven en Atajos**, como «Lo que Titi hace sin preguntarte»: cada verbo con `autonomy` en el registro, con su herramienta y un selector Ver / Sugerir / Con tu sí / Sola; el del registro va marcado. **Integrar no admite Sola**: va siempre por el controlador.
-10. **Voz** junta idioma, motor, pausa, sensibilidad, vocabulario, correcciones, audio nativo y la carpeta de modelos (clave sin interfaz). Si falta el modelo, «Instalar» corre `npm run setup:voice`.
-11. **Teléfono: un solo emparejamiento.** El mismo código y QR para la app de Android y para un navegador. Cada dispositivo es una fila plegable con sus permisos por capacidad (ver, responder, hablar con Titi, escribir en terminales) y «Olvidar», que pide confirmación.
-12. **Datos y respaldo.** Exportar (con o sin historial), importar con confirmación en rojo («Elegir archivo y reemplazar») y la carpeta de datos.
-13. **Avanzado** junta las claves sin interfaz que quedaban: GPU, contexto de Docker y ruteo de vistas previas (subdominio o puerto); además, qué pasa al cerrar la ventana, la versión, el archivo JSON (de solo lectura, con «Abrir el archivo») y «Detener todo y salir» en rojo con confirmación.
-14. **Iconos nuevos** en el registro (Hugeicons): `mic`, `phone`, `keyboard`, `palette`, `database` y `qr`.
+2. **Once secciones en dos bloques**, separados por aire y sin rótulo. Avisos y Atajos entran en el primer bloque: se tocan más que Voz o Teléfono.
+3. **Modelos edita `phantom.models.json`** del proyecto abierto sin tocar JSON: escalera por carril, judge y judge barato, planificador y modelos declarados, con un buscador de Claude Code y OpenRouter (ventana, precio, si razona y si acepta imágenes). Los errores de las reglas del harness se leen junto a su fila y Guardar espera hasta corregirlos. El tope de contexto (140k) se enseña, no se edita.
+4. **Agentes absorbe las claves sin interfaz de los agentes** (shell y tiempo límite del harness) y la pestaña Contexto · Skills, como decidieron los hubs (2026-12-04). Las skills se ven, no se editan: vienen de Phantom.
+5. **Motor por área solo ofrece proveedores habilitados**, y Codex solo en Chats y Encargos (motores de Settings › Agents).
+6. **Git e integración no tiene modos.** Una incorporación a la vez, checks tras cada merge e integrar con tu sí son fijos (Tres decisiones, 1). Si al proyecto le falta el job `verify`, se dice: «Falta el job verify» en amarillo. Lo único editable es la rama base, la carpeta de worktrees y si Titi quita sola las ramas integradas, que es el nivel de `branch.clean` (Sola o Sugerir): el mismo dato que en Atajos.
+7. **Apariencia sin V3.** Tema como par (Oscuro, Claro, Como el sistema) con miniaturas pintadas con los tokens reales de cada tema; color de cada proyecto con las ocho carpetas de `ProjectMark` (no puntos: el punto es estado); densidad y tamaño del texto. Se retiran los seis acentos, los fondos (marea, brasa, liso, ascii, imagen), el pulso, la concentración y la retícula: el color del proyecto hace de acento.
+8. **Avisos (§3 y ADR 0008).** Se enseñan las tres alturas (Interrumpe, Espera, Resumen) como reglas, no como interruptores. Se puede cambiar: sonido y aviso del sistema (solo sin foco), tiempo de asiento (0–60 s, 20 por defecto), uno por sesión, cuándo sube lo que no avanza (15 min, `ESCALATE_MINUTES`), no molestar con duración, las sesiones en pausa (se reanudan aquí; se silencian desde su menú), el umbral del resumen al volver (10 min) con «Pedirlo ahora» y cuánto se guarda el historial.
+9. **Atajos lee el registro.** Los comandos con tecla, agrupados (Ir, Crear en el lienzo, Phantom, Sesión). «Cambiar» graba una combinación y detecta conflictos al momento (mismo atajo o primer paso de una secuencia), nombrando el comando que ya la usa. Un atajo cambiado enseña el del registro y se restablece con un botón.
+10. **Los niveles de Titi viven en Atajos**, como «Lo que Titi hace sin preguntarte»: cada verbo con `autonomy` en el registro, con su herramienta y un selector Ver / Sugerir / Con tu sí / Sola; el del registro va marcado. **Integrar no admite Sola**: va siempre por el controlador.
+11. **Voz** junta idioma, motor, pausa, sensibilidad, vocabulario, correcciones, audio nativo y la carpeta de modelos (clave sin interfaz). Si falta el modelo, «Instalar» corre `npm run setup:voice`.
+12. **Teléfono: un solo emparejamiento.** El mismo código y QR para la app de Android y para un navegador. Cada dispositivo es una fila plegable con sus permisos por capacidad (ver, responder, hablar con Titi, escribir en terminales) y «Olvidar», que pide confirmación.
+13. **Datos y respaldo.** Exportar (con o sin historial), importar con confirmación en rojo («Elegir archivo y reemplazar») y la carpeta de datos.
+14. **Avanzado** junta las claves sin interfaz que quedaban: GPU, contexto de Docker y ruteo de vistas previas (subdominio o puerto); además, qué pasa al cerrar la ventana, la versión, el archivo JSON (de solo lectura, con «Abrir el archivo») y «Detener todo y salir» en rojo con confirmación.
+15. **Iconos nuevos** en el registro (Hugeicons): `mic`, `phone`, `keyboard`, `palette`, `database` y `qr`.
 
 ## Tokens que faltan
 

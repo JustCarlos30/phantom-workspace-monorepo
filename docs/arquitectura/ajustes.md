@@ -1,5 +1,5 @@
 ---
-sources: [apps/desktop/src/shared/settings.ts, apps/desktop/src/main/preferences.ts, apps/desktop/src/main/settings.ts, apps/desktop/src/main/settings-ipc.ts, apps/desktop/src/renderer/data/settings.ts, apps/desktop/src/renderer/mesa/settings, packages/ui/src/patterns/settings/Settings.tsx, packages/ui/src/patterns/settings/model.ts, packages/ui/src/patterns/mesa/commands.ts, packages/ui/src/patterns/mesa/CommandProvider.tsx, apps/desktop/test/settings.test.mjs, apps/desktop/e2e/settings.spec.mjs]
+sources: [apps/desktop/src/shared/settings.ts, apps/desktop/src/shared/models.ts, apps/desktop/src/shared/models-file.ts, apps/desktop/src/main/preferences.ts, apps/desktop/src/main/settings.ts, apps/desktop/src/main/settings-ipc.ts, apps/desktop/src/main/models-config.ts, apps/desktop/src/renderer/data/settings.ts, apps/desktop/src/renderer/mesa/settings, packages/ui/src/patterns/settings/Settings.tsx, packages/ui/src/patterns/settings/model.ts, packages/ui/src/patterns/settings/models.ts, packages/ui/src/patterns/settings/ModelsSection.tsx, packages/ui/src/patterns/settings/parts.tsx, apps/desktop/test/models-file.test.mjs, apps/desktop/e2e/models.spec.mjs, packages/ui/src/patterns/mesa/commands.ts, packages/ui/src/patterns/mesa/CommandProvider.tsx, apps/desktop/test/settings.test.mjs, apps/desktop/e2e/settings.spec.mjs]
 ---
 # Ajustes
 
@@ -24,6 +24,30 @@ flowchart LR
   P -- "interfaceScale → setZoomFactor" --> BW[BrowserWindow]
   H -- "tema y densidad" --> T[themeStore<br/>localStorage del perfil]
   H -- "shortcuts" --> CP[CommandProvider]
+  H -- "IPC models:read / models:save" --> I
+  I --> M[ModelsConfig<br/>main/models-config.ts]
+  M -- "validateModelsFile + temporal/rename" --> MF[(phantom.models.json<br/>raíz del proyecto)]
+  M -- "lee (mtime)" --> CAT[(~/.cache/opencode/models.json<br/>catálogo models.dev)]
+  M -- "coordinator(), titleModel()" --> P
+```
+
+### Configurador de modelos
+
+```mermaid
+sequenceDiagram
+  participant V as ModelsSection (ventana)
+  participant R as useSettingsDesk
+  participant M as ModelsConfig (main)
+  participant F as phantom.models.json
+  R->>M: models:read
+  M->>F: lee texto, huella sha256, validateModelsFile
+  M-->>R: documento, revision, catálogo, tope 140k, modelos de la app
+  V->>V: edita el borrador; facts.models.validate da errores en línea
+  Note over V: con errores, Guardar queda deshabilitado
+  R->>M: models:save {document, revision}
+  M->>M: valida otra vez; compara revision con el disco
+  M->>F: escribe temporal (wx) y rename
+  M-->>R: foto nueva, o {saved:false, issues, message}
 ```
 
 ## Dónde vive cada ajuste
@@ -31,7 +55,10 @@ flowchart LR
 | Sección | Ajuste | Dueño | Cómo se guarda | Por qué ahí |
 | --- | --- | --- | --- | --- |
 | Agentes | Proveedores habilitados, motor por área | Host | `providers.configure {providers, defaults}` | El host lanza los CLI y valida la política. |
-| Agentes | Relevo por cuota | Host | `settings.update {patch:{quotaRelay}}` | Lo ejecuta el host. El host sustituye el objeto entero: el main reenvía el `order` guardado. |
+| Agentes | Relevo por cuota | Host | `settings.update {patch:{quotaRelay}}` | Lo ejecuta el host. El host sustituye el objeto entero: el main reenvía el `order` guardado, solo con los destinos que el host admite (`HOST_RELAY_TARGETS`: codex, opencode). La app enseña también a Claude como destino (`RELAY_TARGETS`). |
+| Modelos | Escalera por carril, judge y judge barato, planificador, modelos declarados (alias, tier, precio) | Proyecto | `models:save` → `phantom.models.json` en la raíz Git del proyecto abierto | Es lo que lee el harness al crear contratos. El main valida con las reglas del harness y escribe atómico; lo que la sección no edita (`prices`, `escalation`, `profiles`) viaja intacto. |
+| Modelos | Motor de la isla de Phantom, modelo ligero de títulos con OpenCode | Perfil (main) | `preferences.json` → `models` | Son de la app. Nulo = predeterminado: isla con Claude Haiku si está `claude` en el PATH (si no, OpenCode con el modelo ligero); títulos con el planificador del archivo si es de OpenRouter, o `openrouter/google/gemini-3.1-flash-lite`. |
+| Modelos | Tope de contexto (140k) | Lectura | `CONTEXT_CAP` | Decisión de Carlos; se enseña, no se edita. |
 | Agentes | Permisos al crear una sesión (del proyecto abierto) | Host, por proyecto | `workspace:session-defaults` → `workspace.update {sessionDefaults}` | Es un dato del proyecto: lo lee y lo guarda el puente del proyecto (`WorkspaceController`), no `settings:save`. «Lo decide el host» lo quita (`null`). |
 | Agentes | Shell | Host | `settings.update {patch:{shell}}` | Las terminales son del host. |
 | Git | Integrar sola al terminar, pruebas antes de integrar | Host, por proyecto | `merge.configure {workspaceId, enabled?, checks?}` | La integración la hace el host en el repo. `checks` vacío viaja como `null` (vuelve al comando detectado). |
@@ -55,7 +82,10 @@ No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite d
 | Preferencias | `apps/desktop/src/main/preferences.ts` | `Preferences`: lee, valida (zod), guarda atómico (temporal + `rename`) y en serie, y avisa a quien se suscribe. `notices()` y `voice()` son la lectura para el resto del main. |
 | Controlador | `apps/desktop/src/main/settings.ts` | `SettingsController`, sin Electron: `read()`, `providers(force)`, `save()`, `exportDocument()`, `importDocument()`, `shutdownHost()`. `settingsChangeSchema` es estricto: el IPC no admite parches arbitrarios al host. |
 | IPC | `apps/desktop/src/main/settings-ipc.ts` | `registerSettings()`: canales `settings:*`, diálogos de archivo, zoom de la ventana, carpetas. Devuelve `{preferences, controller, attach(win)}`. |
-| Puente | `apps/desktop/src/preload/index.ts` | `window.phantom.settings`. |
+| Puente | `apps/desktop/src/preload/index.ts` | `window.phantom.settings` y `window.phantom.models`. |
+| Esquema de modelos | `apps/desktop/src/shared/models-file.ts` | Zod de `phantom.models.json` y `validateModelsFile`: repite las reglas de `parseModelPlan` del harness (alias declarados, variantes de Claude, escalera no vacía, mismo cliente y tier que no baja, `start` dentro de la escalera, cascada solo en directo/coordinado y con tier ≤ al judge, `auto` solo en directo, `retryChildren` solo en coordinado, rangos de escalado). Avisa (no bloquea) de un judge más débil que el peldaño más fuerte y de ids con dos barras. No importa el harness: el main solo importa contratos puros. |
+| Configurador | `apps/desktop/src/main/models-config.ts` | `ModelsConfig`: `read()` (archivo, huella, catálogo, tope, modelos de la app), `save()` (valida, rechaza si el archivo cambió fuera, escribe temporal + `rename`), `coordinator()` y `titleModel()` para el resto del main. `openRouterCatalog` filtra obsoletos y Claude/Codex por OpenCode y saca ventana, precio, imágenes y variantes (`reasoning_options` de tipo `effort`). |
+| Sección Modelos | `packages/ui/src/patterns/settings/ModelsSection.tsx`, `models.ts` | Buscador de modelos (declarados y catálogo, con ventana, precio, si razona e imágenes); elegir uno del catálogo lo declara con tier sugerido y precio. Errores junto a su fila; `modelErrors` deshabilita Guardar. |
 | Traducción | `apps/desktop/src/renderer/data/settings.ts` | Puro: `settingsValues` (foto → valores de la ventana), `settingsFacts` (qué está conectado y por qué no), `settingsChange` (borrador → solo lo que cambió), `engineOptions`. |
 | Hook | `apps/desktop/src/renderer/mesa/settings/useSettingsDesk.ts` | Estado de la ventana para `Mesa.tsx`: abre, lee, detecta proveedores aparte, guarda y ejecuta acciones. Sin puente usa la demo. |
 | Ventana | `packages/ui/src/patterns/settings` | `facts.live` y `facts.sections` deciden qué se ofrece; `message` e `isBusy` van al pie. |
@@ -68,7 +98,8 @@ No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite d
 3. **Proveedores.** `settings:providers` va aparte porque `providers.list` lanza los CLI y tarda. Los catálogos (`providers.models`) solo se piden de los habilitados y encontrados; un catálogo que falla queda en `problems` y se enseña.
 4. **Guardar.** El renderer manda solo lo que cambió. Los permisos predeterminados del proyecto (`sessionDefaultsChange`) van aparte, por `workspace.setSessionDefaults`; su valor se lee de la foto del proyecto (`extras.defaultPermissionMode`) al abrir la ventana y tras guardar, y un rechazo sale en el mismo pie. El main lo valida y guarda cada parte con su dueño, por separado: un rechazo del host no impide guardar lo demás. Devuelve la foto nueva y la lista de errores; el pie los muestra y la ventana queda con lo que de verdad se guardó. Tema y densidad van directo a `themeStore`.
 5. **Exportar / importar.** El main abre el diálogo del sistema. Exportar escribe el documento de `storage.export` con permisos `0600`. Importar valida que sea un objeto JSON, llama a `storage.import` y vuelve a abrir el proyecto.
-6. **Detener todo.** Tras la confirmación, `host.shutdown` y `app.quit()`.
+6. **Modelos.** Al abrir, `models:read` en paralelo con la foto. La sección parte del documento leído; elegir un modelo del catálogo lo añade a `models` (`declareModel`). Al guardar, el archivo va por `models:save` con la `revision` leída y los modelos de la app por `preferences.models`. El coordinador lee su motor al empezar o reiniciar su hilo ([coordinador.md](coordinador.md)) y los títulos al nombrar una sesión ([sesiones-host.md](sesiones-host.md)).
+7. **Detener todo.** Tras la confirmación, `host.shutdown` y `app.quit()`.
 
 ## Límites y trampas
 
@@ -80,9 +111,14 @@ No conectados dentro de secciones conectadas (su fila lo dice): tiempo límite d
 - **Archivo dañado.** `preferences.json` inválido se aparta como `preferences.json.invalido`, la app arranca con los valores por defecto y la ventana lo dice.
 - **Idioma de voz.** El de Ajustes manda sobre `PHANTOM_VOICE_LANG`; sin elegir («automático») vale la variable y, sin ella, `es`. El vocabulario llega a whisper como `--prompt`.
 - **Avisos.** Sonido, aviso del sistema y «no molestar» los lee el shell de escritorio en cada aviso (`preferences` de `startShell`, con `Preferences.notices()`, que ya resuelve la caducidad): ver [escritorio.md](escritorio.md). Las sesiones sin vigilar (`muted`) filtran: `shellPreferences` las pasa al shell, que no notifica lo que llega de ellas, y la mesa no las enseña en «Te esperan» (`useSessionDesk().muted`). Se dejan de vigilar desde el menú «Más» de la sesión («Dejar de vigilar», `settings:watch-session`) y se vuelven a vigilar ahí o en Ajustes → Avisos. La bandeja las sigue contando. Un aviso que llegó con la sesión en pausa no salta al volver a vigilarla.
+- **phantom.models.json y el harness 0.12.** El harness solo ejecuta ids con una barra (`executionRoute` en `quota-controller.mjs`); los de OpenRouter como los nombra OpenCode (`openrouter/<autor>/<modelo>`) se guardan con un aviso hasta que el harness los admita.
+- **Cambios fuera de la app.** Si el archivo cambió en disco desde que se abrió Ajustes, `models:save` no escribe y pide volver a abrir; no mezcla.
+- **Sin catálogo de OpenCode** (`~/.cache/opencode/models.json`, o `$XDG_CACHE_HOME`) solo se ofrecen los alias de Claude Code y la sección dice cómo descargarlo.
 - **Tema y densidad** no están en `preferences.json`: borrar el perfil los pierde igual, pero el main no los conoce.
 
 ## Cómo verificarlo
 
 - `node --test apps/desktop/test/settings.test.mjs`: preferencias, controlador con un host de mentira, traducción del renderer, atajos y voz.
+- `node --test apps/desktop/test/models-file.test.mjs`: acepta el archivo del repo y el ejemplo del harness, rechaza los casos que el harness rechaza, catálogo y guardado atómico.
+- `PHANTOM_E2E_HOST_ROOT=<host> npx playwright test models.spec.mjs`: crea el archivo desde la ventana, un judge barato más fuerte bloquea el guardado y lo válido se escribe.
 - `PHANTOM_E2E_HOST_ROOT=<host> npx playwright test settings.spec.mjs` (en `apps/desktop`, tras `npm run build`): cambia ajustes de cada sección conectada contra un host y un perfil aislados, exporta, reinicia la app, comprueba que siguen ahí, importa y detiene el host aislado.

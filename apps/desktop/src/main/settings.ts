@@ -10,9 +10,9 @@
 import { z } from 'zod';
 import type { HarnessStatus } from '../shared/harness';
 import {
-  POLICY_AREAS, PROVIDER_IDS, RELAY_TARGETS,
+  HOST_RELAY_TARGETS, POLICY_AREAS, PROVIDER_IDS, RELAY_TARGETS,
   type DetectedProvider, type HostPart, type HostPolicy, type HostSettings, type ProjectIntegration, type ProvidersSnapshot,
-  type RelayTarget, type SettingsChange, type SettingsSaveResult, type SettingsSnapshot,
+  type RelayTarget, type SettingsChange, type SettingsProviderId, type SettingsSaveResult, type SettingsSnapshot,
 } from '../shared/settings';
 import type { VoiceStatus } from '../shared/voice';
 import { preferencesPatchSchema, type Preferences } from './preferences';
@@ -74,9 +74,28 @@ export function policyOf(settings: z.infer<typeof settingsSchema>): HostPolicy {
   return { providers, defaults };
 }
 
+/**
+ * Proveedor para una sesión nueva sin proveedor pedido, a partir de `state.get`: el motor de chats si está
+ * habilitado; si no, el primero habilitado (Claude, OpenCode, Codex). Sin nada habilitado, Claude.
+ */
+export function chatProviderOf(state: unknown): SettingsProviderId {
+  const policy = policyOf(stateSchema.parse(state).settings);
+  const chat = policy.defaults.chat.client;
+  if (policy.providers[chat].enabled) return chat;
+  return (['claude', 'opencode', 'codex'] as const).find(id => policy.providers[id].enabled) ?? 'claude';
+}
+
+/** El relevo como lo enseña la app: el orden guardado en el host y, detrás, los destinos que falten (Claude incluido). */
 export function relayOf(settings: z.infer<typeof settingsSchema>): { auto: boolean; order: RelayTarget[] } {
-  const order = settings.quotaRelay?.order ?? [...RELAY_TARGETS];
-  return { auto: settings.quotaRelay?.auto === true, order: [...order, ...RELAY_TARGETS.filter(target => !order.includes(target))] };
+  const order = settings.quotaRelay?.order ?? [...HOST_RELAY_TARGETS];
+  const missing: RelayTarget[] = [...HOST_RELAY_TARGETS, ...RELAY_TARGETS].filter(target => !order.includes(target));
+  return { auto: settings.quotaRelay?.auto === true, order: [...new Set([...order, ...missing])] };
+}
+
+/** El orden que se reenvía al host al guardar: el suyo, solo con los destinos que admite (`HOST_RELAY_TARGETS`). */
+export function hostRelayOrder(settings: z.infer<typeof settingsSchema>): string[] {
+  const order = (settings.quotaRelay?.order ?? [...HOST_RELAY_TARGETS]).filter(target => (HOST_RELAY_TARGETS as readonly string[]).includes(target));
+  return order.length ? order : [...HOST_RELAY_TARGETS];
 }
 
 export interface SettingsDeps {
@@ -162,7 +181,7 @@ export class SettingsController {
         const patch: Record<string, unknown> = {};
         if (change.shell !== undefined) patch['shell'] = change.shell.trim();
         // El host sustituye `quotaRelay` entero: se conserva el orden que ya tenía.
-        if (change.relay) patch['quotaRelay'] = { auto: change.relay.auto, order: relayOf(await this.hostSettings(this.deps.project())).order };
+        if (change.relay) patch['quotaRelay'] = { auto: change.relay.auto, order: hostRelayOrder(await this.hostSettings(this.deps.project())) };
         await this.deps.request('settings.update', { patch });
       });
     }

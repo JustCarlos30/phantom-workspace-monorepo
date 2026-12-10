@@ -30,7 +30,7 @@ function fakeHost(answer) {
     if (method === 'chat.get') return structuredClone({ provider: 'claude', running: host.running, mode: 'ask', meta: host.meta, messages: host.messages, queue: host.queue });
     if (method === 'chat.send') { if (host.running) host.queue.push({ id: `q${++host.seq}`, text: payload.text }); else start(payload.text); return { ok: true }; }
     if (method === 'chat.clear') { assert.equal(host.running, false, 'el host rechaza reiniciar con un turno vivo'); host.messages = []; host.queue = []; host.meta = {}; return { ok: true }; }
-    if (method === 'chat.configure') { host.configured = [...(host.configured ?? []), payload.model]; return { ok: true }; }
+    if (method === 'chat.configure') { host.configured = [...(host.configured ?? []), payload.model]; host.providers = [...(host.providers ?? []), payload.provider]; return { ok: true }; }
     if (method === 'chat.permission.answer' || method === 'chat.stop') return { ok: true };
     throw new Error(`RPC inesperado ${method}`);
   };
@@ -198,4 +198,17 @@ test('cambiar de proyecto cambia de conversación y no arrastra el estado de la 
   assert.equal(published.at(-1).projectId, 'p2'); assert.equal(published.at(-1).chat, null);
   await assert.rejects(controller.send('hola'), /Chat card not found/);
   controller.close();
+});
+
+test('motor de la isla: el del configurador (OpenCode con un modelo de OpenRouter) y, si no se puede leer, Claude Haiku', async () => {
+  const { controller, host } = boot(() => 'Listo.', { engine: async () => ({ provider: 'opencode', model: 'openrouter/google/gemini-3.1-flash-lite' }) });
+  controller.setProject(project); controller.connection(true);
+  await controller.send('Hola');
+  assert.deepEqual([host.providers, host.configured], [['opencode'], ['openrouter/google/gemini-3.1-flash-lite']]);
+  controller.close();
+  const broken = boot(() => 'Listo.', { engine: async () => { throw new Error('perfil ilegible'); } });
+  broken.controller.setProject(project); broken.controller.connection(true);
+  await broken.controller.send('Hola');
+  assert.deepEqual([broken.host.providers, broken.host.configured], [['claude'], ['haiku']], 'sin configurador legible, lo de siempre');
+  broken.controller.close();
 });

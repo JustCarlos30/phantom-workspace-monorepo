@@ -15,11 +15,13 @@ import {
   type CommandSpec,
 } from '../mesa/commands';
 import type { ProviderUsage } from '../mesa/model';
+import type { ModelsValues } from './models';
 
 /* ---------- Secciones ---------- */
 
 export type SettingsSectionId =
   | 'agents'
+  | 'models'
   | 'git'
   | 'appearance'
   | 'notices'
@@ -41,11 +43,12 @@ export interface SettingsSection {
 }
 
 /**
- * Las diez secciones, en dos bloques: lo que usas cada día (cómo trabajan los agentes y cómo te hablan) y
+ * Las once secciones, en dos bloques: lo que usas cada día (cómo trabajan los agentes y cómo te hablan) y
  * lo que tocas una vez (dispositivos, datos y lo interno). Plugins queda fuera (INVENTARIO §7, 2026-12-03).
  */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'agents', label: 'Agentes', icon: 'bot', summary: 'Proveedores, qué motor lleva cada cosa y qué pasa cuando se acaba la cuota.', keywords: ['claude', 'codex', 'opencode', 'modelo', 'motor', 'cuota', 'relevo', 'shell', 'skills', 'juez', 'harness'] },
+  { id: 'models', label: 'Modelos', icon: 'sparkles', summary: 'Qué modelo trabaja en cada carril, quién juzga y con qué tope de contexto.', keywords: ['phantom.models.json', 'openrouter', 'escalera', 'peldaño', 'judge', 'juez', 'cascada', 'planificador', 'tier', 'contexto', 'coordinador', 'título', 'variante'] },
   { id: 'git', label: 'Git e integración', icon: 'branch', summary: 'Cómo llega a main lo que terminan las sesiones.', keywords: ['rama', 'merge', 'cola', 'checks', 'worktree', 'integrar', 'commit'] },
   { id: 'appearance', label: 'Apariencia', icon: 'palette', summary: 'Tema, color de cada proyecto y densidad.', keywords: ['tema', 'oscuro', 'claro', 'color', 'densidad', 'compacta', 'texto', 'tamaño'] },
   { id: 'notices', label: 'Avisos', icon: 'bell', summary: 'Qué te interrumpe, qué espera y qué te cuenta Titi al volver.', keywords: ['notificaciones', 'no molestar', 'resumen', 'historial', 'sonido', 'silenciar', 'pausa'] },
@@ -231,6 +234,8 @@ export interface SettingsValues {
     /** Permisos con los que nacen las sesiones del proyecto abierto. Sin proyecto (o sin dato), falta. */
     sessionDefaults?: SessionDefaultsValues;
   };
+  /** `phantom.models.json` del proyecto y los modelos de la propia app (sección «Modelos»). */
+  models: ModelsValues;
   /** La cola, los checks tras el merge y el sí para integrar no son ajustes: protegen main (DESIGN.md). */
   git: {
     base: string;
@@ -306,6 +311,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function dirtySections(saved: SettingsValues, draft: SettingsValues): SettingsSectionId[] {
   const keys: Record<SettingsSectionId, keyof SettingsValues | null> = {
     agents: 'agents',
+    models: 'models',
     git: 'git',
     appearance: 'appearance',
     notices: 'notices',

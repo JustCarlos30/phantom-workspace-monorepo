@@ -1,7 +1,8 @@
 /**
  * El coordinador (la sesión de abajo): la conversación principal del proyecto en el host, `phantom:<proyecto>`.
  * No es un nodo del lienzo; usa los mismos RPC de chat que el resto de conversaciones. El agente lo ejecuta el
- * host (Claude Code); aquí solo se envía, se lee y se compacta el hilo.
+ * host con el motor y modelo del configurador (`CoordinatorEngine`: Claude Haiku por omisión, u OpenCode con un
+ * modelo de OpenRouter); aquí solo se envía, se lee y se compacta el hilo.
  *
  * Compactación: cuando el motor reporta que el contexto pasó del umbral, se le pide al agente que guarde lo
  * importante en la memoria de Phantom (sus herramientas MCP) y entregue un resumen; el hilo se reinicia
@@ -13,6 +14,7 @@ import {
 } from '../shared/coordinator';
 import { ORDER_FENCE, orderHelp } from '../shared/mesa-orders';
 import { CONTEXT_CAP, type ChatDocument, type ProjectDocument } from '../shared/workspace';
+import type { CoordinatorEngine } from '../shared/models';
 import type { PendingSummaryStore } from './coordinator-pending';
 
 export const coordinatorNode = (projectId: string) => `phantom:${projectId}`;
@@ -43,8 +45,8 @@ export const CONSOLIDATE_PROMPT = [
   PREAMBLE_CLOSE,
 ].join('\n');
 
-/** La conversación de Phantom (la isla) corre con Haiku: pedidos cortos y órdenes de mesa, no trabajo de código. */
-const COORDINATOR_MODEL = 'haiku';
+/** La conversación de Phantom (la isla) corre por omisión con Haiku: pedidos cortos y órdenes de mesa, no código. */
+export const DEFAULT_COORDINATOR_ENGINE: CoordinatorEngine = { provider: 'claude', model: 'haiku' };
 
 const SUMMARY_MAX = 12_000;
 
@@ -94,6 +96,8 @@ export interface CoordinatorOptions {
   pollMs?: number;
   /** Dónde se apunta el resumen mientras no está en el hilo nuevo. Sin él, esa ventana no está cubierta. */
   pending?: PendingSummaryStore;
+  /** Motor y modelo del hilo (configurador de modelos). Se fija al empezar o reiniciar el hilo. Sin él, Haiku. */
+  engine?: () => Promise<CoordinatorEngine>;
 }
 
 export class CoordinatorController {
@@ -121,6 +125,11 @@ export class CoordinatorController {
   }
 
   snapshot() { return this.current; }
+  /** Fija motor y modelo del hilo. Si el configurador falla al leerse, vale el predeterminado. */
+  private async configure(base: Record<string, unknown>) {
+    const engine = await (this.options.engine?.() ?? Promise.resolve(DEFAULT_COORDINATOR_ENGINE)).catch(() => DEFAULT_COORDINATOR_ENGINE);
+    await this.rpc.request('chat.configure', { ...base, provider: engine.provider, model: engine.model });
+  }
   private emit(change: Partial<CoordinatorSnapshot>) {
     if (this.closed) return;
     this.current = { ...this.current, ...change, revision: this.current.revision + 1 };
@@ -216,7 +225,7 @@ export class CoordinatorController {
       // Desde aquí y hasta que el hilo nuevo arranca, el resumen solo existe en el pendiente del perfil.
       await this.pending?.set(project.id, summary);
       await this.rpc.request('chat.clear', base);
-      await this.rpc.request('chat.configure', { ...base, model: COORDINATOR_MODEL });
+      await this.configure(base);
       await this.rpc.request('chat.send', { ...base, text: restartMessage(project, summary) });
       await this.pending?.clear(project.id).catch(() => {});
       this.current = { ...this.current, compactions: this.current.compactions + 1 };
@@ -241,7 +250,7 @@ export class CoordinatorController {
     if (this.due(chat)) await this.compact().catch(() => {});
     const fresh = (this.current.chat?.messages.length ?? 0) === 0 && (this.current.chat?.queue.length ?? 0) === 0;
     const owed = await this.owed(project.id);
-    if (fresh) await this.rpc.request('chat.configure', { ...base, model: COORDINATOR_MODEL });
+    if (fresh) await this.configure(base);
     const body = owed ? `${carriedSummary(owed)}\n\n${text}` : text;
     await this.rpc.request('chat.send', { ...base, text: fresh ? `${preamble(project)}\n\n${body}` : body });
     if (owed) await this.pending?.clear(project.id).catch(() => {});

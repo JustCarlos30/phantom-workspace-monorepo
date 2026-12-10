@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState, type CSSProperties } from 'react';
 import { Button } from '../../../components/Button/Button';
-import { appVersion, draftSettings, engineOptions, providerInfo, savedSettings, skills } from './fixtures';
+import { appVersion, draftSettings, engineOptions, modelsFacts, modelsFile, providerInfo, savedSettings, skills } from './fixtures';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from '../model';
 import { Settings, SettingsWindow, type SettingsFacts, type SettingsProps } from '../Settings';
 
@@ -13,6 +13,7 @@ const facts: SettingsFacts = {
   phoneCode: { code: '482 913', url: 'http://phantom.local:7420/emparejar', expiresIn: '4:32' },
   voiceInstalled: true,
   version: appVersion,
+  models: modelsFacts,
 };
 
 /** Del tamaño de la ventana real sobre una pantalla de portátil. */
@@ -47,6 +48,7 @@ export const Playground: Story = {};
 const section = (id: SettingsSectionId): Story => ({ args: { defaultSection: id } });
 
 export const Agents = section('agents');
+export const Models = section('models');
 export const Git = section('git');
 export const Appearance = section('appearance');
 export const Notices = section('notices');
@@ -94,6 +96,32 @@ export const PartlyConnected: Story = {
       voiceDetail: 'Falta el modelo de voz. Descarga un modelo ggml de whisper.cpp en ~/.cache/whisper.',
       diagnostics: JSON.stringify({ app: appVersion, host: { platform: 'linux', pid: 4821 } }, null, 2),
     },
+  },
+};
+
+/**
+ * Modelos con un error: el judge barato de directo (opus, tier 3) es más fuerte que el del carril (sonnet, tier 2).
+ * El error se lee junto a su fila y Guardar espera hasta corregirlo.
+ */
+export const ModelsInvalid: Story = {
+  args: {
+    defaultSection: 'models',
+    defaultDraft: {
+      ...savedSettings,
+      models: {
+        ...savedSettings.models,
+        file: { ...modelsFile, lanes: { ...modelsFile.lanes, direct: { ...modelsFile.lanes!.direct, judge: { ...modelsFile.lanes!.direct!.judge!, cascade: { first: { model: 'opus', variant: 'high' } } } } } },
+      },
+    },
+  },
+};
+
+/** Un proyecto sin phantom.models.json y sin catálogo de OpenCode: se ofrece crearlo con Claude Code. */
+export const ModelsMissing: Story = {
+  args: {
+    defaultSection: 'models',
+    values: { ...savedSettings, models: { ...savedSettings.models, file: null } },
+    facts: { ...facts, models: { ...modelsFacts, state: 'missing', catalog: modelsFacts.catalog.filter((entry) => entry.provider === 'claude'), catalogNote: 'No está el catálogo de OpenCode. Ejecuta `opencode models openrouter` una vez para descargarlo.' } },
   },
 };
 
