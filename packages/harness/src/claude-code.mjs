@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { stopProcess, spawnOwned } from './managed-process.mjs';
+import { CONTEXT_CAP } from './engine-rules.mjs';
 
 export function claudeModel(value) {
   if (typeof value !== 'string' || !value.startsWith('claude-code/')) return null;
@@ -21,9 +22,8 @@ export function claudeEffort(variant) {
   return ['--effort', variant];
 }
 
-// Tope de contexto por turno (input + cache read + cache write) de toda sesión de Phantom. Debe coincidir con
-// CONTEXT_CAP del módulo compartido que crea el lado OpenCode; hasta que exista se define aquí.
-export const CLAUDE_CONTEXT_CAP = 140000;
+// Tope de contexto por turno (input + cache read + cache write) de toda sesión de Phantom: el mismo de OpenCode.
+export const CLAUDE_CONTEXT_CAP = CONTEXT_CAP;
 
 // Alias que acepta `claude --model` y forma de los ids completos (claude-opus-5-5, claude-haiku-4-5-20251001).
 export const CLAUDE_MODEL_ALIASES = Object.freeze(['haiku', 'sonnet', 'opus', 'fable', 'default', 'best', 'opusplan']);

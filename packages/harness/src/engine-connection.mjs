@@ -1,6 +1,6 @@
 // Ciclo de conexión de los motores. No depende de tareas, juez, coordinación ni persistencia.
 import { startOpenCode, assertModelAvailable } from './opencode.mjs';
-import { claudeModel, startClaudeCode } from './claude-code.mjs';
+import { assertClaudeModels, claudeModel, startClaudeCode } from './claude-code.mjs';
 
 const header = (headers, name) => {
   if (!headers || typeof headers !== 'object') return undefined;
@@ -59,7 +59,8 @@ export function resultText(response) {
 
 export async function prepareEngine(options) {
   if (claudeModel(options.model) !== null) {
-    // TODO(integración): llamar a assertClaudeModels(...) de claude-code.mjs antes de arrancar (rama del lado Claude Code).
+    // Un alias o id de Claude desconocido falla antes de arrancar (`provider_permanent`). Con un binario de pruebas no se comprueba.
+    if (options.binary === undefined) assertClaudeModels([options.model, ...(options.models ?? [])]);
     const engine = await startClaudeCode({ root: options.root, gate: options.gate, lane: options.lane, model: claudeModel(options.model),
       binary: options.binary, env: options.env, signal: options.signal, tracker: options.tracker, budget: options.budget, diagnostics: options.diagnostics });
     try { const health = await engine.request('GET', '/global/health'); return { engine, health }; }

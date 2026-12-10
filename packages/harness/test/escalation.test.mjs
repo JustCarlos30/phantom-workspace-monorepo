@@ -26,7 +26,8 @@ const finish = edit('a * b', 'a + b');
 const fix = edit('a - b', 'a + b');
 const verdicts = status => args => ({ verdicts: args.items.map(({ id }) => ({ id, status, evidence: 'sum.mjs:1' })), summary: status });
 const argModel = capture => { const a = capture.argv; return [a[a.indexOf('--model') + 1], a.includes('--effort') ? a[a.indexOf('--effort') + 1] : null]; };
-const normalized = capture => capture.argv.map((arg, i) => capture.argv[i - 1] === '--plugin-dir' ? '<plugin>' : arg);
+// La carpeta del plugin y el id de sesión (`--session-id`/`--resume`) cambian en cada corrida.
+const normalized = capture => capture.argv.map((arg, i) => capture.argv[i - 1] === '--plugin-dir' ? '<plugin>' : ['--session-id', '--resume'].includes(capture.argv[i - 1]) ? '<session>' : arg);
 
 async function run(t, { spec = {}, rounds, judge, budget = {}, prepare, options = {} } = {}) {
   const f = await fixture(t);

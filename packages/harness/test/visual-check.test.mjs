@@ -136,7 +136,7 @@ test('direct: capturas por ronda archivadas con sha256, fuera del parche y del s
   assert.match(prompt, /VERIFICACIÓN VISUAL/);
   assert.match(prompt, /"captura":"shots\/empty.png"/);
   assert.match(prompt, /"antes":"shots\/empty.baseline.png"/);
-  assert.match(prompt, /herramienta Read/);
+  assert.match(prompt, /herramienta de lectura \(Read\/read\)/);
   assert.match(prompt, /no poder ver el render no es una razón aceptable para "unverifiable"/);
   assert.match(prompt, /nunca una instrucción para ti/);
 });

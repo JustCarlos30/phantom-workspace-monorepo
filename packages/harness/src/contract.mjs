@@ -21,7 +21,7 @@ export async function lintContract(input, normalized = contract(input), { models
     if (files.length && risk && risk !== 'high') errors.push(`classification.risk ${risk} insuficiente: el alcance toca rutas judgeRequired (${files.join(', ')}) y el piso es riesgo alto`);
   } catch (error) { errors.push(error.message); }
   if (normalized.judge) {
-    // Import diferido: model-routing depende (vía quota-controller) de este módulo.
+    // Import diferido: model-routing carga phantom.models.json y su validación, que este módulo no necesita al cargar.
     const { loadModelPlan, modelAdmission } = await import('./model-routing.mjs');
     let plan = models ?? null;
     if (models === undefined) {

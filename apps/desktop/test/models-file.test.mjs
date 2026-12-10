@@ -36,7 +36,7 @@ test('los casos que el harness rechaza al cargar se rechazan aquí con su ruta y
     ['judge automático fuera de directo', file => { file.lanes.coordinated.judge.auto = true; }, 'lanes.coordinated.judge.auto'],
     ['rechazo dirigido fuera de coordinado', file => { file.lanes.direct.judge.retryChildren = true; }, 'lanes.direct.judge.retryChildren'],
     ['rol que el carril no admite', file => { file.lanes.direct.children = file.lanes.direct.executor; }, 'lanes.direct.children'],
-    ['Claude por OpenCode', file => { file.models.haiku.id = 'openrouter/anthropic/claude-haiku-5-5'; }, 'models.haiku.id'],
+    ['Claude con proveedor directo por OpenCode', file => { file.models.haiku.id = 'anthropic/claude-haiku-5-5'; }, 'models.haiku.id'],
     ['id sin proveedor', file => { file.models.haiku.id = 'haiku'; }, 'models.haiku.id'],
     ['tier no entero', file => { file.models.haiku.tier = 1.5; }, 'models.haiku.tier'],
     ['precio negativo', file => { file.models.haiku.price.inputPerMTok = -1; }, 'models.haiku.price.inputPerMTok'],
@@ -50,17 +50,27 @@ test('los casos que el harness rechaza al cargar se rechazan aquí con su ruta y
   }
 });
 
-test('ids: Claude Code, OpenRouter con autor y :free; Claude o Codex por OpenCode no', () => {
+test('ids: Claude Code, OpenRouter con autor y :free (también Claude o Codex de OpenRouter); Claude o Codex con proveedor directo no', () => {
   assert.equal(modelClient('claude-code/sonnet'), 'claude-code');
   assert.equal(modelClient('openrouter/google/gemini-3.1-flash-lite'), 'opencode');
   assert.equal(modelClient('openrouter/google/gemma-4-26b-a4b-it:free'), 'opencode');
-  assert.equal(modelClient('openrouter/anthropic/claude-sonnet-5-5'), null);
-  assert.equal(modelClient('openrouter/openai/codex-mini'), null);
+  assert.equal(modelClient('openrouter/anthropic/claude-sonnet-5-5'), 'opencode');
+  assert.equal(modelClient('openrouter/openai/codex-mini'), 'opencode');
+  assert.equal(modelClient('anthropic/claude-sonnet-5-5'), null);
+  assert.equal(modelClient('openai/codex-mini'), null);
   const file = clone(repoFile);
   file.models.flash = { id: 'openrouter/google/gemini-3.1-flash-lite', tier: 1 };
   file.lanes.inspect.executor.ladder = [{ model: 'flash', variant: 'low' }];
   assert.deepEqual(errors(file), []);
-  assert.deepEqual(validateModelsFile(file).filter(issue => issue.level === 'warning').map(issue => issue.path), ['models.flash.id'], 'el harness 0.12 aún no ejecuta ids con dos barras: se avisa');
+  assert.deepEqual(validateModelsFile(file).filter(issue => issue.level === 'warning').map(issue => issue.path), [], 'el harness ejecuta ids de OpenRouter con dos barras');
+});
+
+test('la regla de ids de la app es la misma que executionRoute del harness', async () => {
+  const { executionRoute } = await import('../../../packages/harness/src/engine-rules.mjs');
+  const ids = ['claude-code/haiku', 'claude-code/claude-opus-5-5', 'openrouter/google/gemini-3.1-flash-lite', 'openrouter/google/gemma-4-26b-a4b-it:free',
+    'openrouter/anthropic/claude-sonnet-5-5', 'openrouter/openai/codex-mini', 'openrouter/~anthropic/claude-latest', 'anthropic/claude-sonnet-5-5',
+    'openai/gpt-5-codex', 'openai/gpt-6.1-sol', 'google/gemini-3-pro', 'a/b/c', 'sin-barra', 'claude-code/', '', `x/${'y'.repeat(170)}`];
+  for (const id of ids) assert.equal(modelClient(id), executionRoute(id)?.client ?? null, id);
 });
 
 const catalogFixture = {
@@ -72,9 +82,10 @@ const catalogFixture = {
   } },
 };
 
-test('catálogo: OpenRouter con ventana, precio, variantes e imágenes; sin obsoletos ni Claude por OpenCode', () => {
+test('catálogo: OpenRouter con ventana, precio, variantes e imágenes; sin obsoletos', () => {
   const models = openRouterCatalog(catalogFixture);
-  assert.deepEqual(models.map(entry => entry.id), ['openrouter/google/gemini-3.1-flash-lite', 'openrouter/z-ai/glm-5.2']);
+  assert.deepEqual(models.map(entry => entry.id), ['openrouter/anthropic/claude-haiku-5-5', 'openrouter/google/gemini-3.1-flash-lite', 'openrouter/z-ai/glm-5.2']);
+  models.shift();
   assert.deepEqual(models[0], { id: 'openrouter/google/gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', provider: 'openrouter', context: 1048576, output: 65536, price: { input: 0.25, output: 1.5, cacheRead: 0.025 }, reasoning: true, images: true, variants: ['low', 'high'] });
   assert.deepEqual([models[1].variants, models[1].images, models[1].price], [[], false, undefined]);
 });

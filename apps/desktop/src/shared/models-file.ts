@@ -20,25 +20,28 @@ const ESCALATION_CARRY = ['patch', 'reset'] as const;
 export const CLAUDE_PREFIX = 'claude-code/';
 export const OPENROUTER_PREFIX = 'openrouter/';
 
-/**
- * Ids que el harness ejecuta (`executionRoute`): `claude-code/<modelo>` va a Claude Code; cualquier otro
- * `proveedor/modelo` sin «claude» ni «codex» va a OpenCode. El harness 0.12 solo admite una barra; la app admite
- * además los ids de OpenRouter tal como los nombra OpenCode (`openrouter/<autor>/<modelo>`, `:free`) y avisa.
- */
-const MODEL_ID = /^[a-z0-9][a-z0-9._-]*(?:\/[a-z0-9][a-z0-9._:-]*)+$/i;
-const HARNESS_MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i;
+/** Cliente que ejecuta un id: `claude-code/<modelo>` va a Claude Code; OpenRouter y el resto de `proveedor/modelo`, a OpenCode. */
 export type ModelClient = 'claude-code' | 'opencode';
+/*
+ * La misma regla que `executionRoute` de packages/harness/src/engine-rules.mjs (la app no puede importar ese módulo:
+ * test/architecture.test.mjs fija qué partes del harness carga). `test/models-file.test.mjs` compara las dos.
+ */
+const SINGLE_SLASH = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i;
+const OPENROUTER_ID = /^openrouter\/~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)?$/i;
 export function modelClient(id: unknown): ModelClient | null {
-  if (typeof id !== 'string' || id.length > 160 || !MODEL_ID.test(id)) return null;
+  if (typeof id !== 'string' || id.length > 160) return null;
+  // OpenRouter factura por API: también sus modelos de Anthropic u OpenAI van por OpenCode.
+  if (OPENROUTER_ID.test(id)) return 'opencode';
+  if (!SINGLE_SLASH.test(id)) return null;
   if (id.startsWith(CLAUDE_PREFIX)) return 'claude-code';
-  // Claude solo corre con Claude Code y Codex con su CLI: por OpenCode se rechazan (igual que el harness).
+  // Claude y Codex con proveedor directo usarían la suscripción fuera de su cliente: no se ejecutan por OpenCode.
   if (/(?:^|[/._-])(?:claude|codex)(?:$|[/._-]|\d)/i.test(id)) return null;
   return 'opencode';
 }
 /** Por qué un id no se puede usar, en palabras; nulo si vale. */
 export function modelIdProblem(id: string): string | null {
   if (modelClient(id)) return null;
-  if (MODEL_ID.test(id) && !id.startsWith(CLAUDE_PREFIX)) return 'Claude y Codex no se ejecutan por OpenCode: usa claude-code/<modelo>';
+  if (SINGLE_SLASH.test(id) && !id.startsWith(CLAUDE_PREFIX)) return 'Claude y Codex con proveedor directo no se ejecutan por OpenCode: usa claude-code/<modelo> u openrouter/<autor>/<modelo>';
   return 'Se espera proveedor/modelo (claude-code/<modelo> u openrouter/<autor>/<modelo>)';
 }
 
@@ -123,7 +126,6 @@ export function validateModelsFile(raw: unknown): ModelIssue[] {
   for (const [alias, entry] of Object.entries(models)) {
     const problem = modelIdProblem(entry.id);
     if (problem) error(`models.${alias}.id`, problem);
-    else if (!HARNESS_MODEL_ID.test(entry.id)) warn(`models.${alias}.id`, 'El harness 0.12 solo acepta ids con una barra (proveedor/modelo): este id necesita la actualización del harness para ejecutarse.');
   }
   const tier = (alias: string) => models[alias]?.tier ?? 0;
   const checkRef = (value: ModelRef, where: string): boolean => {

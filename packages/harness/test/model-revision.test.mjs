@@ -206,7 +206,7 @@ const server = createServer(async (req, res) => {
   try {
     if (route === '/global/health') value = { version: 'synthetic' };
     else if (route === '/agent') { await control('/ready', {}); value = []; }
-    else if (route === '/provider') value = { all: [{ id: 'openai', models: { 'gpt-6.1-sol': {} } }], connected: ['openai'] };
+    else if (route === '/provider') value = { all: [{ id: 'openai', models: { 'gpt-6.1-sol': { variants: { medium: {}, high: {} } } } }], connected: ['openai'] };
     else if (route === '/session') value = { id: 'model-session' };
     else if (route.endsWith('/message') && req.method === 'GET') value = messages;
     else if (route.endsWith('/message')) {

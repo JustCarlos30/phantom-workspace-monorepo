@@ -10,7 +10,8 @@ import { quotaStatus } from '../src/quota-controller.mjs';
 
 const cli = fileURLToPath(new URL('../bin/phantom.mjs', import.meta.url));
 const fakeClaude = new URL('./fake-claude.mjs', import.meta.url).href;
-const model = 'claude-code/fake';
+// Un alias real: la admisión rechaza alias de Claude desconocidos aunque el binario sea falso.
+const model = 'claude-code/haiku';
 const turn = { type: 'turn', message: { id: 'msg_1', model: 'fake', usage: { input_tokens: 3, output_tokens: 2 } } };
 const fix = { steps: [turn, fakeFix] };
 const blocked = { steps: [turn], result: { is_error: true, result: 'rate_limit_error' } };

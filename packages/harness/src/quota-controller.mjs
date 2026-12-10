@@ -126,12 +126,20 @@ async function wip(root, before, files, tracker, signal) {
 // Contrato sucesor por cuota. Sin escalation, el de siempre. Con escalation continúa en el peldaño alcanzado:
 // la escalera se recorta desde ese peldaño hacia arriba y maxSteps descuenta las subidas ya hechas. Si el
 // destino es otro modelo (reroute), la escalera deja de ser coherente con model y se retira.
+// Las variantes son de cada motor (los esfuerzos de Claude Code no existen en un modelo de OpenRouter): al cambiar de
+// motor la variante se retira y el modelo nuevo usa la suya.
+const claudeSide = model => typeof model === 'string' && model.startsWith('claude-code/');
+const sameEngine = (a, b) => claudeSide(a) === claudeSide(b);
+
 export function successorContract(source, to, budget) {
   const { escalation, variant: _variant, ...rest } = source.contract;
-  if (!escalation) return { ...source.contract, model: to.model, budget, ...(source.requestedVariant && { variant: source.requestedVariant }) };
+  if (!escalation) {
+    const kept = source.requestedVariant ?? source.contract.variant;
+    return { ...rest, model: to.model, budget, ...(kept && sameEngine(source.contract.model, to.model) ? { variant: kept } : {}) };
+  }
   const { rung = 0, escalations = 0 } = source.result.quota, step = escalation.ladder[rung];
   if (!step) throw new Error('quota_rung_invalid');
-  const variant = step.variant ? { variant: step.variant } : {};
+  const variant = step.variant && sameEngine(step.model, to.model) ? { variant: step.variant } : {};
   if (to.model !== step.model) return { ...rest, model: to.model, budget, ...variant };
   const ladder = escalation.ladder.slice(rung);
   return { ...rest, model: to.model, budget, ...variant,
