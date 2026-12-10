@@ -278,7 +278,16 @@ async function executeTask(store, taskId, { model, variant, artifacts, provider,
     store.patchRun(run.id, { models, repairs, escalations, rung, finalModel: current.model, finalVariant: current.variant ?? null });
   };
   const save = async (name, data) => { await writeFile(path.join(directory, name), JSON.stringify(data, null, 2) + '\n', { mode: 0o600 }); return path.join(directory, name); };
-  const stop = async () => { if (engine && !stopped) { stopped = true; await timed('engine_shutdown', () => engine.stop()); } };
+  const stop = async () => {
+    if (!engine || stopped) return;
+    stopped = true;
+    await timed('engine_shutdown', () => engine.stop());
+    // Claude Code: stderr (y el log de --debug-file con diagnostics) queda en la evidencia del intento.
+    if (claudeModel(model) !== null && typeof engine.diagnostics === 'string' && engine.diagnostics.trim()) {
+      try { await writeFile(path.join(directory, 'engine-stderr.txt'), engine.diagnostics, { mode: 0o600 }); }
+      catch (error) { store.event(taskId, run.id, 'engine.diagnostics_unavailable', { reason: error.message }); }
+    }
+  };
   const start = () => {
     startupJob = timed('engine_startup', () => prepareEngine({ root, gate, budget: spec.budget, provider, binary, env, signal: bootstrapSignal, tracker, model, lane: spec.lane,
       ...(escalation ? { models: [...new Set(escalation.ladder.map(step => step.model))] } : {}) }))

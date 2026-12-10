@@ -29,6 +29,7 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
   const pendingSkills = new Map();
   const pending = new Set();
   let turns = 0;
+  const compactions = [];
   let medidor;
   let toolsUsed = 0, lastProgress = null, lastSignature = null, streak = 0, lastActivity = clock(), idleTimer = null, closed = false;
   const notice = (type, data) => {
@@ -149,9 +150,25 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
         pendingSkills.delete(data.callID);
         if (knowledge && writes.has(data.callID)) await knowledge.invalidate(root, writes.get(data.callID));
       } else if (req.url === '/compacting') {
+        // Claude Code (trae trigger): la llamada de resumen no pasa por /model, así que se autoriza aquí con la
+        // misma autoridad y presupuesto de tokens, sin consumir turno. OpenCode conserva el aviso sin autorización.
+        if (data.trigger !== undefined) {
+          await assertAuthority?.();
+          if (spec.budget.maxTokens !== undefined) {
+            if (!medidor) throw new Error('Presupuesto de tokens sin medidor');
+            const spent = await medidor();
+            if (!Number.isSafeInteger(spent) || spent < 0) throw new Error('Consumo de tokens no medible');
+            if (spent >= spec.budget.maxTokens) throw new Error('Presupuesto de tokens agotado');
+          }
+        }
         store?.patchRun(runId, { compacted: true });
-        store?.event(taskId, runId, 'session.compacting', { edited: edited.size });
+        store?.event(taskId, runId, 'session.compacting', { edited: edited.size, ...(data.trigger !== undefined ? { trigger: data.trigger } : {}) });
         res.end(JSON.stringify({ context: compactionContext({ goal: spec.goal, scope: spec.scope, checks: spec.checks, edited }) })); return;
+      } else if (req.url === '/compacted') {
+        // Gasto de la petición de resumen de Claude Code (no aparece en el stream); el motor lo suma a su contador.
+        const usage = data.usage && typeof data.usage === 'object' ? data.usage : null;
+        compactions.push({ trigger: data.trigger ?? null, usage, tokensBefore: data.tokensBefore ?? null, tokensAfter: data.tokensAfter ?? null });
+        store?.event(taskId, runId, 'session.compacted', { trigger: data.trigger ?? null, tokensBefore: data.tokensBefore ?? null, tokensAfter: data.tokensAfter ?? null, usage });
       } else if (req.url === '/context') {
         if (!knowledge) throw new Error('Servicio de contexto no disponible');
         if (spec.readScope) throw new Error('Lectura limitada por readScope: el servicio de contexto no está disponible');
@@ -191,6 +208,9 @@ export async function startGate({ store, runId, root, spec, knowledge, policySta
     },
     get ready() { return ready; },
     get turns() { return turns; },
+    // Tope de turnos del contrato: Claude Code lo pasa al motor (--max-turns) además de contarlo aquí.
+    get maxTurns() { return spec.budget?.maxTurns; },
+    get compactions() { return compactions.map(item => ({ ...item })); },
     bind(id) { if (sessionId) throw new Error('La sesión ya está vinculada'); sessionId = id; },
     async close() {
       closed = true; clearTimeout(idleTimer);
