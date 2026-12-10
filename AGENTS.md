@@ -33,6 +33,18 @@ Pregúntate si descubriste algo sustentado que evite volver a investigar o que c
 
 Termina tu respuesta con una línea: `memoria: add <key>`, `memoria: edit <key>` o `memoria: noop (motivo)`. Si cambiaste código y no la pones, la compuerta de cierre te la pide una vez.
 
+## Coordinador
+
+La sesión de abajo de la app es el coordinador: la conversación principal del proyecto en el host (`phantom:<proyecto>`, Claude Code en Haiku, en la carpeta del proyecto y sin worktree propio). Ver `docs/arquitectura/coordinador.md`.
+
+- **Puede:** órdenes de mesa (bloque `phantom-mesa`), el CLI de canvas, el de ramas (solo `status` sin preguntar) y la memoria de Phantom.
+- **No puede:** editar archivos ni resolver conflictos, ni usar `env`, `launch` o `handoff` del CLI del agente: no tiene terminal. Lo que exige editar o levantar un entorno lo encarga a una sesión.
+- **Skills a resolver** con `skills_resolve` antes de actuar:
+  - Cualquier pedido sobre canvas, sesiones, entornos o ramas: `coord.operate`.
+  - Ordenar el canvas, referencias y comentarios: `canvas.organize`.
+  - Integrar, publicar o limpiar ramas: `branch.integrate`; si tocan `packages/harness`, también `harness.integrate`.
+  - La sesión que resuelve un conflicto: `branch.resolve`. La que levanta un entorno: `env.up`, `env.service` o `env.job`.
+
 ## Documentos
 
 - **Arquitectura:** `docs/arquitectura/<sistema>.md`, con diagramas y `sources:` en el frontmatter. Si cambias código que un documento lista en `sources`, actualízalo con la skill `documentar`. `mcp__phantom__docs` dice cuáles quedaron viejos.
