@@ -53,9 +53,11 @@ test('spentTokens cuenta los valores negativos como cero', () => {
   assert.equal(spentTokens([message('a', { input: -10, output: 5, reasoning: -3 }), message('b', { input: 2, output: -4, reasoning: 1 })]), 8);
 });
 
-test('spentTokens suma input, output y reasoning deduplicados sin cache', () => {
+// Fórmula única de budget.maxTokens en los dos motores: input + cache write + output + reasoning; cache read no cuenta.
+test('spentTokens suma input, cache write, output y reasoning deduplicados, sin cache read', () => {
   const first = message('a', { input: 10, output: 5, reasoning: 3, cache: { read: 100, write: 200 } });
-  assert.equal(spentTokens([first, message('a', { input: 999 }), message('b', { input: 2, output: 1 }), first]), 21);
+  assert.equal(spentTokens([first, message('a', { input: 999 }), message('b', { input: 2, output: 1 }), first]), 221);
+  assert.equal(spentTokens([message('c', { input: 0, output: 0, cache: { read: 50000, write: 0 } })]), 0);
 });
 
 test('spentTokens distingue ausencia de uso e inválidos de cero observado', () => {

@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { homedir } from 'node:os';
-import { limitsStatus, limitsCache } from './limits.mjs';
+import { limitsStatus, limitsCache, defaultOpenCodeDb } from './limits.mjs';
 import { randomUUID } from 'node:crypto';
 import { UsageLedger, usageMetrics } from './usage-ledger.mjs';
 import { docsStatus } from './docs-drift.mjs';
@@ -65,11 +65,11 @@ const LIVE_RUN = new Set(['running', 'verifying', 'recovering']);
 const controllerOf = run => run && LIVE_RUN.has(run.status) ? processStatus(run.owner).status : null;
 
 export class Toolkit {
-  constructor({ data, workspace: bound, client = 'generic', codexDir = path.join(homedir(), '.codex', 'sessions'), claudeDir = path.join(homedir(), '.claude', 'projects') }) {
+  constructor({ data, workspace: bound, client = 'generic', codexDir = path.join(homedir(), '.codex', 'sessions'), claudeDir = path.join(homedir(), '.claude', 'projects'), opencodeDb = defaultOpenCodeDb() }) {
     if (!path.isAbsolute(data)) throw new Error('El directorio de estado debe ser absoluto');
     if (bound && !path.isAbsolute(bound)) throw new Error('El workspace vinculado debe ser absoluto');
     if (!['generic', 'claude', 'codex', 'opencode'].includes(client)) throw new Error('Cliente desconocido');
-    this.data = data; this.bound = bound; this.client = client; this.codexDir = codexDir; this.claudeDir = claudeDir;
+    this.data = data; this.bound = bound; this.client = client; this.codexDir = codexDir; this.claudeDir = claudeDir; this.opencodeDb = opencodeDb;
   }
   get knowledge() { return this._knowledge ??= new Knowledge(path.join(this.data, 'knowledge.sqlite')); }
   get skills() { return this._skills ??= new Skills(path.join(this.data, 'skills.sqlite')); }
@@ -131,7 +131,7 @@ export class Toolkit {
       skillFields(args, ['workspace'], 'limits');
       const now = Date.now();
       if (!this._limits || now - this._limits.at >= 60000) {
-        this._limits = { at: now, value: limitsStatus({ codexDir: this.codexDir, claudeDir: this.claudeDir, now, cache: this._limitsFiles ??= limitsCache() }) };
+        this._limits = { at: now, value: limitsStatus({ codexDir: this.codexDir, claudeDir: this.claudeDir, opencodeDb: this.opencodeDb, now, cache: this._limitsFiles ??= limitsCache() }) };
         this._limits.value.catch(() => { this._limits = null; });
       }
       return this._limits.value;

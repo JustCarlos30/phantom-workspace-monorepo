@@ -1,6 +1,7 @@
 ---
 sources: [packages/harness/src/store.mjs, packages/harness/src/sqlite-busy.mjs, packages/harness/src/task-events.mjs, packages/harness/src/toolkit-mcp.mjs, packages/harness/src/task-protocol.mjs, packages/harness/src/process-identity.mjs, packages/harness/src/quota-controller.mjs, packages/harness/src/quota-queue.mjs]
 ---
+<!-- 2026-12-10: `executionRoute` vive en engine-rules.mjs (quota-controller lo reexporta) y admite openrouter/<proveedor>/<modelo>; quota-queue usa la misma regla. toolkit-mcp pasa la base de OpenCode a `limits` (proveedor openrouter). El estado y la cola no cambiaron. -->
 # Estado del harness: tareas, corridas y eventos
 
 ## Qué es

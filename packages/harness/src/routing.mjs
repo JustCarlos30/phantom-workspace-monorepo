@@ -4,10 +4,12 @@ import { claudeEffort, claudeModel } from './claude-code.mjs';
 import { judgePolicy, judgeRequiredFiles, declaredModels } from './policy.mjs';
 import { defaultVariant } from './communication.mjs';
 import { assignModels, loadModelPlan, resolveRole } from './model-routing.mjs';
+import { executionRoute } from './engine-rules.mjs';
 import { execute as nativeExecute } from './runtime.mjs';
 import { classifierRunner, profileEvent, profileFields, resolveProfile } from './task-profile.mjs';
 
-// Límites v1 (en código, no configurables por el modelo ni por el plan).
+// Límites (en código, no configurables por el modelo ni por el plan). defaultPlannerModel es el planificador por
+// omisión con Claude Code; con OpenCode, sin planificador en phantom.models.json, planifica el propio modelo del motor.
 // maxTokens del operador = planificación + ejecución. El judge tiene un tope
 // propio y no se descuenta de ese presupuesto agregado.
 export const ROUTING_LIMITS = Object.freeze({
@@ -165,14 +167,17 @@ function validateInput(input, models = null, profile) {
   if (typeof input.workspace !== 'string' || !path.isAbsolute(input.workspace)) throw new Error('workspace debe ser una ruta absoluta');
   if (input.profile !== undefined && !['abstract', 'spec'].includes(input.profile)) throw new Error('--profile debe ser abstract o spec');
   const planner = resolveRole({ plan: models, role: 'planner', profile, cli: { plannerModel: input.plannerModel, plannerVariant: input.plannerVariant } });
-  const plannerModel = planner.model ?? L.defaultPlannerModel;
-  for (const [name, value] of [['--model', input.model], ['--planner-model', plannerModel], ['--judge-model', input.judgeModel]]) {
-    if (value === undefined && (name === '--judge-model' || name === '--model' && models)) continue;
-    if (claudeModel(value) === null) throw new Error(`${name} debe ser claude-code/<modelo>; route v1 solo admite modelos Claude Code`);
+  for (const [name, value] of [['--model', input.model], ['--planner-model', input.plannerModel], ['--judge-model', input.judgeModel]]) {
+    if (value === undefined && (name !== '--model' || models)) continue;
+    if (!executionRoute(value)) throw new Error(`${name} no es un modelo ejecutable (${JSON.stringify(value)}); usa claude-code/<modelo> u openrouter/<proveedor>/<modelo>`);
   }
+  const plannerModel = planner.model ?? defaultPlanner(input.model, models);
   const plannerVariant = input.plannerVariant ?? planner.variant ?? undefined;
-  claudeEffort(plannerVariant); // falla pronto con claude_code_variant si no es válida
-  claudeEffort(input.judgeVariant ?? undefined);
+  // Variante validada por motor: Claude Code admite su lista fija (falla pronto con claude_code_variant); en OpenCode
+  // la variante depende del modelo y se comprueba contra /provider al arrancar el motor (model_variant_unavailable).
+  if (claudeModel(plannerModel) !== null) claudeEffort(plannerVariant);
+  const judgeModel = input.judgeModel ?? input.model;
+  if (judgeModel === undefined || claudeModel(judgeModel) !== null) claudeEffort(input.judgeVariant ?? undefined);
   const budget = splitBudget(input.maxTokens, profile === 'abstract' ? { ...models?.profiles?.abstract?.planner?.budget } : undefined);
   const scope = [...new Set((input.scope ?? []).map(relativeFile))];
   const checks = (input.checks ?? []).map((value, i) => {
@@ -184,6 +189,14 @@ function validateInput(input, models = null, profile) {
   });
   return { request, workspace: path.resolve(input.workspace), model: input.model, variant: input.variant ?? undefined, plannerModel, plannerVariant,
     judgeModel: input.judgeModel ?? undefined, judgeVariant: input.judgeVariant ?? undefined, budget, scope, checks, execute: input.execute === true, autoJudge: input.autoJudge !== false };
+}
+
+// Planificador por omisión cuando ni --planner-model ni phantom.models.json lo fijan: con Claude Code, el económico de
+// siempre (claude-code/haiku); con OpenCode (OpenRouter), el mismo modelo del motor, que es el que se sabe disponible.
+// El motor sale de --model o, sin él, del ejecutor que phantom.models.json declara para direct o coordinated.
+export function defaultPlanner(model, models = null) {
+  const engineModel = model ?? resolveRole({ plan: models, lane: 'direct', role: 'executor' }).model ?? resolveRole({ plan: models, lane: 'coordinated', role: 'children' }).model;
+  return executionRoute(engineModel)?.client === 'opencode' ? engineModel : ROUTING_LIMITS.defaultPlannerModel;
 }
 
 // Check visual declarado por el operador en route (`--check '{"kind":"visual",...}'`); el contrato lo valida a fondo.
@@ -252,8 +265,8 @@ async function buildRoutedContract(plan, input, policyFiles, models) {
   // El padre coordinado orquesta con el modelo del primer hijo (o --model), como antes heredaban los hijos el suyo.
   if (spec.lane === 'coordinated') spec = { ...spec, model: model ?? spec.coordination.children[0].model };
   if (spec.judge && spec.judge.model === undefined) spec.judge = { ...spec.judge, model: model ?? spec.model };
-  const foreign = declaredModels(spec).filter(id => claudeModel(id) === null);
-  if (foreign.length) throw new Error(`route v1 solo admite modelos Claude Code: ${foreign.join(', ')}`);
+  const foreign = declaredModels(spec).filter(id => !executionRoute(id));
+  if (foreign.length) throw new Error(`route: modelos no ejecutables: ${foreign.join(', ')}; usa claude-code/<modelo> u openrouter/<proveedor>/<modelo>`);
   return spec;
 }
 
@@ -321,7 +334,7 @@ export async function route(store, rawInput, { executor = nativeExecute, run = {
   store.event(task.id, null, 'routing.origin', { planningTaskId: planTask.id, planningRunId: planning.runId });
   record({ stage: 'created', ...decision, plan, taskId: task.id });
   let result;
-  try { result = await executor(store, task.id, { ...run, model: normalized.model, variant: defaultVariant(normalized.lane, run.variant) }); }
+  try { result = await executor(store, task.id, { ...run, model: normalized.model, variant: defaultVariant(normalized.lane, run.variant, normalized.model) }); }
   catch (error) { result = store.task(task.id); if (!['blocked', 'cancelled'].includes(result.status)) return out('execution_failed', { reason: error.message, ...decision, planning, plan, contract: normalized, task: { id: task.id, status: result.status } }); }
   const observed = store.task(task.id);
   const status = observed.status === 'completed' ? 'completed' : observed.status === 'cancelled' || signal?.aborted ? 'cancelled' : observed.status === 'blocked' ? 'blocked' : 'execution_failed';

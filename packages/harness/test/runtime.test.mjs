@@ -25,7 +25,9 @@ test('errores permanentes de proveedor conservan evidencia y bloquean antes de i
 });
 
 test('errores transitorios o desconocidos no se clasifican como acceso permanente ni como éxito', () => {
-  for (const data of [{ statusCode: 429 }, { statusCode: 503 }, { statusCode: 400, isRetryable: true }, {}]) {
+  // 429: límite del proveedor, transitorio pero con texto propio para waiting y la cola de cuota (engine-connection).
+  assert.throws(() => resultText({ info: { error: { name: 'APIError', data: { statusCode: 429 } } } }), error => error.code === undefined && /^rate_limit: /.test(error.message) && error.statusCode === 429);
+  for (const data of [{ statusCode: 503 }, { statusCode: 400, isRetryable: true }, {}]) {
     assert.throws(() => resultText({ info: { error: { name: 'APIError', data } } }), error => {
       assert.equal(error.code, undefined);
       assert.match(error.message, /El motor reportó un error/);

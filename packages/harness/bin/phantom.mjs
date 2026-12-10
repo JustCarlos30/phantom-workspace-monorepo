@@ -52,11 +52,12 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
                                        que declara model o con phantom.models.json)
   quota status                          Consultar esperas y bloqueos de cuota durables
   quota drain --quota-limits ARCHIVO    Continuar la cola de cuota del --data indicado
-  route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; solo claude-code/*
-       --model claude-code/M --max-tokens N   N = planificación + ejecución (el judge va aparte)
+  route "petición" --workspace RUTA     Planificar (inspect) y proponer un contrato; claude-code/* u openrouter/*
+       --model ID --max-tokens N        N = planificación + ejecución (el judge va aparte)
        --scope archivo --check JSON      Único scope y checks que el plan puede usar (repetibles)
-       [--planner-model claude-code/M]   Planificador económico (default claude-code/haiku o el de phantom.models.json)
-       [--planner-variant V] [--judge-model claude-code/M] [--judge-variant V]
+       [--planner-model ID]             Planificador (default: el de phantom.models.json; si no, claude-code/haiku
+                                        con Claude Code o el propio --model con OpenCode)
+       [--planner-variant V] [--judge-model ID] [--judge-variant V]
        [--execute]                      Crear y ejecutar el contrato; sin él solo se propone
   lane ARCHIVO... --workspace RUTA     Carril (live/direct) y judge que la política asigna a esos archivos
   live "objetivo" --workspace RUTA [--risk low --reason T... [--mode M] [--doc T...]]   Registrar el cambio ya hecho (HEAD vs worktree) en rutas live, sin modelo
@@ -94,6 +95,8 @@ const help = `Phantom ${metadata.version} · toolkit portable y ejecución contr
   index-gc [--dry-run] [--vacuum]       Quitar índices de worktrees borrados y fragmentos sin uso
   docs-check [--workspace RUTA] [--json]  Documentos con sources: viejos porque su código cambió
   claude-hooks install|uninstall|status [--port N] [--dry-run]  Hook SessionStart de Claude Code → servidor MCP (normas al abrir sesión)
+  opencode-hooks install|uninstall|status [--port N] [--dry-run]  Plugin de usuario de OpenCode con los mismos hooks
+                                       (memoria, guardia de git, compuerta de consolidación); install --user --transport http lo incluye
   usage [--since 7d] [--workspace RUTA] [--json]  Ledger de uso: ¿se consulta memoria, se usa el índice, se consolida?
   search "consulta" --workspace RUTA   Buscar fragmentos con fuente y hash
   source CITA --workspace RUTA         Leer una cita si sigue vigente
@@ -116,7 +119,8 @@ Opciones:
   --abandon            Abandonar recuperación solo si los workspaces activos ya no existen
   --data RUTA           Estado y evidencia (por defecto ~/.local/state/phantom)
   --model ID            Modelo si el contrato no declara model; usa las credenciales de OpenCode; claude-code/<modelo> usa Claude Code
-  --variant NOMBRE      Variante si el contrato no declara variant; low por defecto en do/run direct
+  --variant NOMBRE      Variante si el contrato no declara variant; low por defecto en do/run direct con Claude Code
+                       (OpenCode: la del modelo; una variante que el modelo no tiene falla al arrancar)
   --provider-config F   JSON con provider/providers para endpoints personalizados
   --quota-limits F      JSON explícito de límites y rutas verificadas (run, do, quota drain)
    --workspace RUTA     Repositorio para tareas, consultas y list
@@ -232,6 +236,18 @@ try {
         const result = await installation[method]({ data, target: values.target ?? 'all', scope: values.user ? 'user' : 'project',
           ...(values.transport ? { transport: values.transport } : {}), ...(port !== undefined ? { port } : {}),
           workspace: path.resolve(values.workspace ?? process.cwd()), dryRun: values['dry-run'] ?? false });
+        // OpenCode: el plugin de hooks (memoria, guardia de git, compuerta de consolidación) acompaña al servidor HTTP
+        // compartido en ámbito user, igual que `phantom claude-hooks` en Claude Code. Simétrico en uninstall y status.
+        const targets = (values.target ?? 'all') === 'all' ? ['opencode'] : String(values.target).split(',').map(item => item.trim());
+        if (values.user && targets.includes('opencode')) {
+          const { opencodeHooks } = await import('../src/opencode-hooks.mjs');
+          const dryRun = values['dry-run'] ?? false;
+          if (command === 'install' && values.transport === 'http') result.hooks = { opencode: await opencodeHooks('install', { data, ...(port !== undefined ? { port } : {}), dryRun }) };
+          else if (command === 'uninstall') {
+            const status = await opencodeHooks('status', { data });
+            result.hooks = { opencode: status.installed ? await opencodeHooks('uninstall', { data, dryRun }) : { file: status.file, changed: false } };
+          } else if (command === 'install-status') result.hooks = { opencode: await opencodeHooks('status', { data }) };
+        }
         output(result);
       } else if (command === 'mcp-service') {
         if (!['install', 'uninstall', 'status'].includes(argument)) throw new Error('Usa: phantom mcp-service install|uninstall|status [--port N] [--dry-run]');
@@ -282,6 +298,9 @@ try {
           for (const d of result.docs) console.log(`  ${d.status === 'current' ? '✓' : '✖'} ${d.path}${d.commits ? `  ← ${d.commitCount} commit(s): ${d.commits.slice(0, 3).map(c => `${c.hash} ${c.subject.slice(0, 50)}`).join(' | ')}` : ''}${d.uncommitted ? `  ← sin commit: ${d.uncommitted.join(', ')}` : ''}${d.missing ? `  ← sources borrados: ${d.missing.join(', ')}` : ''}${d.editing ? '  (en edición)' : ''}`);
           if (result.stale) process.exitCode = 1;
         }
+      } else if (command === 'opencode-hooks') {
+        const { opencodeHooks } = await import('../src/opencode-hooks.mjs');
+        output(await opencodeHooks(argument ?? 'status', { data, ...(values.port === undefined ? {} : { port: Number(values.port) }), dryRun: values['dry-run'] ?? false }));
       } else if (command === 'claude-hooks') {
         const { claudeHooks } = await import('../src/claude-hooks.mjs');
         output(await claudeHooks(argument ?? 'status', { data, port: values.port === undefined ? undefined : Number(values.port), dryRun: values['dry-run'] ?? false }));
@@ -567,7 +586,7 @@ try {
           if (decided) announceProfile(task, decided, plan, command);
           if (command === 'card') output(task);
           else {
-             const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+             const result = await execute(store, task.id, { model: values.model, variant: defaultVariant(task.contract.lane, values.variant, values.model ?? task.contract.model), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
             const run = result.latestRun && !result.admission ? store.run(result.latestRun) : null;
             if (values.json) output({ task: result, run });
             else console.log(renderOutcome(result, run, { detail: values.detail }));
@@ -728,7 +747,7 @@ try {
             const missing = declared.lane === 'coordinated' ? (declared.coordination?.children ?? []).some(child => child.model === undefined && !child.escalation) : !declared.escalation;
             if (resolved.ladder.length > 1 && missing) console.error('Phantom: aviso: el contrato no lleva escalation y phantom.models.json declara una escalera para este carril; este run usa solo el primer peldaño. Incorpórala con phantom revise ID --from CONTRATO.json (o vuelve a crearlo con create/do/card).');
           }
-          const task = await execute(store, argument, { model, variant: defaultVariant(declared.lane, variant), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
+          const task = await execute(store, argument, { model, variant: defaultVariant(declared.lane, variant, model ?? declared.model), provider, quota, artifacts: path.join(data, 'artifacts'), signal: abort.signal, ...communication });
           const run = task.latestRun && !task.admission ? store.run(task.latestRun) : null;
           if (values.json) output({ task, run });
           else console.log(renderOutcome(task, run, { detail: values.detail }));

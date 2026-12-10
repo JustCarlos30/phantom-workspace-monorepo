@@ -74,6 +74,18 @@ test('direct simple sin --execute propone un contrato válido y no crea tarea de
   assert.equal(await readFile(path.join(f.root, 'sum.mjs'), 'utf8'), SUM_BAD);
 });
 
+test('route con OpenCode (openrouter/*): planifica con el mismo modelo, sin imponer low ni variantes de Claude', async t => {
+  const f = await fixture(t), calls = [], model = 'openrouter/anthropic/claude-haiku-4.5';
+  const proposed = await route(f.store, input(f, { model, plannerVariant: 'minimal', judgeVariant: 'thinking' }), { executor: engine(f, { plan: directPlan(), calls }) });
+  assert.equal(proposed.stage, 'proposed', proposed.reason);
+  assert.equal(proposed.contract.model, model);
+  assert.deepEqual(calls, [{ id: proposed.planning.taskId, lane: 'inspect', model, variant: 'minimal' }]);
+  const executed = await route(f.store, input(f, { model, execute: true }), { executor: engine(f, { plan: directPlan(), calls }) });
+  assert.equal(executed.stage, 'completed', executed.reason);
+  assert.equal(calls.at(-1).lane, 'direct');
+  assert.equal(calls.at(-1).variant, undefined, 'en OpenCode no se impone low: cada modelo tiene sus variantes');
+});
+
 test('direct complejo usa el modelo de ejecución solicitado', async t => {
   const f = await fixture(t);
   const result = await route(f.store, input(f, { plannerModel: 'claude-code/haiku' }), { executor: engine(f, { plan: directPlan({ complexity: 'complex' }) }) });
@@ -304,7 +316,8 @@ test('presupuesto y modelos inválidos se rechazan antes de crear nada', async t
   for (const [extra, pattern] of [
     [{ maxTokens: undefined }, /--max-tokens/], [{ maxTokens: 0 }, /--max-tokens/], [{ maxTokens: 13999 }, /--max-tokens/],
     [{ maxTokens: 100000001 }, /--max-tokens/], [{ maxTokens: NaN }, /--max-tokens/], [{ maxTokens: 1.5 }, /--max-tokens/],
-    [{ model: 'openai/gpt-x' }, /claude-code/], [{ model: undefined }, /claude-code/], [{ plannerModel: 'openai/mini' }, /--planner-model/],
+    [{ model: 'anthropic/claude-3' }, /no es un modelo ejecutable/], [{ model: 'sin-proveedor' }, /--model/], [{ model: undefined }, /--model/],
+    [{ plannerModel: 'codex/mini' }, /--planner-model/], [{ model: 'openrouter/qwen/qwen3', variant: 'low', judgeModel: 'claude-code/opus', judgeVariant: 'turbo' }, /claude_code_variant/],
     [{ request: '  ' }, /petición/], [{ checks: [['']] }, /argv/], [{ checks: ['node check.mjs'] }, /argv/], [{ scope: ['../fuera.mjs'] }, /ruta exacta|inválida/],
   ]) await assert.rejects(route(f.store, input(f, extra), { executor }), pattern, JSON.stringify(extra));
   assert.equal(f.store.list().length, 0);
@@ -327,7 +340,7 @@ test('la CLI route valida modelo, presupuesto y flags propios sin llamar a ning�
   const f = await fixture(t), data = path.join(f.home, 'cli-state');
   const run = args => { try { execFileSync(process.execPath, [cliFile, ...args, '--data', data], { encoding: 'utf8', stdio: 'pipe' }); } catch (error) { return error; } assert.fail('debía fallar'); };
   const base = ['route', 'Corregir sum', '--workspace', f.root, '--scope', 'sum.mjs', '--check', JSON.stringify([process.execPath, 'check.mjs'])];
-  assert.match(run([...base, '--model', 'openai/gpt-x', '--max-tokens', '50000']).stderr, /claude-code/);
+  assert.match(run([...base, '--model', 'anthropic/claude-3', '--max-tokens', '50000']).stderr, /no es un modelo ejecutable/);
   assert.match(run([...base, '--model', 'claude-code/sonnet']).stderr, /--max-tokens/);
   assert.match(run([...base, '--model', 'claude-code/sonnet', '--max-tokens', '12']).stderr, /--max-tokens/);
   assert.match(run(['list', '--execute']).stderr, /solo se utilizan con route/);

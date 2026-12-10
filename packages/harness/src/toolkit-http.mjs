@@ -172,7 +172,9 @@ export async function serveToolkitHttp({ data, host = '127.0.0.1', port = DEFAUL
   async function stopGate(res, backend, who, session, payload, started) {
     try {
       if (!session || payload.stop_hook_active || gated.has(session)) return reply(res, 200, {});
-      const text = await readTranscript(payload.transcript_path, { roots: transcriptRoots });
+      // Claude Code indica la ruta de su transcript; OpenCode no tiene uno en disco y su plugin (integrations/opencode/
+      // hooks.mjs) manda el resumen de la sesión ya con la forma JSONL de Claude Code, acotado por MAX_BODY.
+      const text = typeof payload.transcript === 'string' ? payload.transcript : await readTranscript(payload.transcript_path, { roots: transcriptRoots });
       if (text === null) return reply(res, 200, {});
       const summary = analyzeTranscript(text);
       // El transcript puede no traer aún el último mensaje: manda last_assistant_message si viene.

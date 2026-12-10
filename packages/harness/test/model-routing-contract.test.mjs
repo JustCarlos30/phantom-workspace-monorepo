@@ -289,8 +289,29 @@ test('precios: tramo above por tamaño de prompt y etiquetas observadas del ledg
   }
 });
 
-test('una sola lista de variantes', () => {
-  assert.equal(VARIANTS, CLAUDE_EFFORTS);
+test('una sola lista de variantes: la copia pura de engine-rules coincide con la de claude-code', async () => {
+  const pure = await import('../src/engine-rules.mjs');
+  assert.deepEqual(VARIANTS, CLAUDE_EFFORTS);
+  assert.deepEqual(pure.CLAUDE_EFFORTS, CLAUDE_EFFORTS);
+});
+
+test('phantom.models.json, engines y admisión aceptan ids de OpenRouter (proveedor/autor/modelo[:etiqueta])', async () => {
+  const { parseModelPlan: pure } = await import('../src/model-plan.mjs');
+  const raw = { version: 1, models: {
+    cheap: { id: 'openrouter/qwen/qwen3-coder:free', tier: 1 }, strong: { id: 'openrouter/anthropic/claude-sonnet-4.5', tier: 3 },
+    alias: { id: 'openrouter/~anthropic/claude-opus-latest', tier: 4 } },
+  lanes: { direct: { executor: { ladder: [{ model: 'cheap', variant: 'low' }, { model: 'strong', variant: 'thinking' }] }, judge: { model: 'alias' } } } };
+  const plan = parseModelPlan(raw, { policy: { engines: ['openrouter'] } });
+  assert.deepEqual(plan.lanes.direct.executor.ladder.map(rung => plan.models[rung.model].id), ['openrouter/qwen/qwen3-coder:free', 'openrouter/anthropic/claude-sonnet-4.5']);
+  assert.deepEqual(pure(raw), parseModelPlan(raw), 'el módulo puro valida igual sin política');
+  assert.throws(() => parseModelPlan(raw, { policy: { engines: ['claude-code'] } }), /engine_not_enabled: .*openrouter/);
+  assert.throws(() => parseModelPlan({ ...raw, models: { ...raw.models, bad: { id: 'anthropic/claude-3', tier: 1 } } }), /models\.bad\.id/);
+  assert.throws(() => parseModelPlan({ ...raw, lanes: { direct: { executor: { ladder: [{ model: 'cheap' }, { model: 'mix' }] } } }, models: { ...raw.models, mix: { id: 'claude-code/opus', tier: 5 } } }), /otro cliente/);
+  const spec = assignModels({ goal: 'x', lane: 'direct', workspace: '/w', scope: ['a.mjs'], checks: [], judge: { requirements: ['r'] } }, { plan });
+  assert.equal(spec.model, 'openrouter/qwen/qwen3-coder:free');
+  assert.equal(spec.escalation.ladder[1].model, 'openrouter/anthropic/claude-sonnet-4.5');
+  assert.equal(spec.judge.model, 'openrouter/~anthropic/claude-opus-latest');
+  assert.deepEqual(modelAdmission(spec, plan), []);
 });
 
 test('CLI: flags nuevos acotados a sus comandos y --models explícito ausente lanza', async t => {

@@ -5,6 +5,7 @@ import { normalizeContext } from './delegation-context.mjs';
 import { TASK_LANES } from './task-vocabulary.mjs';
 import { relativeFile } from './path-rules.mjs';
 import { CLAUDE_EFFORTS } from './claude-code.mjs';
+import { ESCALATION_TRIGGERS, ESCALATION_CARRY } from './engine-rules.mjs';
 
 function positive(value, name, max) {
   if (!Number.isSafeInteger(value) || value < 1 || value > max) throw new Error(`${name} debe estar entre 1 y ${max}`);
@@ -21,8 +22,7 @@ export function budgetCeiling(coordinating) {
 
 // Escalera de modelos resuelta al crear el contrato (phantom.models.json). El runtime aún no la consume:
 // aquí solo se valida con los mismos topes que el archivo de modelos para que viaje intacta a los hijos.
-export const ESCALATION_TRIGGERS = Object.freeze(['checks_exhausted', 'judge_rejected']);
-export const ESCALATION_CARRY = Object.freeze(['patch', 'reset']);
+export { ESCALATION_TRIGGERS, ESCALATION_CARRY };
 export const ESCALATION_MAX_RUNGS = 8;
 const clientOf = model => model.startsWith('claude-code/') ? 'claude-code' : 'opencode';
 

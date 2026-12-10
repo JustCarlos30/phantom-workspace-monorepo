@@ -1,6 +1,7 @@
 ---
 sources: [apps/desktop/src/main/harness.ts, apps/desktop/src/main/mcp-session.ts, apps/desktop/src/main/index.ts, apps/desktop/src/shared/harness.ts, apps/desktop/src/preload/index.ts, apps/desktop/src/renderer/data/harness.ts, packages/harness/src/task-protocol.mjs, packages/harness/src/task-vocabulary.mjs, packages/harness/src/toolkit-http.mjs]
 ---
+<!-- 2026-12-10: el hook Stop de toolkit-http acepta `transcript` en línea (plugin de OpenCode) además de `transcript_path`; la conexión de la app no cambió. -->
 # Conexión de la app con el harness
 
 <!-- 2026-12-07: `main/index.ts` y `preload/index.ts` ganaron los comentarios del lienzo, «Pegar aquí» y los controles de espacios (lienzo-seleccion-comentarios.md); lo que este documento explica no cambió. -->
