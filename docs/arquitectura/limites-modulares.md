@@ -1,7 +1,7 @@
 ---
 sources: [packages/harness/src/contract.mjs, packages/harness/src/contract-schema.mjs, packages/harness/src/path-rules.mjs, packages/harness/src/policy.mjs, packages/harness/src/delegation-context.mjs, packages/harness/src/engine-connection.mjs, packages/harness/src/runtime.mjs, packages/harness/src/judge.mjs, packages/harness/src/task-protocol.mjs, packages/harness/src/task-vocabulary.mjs, apps/desktop/test/architecture.test.mjs, phantom.policy.json]
 ---
-<!-- 2026-12-10: los ciclos quota-controller → contract → model-routing → quota-controller y coordination → runtime → coordination se rompieron con dos módulos sin dependencias de vuelta: `src/engine-rules.mjs` (puro: executionRoute, CONTEXT_CAP, fórmula de tokens) y `src/judge-escalation.mjs` (escalatedJudge/judgeSpecFor, que importa coordination). engine-connection y judge ganaron validación de variante en OpenCode, 429 de OpenRouter y judge visual sin visión; las fronteras no cambiaron. -->
+<!-- 2026-12-10: los ciclos quota-controller → contract → model-routing → quota-controller y coordination → runtime → coordination se rompieron con dos módulos sin dependencias de vuelta: `src/engine-rules.mjs` (puro: executionRoute, CONTEXT_CAP, fórmula de tokens) y `src/judge-escalation.mjs` (escalatedJudge/judgeSpecFor, que importa coordination). engine-connection y judge ganaron validación de variante en OpenCode, 429 de OpenRouter y judge visual sin visión; las fronteras no cambiaron. runtime.mjs ya no copia escalatedJudge/judgeSpecFor: los reexporta de judge-escalation.mjs. claude-code.mjs toma CONTEXT_CAP de engine-rules.mjs. -->
 # Límites modulares del controlador y el escritorio
 
 ## Qué es
