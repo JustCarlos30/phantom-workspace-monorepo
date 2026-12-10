@@ -25,7 +25,7 @@ function options(f, mock) {
 
 for (const command of ['do', 'run']) {
   for (const variant of [undefined, 'medium']) {
-    test(`CLI ${command} transmite ${variant ?? 'low por defecto'} a OpenCode real`, { timeout: 90000 }, async t => {
+    test(`CLI ${command} transmite ${variant ?? 'sin variante impuesta (OpenCode: la del modelo)'} a OpenCode real`, { timeout: 90000 }, async t => {
       const f = await fixture(t), mock = await provider(t, f.root);
       const config = path.join(f.home, 'provider.json');
       await writeFile(config, JSON.stringify(mock.config));
@@ -39,9 +39,9 @@ for (const command of ['do', 'run']) {
       ], { env: { ...process.env, ...options(f, mock).env }, timeout: 80000 });
       const { task, run } = JSON.parse(stdout);
       assert.equal(task.status, 'completed', task.reason);
-      assert.equal(run.requestedVariant, variant ?? 'low');
+      assert.equal(run.requestedVariant, variant ?? null);
       const messages = JSON.parse(await readFile(path.join(run.result.artifacts, 'messages-0.json'), 'utf8'));
-      assert.equal(messages.find(m => m.info.role === 'user').info.model.variant, variant ?? 'low');
+      assert.equal(messages.find(m => m.info.role === 'user').info.model.variant, variant);
       assert.ok(JSON.stringify(mock.requests[0].messages).includes(economyPolicy()));
     });
   }

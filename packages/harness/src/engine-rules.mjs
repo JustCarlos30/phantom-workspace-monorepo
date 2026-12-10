@@ -49,3 +49,15 @@ export function spentFromTokens(tokens) {
   }
   return total;
 }
+
+// Orden de esfuerzo común: los de Claude Code (low…max) y los de OpenRouter/OpenCode (none, minimal, low…xhigh)
+// conservan aquí su orden relativo. Una variante fuera de la lista (p. ej. `thinking`) no tiene rango: -1.
+export const EFFORT_ORDER = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+export const variantRank = variant => EFFORT_ORDER.indexOf(variant);
+
+// Esfuerzos de Claude Code (--effort). Copia pura de claude-code.CLAUDE_EFFORTS (una prueba exige que coincidan) para
+// que model-plan.mjs y el escritorio no importen claude-code.mjs.
+export const CLAUDE_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+// Disparadores y arrastre del escalado de modelos (contrato y phantom.models.json).
+export const ESCALATION_TRIGGERS = Object.freeze(['checks_exhausted', 'judge_rejected']);
+export const ESCALATION_CARRY = Object.freeze(['patch', 'reset']);

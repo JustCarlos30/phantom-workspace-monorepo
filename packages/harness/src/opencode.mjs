@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { stopProcess } from './checks.mjs';
 import { spawnOwned } from './managed-process.mjs';
+import { spentFromTokens } from './engine-rules.mjs';
+import { contextCapConfig, defaultCatalogFile, readOpenCodeCatalog } from './opencode-catalog.mjs';
 
 const guardFile = fileURLToPath(new URL('../integrations/opencode/guard.mjs', import.meta.url));
 
@@ -50,30 +52,59 @@ export async function httpJson({ base, directory, auth, method, route, body, sig
   return JSON.parse(response.text);
 }
 
-export async function startOpenCode({ root, gate, budget, provider = {}, binary = 'opencode', env = {}, diagnostics = false, signal, tracker }) {
+// Herramientas por carril (segunda defensa; el gate ya niega lo que el contrato no autoriza). Mismo reparto que
+// claudeTools de claude-code.mjs: conversation sin herramientas, edición solo en direct, bash solo si el contrato
+// lo autoriza y las herramientas de Phantom según capacidades.
+export function openCodePermission({ lane, capabilities } = {}) {
+  if (lane === 'conversation') return { '*': 'deny' };
+  return { '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', ...(lane === 'direct' ? { edit: 'allow' } : {}),
+    ...(capabilities?.knowledge ? { phantom_context: 'allow', phantom_source: 'allow' } : {}),
+    ...(capabilities?.skills ? { phantom_skills_resolve: 'allow', phantom_skills_load: 'allow', phantom_skills_resource: 'allow' } : {}),
+    ...(capabilities?.bash ? { bash: 'allow' } : {}),
+  };
+}
+
+// Entorno del motor: solo lo necesario, como Claude Code (claude-code.mjs). OpenCode lee su auth.json y su base de
+// datos en XDG_DATA_HOME (por omisión ~/.local/share/opencode) y su catálogo en XDG_CACHE_HOME, así que esas rutas
+// pasan; XDG_CONFIG_HOME se sustituye por el perfil aislado. Credenciales: OPENROUTER_API_KEY y lo que el llamador
+// pase explícitamente en `env`. Las variables OPENCODE_* del operador (p. ej. OPENCODE_DB) pasan salvo las que
+// cambian el contrato o el cálculo del tope de contexto.
+const ENGINE_ENV = ['HOME', 'USER', 'LOGNAME', 'PATH', 'SHELL', 'LANG', 'LANGUAGE', 'LC_ALL', 'LC_CTYPE', 'LC_MESSAGES', 'TZ', 'TMPDIR', 'TEMP', 'TMP',
+  'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'ALL_PROXY', 'all_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR',
+  'OPENROUTER_API_KEY'];
+const ENGINE_ENV_BLOCKED = new Set(['OPENCODE_CONFIG', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG_DIR', 'OPENCODE_PURE', 'OPENCODE_PERMISSION', 'OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX']);
+
+export function engineEnv(source = process.env, explicit = {}) {
+  const result = {};
+  for (const key of ENGINE_ENV) if (source[key] !== undefined) result[key] = source[key];
+  for (const [key, value] of Object.entries(source)) if (key.startsWith('OPENCODE_') && !ENGINE_ENV_BLOCKED.has(key) && value !== undefined) result[key] = value;
+  for (const [key, value] of Object.entries(explicit ?? {})) if (value !== undefined) result[key] = value;
+  for (const key of ENGINE_ENV_BLOCKED) delete result[key];
+  return result;
+}
+
+export async function startOpenCode({ root, gate, budget, provider = {}, binary = 'opencode', env = {}, diagnostics = false, signal, tracker, lane, model, models = [], catalogFile }) {
   signal?.throwIfAborted();
   for (const key of Object.keys(provider)) if (!['provider', 'providers'].includes(key)) throw new Error('La configuración adicional solo admite provider/providers');
+  // Tope de contexto: OpenCode compacta solo con el límite del modelo; se baja para que salte en CONTEXT_CAP.
+  const catalog = await readOpenCodeCatalog(catalogFile ?? defaultCatalogFile({ ...process.env, ...env }));
+  const { provider: capped, caps: contextCaps } = contextCapConfig([model, ...models], catalog, { base: provider.provider });
   const temp = await mkdtemp(path.join(tmpdir(), 'phantom-opencode-'));
   try { await prepareConfig(path.join(temp, 'config/opencode')); signal?.throwIfAborted(); }
   catch (error) { await rm(temp, { recursive: true, force: true }); throw error; }
   const password = randomBytes(32).toString('hex');
   const config = {
-    $schema: 'https://opencode.ai/config.json', ...provider,
+    $schema: 'https://opencode.ai/config.json', ...provider, ...(Object.keys(capped).length ? { provider: capped } : {}),
     share: 'disabled', autoupdate: false, snapshot: false, formatter: false, lsp: false,
     plugin: [guardFile],
     agent: {
-      phantom: { mode: 'primary', description: 'Ejecutor del contrato de Phantom', steps: budget.maxTurns, permission: { '*': 'deny', read: 'allow', glob: 'allow', grep: 'allow', list: 'allow', edit: 'allow',
-        ...(gate.capabilities?.knowledge ? { phantom_context: 'allow', phantom_source: 'allow' } : {}),
-        ...(gate.capabilities?.skills ? { phantom_skills_resolve: 'allow', phantom_skills_load: 'allow', phantom_skills_resource: 'allow' } : {}),
-        ...(gate.capabilities?.bash ? { bash: 'allow' } : {}),
-      } },
+      phantom: { mode: 'primary', description: 'Ejecutor del contrato de Phantom', steps: budget.maxTurns, permission: openCodePermission({ lane: lane ?? 'inspect', capabilities: gate.capabilities }) },
       title: { disable: true },
     },
     ...(gate.capabilities?.skills ? { mcp: { phantom_skills: { type: 'remote', url: `${gate.url}/mcp/skills`, enabled: true, headers: { Authorization: `Bearer ${gate.token}` } } } } : {}),
   };
-  const childEnv = { ...process.env, ...env };
-  // Evita que la configuración de otra sesión o del proyecto cambie el contrato.
-  for (const key of ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_CONFIG_DIR', 'OPENCODE_PURE', 'OPENCODE_PERMISSION']) delete childEnv[key];
+  const childEnv = engineEnv(process.env, env);
   Object.assign(childEnv, {
     XDG_CONFIG_HOME: path.join(temp, 'config'), OPENCODE_CONFIG_DIR: path.join(temp, 'config/opencode'),
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config), OPENCODE_DISABLE_PROJECT_CONFIG: '1',
@@ -124,7 +155,7 @@ export async function startOpenCode({ root, gate, budget, provider = {}, binary 
     if (managed) signal = AbortSignal.any([signal, managed.failureSignal]);
     return httpJson({ base, directory: root, auth, method, route, body, signal });
   }
-  return { request, stop, base, pid: child.pid, get diagnostics() { return stderr; } };
+  return { request, stop, base, pid: child.pid, contextCaps, get diagnostics() { return stderr; } };
 }
 
 export function modelRef(value) {
@@ -133,7 +164,12 @@ export function modelRef(value) {
   return { providerID: value.slice(0, slash), modelID: value.slice(slash + 1) };
 }
 
-export async function assertModelAvailable(engine, model, signal) {
+/**
+ * Comprueba en GET /provider que el modelo existe y su proveedor está conectado y, con `variant`, que el modelo la
+ * tiene (OpenCode calcula las variantes por modelo; una desconocida se ignoraría en silencio). Devuelve la entrada
+ * del modelo (capabilities, limit, variants) para quien necesite sus capacidades.
+ */
+export async function assertModelAvailable(engine, model, signal, { variant } = {}) {
   const { providerID, modelID } = modelRef(model);
   const catalog = await engine.request('GET', '/provider', undefined, signal);
   if (!Array.isArray(catalog?.all) || !Array.isArray(catalog?.connected)) {
@@ -143,20 +179,27 @@ export async function assertModelAvailable(engine, model, signal) {
   if (!provider || !catalog.connected.includes(providerID) || !Object.hasOwn(provider.models ?? {}, modelID)) {
     throw new Error(`model_unavailable: ${model}; proveedor no conectado o modelo ausente en /provider. Revisa autenticación/configuración y el ID del modelo; sin fallback ni reintento automático`);
   }
+  const info = provider.models[modelID];
+  if (variant !== undefined && variant !== null) {
+    const variants = Object.keys(info?.variants ?? {});
+    if (!variants.includes(variant)) {
+      throw new Error(`model_variant_unavailable: ${model} no tiene la variante ${JSON.stringify(variant)}; ${variants.length ? `admite ${variants.join('|')}` : 'no declara variantes: omite variant para usar su comportamiento por defecto'}`);
+    }
+  }
+  return info;
 }
 
+// budget.maxTokens: input + cache write + output + reasoning, sin cache read (engine-rules.spentFromTokens),
+// la misma fórmula que Claude Code.
 export function spentTokens(messages) {
   const seen = new Set();
   let spent = 0;
   for (const { info } of messages) {
     if (info?.role !== 'assistant' || info.id != null && seen.has(info.id)) continue;
     if (info.id != null) seen.add(info.id);
-    if (!info.tokens || typeof info.tokens !== 'object' || !['input', 'output', 'reasoning'].some(field => Number.isFinite(info.tokens[field]))) return null;
-    for (const field of ['input', 'output', 'reasoning']) {
-      const value = info.tokens?.[field];
-      if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) return null;
-      if (Number.isFinite(value)) spent += Math.max(0, Math.trunc(value));
-    }
+    const value = spentFromTokens(info.tokens);
+    if (value === null) return null;
+    spent += value;
   }
   return spent;
 }

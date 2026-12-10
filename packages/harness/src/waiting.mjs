@@ -40,6 +40,9 @@ export function parseLimitWait(reason, now = Date.now()) {
   const kind = /5-hour/i.test(text) ? '5-hour' : /weekly/i.test(text) ? 'weekly' : /session/i.test(text) ? 'session' : 'other';
   const resetsText = /\bresets\b[^\n]*/i.exec(text)?.[0].trim() ?? null;
   let resetsAt = null;
+  // Límite con hora absoluta (OpenRouter vía OpenCode: «resets at 2026-12-10T17:00:00.000Z»).
+  const absolute = resetsText && /^resets\s+at\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z)\b/i.exec(resetsText);
+  if (absolute && Number.isFinite(Date.parse(absolute[1]))) return { kind, resetsText: absolute[0], resetsAt: new Date(absolute[1]).toISOString() };
   const time = resetsText && /^resets\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*\(([^)]+)\)/i.exec(resetsText);
   if (time) {
     const hour12 = Number(time[1]), minute = Number(time[2] ?? 0);

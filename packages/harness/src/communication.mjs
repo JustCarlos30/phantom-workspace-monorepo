@@ -17,8 +17,13 @@ export function declaredExecution(contract, options = {}) {
   };
 }
 
-export function defaultVariant(lane, variant) {
-  return variant !== undefined ? variant : lane === 'direct' ? 'low' : undefined;
+// `low` por defecto en direct solo con Claude Code, donde todos los modelos lo admiten. En OpenCode las variantes
+// dependen del modelo (muchos no tienen ninguna): sin variante declarada se usa la del modelo, no se impone una.
+// Sin `model` conocido se conserva la regla de siempre.
+export function defaultVariant(lane, variant, model) {
+  if (variant !== undefined) return variant;
+  if (lane !== 'direct') return undefined;
+  return model === undefined || model === null || String(model).startsWith('claude-code/') ? 'low' : undefined;
 }
 
 export function encodeContext(value, format = 'compact') {
