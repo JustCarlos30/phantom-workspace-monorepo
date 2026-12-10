@@ -373,6 +373,11 @@ export interface Session {
   queuePaused?: boolean;
   /** Tokens de contexto medidos y, si se conoce, la ventana. Nunca un porcentaje inventado. */
   context?: { tokens: number; window?: number };
+  /**
+   * Curva del contexto por turno (lo que el modelo lee, sin la salida) y su tope. Al pasarlo, la sesión se compacta
+   * sola al acabar el turno. `compactions`: índices de `samples` donde empezó una compactación.
+   */
+  contextCurve?: ContextCurveData;
   /** Coste acumulado, ya formateado. */
   cost?: string;
   /** Plan por fases que el agente declara. */
@@ -906,6 +911,41 @@ export const toolIcon = (name: string): IconName => verbsOf(name)[2];
 /** Share del contexto usado, solo si se conoce la ventana. */
 export const contextShare = (session: Session): number | undefined =>
   session.context?.window ? Math.min(100, Math.round((session.context.tokens / session.context.window) * 100)) : undefined;
+
+export interface ContextCurveData {
+  samples: number[];
+  compactions: number[];
+  cap: number;
+  /** Compactación automática en curso o fallida (con el motivo del host). */
+  auto?: 'compacting' | { failed: string };
+}
+
+/** Desde qué parte del tope la sesión avisa. */
+export const CONTEXT_WARN_SHARE = 0.75;
+
+/**
+ * Banda del medidor: con tope, `long` al pasarlo y `watch` desde el 75 %; sin tope, por la parte de la ventana
+ * (70 % y 40 %, como antes). Sin ninguna de las dos cifras, sin banda.
+ */
+export function contextBand(session: Session): 'watch' | 'long' | undefined {
+  const tokens = session.context?.tokens, cap = session.contextCurve?.cap;
+  if (tokens != null && cap) return tokens > cap ? 'long' : tokens >= cap * CONTEXT_WARN_SHARE ? 'watch' : undefined;
+  const share = contextShare(session);
+  return share == null ? undefined : share >= 70 ? 'long' : share >= 40 ? 'watch' : undefined;
+}
+
+/**
+ * La curva como trazo SVG en una caja `width`×`height`: escala hasta el mayor de la muestra más alta y el tope, para
+ * que la línea del tope siempre quepa. Devuelve el trazo, la altura del tope y la x de cada compactación.
+ */
+export function contextCurvePath(curve: ContextCurveData, width: number, height: number): { d: string; capY: number; marks: number[] } {
+  const { samples, cap } = curve;
+  const top = Math.max(cap, ...samples) * 1.05;
+  const y = (value: number) => +(height - (value / top) * height).toFixed(1);
+  const x = (index: number) => +(samples.length < 2 ? width : (index / (samples.length - 1)) * width).toFixed(1);
+  const d = samples.length === 1 ? `M0 ${y(samples[0]!)}H${width}` : samples.map((value, index) => `${index ? 'L' : 'M'}${x(index)} ${y(value)}`).join('');
+  return { d, capY: y(cap), marks: curve.compactions.map(x) };
+}
 
 /** Tokens en corto: `12k`. La única copia del lienzo y la sesión (`task/model.ts` aún tiene la suya). */
 export const formatTokens = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));

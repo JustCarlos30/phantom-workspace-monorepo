@@ -13,8 +13,10 @@ import { useDictationField } from '../mesa/useVoice';
 import { NodeHead } from '../canvas/NodeHead';
 import type { CanvasDetail } from '../canvas/types';
 import {
-  contextShare,
+  contextBand,
+  contextCurvePath,
   contextSummary,
+  type ContextCurveData,
   type AttachmentVia,
   EFFORT_LABEL,
   formatTokens,
@@ -207,7 +209,7 @@ function SessionComposer({
   useDictationField(listening === true, transcript, draft, setDraft);
   const text = draft;
   const busy = session.running === true || session.compacting === true;
-  const share = contextShare(session);
+  const band = contextBand(session);
   const efforts = modelEfforts ?? SESSION_EFFORTS[session.provider];
 
   const send = () => {
@@ -359,10 +361,10 @@ function SessionComposer({
         {session.context ? (
           <span
             className={styles.context}
-            data-band={share == null ? undefined : share >= 70 ? 'long' : share >= 40 ? 'watch' : undefined}
-            title={[`Contexto: ${formatTokens(session.context.tokens)} tokens`, session.context.window ? `de ${formatTokens(session.context.window)}` : null, session.cost ? `· coste acumulado ${session.cost}` : null].filter(Boolean).join(' ')}
+            data-band={band}
+            title={contextTitle(session)}
           >
-            <Icon name="gauge" size="sm" />
+            {session.contextCurve && session.contextCurve.samples.length > 1 ? <ContextSpark curve={session.contextCurve} /> : <Icon name="gauge" size="sm" />}
             {formatTokens(session.context.tokens)}
           </span>
         ) : null}
@@ -370,6 +372,33 @@ function SessionComposer({
     </footer>
   );
 }
+
+/** Lo que dice el medidor al pasar el puntero: contexto, ventana, tope, compactación automática y coste. */
+function contextTitle(session: Session): string {
+  const context = session.context!, curve = session.contextCurve;
+  const auto = curve?.auto === 'compacting' ? 'compactando sola' : curve?.auto ? `la compactación automática falló: ${curve.auto.failed}` : null;
+  return [
+    `Contexto: ${formatTokens(context.tokens)} tokens`,
+    context.window ? `de ${formatTokens(context.window)}` : null,
+    curve ? `· tope ${formatTokens(curve.cap)}: al pasarlo se compacta sola` : null,
+    curve?.compactions.length ? `· ${curve.compactions.length} ${curve.compactions.length === 1 ? 'compactación' : 'compactaciones'}` : null,
+    auto ? `· ${auto}` : null,
+    session.cost ? `· coste acumulado ${session.cost}` : null,
+  ].filter(Boolean).join(' ');
+}
+
+const SPARK = { width: 40, height: 14 } as const;
+/** La curva de contexto por turno, con la línea del tope y una marca por compactación. Decorativa: el número va al lado. */
+const ContextSpark = memo(function ContextSpark({ curve }: { curve: ContextCurveData }) {
+  const { d, capY, marks } = contextCurvePath(curve, SPARK.width, SPARK.height);
+  return (
+    <svg className={styles.contextSpark} viewBox={`0 0 ${SPARK.width} ${SPARK.height}`} width={SPARK.width} height={SPARK.height} aria-hidden="true" focusable="false">
+      <line className={styles.contextSparkCap} x1={0} x2={SPARK.width} y1={capY} y2={capY} />
+      {marks.map((x, index) => <line key={index} className={styles.contextSparkMark} x1={x} x2={x} y1={0} y2={SPARK.height} />)}
+      <path className={styles.contextSparkLine} d={d} />
+    </svg>
+  );
+});
 
 /** La vista de terminal: en el lienzo es una foto de las últimas líneas; xterm se monta aquí en la app. */
 function TerminalView({ session, lines, onscreen = true }: { session: Session; lines?: number; onscreen?: boolean }) {

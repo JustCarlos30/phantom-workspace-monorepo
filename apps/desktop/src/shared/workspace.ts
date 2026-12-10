@@ -25,12 +25,32 @@ export interface ChatDocument {
   /** Compactaciones pedidas a este hilo, la más reciente al final (`thread.compactions` del host). */
   compactions?: { id: string; status: string; error?: string; startedAt?: string; finishedAt?: string }[];
 }
+/**
+ * Tope de contexto por sesión (decisión de Carlos, 2026-12-10): lo que el modelo lee en cada turno (input + caché
+ * leída + caché escrita, sin la salida). Al cruzarlo, la sesión se compacta sola al terminar el turno.
+ */
+export const CONTEXT_CAP = 140_000;
+/** Desde aquí la sesión avisa de que se acerca al tope. */
+export const CONTEXT_WARN = Math.round(CONTEXT_CAP * 0.75);
+/**
+ * La curva de contexto de una sesión, vista desde que la app la abrió: una muestra por cada `contextTokens` nuevo
+ * que da el motor. `compactions` son índices de `samples`: la muestra tras la que empezó cada compactación.
+ */
+export interface ContextCurve {
+  samples: number[];
+  compactions: number[];
+  cap: number;
+  /** La compactación automática: en curso o fallida (con el motivo). Sin campo, no hay ninguna pendiente. */
+  auto?: { state: 'compacting' } | { state: 'failed'; reason: string };
+}
 export interface SessionDocument {
   id: string;
   title: string;
   chat: ChatDocument;
   /** Lo que cuelga del nodo (plan, relevo, archivada, trazas): `shared/session.ts`. */
   side?: SessionSideDocument;
+  /** Curva de contexto y tope (`main/context-guard.ts`). Sin medidas del motor, no hay curva. */
+  context?: ContextCurve;
 }
 export type ChatProvider = ChatDocument['provider'];
 /** Ids de modelo que el host publica (`chat.models`) por proveedor. Sin entrada: aún no leído o el host no lo dio. */

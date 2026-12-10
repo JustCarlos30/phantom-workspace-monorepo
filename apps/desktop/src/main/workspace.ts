@@ -13,6 +13,7 @@ import { SessionHost } from './session-host';
 import { SESSION_PTY_SIZE } from '../shared/worktree-setup';
 import { readComments } from './canvas-comments';
 import { ChatFeed } from './chat-feed';
+import { ContextGuard } from './context-guard';
 import { DEFAULT_SESSION_TITLE, proposeTitle } from './session-title';
 const text = z.string().min(1);
 const nodeSchema = z.object({ id: text, title: z.string(), type: text, x: z.number().optional(), y: z.number().optional(), width: z.number().optional(), height: z.number().optional(), data: z.object({ chat: z.object({ provider: z.enum(['claude', 'codex', 'opencode']).nullable().optional() }).passthrough().optional() }).passthrough() }).passthrough();
@@ -86,6 +87,8 @@ export class WorkspaceController {
   private reads: Promise<unknown> = Promise.resolve();
   /** Conversaciones al día con los eventos del host (`chat-feed.ts`); `chat.get` solo para lo que no se sabe. */
   private readonly feed = new ChatFeed({ message: value => messageSchema.parse(value), patch: value => chatPatchSchema.parse(value) });
+  /** Curva de contexto y compactación automática al pasar el tope, para cualquier motor (`context-guard.ts`). */
+  private readonly guard = new ContextGuard({ compact: id => this.autoCompact(id), changed: () => this.touch() });
   /** Sesiones en el orden de los nodos y su documento publicado: el que no cambia conserva su identidad. */
   private order: string[] = [];
   private readonly docs = new Map<string, SessionDocument>();
@@ -184,7 +187,7 @@ export class WorkspaceController {
     const project = { id: workspace.id, name: workspace.name, path: root, branch };
     this.catalogs.clear(); this.sessionHost.reset();
     this.nodes.clear(); this.imagePaths.clear();
-    this.feed.clear(); this.docs.clear(); this.marks.clear(); this.order = []; this.want = noWork(); this.touched.clear(); this.failed = false;
+    this.feed.clear(); this.guard.clear(); this.docs.clear(); this.marks.clear(); this.order = []; this.want = noWork(); this.touched.clear(); this.failed = false;
     clearTimeout(this.sessionsTimer); this.sessionsTimer = undefined;
     const layout = readLayout(workspace as HostNodes); this.view = layout;
     this.emit({ project, sessions: [], models: {}, objects: [], comments: [], extras: EMPTY_SESSION_EXTRAS, layout: { ...layout, sessions: {} }, status: { state: 'connected' } });
@@ -289,8 +292,8 @@ export class WorkspaceController {
     for (const id of this.order) {
       const node = this.nodes.get(id), chat = this.feed.get(id);
       if (!node || !chat) continue;
-      const before = this.docs.get(id), side = this.sessionHost.side(node);
-      const doc = before && before.chat === chat && before.title === node.title && sameJson(before.side, side) ? before : { id, title: node.title, chat, side };
+      const before = this.docs.get(id), side = this.sessionHost.side(node), context = this.guard.observe(id, chat);
+      const doc = before && before.chat === chat && before.title === node.title && before.context === context && sameJson(before.side, side) ? before : { id, title: node.title, chat, side, ...(context ? { context } : {}) };
       this.docs.set(id, doc); sessions.push(doc);
     }
     return sessions;
@@ -487,6 +490,13 @@ export class WorkspaceController {
     const project = this.selected(), node = this.nodes.get(id);
     if (!node || !this.current.sessions.some(session => session.id === id)) throw new Error('La sesión no pertenece al proyecto abierto');
     try { return await this.sessionHost.action(project.id, node, action); } finally { await this.read({ ...noWork(), state: true, chats: new Set([id]) }); }
+  }
+  /** La compactación que pide el tope de contexto: la misma orden que el botón, sin pasar por la ventana. */
+  private async autoCompact(id: string) {
+    const project = this.current.project, node = this.nodes.get(id);
+    if (!project || !node) throw new Error('La sesión ya no está en el proyecto abierto');
+    await this.sessionHost.action(project.id, node, { type: 'compact' });
+    this.schedule({ chats: [id] });
   }
   async setDefaultPermissionMode(mode: PermissionModeId | null) {
     await this.sessionHost.setDefaultPermissionMode(this.selected().id, mode); await this.read({ ...noWork(), state: true });

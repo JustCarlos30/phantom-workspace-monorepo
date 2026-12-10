@@ -50,7 +50,7 @@ flowchart LR
 6. **Detener.** Mientras Phantom responde, el botón del campo pasa a «Detener a Phantom» (`Composer.onStop` → `desk.stop()` → `coordinator:stop` → `chat.stop`). La respuesta se cierra como detenida; si el host paró antes de crear la respuesta, el pedido se cierra con «Phantom se detuvo antes de responder».
 7. **Historial al abrir.** La primera foto con conversación de cada proyecto pasa por `historyTurns` y `Mesa` la pone como turnos de la isla: lo que escribió Carlos (sin preámbulo ni `<mesa-estado>`) y el texto de cada respuesta. No se rehidrata al reconectar ni tras compactar.
 8. **Avisos.** Al conectar, el main lee `state.get`, `global.feed`, `terminal.list` de los proyectos con terminales y `chat.get` de cada conversación. Después, cada evento ensucia solo su parte (`chat.update` una conversación, `session.changed` las terminales de un proyecto) y una pasada agrupada (400 ms) relee lo sucio. Un aviso de otro proyecto lleva a él con `workspace:open-project`; la ruta la pone el main.
-9. **Compactación.** Tras ver terminar un turno, o antes de enviar, si `contextTokens / contextWindow ≥ 0,8`: turno de consolidación (guardar en memoria por MCP y resumir entre `<resumen-hilo>`), `chat.clear`, y primer mensaje del hilo nuevo con preámbulo y resumen. Lo que Carlos escriba mientras tanto entra en la cola del host. Antes de `chat.clear` el resumen se apunta en el perfil y se quita cuando el hilo nuevo arrancó. Si la app muere (o el envío falla) en medio, el siguiente arranque no gasta un turno: el resumen viaja delante del primer mensaje que Carlos envíe (`carriedSummary`). Si el hilo ya lo tiene o no llegó a borrarse, el pendiente se descarta.
+9. **Compactación.** Tras ver terminar un turno, o antes de enviar, si `contextTokens / contextWindow ≥ 0,8` o `contextTokens` pasa el tope de contexto de 140k (`CONTEXT_CAP` en `shared/workspace.ts`, decisión del 2026-12-10), lo que ocurra antes; sin ventana conocida solo cuenta el tope: turno de consolidación (guardar en memoria por MCP y resumir entre `<resumen-hilo>`), `chat.clear`, y primer mensaje del hilo nuevo con preámbulo y resumen. Lo que Carlos escriba mientras tanto entra en la cola del host. Antes de `chat.clear` el resumen se apunta en el perfil y se quita cuando el hilo nuevo arrancó. Si la app muere (o el envío falla) en medio, el siguiente arranque no gasta un turno: el resumen viaja delante del primer mensaje que Carlos envíe (`carriedSummary`). Si el hilo ya lo tiene o no llegó a borrarse, el pendiente se descarta.
 
 ```mermaid
 stateDiagram-v2
@@ -58,8 +58,8 @@ stateDiagram-v2
   off --> idle: chat.get responde
   idle --> running: chat.send
   running --> idle: turno terminado
-  running --> compacting: turno terminado y contexto ≥ 80 %
-  idle --> compacting: pedido nuevo y contexto ≥ 80 %
+  running --> compacting: turno terminado y contexto ≥ 80 % o > 140k
+  idle --> compacting: pedido nuevo y contexto ≥ 80 % o > 140k
   compacting --> running: resumen, chat.clear y arranque
   compacting --> idle: sin resumen (el hilo queda entero)
 ```
@@ -91,7 +91,7 @@ PHANTOM_E2E_HOST_ROOT=/ruta/al/checkout-del-host npm run test:e2e
 
 - `test/mesa-orders.test.mjs`: catálogo, validación, aprobación y ejecución contra un puerto.
 - `test/attention.test.mjs`: avisos entre proyectos, relectura por eventos y cortes.
-- `test/coordinator.test.mjs`: preámbulo, umbral, compactación completa y sus fallos.
+- `test/coordinator.test.mjs`: preámbulo, umbral (ventana y tope de 140k), compactación completa y sus fallos.
 - `test/coordinator-pending.test.mjs`: muerte de la app antes y después de `chat.clear`, entrega en el siguiente arranque, envío fallido y sin doble entrega.
 - `test/coordinator-desk.test.mjs`: seguimiento de la respuesta, cola, pérdida y desconexión.
 - `test/coordinator-history.test.mjs`: historial desde el hilo, registro de resultados, qué viaja en el siguiente pedido y detener.

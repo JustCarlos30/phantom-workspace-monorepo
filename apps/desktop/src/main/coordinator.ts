@@ -12,7 +12,7 @@ import {
   type CoordinatorSnapshot,
 } from '../shared/coordinator';
 import { ORDER_FENCE, orderHelp } from '../shared/mesa-orders';
-import type { ChatDocument, ProjectDocument } from '../shared/workspace';
+import { CONTEXT_CAP, type ChatDocument, type ProjectDocument } from '../shared/workspace';
 import type { PendingSummaryStore } from './coordinator-pending';
 
 export const coordinatorNode = (projectId: string) => `phantom:${projectId}`;
@@ -87,6 +87,8 @@ export interface CoordinatorOptions {
   /** Valida la respuesta de `chat.get` del host. */
   parseChat(value: unknown): ChatDocument;
   compactAt?: number;
+  /** Tope de contexto en tokens: por encima se compacta aunque la ventana no esté al `compactAt`. */
+  cap?: number;
   /** Cuánto se espera al turno de resumen antes de abandonar la compactación. */
   turnTimeoutMs?: number;
   pollMs?: number;
@@ -106,11 +108,13 @@ export class CoordinatorController {
   private compacting: Promise<void> | undefined;
   private wasRunning = false;
   private readonly compactAt: number;
+  private readonly cap: number;
   private readonly turnTimeoutMs: number;
   private readonly pollMs: number;
   private readonly pending: PendingSummaryStore | undefined;
   constructor(private readonly rpc: CoordinatorRpc, private readonly publish: (snapshot: CoordinatorSnapshot) => void, private readonly options: CoordinatorOptions) {
     this.compactAt = options.compactAt ?? COMPACT_AT;
+    this.cap = options.cap ?? CONTEXT_CAP;
     this.turnTimeoutMs = options.turnTimeoutMs ?? 10 * 60_000;
     this.pollMs = options.pollMs ?? 1000;
     this.pending = options.pending;
@@ -176,9 +180,11 @@ export class CoordinatorController {
     // Solo tras un turno visto terminar en esta app: abrir la app no gasta un turno por su cuenta.
     if (finished && !this.compacting && this.due(chat)) void this.compact().catch(() => {});
   }
+  /** Toca compactar al llegar a `compactAt` de la ventana o al pasar el tope de contexto, lo que ocurra antes. */
   private due(chat: ChatDocument) {
-    const context = contextOf(chat.meta);
-    return Boolean(context && context.ratio >= this.compactAt && !chat.running && chat.queue.length === 0 && chat.messages.length > 0);
+    const context = contextOf(chat.meta), tokens = chat.meta?.contextTokens;
+    const full = Boolean(context && context.ratio >= this.compactAt) || (typeof tokens === 'number' && tokens > this.cap);
+    return full && !chat.running && chat.queue.length === 0 && chat.messages.length > 0;
   }
 
   /** Espera a que el turno recién enviado termine: el hilo creció y ya no corre. */

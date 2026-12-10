@@ -145,6 +145,11 @@ export function toSession(document: SessionDocument, project?: WorkspaceSnapshot
     ...(chat.operation !== 'compact' && failure ? { compactionFailed: failure } : {}),
     // El medidor solo existe con tokens medidos por el motor; la ventana, si el proveedor la informó.
     ...(typeof meta?.contextTokens === 'number' && meta.contextTokens > 0 ? { context: { tokens: meta.contextTokens, ...(typeof meta.contextWindow === 'number' ? { window: meta.contextWindow } : {}) } } : {}),
+    // La curva y el tope que lleva `main/context-guard.ts`: el estado de la compactación automática, en palabras de la UI.
+    ...(document.context ? { contextCurve: {
+      samples: document.context.samples, compactions: document.context.compactions, cap: document.context.cap,
+      ...(document.context.auto ? { auto: document.context.auto.state === 'compacting' ? 'compacting' as const : { failed: document.context.auto.reason } } : {}),
+    } } : {}),
     ...(typeof meta?.costUsd === 'number' && meta.costUsd > 0 ? { cost: formatCost(meta.costUsd) } : {}),
     ...(side?.plan?.phases.length ? { plan: side.plan.phases.map(phase => ({ id: phase.key, title: phase.title, status: phase.status })) } : {}),
     // Relevo por cuota ya hecho: la sesión siguió con otro agente. Uno pendiente o fallido no se pinta como hecho.

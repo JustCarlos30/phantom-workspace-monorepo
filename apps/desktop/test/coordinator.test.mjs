@@ -161,7 +161,7 @@ test('abrir la app con el hilo lleno no gasta un turno; compacta antes del sigui
   controller.close();
 });
 
-test('el umbral sale del uso que reporta el motor; sin ventana conocida no hay compactación', async () => {
+test('el umbral sale del uso que reporta el motor; sin ventana conocida solo cuenta el tope de contexto', async () => {
   assert.equal(COMPACT_AT, 0.8);
   assert.equal(contextOf({ contextTokens: 190_000 }), undefined);
   assert.equal(contextOf({ contextTokens: 0, contextWindow: 200_000 }), undefined);
@@ -170,10 +170,20 @@ test('el umbral sale del uso que reporta el motor; sin ventana conocida no hay c
   assert.equal(summaryOf('<resumen-hilo>   </resumen-hilo>'), undefined);
   const { controller, host, sends } = boot(() => 'Hecho.');
   controller.setProject(project); controller.connection(true);
-  await controller.send('a'); host.finish({ contextTokens: 999_999 });
+  await controller.send('a'); host.finish({ contextTokens: 100_000 });
   await until(() => controller.snapshot().phase === 'idle');
   await controller.send('b');
-  assert.deepEqual(sends().slice(1), ['b']);
+  assert.deepEqual(sends().slice(1), ['b'], 'sin ventana y bajo el tope no compacta');
+  controller.close();
+});
+
+test('pasar el tope de 140k compacta aunque la ventana grande no llegue al 80 %', async () => {
+  const { controller, host, sends, published } = boot(asked => asked.includes('se va a reiniciar') ? '<resumen-hilo>\nSigue con s1.\n</resumen-hilo>' : 'Hecho.');
+  controller.setProject(project); controller.connection(true);
+  await controller.send('a');
+  host.finish({ contextTokens: 150_000, contextWindow: 1_000_000 });
+  await until(() => published.some(snapshot => snapshot.phase === 'compacting'));
+  assert.equal(sends()[1], CONSOLIDATE_PROMPT);
   controller.close();
 });
 

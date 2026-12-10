@@ -1160,6 +1160,36 @@ globalStyle(`${context}[data-band="long"]`, {
   color: vars.sysYellowText,
 });
 
+/* La curva hereda el color de la banda del medidor: tinta normal, más tinta cerca del tope, amarillo al pasarlo. */
+export const contextSpark = style({
+  display: 'block',
+  flex: 'none',
+  overflow: 'visible',
+});
+
+export const contextSparkLine = style({
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.25,
+  strokeLinejoin: 'round',
+  strokeLinecap: 'round',
+  vectorEffect: 'non-scaling-stroke',
+});
+
+export const contextSparkCap = style({
+  stroke: vars.line,
+  strokeWidth: 1,
+  strokeDasharray: '2 2',
+  vectorEffect: 'non-scaling-stroke',
+});
+
+export const contextSparkMark = style({
+  stroke: 'currentColor',
+  strokeOpacity: 0.35,
+  strokeWidth: 1,
+  vectorEffect: 'non-scaling-stroke',
+});
+
 globalStyle(`${node}[data-presence], ${node}[data-needs]::after, ${verb}[data-live], ${caret}`, {
   '@media': {
     '(prefers-reduced-motion: reduce)': {
