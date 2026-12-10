@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { executionRoute } from './quota-controller.mjs';
+import { executionRoute } from './engine-rules.mjs';
 import { engineDenial } from './policy.mjs';
 import { TASK_LANES } from './task-vocabulary.mjs';
 import { CLAUDE_EFFORTS } from './claude-code.mjs';

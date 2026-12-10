@@ -12,7 +12,7 @@ import { SkillSession } from './skills.mjs';
 import { modelRef } from './opencode.mjs';
 import { responsePolicy, encodeContext } from './communication.mjs';
 import { processTracker } from './managed-process.mjs';
-import { escalatedJudge, judgeSpecFor } from './runtime.mjs';
+import { escalatedJudge, judgeSpecFor } from './judge-escalation.mjs';
 import { archiveCaptures, assertCapturesIgnored, judgeCaptures } from './visual.mjs';
 import { judgePolicy, judgeRequiredFiles } from './policy.mjs';
 import { loadModelPlan, modelTier } from './model-routing.mjs';

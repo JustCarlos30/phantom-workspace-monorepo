@@ -12,21 +12,18 @@ import { createQuotaQueue, decideRoute, MAX_INHIBIT_MS } from './quota-queue.mjs
 import { zonedTimestamp } from './run-blockers.mjs';
 import { createSleepInhibitor } from './sleep-inhibit.mjs';
 import { processTracker, trackedCommand } from './managed-process.mjs';
+import { executionRoute } from './engine-rules.mjs';
+
+// executionRoute vive en engine-rules.mjs (puro): model-routing lo importa sin cerrar el ciclo con contract.mjs.
+export { executionRoute };
 
 const clients = ['opencode', 'claude-code'];
-const modelPattern = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/i;
 const iso = at => new Date(at).toISOString();
 const backoff = attempt => Math.min(300_000, 5_000 * 2 ** Math.min(attempt, 6));
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const key = ({ client, model }) => `${client}:${model}`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function executionRoute(model) {
-  if (typeof model !== 'string' || model.length > 160 || !modelPattern.test(model)) return null;
-  if (model.startsWith('claude-code/')) return { client: 'claude-code', model };
-  if (/(?:^|[/._-])(?:claude|codex)(?:$|[/._-]|\d)/i.test(model)) return null;
-  return { client: 'opencode', model };
-}
 
 function limits(value) {
   if (!record(value) || !record(value.providers) || !Array.isArray(value.enabledEngines) ||

@@ -3,6 +3,7 @@ import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, write
 import { basename, dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { zonedTimestamp } from './run-blockers.mjs';
+import { executionRoute } from './engine-rules.mjs';
 
 export const MAX_REROUTES = 3;
 export const MAX_INHIBIT_MS = 12 * 60 * 60 * 1000;
@@ -14,9 +15,9 @@ const record = value => value !== null && typeof value === 'object' && !Array.is
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const counter = value => Number.isSafeInteger(value) && value >= 0;
 const route = value => record(value) && text(value.client) && text(value.model);
-const executable = value => route(value) && engines.has(value.client) && (value.client === 'claude-code'
-  ? /^claude-code\/\S+$/.test(value.model)
-  : /^[^/\s]+\/\S+$/.test(value.model) && !/(?:^|[/:._\s-])claude(?:$|[/:._\s-]|\d)/i.test(value.model));
+// Misma regla que el resto del harness (engine-rules.executionRoute): openrouter/* es ejecutable aunque el modelo
+// sea anthropic/claude-* u openai/codex-*; un claude/codex con proveedor directo no lo es en OpenCode.
+const executable = value => route(value) && engines.has(value.client) && executionRoute(value.model)?.client === value.client;
 const visitedRoutes = value => Array.isArray(value) && value.every(route);
 const percent = value => Number.isFinite(value) && value >= 0;
 const own = (value, key) => value && Object.hasOwn(value, key) ? value[key] : undefined;
